@@ -27,6 +27,7 @@ const entry = (id: number, more: object = {}): ConversationEntry => ({ kind: "me
 const step = (id: string): ConversationEntry => ({ kind: "step", id, title: "Read a file" }) as ConversationEntry;
 const maple = { name: "maple", duringWork: { isClosed: false } };
 const closed = { name: "maple", duringWork: { isClosed: true } };
+const file = { id: "a", name: "notes.md" } as unknown as NonNullable<OpenDelivery["files"]>[number];
 const image = { id: 1, width: 1, height: 1, bytes: 1, isDeleted: false } as unknown as NonNullable<OpenDelivery["images"]>[number];
 const queueOf = (more: object) => ({ bot: 1, waiting: 1, deliveries: [delivery(1, more)], box: null, stoppedByFailures: null });
 const stateOf = (more: object) => shownOf([entry(1, more)], "maple", 30).map((one) => one.kind === "said" && one.state);
@@ -36,6 +37,8 @@ test("a message that the agent has says when it enters, and the others keep the 
   assert.equal(duringWorkText(delivery(1, withAgent), maple, false), "It enters when the tool in use ends.");
   assert.equal(duringWorkText(delivery(1), maple, true), null);
   assert.equal(duringWorkText(delivery(1, { images: [image] }), maple, true), "A message with an image waits until the turn ends.");
+  assert.equal(duringWorkText(delivery(1, { files: [file] }), maple, true), "A message with a file waits until the turn ends.");
+  assert.equal(duringWorkText(delivery(1, { files: [file] }), closed, true), null);
   assert.equal(duringWorkText(delivery(1, { images: [image] }), maple, false), null);
   assert.equal(duringWorkText(delivery(1, { images: [image] }), closed, true), null);
   assert.equal(duringWorkText(delivery(1, { images: [image] }), { name: "maple" }, true), null);

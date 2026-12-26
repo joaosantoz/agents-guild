@@ -1,5 +1,6 @@
 import { type FilePath, isKnownText } from "../formatted/path.ts";
 import type { lastChoice } from "../last-choice.ts";
+import type { SentFile } from "../images/sent-files.ts";
 import type { FilePlace, OpenOutside, Picture, ReadFile } from "./requests.ts";
 import { canBeInFolder, notPicture, type Refused } from "./texts.ts";
 
@@ -9,8 +10,15 @@ export type AskedFrom<Anchor> = { readonly bot: { readonly id: number; readonly 
 export type TextFrom<Anchor> = { readonly id: number; readonly asked: AskedFrom<Anchor>; readonly text: string; readonly place: FilePlace; readonly readAtMilliseconds: number; readonly isReading: boolean; readonly problem: string | null };
 // `id` is another one each time that a picture is opened, and stays when the user goes to the next one. `file` is the one on the screen, and `shown` is null while it is read. `among` has the pictures of the message that are in the folder of its bot, and none when this one is in another folder.
 export type PictureFrom<Anchor> = { readonly id: number; readonly asked: AskedFrom<Anchor>; readonly file: FilePath; readonly among: readonly FilePath[]; readonly shown: Picture | null; readonly problem: string | null };
+// A file that the user sent, read by its identifier and not in the folder of a bot.
+export type SentTextFrom<Anchor> = { readonly id: number; readonly file: SentFile; readonly anchor: Anchor; readonly text: string };
 // `canOpenHere` is for a file that the app shows and the system isn't asked to open.
-export type NoteFrom<Anchor> = { readonly asked: AskedFrom<Anchor>; readonly isOutside: boolean; readonly refused: Refused | null; readonly canOpenHere: boolean };
+export type PathNoteFrom<Anchor> = { readonly asked: AskedFrom<Anchor>; readonly isOutside: boolean; readonly refused: Refused | null; readonly canOpenHere: boolean };
+// About a file that the user sent, which has no path: `text` is null while it is opened.
+// `canDelete` is the file that the box can delete.
+export type SentNoteFrom<Anchor> = { readonly sent: { readonly anchor: Anchor; readonly text: string | null; readonly canDelete: SentFile | null } };
+export type NoteFrom<Anchor> = PathNoteFrom<Anchor> | SentNoteFrom<Anchor>;
+export const anchorOf = <Anchor>(note: NoteFrom<Anchor>): Anchor => ("sent" in note ? note.sent.anchor : note.asked.anchor);
 
 type Box<Value> = { value: Value };
 type Tools = {
@@ -30,7 +38,8 @@ export function createFiles<Anchor>({ read, outside, after, now, folderOf, box, 
   const text = box<TextFrom<Anchor> | null>(null);
   const picture = box<PictureFrom<Anchor> | null>(null);
   const note = box<NoteFrom<Anchor> | null>(null);
-  let opening: AskedFrom<Anchor> | null = null;
+  const sentText = box<SentTextFrom<Anchor> | null>(null);
+  let opening: { readonly anchor: Anchor } | null = null;
   let openings = 0;
   let stopTimer = nothing;
 
@@ -60,9 +69,33 @@ export function createFiles<Anchor>({ read, outside, after, now, folderOf, box, 
     const answer = await choices.wait(read(asked.bot, asked.file.path));
     if (opening !== asked) return;
     forget();
-    if (answer?.kind === "text") text.value = { id: openings, asked, text: answer.text, place: answer.place, readAtMilliseconds: now(), isReading: false, problem: null };
-    else if (answer?.kind === "picture") picture.value = { id: openings, asked, file: asked.file, among: amongOf(asked, answer.place), shown: answer, problem: null };
+    if (answer?.kind === "text") {
+      sentText.value = null;
+      text.value = { id: openings, asked, text: answer.text, place: answer.place, readAtMilliseconds: now(), isReading: false, problem: null };
+    } else if (answer?.kind === "picture") picture.value = { id: openings, asked, file: asked.file, among: amongOf(asked, answer.place), shown: answer, problem: null };
     else if (answer) note.value = { asked, isOutside: false, refused: answer, canOpenHere: false };
+  }
+
+  // Null from `readSent` says that the file can't be seen, and its place in the message tells why.
+  async function openSent(file: SentFile, anchor: Anchor, readSent: (id: string) => Promise<string | null>): Promise<void> {
+    choices.choose();
+    forget();
+    const asked = { anchor };
+    opening = asked;
+    openings += 1;
+    stopTimer = after(millisecondsWithoutNote, () => (note.value = { sent: { anchor, text: null, canDelete: null } }));
+    const answer = await choices.wait(readSent(file.id));
+    if (opening !== asked) return;
+    forget();
+    if (answer === null) return;
+    text.value = null;
+    sentText.value = { id: openings, file, anchor, text: answer };
+  }
+
+  function tell(anchor: Anchor, message: string, canDelete: SentFile): void {
+    choices.choose();
+    forget();
+    note.value = { sent: { anchor, text: message, canDelete } };
   }
 
   // In the program that the system uses for the file.
@@ -106,23 +139,30 @@ export function createFiles<Anchor>({ read, outside, after, now, folderOf, box, 
 
   return {
     text,
+    sentText,
     picture,
     note,
     // Says if the last file that was asked, or its box, came from this place.
-    isFor: (anchor: Anchor): boolean => (note.value?.asked ?? opening)?.anchor === anchor,
+    isFor: (anchor: Anchor): boolean => (note.value ? anchorOf(note.value) : opening?.anchor) === anchor,
     open,
+    openSent,
+    tell,
     openOutside,
     outside,
     turn,
     readAgain,
     hideNote,
     forget,
-    closeText: (): void => void (text.value = null),
+    closeText: (): void => {
+      text.value = null;
+      sentText.value = null;
+    },
     closePicture: (): void => void (picture.value = null),
     // Another conversation, whose bot can be another.
     leave: (): void => {
       forget();
       text.value = null;
+      sentText.value = null;
       picture.value = null;
     },
   };

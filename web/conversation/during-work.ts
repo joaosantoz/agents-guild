@@ -19,7 +19,9 @@ export function duringWorkText(delivery: OpenDelivery, { duringWork }: Choice, i
   if (isWithAgent(delivery)) return "It enters when the tool in use ends.";
   const waitsForTurn = delivery.state === "waiting" && (delivery.waitsBecause?.kind === "working" || delivery.waitsBecause?.kind === "inAnotherTurn");
   const canEnter = isOn && duringWork?.isClosed === false && isOfUser(delivery);
-  return canEnter && waitsForTurn && delivery.images?.length ? "A message with an image waits until the turn ends." : null;
+  if (!canEnter || !waitsForTurn) return null;
+  if (delivery.images?.length) return "A message with an image waits until the turn ends.";
+  return delivery.files?.length ? "A message with a file waits until the turn ends." : null;
 }
 
 // The first message in doubt of a bot that went back to the queue. Only one says what changed.

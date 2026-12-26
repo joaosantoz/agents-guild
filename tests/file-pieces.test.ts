@@ -31,6 +31,9 @@ test("only the names or the paths of the files count as nothing, and any other t
   assert.equal(isOnlyNames("notes.md", ["notes.md"]), true);
   assert.equal(isOnlyNames("/Users/maple/notes.md\rplan.pdf\n", ["notes.md", "plan.pdf"]), true);
   assert.equal(isOnlyNames("file:///home/my%20notes.md", ["my notes.md"]), true);
+  const [short, long] = ["caf\u00e9.md", "cafe\u0301.md"];
+  assert.equal(isOnlyNames(short, [long]), true);
+  assert.equal(isOnlyNames(`file:///home/${encodeURIComponent(long)}`, [short]), true);
   assert.equal(isOnlyNames("notes.md is ready", ["notes.md"]), false);
   assert.equal(isOnlyNames("notes.md\nLook at it", ["notes.md"]), false);
   assert.equal(isOnlyNames("", ["notes.md"]), false);

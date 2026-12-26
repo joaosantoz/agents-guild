@@ -21,9 +21,11 @@ import { keptTexts } from "./kept-page.ts";
 import { dropOldDrafts, hasDraft, type LiveOwners } from "./drafts.ts";
 import { useOutside } from "./files/useOutside.ts";
 import FileNote from "./files/FileNote.vue";
+import { anchorOf } from "./files/opening.ts";
 import { provideFiles } from "./files/provided.ts";
 import { provideImages } from "./images/provided.ts";
 import { ignoreRepeat } from "./held-key.ts";
+import type { SentFile } from "./images/sent-files.ts";
 import Icon from "./Icon.vue";
 import { crashNeed, crashesOf, withoutCuts } from "./inbox/crashes.ts";
 import { endedIn } from "./away/model.ts";
@@ -97,7 +99,9 @@ const UsageSection = defineAsyncComponent(() => import("./usage/UsageSection.vue
 const OthersSection = defineAsyncComponent(() => import("./others/OthersSection.vue"));
 const CategoriesDialog = defineAsyncComponent(() => import("./categories/CategoriesDialog.vue"));
 const RoomPanel = defineAsyncComponent(() => import("./rooms/RoomPanel.vue"));
+const SentFilePane = defineAsyncComponent(() => import("./images/SentFilePane.vue"));
 const FilePane = defineAsyncComponent(() => import("./files/FilePane.vue"));
+const DeleteFile = defineAsyncComponent(() => import("./images/DeleteFile.vue"));
 const LargeImage = defineAsyncComponent(() => import("./images/LargeImage.vue"));
 const PictureDialog = defineAsyncComponent(() => import("./files/PictureDialog.vue"));
 const ConversationSection = defineAsyncComponent(() => import("./conversation/ConversationSection.vue"));
@@ -211,10 +215,11 @@ const files = provideFiles(ask, (bot) => bots.value.find(({ id }) => id === bot)
 const sentImages = provideImages(ask);
 const largeImage = computed(() => sentImages.large.value);
 const openedFile = computed(() => files.text.value);
+const openedSentFile = computed(() => files.sentText.value);
 const openedPicture = computed(() => files.picture.value);
 const fileNote = computed(() => files.note.value);
 // A box behind an open window can't be seen, and the terminals are beside the page.
-const noteDialog = computed(() => fileNote.value?.asked.anchor.closest("dialog, .terminals") ?? null);
+const noteDialog = computed(() => (fileNote.value && anchorOf(fileNote.value).closest("dialog, .terminals")) ?? null);
 useOutside(files, (bot) => bots.value.find(({ id }) => id === bot)?.name ?? "this bot");
 
 const openedBot = computed(() => (opened.value?.kind === "bot" ? (bots.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
@@ -226,7 +231,7 @@ const openedName = computed(() => openedBot.value?.name ?? openedRoom.value?.nam
 const ownTerminal = computed(() => rowAt(openedBot.value?.address ?? null));
 // The file covers the terminal or the profile that was open, which comes back when it closes.
 const shownSide = computed<Side>(() => {
-  if (openedFile.value && middle.value.kind === "conversation" && openedName.value !== null) return "file";
+  if ((openedFile.value || openedSentFile.value) && middle.value.kind === "conversation" && openedName.value !== null) return "file";
   if (side.value === "terminal") return terminals.value.length ? "terminal" : null;
   return side.value === "profile" && middle.value.kind === "conversation" && openedName.value !== null ? "profile" : null;
 });
@@ -578,11 +583,12 @@ async function folderChanged(bot: number, text: string): Promise<void> {
 }
 
 async function closeFile(): Promise<void> {
-  const anchor = openedFile.value?.asked.anchor;
+  const sent = openedSentFile.value;
+  const anchor = sent?.anchor ?? openedFile.value?.asked.anchor;
   files.closeText();
   see();
   await nextTick();
-  (anchor?.isConnected ? anchor : pill.value)?.focus({ preventScroll: true });
+  (anchor?.isConnected ? anchor : (imageInPage(sent?.file.id ?? "")?.querySelector("button") ?? pill.value))?.focus({ preventScroll: true });
 }
 
 // A browser that gives no focus to a button that was clicked has none to give back, and leaves it in the closed dialog. It can also say late that the dialog closed, when the user is already in another place.
@@ -606,7 +612,38 @@ function closeImage(): void {
 
 async function removeImage(): Promise<void> {
   const image = await sentImages.remove();
-  if (!image) return;
+  if (image) await focusMessageOf(image);
+}
+
+async function sentFileRemoved(): Promise<void> {
+  const id = openedSentFile.value?.file.id ?? "";
+  files.closeText();
+  see();
+  await focusMessageOf(id);
+}
+
+// From the box of a file that doesn't open.
+const deletedFile = shallowRef<SentFile | null>(null);
+
+function askToDelete(file: SentFile): void {
+  files.forget();
+  deletedFile.value = file;
+}
+
+async function keepFile(): Promise<void> {
+  const id = deletedFile.value?.id ?? "";
+  deletedFile.value = null;
+  await nextTick();
+  if (isFocusLost()) imageInPage(id)?.querySelector("button")?.focus({ preventScroll: true });
+}
+
+async function boxFileRemoved(): Promise<void> {
+  const id = deletedFile.value?.id ?? "";
+  deletedFile.value = null;
+  await focusMessageOf(id);
+}
+
+async function focusMessageOf(image: string): Promise<void> {
   await nextTick();
   const message = imageInPage(image)?.closest<HTMLElement>(".said, .waitingOne");
   if (!message) return;
@@ -875,7 +912,7 @@ onUnmounted(() => {
         </template>
       </div>
       <Teleport v-if="fileNote" :to="noteDialog ?? 'body'" :disabled="!noteDialog">
-        <FileNote :note="fileNote" @again="fileNote && (fileNote.isOutside ? files.openOutside(fileNote.asked) : files.open(fileNote.asked))" @here="fileNote && files.open(fileNote.asked)" @hide="files.hideNote" @leave="files.forget" />
+        <FileNote :note="fileNote" @again="fileNote && 'asked' in fileNote && (fileNote.isOutside ? files.openOutside(fileNote.asked) : files.open(fileNote.asked))" @here="fileNote && 'asked' in fileNote && files.open(fileNote.asked)" @remove="askToDelete" @hide="files.hideNote" @leave="files.forget" />
       </Teleport>
       <div v-if="state" v-show="middle.kind !== 'conversation'" class="page">
         <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :is-connected="isConnected" :is-shown="isShown('inbox')" :inbox="state.inbox" :away="away" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" @read-night="readAway" />
@@ -905,12 +942,14 @@ onUnmounted(() => {
       </aside>
     </Transition>
     <FilePane v-if="shownSide === 'file' && openedFile" :key="openedFile.id" :opened="openedFile" :bots="bots" @again="files.readAgain" @close="closeFile" />
+    <SentFilePane v-if="shownSide === 'file' && openedSentFile" :key="openedSentFile.id" :opened="openedSentFile" @close="closeFile" @removed="sentFileRemoved" />
     <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal">
       <InboxButton v-if="state?.team && isMiddleCovered" :waits="waits" :ended="endedIn(away)" :is-open="false" @open="openInboxFromTerminals" />
     </TerminalGrid>
   </div>
   <CardWindow v-if="known && wantedCard" :team="known" :rooms="rooms" :mark="state?.board ?? null" :wanted="wantedCard" :is-connected="isConnected" :ask="ask" :board-behind="isShown('board') ? project : null" @show-in-board="showOnBoard" @cover="(isOpen) => (isCardOpen = isOpen)" />
   <SpokenItems :inbox="seenInbox ?? null" :team="readyTeam" />
+  <DeleteFile v-if="deletedFile" :file="deletedFile" @removed="boxFileRemoved" @close="keepFile" />
   <LargeImage v-if="largeImage" :large="largeImage" :images="sentImages" @close="closeImage" @remove="removeImage" />
   <PictureDialog v-if="openedPicture" :key="openedPicture.id" :opened="openedPicture" :bots="bots" @close="closePicture" @turn="files.turn" />
   <CategoriesDialog v-if="openedCategories" :key="openedCategories.view.project" :view="openedCategories.view" :changes="known?.categoryChanges ?? []" :now="now" :project="projectNamed(openedCategories.view.project)?.name ?? ''" :bots="notArchived.filter((bot) => bot.project === openedCategories?.view.project)" :is-from-bot="openedCategories.isFromBot" :is-connected="isConnected" :ask="ask" @close="shownCategories = null" />

@@ -3,6 +3,7 @@ import type { SavedImage } from "../../contract/images.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Ask } from "../connection.ts";
 import { type Given, refusedFor, type SaveAnswer, type SavePiece } from "./attached.ts";
+import { type SentText, unseenFileFor } from "./sent-files.ts";
 import { type ReadImage, type RemoveImage, unseenFor } from "./shown.ts";
 
 const pathOf = (id: string) => `/api/team/images/${id}`;
@@ -42,6 +43,28 @@ export function imageRequests(ask: Ask) {
   };
 }
 
+const removeAt = (ask: Ask, pathFor: (id: string) => string): RemoveImage => async (id) => {
+  try {
+    const response = await ask(`${pathFor(id)}/delete`, {});
+    return response.ok ? null : ((await response.json()) as ErrorAnswer).error.message;
+  } catch {
+    return "The server didn't answer. It is safe to try again.";
+  }
+};
+
+export function sentFileRequests(ask: Ask) {
+  const read = async (id: string): Promise<SentText> => {
+    try {
+      const response = await ask(filePathOf(id));
+      if (response.ok) return { kind: "text", text: await response.text() };
+      return { kind: unseenFileFor(((await response.json()) as ErrorAnswer).error.code) };
+    } catch {
+      return { kind: "unreadable" };
+    }
+  };
+  return { read, remove: removeAt(ask, filePathOf) };
+}
+
 // The images that a message already has.
 export function sentImageRequests(ask: Ask) {
   const read = async (id: string): Promise<ReadImage<Blob>> => {
@@ -53,13 +76,5 @@ export function sentImageRequests(ask: Ask) {
       return { kind: "unreadable" };
     }
   };
-  const remove: RemoveImage = async (id) => {
-    try {
-      const response = await ask(`${pathOf(id)}/delete`, {});
-      return response.ok ? null : ((await response.json()) as ErrorAnswer).error.message;
-    } catch {
-      return "The server didn't answer. It is safe to try again.";
-    }
-  };
-  return { read, remove };
+  return { read, remove: removeAt(ask, pathOf) };
 }
