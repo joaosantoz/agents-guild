@@ -508,7 +508,8 @@ stateDiagram-v2
   closing --> failed: still open after 30 s
   opening --> done: the agent is ready or asks something
   opening --> failed: not ready after 90 s, or it ended
-  waiting --> cancelled: by the user, by another choice, or by a restored copy
+  waiting --> cancelled: by the user, by another choice, by a restored copy, or because its bot lost the permission
+  asking --> cancelled: because its bot lost the permission
 ```
 
 Each step is saved in `model_change` before it happens, with at most one open change for each bot. A server that starts again goes on from the saved step. A terminal that this change closed never turns the bot off, as one closed by the user does, also when `hc` closes it after the change gave up.
@@ -530,7 +531,8 @@ The model in use comes from the last answer in the conversation, read together w
 - **The list is written in the adapter,** with full names. With an alias, an answer of another model of the same family would look right. A new model needs a new version of the app.
 - **A smaller window isn't noticed.** All the models in the list are documented with 1 million tokens. If one accepts less because of a setting of the computer, Claude Code compacts a long conversation by itself, and the app doesn't warn.
 - **The first answer after a new model reads the whole conversation without the cache,** [as documented](https://code.claude.com/docs/en/prompt-caching). It can cost more.
-- **No bot can change a model.** The socket of the command has no such action, also for a bot that manages the board.
+- **A bot changes the model of another only with a permission of the user,** and [inside limits](#a-bot-that-changes-the-model-of-another).
+- **Two bots of the same agent that wait for the same model at once share one question.**
 - **Devin and Droid aren't supported,** and the state of their bots says so.
 
 ## Queue of the team
@@ -836,9 +838,43 @@ The server first looks for what prevents the opening, as when the user turns a b
 
 - **Bots can start the same bot 3 times in 1 hour, and one bot can start others 20 times in 24 hours.** The count comes from `bot_order`, so a restart of the server doesn't clear it. The refusal says when another start fits.
 - **Everything that turns one bot on or off goes through one line for each bot.** Of two starts at once, one opens the terminal and the other hears that the bot is on or being opened. A stop that arrives during the opening closes that terminal.
-- **A refused start leaves a waiting [change of model](#model-of-a-bot) as it was.** The refusals of the table and the limits come before the model is asked. If the start is refused after that, the change goes back to waiting, because the user chose it.
+- **A refused start leaves a waiting [change of model](#model-of-a-bot) as it was.** The refusals of the table and the limits come before the model is asked. If the start is refused after that, the change goes back to waiting, because the choice wasn't about this start.
 - **The command waits up to 20 s to say how the bot is.** If the program opened with a question, such as whether to trust the folder, the answer says that the bot waits for the user. The app never answers that question.
 - **`guild bots` says who stopped a bot, why the app turned one off, and which one waits for the user.** The reason of a stop isn't there, because only the user reads it.
+
+### A bot that changes the model of another
+
+A bot with the permission `change models` can choose the model and the effort of another bot of its project:
+
+| Command | Who can run it |
+| --- | --- |
+| `guild models BOT`, with the models that BOT can use, the one in use, and the last change with its result and who asked for it | any bot of the project |
+| `guild model BOT --model MODEL --effort EFFORT --reason "TEXT"` | a bot with the permission |
+| Undo or cancel a change | only the user |
+
+Only a request with the token and the origin of the page gives the permission, `POST /api/board/bots/:id/model-changer`, and the page has no button for it yet. No command gives it, and no other permission includes it. It stays through a restart and an update, leaves with the bot, and a restored copy opens without it.
+
+The change is a row of `model_change` with an author, and from there it goes [the same way as one of the user](#model-of-a-bot). It waits for the same things, asks the model first and keeps the messages. The command ends when the change is saved, so the bot reads the result later with `guild models`. A bot can't accept to stop a work in the background, so its change always waits for that work to end.
+
+One transaction reads the session of the author, the permission, the project, the open change, the last choice and the limits, and saves the change. These are refused:
+
+| Case | Until when |
+| --- | --- |
+| The bot itself, or one of another project | always |
+| A model or an effort that isn't in the list. The refusal brings the list | always |
+| A change of the user waits, or one of another bot | that change ends |
+| The user made the last choice, or the bot answers with a model that was chosen in its terminal | the command has `--replaces-user` |
+| The last choice is an undo of the user | 24 hours after the undo, for every bot, also with `--replaces-user` |
+| Bots asked for 2 changes of the same bot in 1 hour, or this bot asked for 10 in 1 hour | the hour in the refusal |
+
+- **A new change of the same author replaces its own that still waits,** also with the model that the bot uses now. One of the user replaces any that waits.
+- **If the user changes the model in the terminal while the change of a bot waits,** that change is cancelled after the bot answers with the new model.
+- **The app can't always see a choice made in the terminal.** It compares the last answer with the choice that it knows. When nobody chose a model in the app, it can't tell the choice of the user from the default of the agent, and a bot can replace it without the option.
+- **A choice of the user counts also when it failed or was refused,** but not when it was cancelled. A change of a bot counts as the last choice only when it was done.
+- **The limits count the saved rows,** also the refused and the cancelled ones, because each can spend a question to the model. The user has no limit, and the changes of the user don't count.
+- **When the permission is taken back,** the changes of that bot in `waiting` and `asking` are cancelled. One that is closing the terminal goes on, and is cancelled if it would wait again.
+- **The reason is required** and has up to 500 characters. It becomes one line, without the characters that can't be seen, and only the page receives it. `guild models` leaves it out, because the changed bot can run that command too.
+- **The state of the bot brings `by` in its change,** with the author, the reason and `replacesUser`. When this is true, the choice of the user is in `from`. `heldUntilMilliseconds` is the end of the 24 hours after an undo.
 
 ### How the app answers a permission
 
@@ -1331,7 +1367,7 @@ Every change says the `version` of the card that it read, except a comment and a
 | Take back an approval | the user. A bot with `manage the board` takes back only the ones that bots gave |
 | Create, rename or remove an epic, put a card in one or take it out | the user, and a bot with `manage the board` |
 | Start a card | the user, and a bot with `start cards`, within [its limits](#a-bot-that-starts-cards) |
-| Fix a card in its place, remove one, or give `manage the board`, `start cards`, `start and stop bots`, `organize the team` or `record approvals` | only the user |
+| Fix a card in its place, remove one, or give `manage the board`, `start cards`, `start and stop bots`, `organize the team`, `change models` or `record approvals` | only the user |
 | Save or remove [the Check of a card](#the-check-of-a-card), or move a card that has one to Done | only the user |
 | Change [the cards that a card waits for](#cards-that-wait-for-others), or confirm the Done of a bot | only the user |
 
@@ -1455,7 +1491,7 @@ The limits come from the saved runs, so a restart changes nothing. If the clock 
 
 **A card that [waits for others](#cards-that-wait-for-others) can be started too.** It stays in its column, and the run keeps which bot started it. When the other cards are done, the server reads the permission, the approval, the limits and the place of the card again, without counting this run. If one of them would refuse the start now, or if the title, the details or "done when" changed after the start, the run is cancelled and its reason says why. The Check isn't read again, because only the user changes it. The user's own start doesn't have this second reading.
 
-**The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card, or that the card was removed. The text that the other bot wrote stays on the card, except what a card [waits for](#the-result-of-a-run): the message has its first 200 characters, in one line, between quotes and with the name of the bot that wrote them. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled.
+**The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card, or that the card was removed. The text that the other bot wrote stays on the card, except what a card [waits for](#the-result-of-a-run): the message has its first 200 characters, in one line, between quotes and with the name of the bot that wrote them. If the card goes on by itself after another card, the message says so. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled.
 
 The history of the card and its work bring which bot started the run, and `guild board show` prints it.
 
@@ -1498,7 +1534,7 @@ The result is saved in `card_result` and waits for the end of the turn that has 
 | Result | With the card in Doing | With the card in another column, or removed |
 | --- | --- | --- |
 | `done` | the run ends and the app moves the card to the end of Done | the run ends |
-| `waiting` | the run ends, and who can start cards starts it again | the run ends |
+| `waiting` | the run ends, and who can start cards starts it again. With another card, [it goes on by itself](#a-result-that-waits-for-another-card) | the run ends |
 | `not finished` | the run ends | the run ends |
 | `needs user` | the run stays open and [the Inbox](#lines-of-the-inbox) shows the text | the run ends as `not finished` |
 
@@ -1614,7 +1650,7 @@ The command runs in the folder of the bot, or in [a worktree](#a-check-in-a-work
 
 A card can have a list of up to 20 cards of its project that it waits for. If the user starts it while one of them is missing, it starts by itself when all of them are done. The user changes the list and confirms a Done in the open card.
 
-Only the user writes the list. Its routes, `waits/add` and `waits/remove` under `/api/board/:project/cards/:number`, need the token and the origin of the page, and `guild board` has no action for it. A change carries the version of the card that waits and raises it.
+Only the user writes the list, with one exception: [a bot whose result waits for another card](#a-result-that-waits-for-another-card) adds that card to the list of its own card. It never takes a card out. The routes of the user, `waits/add` and `waits/remove` under `/api/board/:project/cards/:number`, need the token and the origin of the page, and `guild board` has no action for it. A change carries the version of the card that waits and raises it.
 
 Each change is a row of `card_wait_change`, which also gives its line in the history. The view `card_wait` has the present list, in the order in which the cards were added.
 
@@ -1654,6 +1690,19 @@ The bot receives the text that the user saw at Start. If the title, the details 
 | a copy of the team is restored | the run is cancelled, as every open run |
 
 **A card that can't start never undoes the Done of the other.** Each one has a savepoint. After an error, only its own changes are undone, its run ends and the Inbox has a line.
+
+### A result that waits for another card
+
+`waiting "WHY" --card OTHER` ends the run, and the app starts the card again when OTHER is done. It uses the list and the wait of [the cards that wait for others](#cards-that-wait-for-others), so every other card of the list has to be done too.
+
+The command is refused at once if OTHER is the same card, isn't on the board of the project, is already done, waits for this card, or doesn't fit in the list. The transaction that ends the run reads the rules of the list again. It then adds OTHER to the list, unless it is there, and saves a new run with a row in `run_wait`. If OTHER was done between the command and the end of the turn, the new run goes at once.
+
+- **`continues` points from the new run to the one that waited.** Both have the same starter. If that is a bot, the new run counts in its starts of the day and in its open cards. If it is the user, the new run isn't a new start of the user, and the counts of failures and waits in a row go on.
+- **The fifth wait in a row makes no new run,** and neither does the wait of a card that left Doing.
+- **A wait that can't begin ends the new run as `interrupted`,** with the reason on the card and a line in the Inbox. The reason is a rule of the list, a card without approval, changed after it or given to another bot, or a starter that can't start the card anymore. [An approval that a bot recorded](#an-approval-that-a-bot-records) counts here as in any start: one that waits for the user is no approval, and the bot that recorded it can't be the starter.
+- **The new run gets the texts that the card has at the end of the turn.** To send a later change, somebody has to start the card again.
+- A card that the user fixed in Doing stays fixed when it goes on.
+- Adding OTHER to the list isn't a change of the card after its approval, and the Check stays confirmed.
 
 ### When a Check runs
 
@@ -1928,6 +1977,7 @@ erDiagram
   BOT ||--o| SAID : "said last in"
   BOT |o--o{ SAID : "is the author in"
   BOT ||--o{ MODEL_CHANGE : "has its model changed by"
+  BOT |o--o{ MODEL_CHANGE : "is the author of"
   MODEL_CHANGE |o--o{ MODEL_CHANGE : undoes
   MODEL_CHANGE |o--o{ SESSION : "closes or opens"
   BOT ||--o{ USAGE_FILE : "spends tokens in"
@@ -1951,6 +2001,8 @@ erDiagram
   CARD_CHANGE |o--o{ CARD_RUN : "comes before the end of"
   CARD_RUN |o--o{ MESSAGE : sends
   CARD_RUN ||--o{ CARD_RESULT : receives
+  CARD_RUN |o--o| CARD_RUN : "waited for another card before"
+  CARD |o--o{ CARD_RESULT : "is waited for in"
   SESSION ||--o{ CARD_RESULT : gives
   DELIVERY |o--o{ CARD_RESULT : "was open for"
   CARD_RESULT |o--o| CARD_RUN : "is the question of"
@@ -2044,7 +2096,10 @@ erDiagram
   MODEL_CHANGE {
     int id PK
     int bot FK
-    text request "of the page, unique"
+    text request "of the page, or made by the server for a bot, unique"
+    int author FK "the bot that asked for it, or null for the user"
+    text author_reason "of that bot, up to 500 characters"
+    int replaces_user "1 if a bot replaced a choice of the user"
     int undoes FK "the change that it undoes"
     text model
     text effort
@@ -2246,6 +2301,7 @@ erDiagram
     int card_version "the one that was started"
     text state
     int is_wait "a not finished that only waits"
+    int continues FK "the run that waited for another card"
     text result_text "written by the bot"
     text reason "written by the app"
     int version
@@ -2308,6 +2364,7 @@ erDiagram
     int delivery FK "open when it was given"
     text kind "done, not finished or needs user"
     int is_wait "a not finished that only waits"
+    int waits_for FK "the card that it waits for"
     text text
     text receipt "unique"
     text worktree "the real path, empty without one"
@@ -2354,7 +2411,7 @@ erDiagram
   }
   PERMISSION {
     int bot PK
-    text name PK "manage the board, start cards, start and stop bots, or organize the team"
+    text name PK "manage the board, start cards, start and stop bots, organize the team, record approvals, or change models"
   }
   BOT_ORDER {
     int id PK

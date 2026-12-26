@@ -29,7 +29,8 @@ export type Deliveries = {
   readonly roomTurns: RoomTurnsStore;
   // Each run tells once, when it ends or needs the user.
   readonly tellStarters: (nowMilliseconds: number) => void;
-  readonly endRun: (run: number, end: RunEnd, nowMilliseconds: number) => void;
+  // Without `isTold`, who calls it tells the starters later in the same transaction.
+  readonly endRun: (run: number, end: RunEnd, nowMilliseconds: number, isTold?: boolean) => void;
   readonly changeAll: (where: string, value: number, decide: Decide, nowMilliseconds: number) => readonly SavedChange[];
   readonly releasePairsOf: (bot: number, nowMilliseconds: number) => void;
   // The bots with a message that waits for this one.
@@ -234,21 +235,22 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
   function tellStarters(nowMilliseconds: number): void {
     all(
-      `select card_run.id, card_run.project, card_run.started_by, ${endedState} as state, card_run.reason, case card_run.is_wait when 1 then card_run.result_text end as waits_for, project.card_prefix, card.number, card.removed_ms, bot.name
+      `select card_run.id, card_run.project, card_run.started_by, ${endedState} as state, card_run.reason, case card_run.is_wait when 1 then card_run.result_text end as waits_for,
+        (select waited.number from card_run as next join card_result on card_result.run = next.continues and card_result.outcome = 'counted' join card as waited on waited.id = card_result.waits_for where next.continues = card_run.id) as goes_on_after, project.card_prefix, card.number, card.removed_ms, bot.name
       from card_run join bot as starter on starter.id = card_run.started_by join bot on bot.id = card_run.bot join card on card.id = card_run.card join project on project.id = card_run.project
       where card_run.started_by <> card_run.bot and card_run.starter_told_ms is null and (card_run.ended_ms is not null or card_run.state = 'needs user') and starter.removed_ms is null and starter.removing_ms is null order by card_run.id`,
     ).forEach((row) => {
-      const end = { key: `${row["card_prefix"]}-${row["number"]}`, isRemoved: row["removed_ms"] !== null, bot: String(row["name"]), state: String(row["state"]), reason: textOrNull(row["reason"]), waitsFor: textOrNull(row["waits_for"]) };
+      const end = { key: `${row["card_prefix"]}-${row["number"]}`, isRemoved: row["removed_ms"] !== null, bot: String(row["name"]), state: String(row["state"]), reason: textOrNull(row["reason"]), waitsFor: textOrNull(row["waits_for"]), goesOnAfter: row["goes_on_after"] === null ? null : `${row["card_prefix"]}-${row["goes_on_after"]}` };
       writeAsApp(Number(row["project"]), Number(row["started_by"]), rules.textOfStartEnd(end, folder), nowMilliseconds);
       write("update card_run set starter_told_ms = ? where id = ?", nowMilliseconds, Number(row["id"]));
     });
   }
 
-  function endRun(run: number, end: RunEnd, nowMilliseconds: number): void {
+  function endRun(run: number, end: RunEnd, nowMilliseconds: number, isTold = true): void {
     endRuns(database, "run", run, end, nowMilliseconds);
     const isTakenBack = end === runStartTakenBack;
     changeAll("delivery.state = 'waiting' and message.run = ?", run, isTakenBack ? rules.startTakenBack : rules.cancelledByUser, nowMilliseconds);
-    tellStarters(nowMilliseconds);
+    if (isTold) tellStarters(nowMilliseconds);
   }
 
   function endLongWait(delivery: number, nowMilliseconds: number): void {

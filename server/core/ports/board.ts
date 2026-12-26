@@ -164,6 +164,8 @@ export interface BoardStore {
   // The permission to start and stop other bots.
   setOperator(bot: number, isOperator: boolean, nowMilliseconds: number): OperatorChange;
   setOrganizer(bot: number, isOrganizer: boolean, nowMilliseconds: number): OperatorChange;
+  // Taking it back cancels the changes of model of that bot that didn't close a terminal yet.
+  setModelChanger(bot: number, isModelChanger: boolean, nowMilliseconds: number): OperatorChange;
   setRecorder(bot: number, isRecorder: boolean, nowMilliseconds: number): OperatorChange;
   setManager(bot: number, isManager: boolean, nowMilliseconds: number): "changed" | "notFound";
 }
