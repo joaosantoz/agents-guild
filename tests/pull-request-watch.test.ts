@@ -106,6 +106,29 @@ test("the first failure is one message, also when others fail later, and a new c
   await look();
   await look();
   assert.deepEqual(messages(), [failedText(), failedText(commit, 3)]);
+  const third = "c".repeat(40);
+  github.put(7, { commit: third, runs: [{ ...failed, id: 5, workflow: 9 }] });
+  await look();
+  assert.deepEqual(messages().slice(2), [failedText(third, 5)]);
+  watch.stop();
+});
+
+test("while a failed check runs again, another one that had failed before says nothing until the end", async (context) => {
+  const { github, tell, begin, messages } = await world(context);
+  const other = { id: 2, workflow: 2, conclusion: "failure" };
+  tell("opened");
+  github.put(7, { runs: [failed, other] });
+  const { watch, looked, look } = begin();
+  watch.start();
+  await looked();
+  github.put(7, { runs: [{ ...running, attempt: 2 }, other] });
+  await look();
+  await look();
+  assert.equal(messages().length, 1);
+  github.put(7, { runs: [{ ...passed, attempt: 2 }, other] });
+  await look();
+  await look();
+  assert.deepEqual(messages().slice(1), [`A check failed in ${link}, in the commit aaaaaaaa:\n- "workflow 2": https://github.com/ana/app/actions/runs/2\n${names}`]);
   watch.stop();
 });
 
