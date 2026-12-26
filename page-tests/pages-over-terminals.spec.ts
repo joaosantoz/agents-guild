@@ -71,6 +71,8 @@ test("a form, the button of the page, and Back also bring back the terminals", a
   await expect(title(page, "Board")).toBeVisible();
   await inBar(page, "Board").click();
   await areBack(page, 2);
+  await inBar(page, "Board").click();
+  await expect(title(page, "Board")).toBeVisible();
   await inBar(page, "Notes").click();
   await expect(title(page, "Notes")).toBeVisible();
   await page.goBack();
