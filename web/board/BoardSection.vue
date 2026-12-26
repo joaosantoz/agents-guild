@@ -7,11 +7,11 @@ import type { Ask } from "../connection.ts";
 import BoardColumns from "./BoardColumns.vue";
 import { byName } from "./epics.ts";
 import { keptTexts } from "../kept-page.ts";
-import { cardName } from "../kept-texts.ts";
+import { cardName, newCardIn, newCardName } from "../kept-texts.ts";
 import UnsentText from "../UnsentText.vue";
 import { type RemovedText, removedTexts } from "./removed-texts.ts";
 import EpicsDialog from "./EpicsDialog.vue";
-import { createBoardModel } from "./model.ts";
+import { createBoardModel, type NewCardTexts } from "./model.ts";
 import NewCardDialog from "./NewCardDialog.vue";
 import { boardRequests } from "./requests.ts";
 
@@ -19,7 +19,14 @@ const { team, project: chosenProject, mark, ask, isShown, wanted } = defineProps
 const emit = defineEmits<{ openCard: [card: { readonly project: number; readonly number: number }] }>();
 
 const requests = boardRequests(ask);
-const model = createBoardModel(requests, () => crypto.randomUUID(), shallowRef);
+const known = computed<TeamView | null>((previous) => (team.kind === "ready" ? team : (previous ?? null)));
+// The board shows a project only after the team was read.
+const newTexts: NewCardTexts = {
+  read: (ofProject) => (known.value ? newCardIn(keptTexts.read(known.value.id, newCardName(ofProject))) : null),
+  keep: (ofProject, text) => known.value && keptTexts.keep(known.value.id, newCardName(ofProject), text),
+  now: Date.now,
+};
+const model = createBoardModel(requests, () => crypto.randomUUID(), shallowRef, undefined, undefined, newTexts);
 const project = computed(() => model.project.value);
 const list = computed(() => model.list.value);
 const epics = computed(() => byName(list.value?.epics ?? []));
@@ -28,7 +35,6 @@ const isListingEpics = ref(false);
 const listProblem = computed(() => model.listProblem.value);
 const moveProblem = computed(() => model.moveProblem.value);
 const isCreating = ref(false);
-const known = computed<TeamView | null>((previous) => (team.kind === "ready" ? team : (previous ?? null)));
 const projects = computed(() => known.value?.projects ?? []);
 
 const bots = computed(() => (known.value?.bots ?? []).filter((bot) => bot.project === project.value));
