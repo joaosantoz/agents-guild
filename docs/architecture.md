@@ -3410,7 +3410,7 @@ An HTML page opens as `file://`. Its requests to the server have the origin `nul
 
 ### Images of a message
 
-The server keeps the images that the user sends to a bot or a room. A message can have five. The page doesn't send them yet.
+The server keeps the images that the user sends to a bot or a room. A message can have five.
 
 | Route | What it does |
 | --- | --- |
@@ -3486,7 +3486,7 @@ Where only one line fits, as in the list, a message with images and no text says
 
 ### Files of a message
 
-A message can also have texts and PDFs, such as a `.md`. The table `image` keeps them without a width, with a name and the ending of their copies. They are saved, copied to each bot, deleted and counted as [the images are](#images-of-a-message), and the limit of five counts both. The page doesn't send them yet.
+A message can also have texts and PDFs, such as a `.md`. The table `image` keeps them without a width, with a name and the ending of their copies. They are saved, copied to each bot, deleted and counted as [the images are](#images-of-a-message), and the limit of five counts both.
 
 | Route | What it does |
 | --- | --- |

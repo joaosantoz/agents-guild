@@ -108,7 +108,7 @@ async function done<Answer>(request: Promise<Sent<Answer>>): Promise<Answer | nu
   return null;
 }
 
-const reply = (message: RoomMessageView) => composer.value?.reply(quotedOf({ message: message.id, from: authorName(message), text: lineOf(message.images?.length ?? 0, message.text) }));
+const reply = (message: RoomMessageView) => composer.value?.reply(quotedOf({ message: message.id, from: authorName(message), text: lineOf({ images: message.images?.length ?? 0, files: message.files?.length ?? 0 }, message.text, message.files?.[0]?.name) }));
 
 async function call(message: RoomMessageView, { bot, name: called, delivery }: RoomCallView): Promise<void> {
   const result = await done(delivery === null ? requests.callOverLimit(message.id, bot) : requests.callAgain(delivery));

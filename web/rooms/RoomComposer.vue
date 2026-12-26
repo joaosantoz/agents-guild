@@ -4,7 +4,8 @@ import type { RoomCallsAnswer } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { keptDraft, notKeptText } from "../drafts.ts";
-import type { Given } from "../images/attached.ts";
+import { type Given, namedIn } from "../images/attached.ts";
+import NotAdded from "../images/NotAdded.vue";
 import { seeingOf } from "../images/seeing.ts";
 import { useImages } from "../images/useImages.ts";
 import type { Quoted } from "../quote.ts";
@@ -123,7 +124,7 @@ async function send(): Promise<void> {
   if (!isConnected || !hasMessage.value || !images.canSend.value || expected?.text !== text) return stopped();
   images.name();
   const message = draft.value;
-  const sent = await place.send({ id: message.id, text: message.text, bots: expected.answer.bots, quoted: message.quote?.message ?? null, ...(message.images.length && { images: message.images.map((image) => image.id) }) });
+  const sent = await place.send({ id: message.id, text: message.text, bots: expected.answer.bots, quoted: message.quote?.message ?? null, ...namedIn(message.images) });
   if (sent.kind === "done") {
     // The answer of a message that was changed or that was already saved changes nothing in the field.
     if (draft.value.id !== message.id) {
@@ -155,8 +156,7 @@ onUnmounted(() => {
     <QuoteLine v-if="draft.quote" :quote="draft.quote" @remove="reply(null)" />
     <p v-if="!isKept" class="details" role="status">{{ notKeptText }}</p>
     <p v-if="problem || notSent" class="problem" role="alert">{{ problem || notSent }}</p>
-    <p v-if="images.problem.value" role="alert" class="problem">{{ images.problem.value }}</p>
-    <p v-if="images.note.value" role="status" class="details">{{ images.note.value }}</p>
+    <NotAdded :images="images" />
     <WriteField ref="field" :value="draft.text" :project="project" :ask="ask" :name="`Message to the ${place.kind}`" :placeholder="isConnected ? `Message the ${place.kind}` : 'Nothing is sent until the connection is back'" :can-send="canSend" :longest="20000" :images="images" @write="write" @send="send" />
     <SavingLine :step="step" :can-try="canSend" @again="send" @to-field="field?.focus()" />
   </form>

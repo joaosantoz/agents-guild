@@ -23,6 +23,7 @@ const emit = defineEmits<{ openCard: [card: Pick<CardLabel, "project" | "number"
 const opens = ({ id, way, others }: Between): boolean => id === found || (way === "From" && others.some(({ target }) => target.delivery !== null && openWaits.has(target.delivery)));
 // The line of the day can be far above a message that was looked for.
 const timeOf = (id: string, atMilliseconds: number): string => (id === found ? stampText(atMilliseconds, noon) : hourText(atMilliseconds));
+const hasPieces = ({ images, files }: Said): boolean => images.length + files.length > 0;
 const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== null;
 </script>
 
@@ -53,9 +54,9 @@ const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== nu
     <AnsweredBox v-else-if="entry.kind === 'answered'" class="entry" :past="entry.past" />
     <article v-else :tabindex="entry.id === found ? -1 : undefined" :class="['entry', 'said', entry.by, { isSameWriter, found: entry.id === found, isNote: !entry.from }]">
       <p v-if="entry.from" :class="entry.by === 'other' ? 'details who' : 'hidden'">{{ entry.from }}</p>
-      <MessageImages v-if="entry.images.length && hasWords(entry)" :images="entry.images" :at-milliseconds="entry.atMilliseconds" :whose="botName" />
+      <MessageImages v-if="hasPieces(entry) && hasWords(entry)" :images="entry.images" :files="entry.files" :at-milliseconds="entry.atMilliseconds" :whose="botName" />
       <div class="beside">
-        <MessageImages v-if="entry.images.length && !hasWords(entry)" :images="entry.images" :at-milliseconds="entry.atMilliseconds" :whose="botName" />
+        <MessageImages v-if="hasPieces(entry) && !hasWords(entry)" :images="entry.images" :files="entry.files" :at-milliseconds="entry.atMilliseconds" :whose="botName" />
         <div v-else class="bubble">
           <QuotedMessage v-if="entry.quote" :quote="entry.quote" @open="(quote) => emit('openQuote', quote)" />
           <FormattedText v-if="entry.isFromBot" :text="entry.text" :bot="bot" :bot-name="entry.from" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" />
@@ -64,7 +65,7 @@ const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== nu
         </div>
         <p v-if="entry.from" class="hour">
           <time :datetime="new Date(entry.atMilliseconds).toISOString()" :title="longText(entry.atMilliseconds)">{{ timeOf(entry.id, entry.atMilliseconds) }}</time>
-          <button v-if="canWrite && entry.message !== null" type="button" class="link" :aria-label="`Reply to ${entry.from}`" @click="emit('reply', { message: entry.message, from: entry.from, text: lineOf(entry.images.length, entry.text) })">Reply</button>
+          <button v-if="canWrite && entry.message !== null" type="button" class="link" :aria-label="`Reply to ${entry.from}`" @click="emit('reply', { message: entry.message, from: entry.from, text: lineOf({ images: entry.images.length, files: entry.files.length }, entry.text, entry.files[0]?.name) })">Reply</button>
         </p>
       </div>
       <p v-if="entry.state" class="details state"><component :is="entry.note ? 'strong' : 'span'">{{ entry.state }}</component></p>

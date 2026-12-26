@@ -54,8 +54,8 @@ const pair = computed(() => heldPairOf(waiting.delivery));
     </BetweenSign>
     <StartedCard v-else-if="started" v-model:is-open="isSignOpen" :card="started" :prefix="prefix" :time="hourText(delivery.createdAtMilliseconds)" :text="waiting.text" :opens="delivery.id === found" @open-card="(card) => emit('openCard', card)" />
     <template v-else>
-      <MessageImages v-if="delivery.images?.length" :images="delivery.images" :at-milliseconds="delivery.createdAtMilliseconds" :whose="delivery.roomName === null ? bot.name : null" />
-      <p v-if="waiting.text || !delivery.images?.length" class="bubble text">{{ waiting.text }}</p>
+      <MessageImages v-if="delivery.images?.length || delivery.files?.length" :images="delivery.images" :files="delivery.files" :at-milliseconds="delivery.createdAtMilliseconds" :whose="delivery.roomName === null ? bot.name : null" />
+      <p v-if="waiting.text || !(delivery.images?.length || delivery.files?.length)" class="bubble text">{{ waiting.text }}</p>
     </template>
     <template v-if="isClosed" />
     <template v-else-if="limited">

@@ -3,6 +3,7 @@ import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { keptDraft, notKeptText } from "../drafts.ts";
+import NotAdded from "../images/NotAdded.vue";
 import { seeingOf } from "../images/seeing.ts";
 import { useImages } from "../images/useImages.ts";
 import type { Given } from "../images/attached.ts";
@@ -105,8 +106,7 @@ function again(event: MouseEvent): void {
   <form class="letter" :aria-label="`Message to ${bot.name}`" @submit.prevent="canSend && send()">
     <QuoteLine v-if="quote" :quote="quote" :is-fixed="isFixed" @remove="reply(null)" />
     <p v-if="!isKept" role="status" class="details">{{ notKeptText }}</p>
-    <p v-if="images.problem.value" role="alert" class="problem">{{ images.problem.value }}</p>
-    <p v-if="images.note.value" role="status" class="details">{{ images.note.value }}</p>
+    <NotAdded :images="images" />
     <WriteField ref="field" :value="draft" :project="project" :ask="ask" :name="`Message to ${bot.name}`" :placeholder="isConnected ? `Message ${bot.name}` : 'Nothing is sent until the connection is back'" :can-send="canSend" :is-fixed="isFixed" :images="images" @write="write" @send="send" />
     <div class="letterState">
       <p role="status" :class="letter.kind === 'refused' ? 'problem' : 'details'"><template v-if="letter.kind === 'refused'">Not sent. </template>{{ letter.kind === "saved" || letter.kind === "unknown" ? "" : letterText(letter) }}</p>

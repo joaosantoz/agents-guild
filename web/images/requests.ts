@@ -1,26 +1,36 @@
+import type { AttachedFile, AttachedFileRefusal } from "../../contract/attached-files.ts";
 import type { SavedImage } from "../../contract/images.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Ask } from "../connection.ts";
-import { refusedFor, type SaveImage } from "./attached.ts";
+import { type Given, refusedFor, type SaveAnswer, type SavePiece } from "./attached.ts";
 import { type ReadImage, type RemoveImage, unseenFor } from "./shown.ts";
 
 const pathOf = (id: string) => `/api/team/images/${id}`;
+const filePathOf = (id: string) => `/api/team/files/${id}`;
+const isImage = "attached_file_is_image" satisfies AttachedFileRefusal;
 
 export function imageRequests(ask: Ask) {
-  const save: SaveImage = async (id, blob) => {
+  const saveIn = async (path: string, given: Given): Promise<SaveAnswer | typeof isImage> => {
     try {
-      const response = await ask(pathOf(id), blob);
-      if (response.ok) return { kind: "saved", image: (await response.json()) as SavedImage };
-      return { kind: "refused", because: refusedFor(((await response.json()) as ErrorAnswer).error.code) };
+      const response = await ask(path, given.blob);
+      if (response.ok) return { kind: "saved", saved: (await response.json()) as SavedImage | AttachedFile };
+      const { code } = ((await response.json()) as ErrorAnswer).error;
+      return code === isImage ? isImage : { kind: "refused", because: refusedFor(code, given) };
     } catch {
       return { kind: "refused", because: "noAnswer" };
     }
+  };
+  const save: SavePiece = async (id, given) => {
+    const answer = given.isFile ? await saveIn(`${filePathOf(id)}?name=${encodeURIComponent(given.name ?? "file")}`, given) : isImage;
+    // The browser doesn't always know that a file is an image. The server does, by its bytes.
+    const last = answer === isImage ? await saveIn(pathOf(id), given) : answer;
+    return last === isImage ? { kind: "refused", because: "notSaved" } : last;
   };
   return {
     save,
     // Only out of a draft: another tab can have sent it, and then the server keeps it with its message. One that stays
     // because of a lost answer has no message, and takes only space.
-    remove: (id: string): void => void ask(`${pathOf(id)}/delete`, { onlyUnsent: true }).catch(() => undefined),
+    remove: (id: string, isFile: boolean): void => void ask(`${(isFile ? filePathOf : pathOf)(id)}/delete`, { onlyUnsent: true }).catch(() => undefined),
     read: async (id: string): Promise<Blob | null> => {
       try {
         const response = await ask(pathOf(id));

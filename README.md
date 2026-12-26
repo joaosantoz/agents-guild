@@ -375,13 +375,13 @@ When a text of a card names another card by its key, such as `WEB-12`, a click o
 
 When a message to a bot or to a room names a card by its key, the bot that has to answer also receives the title that the card has at that moment. The first 10 cards of its project count.
 
-A message to a bot, a room or a thread can have up to 5 images, with or without text. Paste an image in the field, drop a file on the conversation, or use the `Add images` button. An image is a PNG, JPEG, GIF or WebP of up to 10 MB and 50 million points, and the server looks at its bytes, so a wrong ending in the name doesn't pass. The images stay in the field after a reload, until you send or remove them. If the clipboard also has text, only the text is pasted.
+A message to a bot, a room or a thread can have up to 5 files, with or without text: images, texts such as `.md`, `.txt`, `.csv` and code, and PDF. Paste a file in the field, drop it on the conversation, or use the `Add files` button. An image is a PNG, JPEG, GIF or WebP of up to 10 MB and 50 million points. A text can have up to 1 MB, in UTF-8, and a PDF up to 10 MB. The server looks at the bytes, so a wrong ending in the name doesn't pass. The files stay in the field after a reload, until you send or remove them. If the clipboard also has text, only the text is pasted, unless it is just the name or the path of the files.
 
-After you send them, the images are above the text of the message. A GIF doesn't move there. Click an image to open it large, with `Previous`, `Next` and `Real size`. `Delete…` asks first, then deletes the file from this computer. The message stays, with `Image deleted` in place of the image.
+After you send them, the files are above the text of the message, in their order. A text or a PDF is a small box with its name, its kind and its size. A GIF doesn't move there. Click an image to open it large, with `Previous`, `Next` and `Real size`. `Delete…` asks first, then deletes the file from this computer. The message stays, with `Image deleted` in place of the image.
 
 The profile of a bot or a room shows how many images it has and their size. They stay on this computer until you delete them or remove the bot or the room, and the question before removing says how many go with it. The daily copy doesn't have them.
 
-Claude Code and [Droid](#droid-in-a-team) open the images. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
+Only Claude Code opens texts and PDF. Claude Code and [Droid](#droid-in-a-team) open the images. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
 
 When you write to a bot or to a room, type `#` to choose a card or a room of the project. Go on with part of the title, the key or the name of the room, choose with the arrows, and press Enter. The field gets the key of the card, such as `WEB-12`, or the name of the room, such as `#design`. Esc closes the list and keeps what you typed. The list has the open cards and up to 50 done cards.
 
