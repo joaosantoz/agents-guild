@@ -32,7 +32,7 @@ export type CallLine = { readonly text: string; readonly action: "callAgain" | "
 export function callLine(call: RoomCallView, limit?: string): CallLine {
   if (limit) return { text: limit, action: null };
   if (call.kind === "over the limit" && call.delivery === null) return { text: `${call.name} wasn't called: the bots called each other too many times in a row.`, action: "call" };
-  if (call.state === "interrupted" && call.reason === stoppedByUser) return { text: `${call.name}: You stopped it.`, action: null };
+  if (call.state === "interrupted" && call.reason === stoppedByUser) return { text: `${call.name}: you stopped it.`, action: null };
   const why = quoted(call);
   const state = call.state === null ? "called" : states[call.state];
   return { text: why === null ? `${call.name}: ${state}.` : `${call.name}: ${state} (${why}).`, action: call.state === "failed" ? "callAgain" : null };
