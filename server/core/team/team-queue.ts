@@ -145,7 +145,7 @@ function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Deliver
     id, message, author: authorOf(listed), roomName, text, ...(images && { images }), createdAtMilliseconds,
     state: openStateOf(state),
     waitsBecause,
-    reason: reason && [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": "),
+    reason: reason && reason.kind !== "goesOnAfterCrash" ? [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": ") : null,
     tries: retries.tries,
     nextTryAtMilliseconds: retries.nextAtMilliseconds,
     waysOut,
