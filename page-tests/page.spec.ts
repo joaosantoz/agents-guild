@@ -255,7 +255,7 @@ test("a Check that needs the user is in the Inbox, in the column and in the card
   await expect(work).toContainText("The button is blue now");
   await expect(work.getByRole("heading", { name: "Work" })).toBeFocused();
   await expect(work.getByText("1 test failed: <b>blue</b>")).toBeVisible();
-  await card.getByRole("button", { name: "Close" }).click();
+  await card.getByRole("button", { name: "Open in Board" }).click();
   await expect(page.getByRole("region", { name: "Doing", exact: true }).getByRole("button", { name: /Paint the button/ })).toContainText("Check failed");
 });
 

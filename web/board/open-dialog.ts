@@ -17,3 +17,14 @@ export async function closeOpenCard(): Promise<boolean> {
   await closed;
   return true;
 }
+
+// A card is drawn again when the user comes back to it, so its link is found by its text and by how many equal ones are before it.
+const linksIn = (dialog: Element, text: string): readonly HTMLElement[] => [...dialog.querySelectorAll<HTMLElement>(".mention, button")].filter(({ textContent }) => textContent.trim() === text);
+
+export function placeOfLink(dialog: Element | null, link: Element | null): { readonly text: string; readonly at: number } | null {
+  const text = link?.textContent.trim() ?? "";
+  const at = dialog && text ? linksIn(dialog, text).findIndex((one) => one === link) : -1;
+  return at < 0 ? null : { text, at };
+}
+
+export const linkAt = (dialog: Element | null, place: ReturnType<typeof placeOfLink>): HTMLElement | null => (dialog && place ? (linksIn(dialog, place.text)[place.at] ?? null) : null);

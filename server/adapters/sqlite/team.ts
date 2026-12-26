@@ -85,6 +85,8 @@ export type OpenTeam = {
   readonly images: ImageStore;
   // The real path of the private folder of their files.
   readonly imagesFolder: string;
+  // Each bot has a folder here, by its number, with the images that it received.
+  readonly botImagesFolder: string;
   readonly search: SearchStore;
   readonly usage: UsageStore;
   readonly models: ModelStore;
@@ -171,7 +173,7 @@ function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: numb
     database.prepare("update delivery set state = 'cancelled', reason = 'restored from a copy, may have been sent', ended_ms = ? where state = 'waiting' or (ended_ms is null and message in (select id from message where run is not null))").run(nowMilliseconds);
     database.exec("update delivery set state = 'unconfirmed', reason = 'restored from a copy' where state = 'sending'");
     database.prepare("update session set ended_ms = ? where ended_ms is null").run(nowMilliseconds);
-    database.exec("delete from permission where name in ('start cards', 'start and stop bots')");
+    database.exec("delete from permission where name in ('start cards', 'start and stop bots', 'organize the team')");
     database.prepare("update card_run set starter_told_ms = ? where started_by <> bot and starter_told_ms is null").run(nowMilliseconds);
     cancelModelChanges(database, nowMilliseconds);
     forgetSaid(database);
@@ -212,6 +214,8 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
   preparePrivateFolder(folder);
   const images = join(folder, "images", "saved");
   preparePrivateFolder(images);
+  const botImages = join(folder, "images", "bots");
+  preparePrivateFolder(botImages);
   const owner = becomeOwner(join(folder, "owner.db"));
   try {
     const { database, copies } = await openOwned(folder, now, migrations, rules);
@@ -221,7 +225,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       lastCopy = copy.catch(() => undefined);
       return copy;
     };
-    const deliveries = createDeliveries(database, rules, folder);
+    const deliveries = createDeliveries(database, rules, folder, realpathSync.native(join(folder, "images")));
     const search = createSearchStore(database, folder);
     const board = createBoardStore(database, deliveries, rules.runs);
     return {
@@ -246,6 +250,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       inbox: createInboxStore(database, rules.longestWaitMilliseconds),
       images: createImageStore(database),
       imagesFolder: realpathSync.native(images),
+      botImagesFolder: realpathSync.native(botImages),
       search,
       usage: createUsageStore(database),
       models: createModelStore(database),

@@ -1,5 +1,6 @@
 import type { Work } from "./background.ts";
 import type { DeliveryState } from "./deliveries.ts";
+import type { ShownImage } from "./images.ts";
 import type { ShownQuote } from "./quotes.ts";
 import type { Room } from "./rooms.ts";
 
@@ -22,6 +23,7 @@ export type SavedRoomLine = {
   readonly author: { readonly kind: "user" | "app"; readonly name: null } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
   readonly text: string;
   readonly quote: ShownQuote | null;
+  readonly images?: readonly ShownImage[];
   readonly isContinuation: boolean;
   readonly isLastContinuation: boolean;
   readonly calls: readonly RoomCallState[];

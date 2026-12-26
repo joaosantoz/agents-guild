@@ -9,8 +9,8 @@ import { mostFailuresInRow } from "./obstacles.ts";
 import { failedTurnsInRow, type WaitReason, whyEachWaits } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
 import { sightNow, type SightOptions } from "./seen.ts";
-import { problemWithReply } from "./quote-text.ts";
-import { problemWithText } from "./text.ts";
+import type { ShownImage } from "../ports/images.ts";
+import type { ImageRules } from "./images-text.ts";
 import { hourOf } from "./usage-limits.ts";
 
 const mostListed = 20;
@@ -19,6 +19,7 @@ const keysSavedEvery = 1000;
 const longestRefusal = 30_000;
 
 export type TeamQueueOptions = {
+  readonly images: ImageRules;
   readonly sight: SightOptions;
   readonly sessions: Pick<SessionStore, "bots" | "bot" | "saveBox" | "saveKeys">;
   readonly queue: Pick<QueueStore, "busy" | "limits" | "botOf" | "line" | "listed" | "waitingOf" | "paused" | "pause" | "endPause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
@@ -48,6 +49,7 @@ export type OpenDelivery = {
   readonly author: { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
   readonly roomName: string | null;
   readonly text: string;
+  readonly images?: readonly ShownImage[];
   readonly createdAtMilliseconds: number;
   readonly state: "waiting" | "sending" | "arrived" | "unconfirmed";
   readonly waitsBecause: WaitReason | null;
@@ -130,14 +132,14 @@ function limitOf(delivery: Delivery, { limit: ofAgent }: Line, waitsBecause: Wai
 }
 
 function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Delivery) => WaitReason | null, isWorking: boolean, now: number): OpenDelivery {
-  const { delivery, message, roomName, text, createdAtMilliseconds, cardOfOpenRun } = listed;
+  const { delivery, message, roomName, text, images, createdAtMilliseconds, cardOfOpenRun } = listed;
   const { id, state, reason, retries } = delivery;
   const waitsBecause = whyWaits(delivery);
   const limit = limitOf(delivery, line, waitsBecause, isWorking, now);
   const waysOut = waysOutOf(delivery, line, waitsBecause);
   const canCancel = waysOut.includes("cancel") || waysOut.includes("giveUp");
   return {
-    id, message, author: authorOf(listed), roomName, text, createdAtMilliseconds,
+    id, message, author: authorOf(listed), roomName, text, ...(images && { images }), createdAtMilliseconds,
     state: openStateOf(state),
     waitsBecause,
     reason: reason && [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": "),
@@ -171,7 +173,7 @@ export function limitOfAgent(agent: string, saved: AgentLimit | null, waiting: r
 const signatureOf = ({ session, isLive, status, statusChangedAtMilliseconds, turn, foregroundProgram, endsWithProgram }: Terminal) =>
   JSON.stringify([formatAddress(session.address), session.createdAtMilliseconds, isLive, status?.state, statusChangedAtMilliseconds, turn, foregroundProgram, endsWithProgram]);
 
-export function createTeamQueue({ sight, sessions, queue, delivering, terminals, release, onChange, now, newRun, after }: TeamQueueOptions): TeamQueue {
+export function createTeamQueue({ sight, sessions, queue, delivering, terminals, release, onChange, now, newRun, after, images }: TeamQueueOptions): TeamQueue {
   const run = newRun();
   const emptied = new Map<number, number>();
   let signatures: ReadonlyMap<string, string> = new Map();
@@ -270,8 +272,8 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     },
 
     write: telling((message) => {
-      const problem = problemWithText(message.text) ?? (message.quoted ? problemWithReply(message.text) : null);
-      return problem ? { kind: "invalidText", problem } : queue.saveUserMessage(message, now());
+      const problem = images.problemWith(message);
+      return problem ? { kind: "invalidText", problem } : queue.saveUserMessage({ ...message, seenBy: images.seenBy }, now());
     }),
 
     cancel: telling((delivery) => apply(delivery, { kind: "cancelled", by: "user" }) !== null),

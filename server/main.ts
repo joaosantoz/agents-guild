@@ -50,6 +50,7 @@ import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
 import { createConversation } from "./core/team/conversation.ts";
 import { createOpenFile, longestPicture } from "./core/team/files.ts";
 import { createImages } from "./core/team/images.ts";
+import { createImageRules, type ImageRules } from "./core/team/images-text.ts";
 import { createRoomMessages } from "./core/team/room-messages.ts";
 import { createRoomLoop, type RoomLoop } from "./core/team/room-loop.ts";
 import { announcedRooms, createRoomsPage } from "./core/team/rooms-page.ts";
@@ -96,7 +97,7 @@ import { createCheckRuns, type CheckRuns } from "./core/team/check-runs.ts";
 import { checkRoutes } from "./http/checks.ts";
 import { waitRoutes } from "./http/waits.ts";
 import { boardRoutes } from "./http/board.ts";
-import { botOperatorRoutes, botPermissionRoutes, botStartRoutes } from "./http/bot-starts.ts";
+import { botOperatorRoutes, botOrganizerRoutes, botPermissionRoutes, botStartRoutes } from "./http/bot-starts.ts";
 import { modelRoutes } from "./http/models.ts";
 import { usageRoute } from "./http/usage.ts";
 import { createClaudeLimits } from "./adapters/claude/limits.ts";
@@ -136,7 +137,8 @@ type TeamParts = {
   readonly onChange: () => void;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly permissions: Permissions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
+type RunningTeam = {  readonly images: ImageRules;
+ readonly permissions: Permissions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const antigravityKinds = ["antigravity", "agy"];
@@ -239,7 +241,8 @@ function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner,
     delivering.look(bot);
     onChange();
   }, onError: (bot, error) => writeLog(`The work in the background of the bot ${bot} isn't known: ${problemOf(error)}`) });
-  const sessions = createSessions({ background, models: team.models, team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, terminals, folders, command: commandFileOf(folder), agents, programs, now: Date.now, newConversation: randomUUID });
+  const images = createImageRules(team.botImagesFolder, [...programs].filter(([, { agent }]) => agent.readsImages).map(([entry]) => entry));
+  const sessions = createSessions({ background, imagesOf: images.folderOf, models: team.models, team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, terminals, folders, command: commandFileOf(folder), agents, programs, now: Date.now, newConversation: randomUUID });
   const create = createBotCreation({ store: team.store, sessions: team.sessions, folders, programs, instructionsOf: (name) => `# ${name}\n\n${commandInstructions(name, commandFileOf(folder))}`, now: Date.now });
   const rooms: RoomLoop = createRoomLoop({
     store: team.roomTurns, isPaused: () => team.queue.paused() !== null, bot: team.sessions.bot, terminals: live, isConnected, isAtRest: background.isAtRest, now: Date.now, after,
@@ -268,7 +271,7 @@ function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner,
     onError: (bot, error) => writeLog(`The queue of the bot ${bot} tries again: ${problemOf(error)}`),
     onChange,
   });
-  const queue = createTeamQueue({ sight, sessions: team.sessions, queue: team.queue, delivering, terminals: live, release: messages.release, onChange, now: Date.now, newRun: () => randomBytes(4).toString("hex"), after });
+  const queue = createTeamQueue({ images, sight, sessions: team.sessions, queue: team.queue, delivering, terminals: live, release: messages.release, onChange, now: Date.now, newRun: () => randomBytes(4).toString("hex"), after });
   const models = createModelChanges({ models: team.models, sessions: team.sessions, live: sessions, programs, background, terminals, listed: live, boxOf: messages.boxOf, now: Date.now, after, onChange, onSettled: delivering.look, onError: (bot, error) => writeLog(`The change of model of the bot ${bot} tries again: ${problemOf(error)}`) });
   const checkRuns = createCheckRuns({ store: team.board, runner: checkRunner, team: teamCommand, worktrees: checkWorktrees, now: Date.now, after, onChange: () => queue.changed(), onError: (error) => writeLog(`A Check of a card had a problem: ${problemOf(error)}`) });
   const limitQuestions = followLimitQuestions({ sight, queue: team.queue, sessions: team.sessions, live: sessions, background, terminals, listed: live, isConnected, now: Date.now, after, onChange, onSettled: delivering.look, onError: (bot, error) => writeLog(`The question about a limit of the bot ${bot} wasn't looked at: ${problemOf(error)}`) });
@@ -284,6 +287,7 @@ function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner,
     onError: (error) => writeLog(`A request for a permission wasn't read: ${codeOf(error) ?? "unknown error"}`),
   });
   return {
+    images,
     permissions,
     limitQuestions,
     rooms,
@@ -292,7 +296,7 @@ function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner,
     background,
     models,
     enterProof: createEnterProof({ sessions: team.sessions, background, now: Date.now, after }),
-    live: createLiveTeam({ background, said, models, permissions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
+    live: createLiveTeam({ background, images, said, models, permissions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, now: Date.now, after }), delivering, queue,
     laterTexts: followLaterTexts({ store: team.laterTexts, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The later texts of the bot ${bot} weren't read: ${problemOf(error)}`) }),
     results: followResults({ store: team.board, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: () => {
       queue.changed();
@@ -407,7 +411,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const usageReader = team && createUsageReader({ store: team.usage, sources: usageSources, now: Date.now, after, onChange: source.changed, onError: (bot, error) => writeLog(`The tokens of ${bot ? `the bot ${bot}` : "the team"} couldn't be read: ${problemOf(error)}`) });
   const usage = team && usageReader && createUsageView({ store: team.usage, reader: usageReader, tells: (agent) => usageSources.has(agent), now: Date.now });
   const files = createFiles();
-  const images = team && createImages({ store: team.images, files: createImageFiles({ folder: team.imagesFolder, files, longest: longestPicture }), now: Date.now, onError: (error) => writeLog(`An image of a message had a problem: ${codeOf(error) ?? "unknown error"}`) });
+  const images = team && createImages({ store: team.images, files: createImageFiles({ folder: team.imagesFolder, ofBots: team.botImagesFolder, files, longest: longestPicture }), now: Date.now, onError: (error) => writeLog(`An image of a message had a problem: ${codeOf(error) ?? "unknown error"}`) });
   await images?.start();
   const search = team && createSearch({ store: team.search, now: Date.now, after, tell: ({ problem }) => writeLog(`The search stopped, and the rest goes on: ${problem}`) });
   const commandSocket =
@@ -437,7 +441,7 @@ async function start(path: string, development: Development | null): Promise<voi
     port: development ? 0 : configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models), ...permissionRoutes(runningTeam.permissions)] : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []), ...(waits ? waitRoutes(waits) : []), ...(boardPage ? [...boardRoutes(boardPage), ...botPermissionRoutes(boardPage), ...botStartRoutes(boardPage), ...botOperatorRoutes(boardPage)] : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []), ...(images ? imageRoutes(images) : []), ...(search ? searchRoutes(search) : []), ...(usage ? [usageRoute(usage)] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models), ...permissionRoutes(runningTeam.permissions)] : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []), ...(waits ? waitRoutes(waits) : []), ...(boardPage ? [...boardRoutes(boardPage), ...botPermissionRoutes(boardPage), ...botStartRoutes(boardPage), ...botOperatorRoutes(boardPage), ...botOrganizerRoutes(boardPage)] : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []), ...(images ? imageRoutes(images) : []), ...(search ? searchRoutes(search) : []), ...(usage ? [usageRoute(usage)] : []), ...(rooms && roomsPage && runningTeam ? roomRoutes(createRoomMessages(rooms, Date.now, runningTeam.images), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {

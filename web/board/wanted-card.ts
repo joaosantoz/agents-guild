@@ -1,0 +1,1 @@
+export type WantedCard = { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly opener: Element | null; readonly isLast: () => boolean };

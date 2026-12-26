@@ -29,20 +29,22 @@ export function botPermissionRoutes(page: Pick<BoardPage, "permissions">): reado
 
 const operatorAnswers = { changed: { status: 204 }, notFound: botNotFound, botBeingRemoved: refusals.botBeingRemoved } as const satisfies Readonly<Record<string, Answer>>;
 
-export function botOperatorRoutes(page: Pick<BoardPage, "setOperator">): readonly Route[] {
-  return [
-    {
-      method: "POST",
-      pattern: "/api/board/bots/:id/operator",
-      answer: ({ parameters: { id }, body }) => {
-        const bot = Number(id);
-        const { project, isOperator }: Readonly<Record<string, unknown>> = typeof body === "object" && body !== null ? { ...body } : {};
-        if (!isNumber(project) || typeof isOperator !== "boolean") return failures.invalidBody;
-        return isNumber(bot) ? operatorAnswers[page.setOperator(project, bot, isOperator)] : botNotFound;
-      },
+function permissionRoute(action: string, field: string, set: (project: number, bot: number, isGiven: boolean) => keyof typeof operatorAnswers): Route {
+  return {
+    method: "POST",
+    pattern: `/api/board/bots/:id/${action}`,
+    answer: ({ parameters: { id }, body }) => {
+      const bot = Number(id);
+      const { project, [field]: isGiven }: Readonly<Record<string, unknown>> = typeof body === "object" && body !== null ? { ...body } : {};
+      if (!isNumber(project) || typeof isGiven !== "boolean") return failures.invalidBody;
+      return isNumber(bot) ? operatorAnswers[set(project, bot, isGiven)] : botNotFound;
     },
-  ];
+  };
 }
+
+export const botOperatorRoutes = (page: Pick<BoardPage, "setOperator">): readonly Route[] => [permissionRoute("operator", "isOperator", page.setOperator)];
+
+export const botOrganizerRoutes = (page: Pick<BoardPage, "setOrganizer">): readonly Route[] => [permissionRoute("organizer", "isOrganizer", page.setOrganizer)];
 
 // The page asks the user to confirm before it gives the permission.
 export function botStartRoutes(page: Pick<BoardPage, "setStarter">): readonly Route[] {

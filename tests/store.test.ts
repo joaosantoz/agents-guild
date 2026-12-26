@@ -30,7 +30,7 @@ test("a bot is saved in its project, with a name and a folder of its own", async
   const { store, folder, bot } = await place(context);
   store.createProject({ name: "two", cardPrefix: "TWO" });
   assert.deepEqual(store.createBot(bot(), 7), { kind: "created", id: 1 });
-  assert.deepEqual(store.bots(1), [{ id: 1, project: 1, name: "ant", agent: "droid", folder: join(folder, "Ant"), description: "writes the tests", look: { version: 1, class: null, color: null }, isOn: false, createdAtMilliseconds: 7 }]);
+  assert.deepEqual(store.bots(1), [{ id: 1, project: 1, name: "ant", agent: "droid", folder: join(folder, "Ant"), description: "writes the tests", descriptionVersion: 1, look: { version: 1, class: null, color: null }, isOn: false, createdAtMilliseconds: 7 }]);
   assert.deepEqual(store.bots(2), []);
   assert.deepEqual(store.createBot(bot({ folder: join(folder, "Bay") }), 8), { kind: "nameTaken" });
   assert.deepEqual(store.createBot(bot({ name: "bay" }), 8), { kind: "folderTaken" });
@@ -78,11 +78,11 @@ test("a description changes, and has at most 300 characters", async (context) =>
   const longest = "\u{1F600}".repeat(300);
   store.createBot(bot(), 1);
   assert.deepEqual(store.createBot(bot({ name: "bay", folder: join(folder, "Bay"), description: `${longest}x` }), 1), { kind: "descriptionTooLong" });
-  assert.equal(store.describeBot(1, longest), "described");
-  assert.equal(store.describeBot(1, `${longest}x`), "descriptionTooLong");
+  assert.equal(store.describeBot(1, longest, null, 1), "described");
+  assert.equal(store.describeBot(1, `${longest}x`, null, 1), "descriptionTooLong");
   assert.equal(store.bots(1)[0]?.description, longest);
   store.removeBot(1, 9);
-  assert.equal(store.describeBot(1, "other"), "notFound");
+  assert.equal(store.describeBot(1, "other", null, 1), "notFound");
 });
 
 const delivery = (state: string) => `

@@ -2,12 +2,14 @@ import { formatAddress, parseAddress } from "../ports/address.ts";
 import type { SessionStore } from "../ports/sessions.ts";
 import type { CategoryStore } from "../ports/categories.ts";
 import type { Bot, Project, Store } from "../ports/store.ts";
+import type { DescribeAsBot, DescribedAsBot, DescriptionChange, Undone } from "../ports/team-changes.ts";
 import type { Terminal } from "../ports/terminals.ts";
 import type { createBotCreation } from "./bots.ts";
 import type { BackgroundFollower, BackgroundView } from "./background.ts";
 import { turnOfBot, type TurnView } from "./bot-turn.ts";
 import { type CommandView, commandViewOf } from "./command-text.ts";
 import { type BotState, isSameTerminal } from "./rules.ts";
+import type { ImageRules, ImagesView } from "./images-text.ts";
 import type { ModelChanges, ModelView } from "./model-changes.ts";
 import type { Permissions, PermissionsView } from "./permissions.ts";
 import type { SaidByBots, SaidView } from "./said.ts";
@@ -16,7 +18,7 @@ import type { Sessions } from "./sessions.ts";
 const lookInterval = 5000;
 
 export type LiveTeamOptions = {
-  readonly store: Pick<Store, keyof CategoryStore | "projects" | "bots" | "createProject" | "renameBot" | "describeBot" | "chooseLook">;
+  readonly store: Pick<Store, keyof CategoryStore | "projects" | "bots" | "createProject" | "renameBot" | "describeBot" | "describeAsBot" | "descriptionChanges" | "undoChange" | "chooseLook">;
   readonly sessionStore: Pick<SessionStore, "bots" | "bot" | "keepOff" | "ordersOf">;
   readonly sessions: Sessions;
   // The whole path of the command "guild".
@@ -25,14 +27,16 @@ export type LiveTeamOptions = {
   readonly said: Pick<SaidByBots, "viewOf" | "see">;
   readonly models: ModelChanges;
   readonly permissions: Pick<Permissions, "viewOf">;
+  readonly images: Pick<ImageRules, "viewOf">;
   readonly create: ReturnType<typeof createBotCreation>;
   readonly terminals: () => readonly Terminal[];
   readonly onChange: () => void;
   readonly onBot?: (id: number) => void;
+  readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
 };
 
-export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description" | "look"> & SaidView & { readonly turn: TurnView; readonly state: BotState; readonly address: string | null; readonly canChooseConversation: boolean; readonly permissions: PermissionsView; readonly background: BackgroundView; readonly model: ModelView; readonly command: CommandView | null; readonly oldTerminal: (LeftOver & { readonly restoredAtMilliseconds: number }) | null };
+export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description" | "descriptionVersion" | "look"> & SaidView & { readonly descriptionChange: Omit<DescriptionChange, "bot"> | null; readonly turn: TurnView; readonly state: BotState; readonly address: string | null; readonly canChooseConversation: boolean; readonly permissions: PermissionsView; readonly background: BackgroundView; readonly model: ModelView; readonly images: ImagesView; readonly command: CommandView | null; readonly oldTerminal: (LeftOver & { readonly restoredAtMilliseconds: number }) | null };
 
 export type LeftOver = { readonly address: string; readonly createdAtMilliseconds: number };
 
@@ -44,7 +48,9 @@ export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "startAsBot" | 
   readonly createProject: Store["createProject"];
   readonly create: LiveTeamOptions["create"];
   readonly rename: Store["renameBot"];
-  readonly describe: Store["describeBot"];
+  readonly describe: (bot: number, description: string, version: number | null) => ReturnType<Store["describeBot"]>;
+  readonly describeAsBot: (request: DescribeAsBot) => DescribedAsBot;
+  readonly undoChange: (change: number, version: number) => Undone;
   readonly chooseLook: Store["chooseLook"];
   readonly see: (bot: number, answerAtMilliseconds: number) => "seen" | "notFound";
   readonly closeLeftOver: (terminal: LeftOver) => Promise<"closed" | "notLeftOver">;
@@ -53,7 +59,7 @@ export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "startAsBot" | 
   readonly stop: () => void;
 };
 
-export function createLiveTeam({ store, sessionStore, sessions, command, background, said, models, permissions, create, terminals, onChange, onBot, after }: LiveTeamOptions): LiveTeam {
+export function createLiveTeam({ store, sessionStore, sessions, command, background, said, models, permissions, images, create, terminals, onChange, onBot, now, after }: LiveTeamOptions): LiveTeam {
   const looking = new Set<number>();
   let cancel: (() => void) | null = null;
 
@@ -107,13 +113,13 @@ export function createLiveTeam({ store, sessionStore, sessions, command, backgro
     return { lastMessage: lastMessage && author?.kind === "bot" ? { ...lastMessage, author: { ...author, name: names.get(author.bot) ?? author.name } } : lastMessage, unseenAnswer };
   }
 
-  function viewOf({ id, project, name, agent, folder, description, look: savedLook }: Bot, names: ReadonlyMap<number, string>): readonly LiveBot[] {
+  function viewOf({ id, project, name, agent, folder, description, descriptionVersion, look: savedLook }: Bot, names: ReadonlyMap<number, string>, changes: ReadonlyMap<number, LiveBot["descriptionChange"]>): readonly LiveBot[] {
     const terminal = terminalOf(id);
     const state = sessions.stateOf(id, terminal);
     const model = models.viewOf(id);
     const open = sessionStore.bot(id)?.session;
     const session = open?.id ?? null;
-    return state && model ? [{ id, project, name, agent, folder, description, look: savedLook, state, address: terminal && formatAddress(terminal.session.address), canChooseConversation: sessions.canChoose(id), background: background.viewOf(id, session), turn: turnOfBot(session !== null, terminal, background.stepOf(id, session)), ...saidBy(id, names), model, permissions: permissions.viewOf(id, session, agent, terminal), command: commandViewOf(open?.command ?? null, name, command), oldTerminal: oldTerminalOf(id) }] : [];
+    return state && model ? [{ id, project, name, agent, folder, description, descriptionVersion, descriptionChange: changes.get(id) ?? null, look: savedLook, state, address: terminal && formatAddress(terminal.session.address), canChooseConversation: sessions.canChoose(id), background: background.viewOf(id, session), turn: turnOfBot(session !== null, terminal, background.stepOf(id, session)), ...saidBy(id, names), model, permissions: permissions.viewOf(id, session, agent, terminal), images: images.viewOf(agent, open ?? null), command: commandViewOf(open?.command ?? null, name, command), oldTerminal: oldTerminalOf(id) }] : [];
   }
 
   return {
@@ -122,13 +128,16 @@ export function createLiveTeam({ store, sessionStore, sessions, command, backgro
     bots: () => {
       const bots = store.projects().flatMap(({ id }) => store.bots(id));
       const names = new Map(bots.map(({ id, name }) => [id, name]));
-      return bots.flatMap((bot) => viewOf(bot, names));
+      const changes = new Map(store.descriptionChanges().map(({ bot, ...change }) => [bot, change]));
+      return bots.flatMap((bot) => viewOf(bot, names, changes));
     },
     leftOver: () => terminals().filter(sessions.isLeftOver).map(({ session: { address, createdAtMilliseconds } }) => ({ address: formatAddress(address), createdAtMilliseconds })),
     createProject: telling(store.createProject),
     create: tellingLater(create),
     rename: telling(store.renameBot),
-    describe: telling(store.describeBot),
+    describe: telling((bot, description, version) => store.describeBot(bot, description, version, now())),
+    describeAsBot: telling((request: DescribeAsBot) => store.describeAsBot(request, now())),
+    undoChange: telling((change: number, version: number) => store.undoChange(change, version, now())),
     chooseLook: telling(store.chooseLook),
     categories: store.categories,
     createCategory: telling(store.createCategory),

@@ -6,6 +6,7 @@ import type { TeamRestores } from "../core/team/restores.ts";
 import type { SentAgain, TeamQueue } from "../core/team/team-queue.ts";
 import { longestLine } from "../core/team/team-file.ts";
 import { failure, failures } from "./answers.ts";
+import { imagesIn, imagesRefused } from "./images.ts";
 import type { Answer, Route } from "./routes.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -25,6 +26,12 @@ const nameTaken = failure(409, "name_taken", "Another bot of this project has th
 const invalidName = failure(400, "invalid_name", "This name can't be used. It can have up to 50 characters, without spaces or signs that a command would read, and it can't be user, app, list or cancel.");
 const nameOfUser = failure(409, "name_of_user", "This is the name that calls you, so a bot can't have it. The name is team.user in the configuration.");
 const descriptionTooLong = failure(400, "description_too_long", "The description has more than 300 characters.");
+const descriptionChanged = failure(409, "description_changed", "The description of this bot changed after the page showed it. Your text wasn't saved.");
+const undoAnswers = {
+  undone: done,
+  notFound: failure(404, "change_not_found", "This change doesn't exist, or its bot was removed."),
+  changed: failure(409, "change_not_newest", "The team changed after the page showed it. Nothing was undone."),
+} as const satisfies Readonly<Record<string, Answer>>;
 const beingRemoved = failure(409, "being_removed", "This bot is being removed.");
 const terminalsUnavailable = failure(503, "terminals_unavailable", "The terminals didn't answer. Look at the state of the bot before you try again.");
 
@@ -113,11 +120,12 @@ function botOf(body: unknown): NewBotRequest | null {
 }
 
 function messageOf(body: unknown): NewMessageRequest | null {
-  const { request, project, to, text, quoted = null } = fieldsOf(body);
-  if (typeof request !== "string" || !uuid.test(request) || !Number.isSafeInteger(project) || typeof text !== "string") return null;
+  const { request, project, to, text, quoted = null, images: givenImages } = fieldsOf(body);
+  const images = imagesIn(givenImages);
+  if (typeof request !== "string" || !uuid.test(request) || !Number.isSafeInteger(project) || typeof text !== "string" || !images) return null;
   if (!Array.isArray(to) || !to.length || to.length > mostReceivers || !to.every((bot) => Number.isSafeInteger(bot))) return null;
   if (quoted !== null && !(Number.isSafeInteger(quoted) && Number(quoted) > 0)) return null;
-  return { request, project: Number(project), to, text, quoted: quoted === null ? null : Number(quoted) };
+  return { request, project: Number(project), to, text, quoted: quoted === null ? null : Number(quoted), images };
 }
 
 function boxOf(body: unknown): EmptyBoxRequest | null {
@@ -130,6 +138,7 @@ function write(queue: TeamQueue, message: NewMessageRequest): Answer {
   if (result.kind === "saved") return { status: 201, body: { message: result.message } satisfies SavedMessageAnswer };
   if (result.kind === "invalidText") return failure(400, "invalid_text", result.problem);
   if (result.kind === "quoteNotFound") return failure(404, "quote_not_found", "The quoted message isn't in the conversation of each of these bots.");
+  if (result.kind === "imageRefused" || result.kind === "imagesNotSeen") return imagesRefused(result);
   return result.kind === "botNotFound" ? failure(404, "bot_not_found", "One of these bots isn't in this project anymore.") : failure(409, "request_reused", "This request was already used for another message.");
 }
 
@@ -302,9 +311,19 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       return name ? { renamed: done, nameTaken, invalidName, nameOfUser, notFound: botNotFound }[team.rename(id, name)] : failures.invalidBody;
     }),
     botRoute("describe", (id, body) => {
-      const { description } = fieldsOf(body);
-      return typeof description === "string" ? { described: done, descriptionTooLong, notFound: botNotFound }[team.describe(id, description)] : failures.invalidBody;
+      const { description, version = null } = fieldsOf(body);
+      if (typeof description !== "string" || (version !== null && !Number.isSafeInteger(version))) return failures.invalidBody;
+      return { described: done, descriptionTooLong, notFound: botNotFound, changed: descriptionChanged }[team.describe(id, description, version === null ? null : Number(version))];
     }),
+    {
+      method: "POST",
+      pattern: "/api/team/changes/:id/undo",
+      answer: ({ parameters: { id = "" }, body }) => {
+        const version = versionIn(body);
+        if (version === null) return failures.invalidBody;
+        return wholeNumber.test(id) ? undoAnswers[team.undoChange(Number(id), version)] : undoAnswers.notFound;
+      },
+    },
     botRoute("look", (id, body) => {
       const request = lookIn(body);
       if (!request) return failures.invalidBody;

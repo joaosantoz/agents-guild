@@ -1,3 +1,4 @@
+import type { BotImages } from "./images.ts";
 import type { BotModel } from "./model.ts";
 import type { ConversationHolder } from "./old-conversations.ts";
 import type { BotPermissions } from "./permission.ts";
@@ -64,6 +65,13 @@ export type BotLookAnswer = { readonly version: number };
 // "inInstructions": its AGENTS.md has the command. "ownOption": the command of the configuration already gives a text to the agent, so the app added none and the bot may not know the command. Its text is the one that the user can give to the bot.
 export type BotCommand = { readonly kind: "given" | "ownOption"; readonly text: string } | { readonly kind: "inInstructions" };
 
+// "before" is the description that the undo brings back. The name is the one of now, or the last one of a removed bot.
+export type BotDescriptionChange = { readonly id: number; readonly author: { readonly bot: number; readonly name: string }; readonly before: string; readonly atMilliseconds: number };
+
+// Without a version, the text replaces any other. With an old one, it is refused with "description_changed".
+export type DescribeBotRequest = { readonly description: string; readonly version?: number };
+export type UndoChangeRequest = { readonly version: number };
+
 export type BotView = {
   readonly id: number;
   readonly project: number;
@@ -71,6 +79,9 @@ export type BotView = {
   readonly agent: string;
   readonly folder: string;
   readonly description: string;
+  readonly descriptionVersion: number;
+  // The newest change that a bot made and the user can undo. A text of the user, or the undo, ends it.
+  readonly descriptionChange: BotDescriptionChange | null;
   readonly look: BotLook;
   readonly state: BotState;
   readonly address: string | null;
@@ -82,6 +93,7 @@ export type BotView = {
   readonly unseenAnswer: UnseenAnswer | null;
   readonly model: BotModel;
   readonly permissions: BotPermissions;
+  readonly images: BotImages;
   // Null when no terminal is open, or when it opened before the app gave this.
   readonly command: BotCommand | null;
   readonly oldTerminal: OldTerminalView | null;

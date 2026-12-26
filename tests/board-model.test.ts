@@ -239,7 +239,7 @@ test("the history says who did what, with the names of the bots", () => {
 test("no screen of the page turns a text into HTML", () => {
   const folder = fileURLToPath(new URL("../web/", import.meta.url));
   const files = readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((file) => /\.(?:vue|ts)$/.test(file));
-  assert.ok(files.includes("board/CardDialog.vue"));
+  assert.ok(files.includes("board/CardDetails.vue"));
   assert.deepEqual(files.filter((file) => /v-html|innerHTML|insertAdjacentHTML|outerHTML/.test(readFileSync(`${folder}${file}`, "utf8"))), []);
 });
 
@@ -465,21 +465,21 @@ test("the labels leave with the keys, and stay when they can't be read", async (
   assert.equal(model.labels.value.size, 0);
 });
 
-test("a card left open comes back with its project and its text, and an answer for the other project changes nothing", async () => {
+test("the text of a card stays while another project is shown, and an answer for the other project changes nothing", async () => {
   const { model, last, sent, shown, calls } = await opened();
   model.writeComment("not sent");
   void model.show(2);
   assert.equal(model.opened.value, null);
   await last("list").answer(done(lines));
   assert.equal(sent("card").length, 1);
-  void model.show(1);
+  void model.follow(1, 1);
   const ofFirst = last("card");
   assert.deepEqual(ofFirst.given, [1, 1]);
   void model.show(2);
   await ofFirst.answer(done<CardAnswer>({ card: card(1), history: [], work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 }));
   await calls.filter(({ name }) => name === "list").at(-2)?.answer(done({ ...lines, doneCount: 9 }));
   assert.deepEqual([model.opened.value, model.list.value], [null, null]);
-  void model.show(1);
+  void model.follow(1, 1);
   await last("card").answer(done<CardAnswer>({ card: card(1), history: [], work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 }));
   assert.deepEqual([shown().number, shown().comment], [1, "not sent"]);
   model.close();
@@ -490,7 +490,7 @@ test("a card left open comes back with its project and its text, and an answer f
   assert.equal(sent("card").length, 3);
 });
 
-test("a card opened by its label takes the place of the one left open in its project", async () => {
+test("a card opened by its label takes the place of the one before", async () => {
   const { model, last, sent, shown } = await opened();
   void model.follow(2, 5);
   await last("card").answer(done<CardAnswer>({ card: card(5, { project: 2 }), history: [], work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 }));
@@ -500,15 +500,14 @@ test("a card opened by its label takes the place of the one left open in its pro
   assert.deepEqual([shown().number, sent("card")], [3, [[1, 1], [2, 5], [1, 3]]]);
 });
 
-test("a label forgets the card left open in its project, so closing the new one leaves the board without a card", async () => {
-  const { model, last } = await opened();
-  void model.show(2);
-  void model.follow(1, 3);
-  await last("card").answer(done<CardAnswer>({ card: card(3), history: [], work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 }));
+test("another card of the same project comes with the present list", async () => {
+  const { model, last, sent } = await opened();
   model.close();
-  void model.show(2);
-  void model.show(1);
-  assert.deepEqual([model.opened.value, last("card").given], [null, [1, 3]]);
+  const before = sent("list").length;
+  void model.follow(1, 3);
+  assert.equal(sent("list").length, before + 1);
+  await last("list").answer(done({ ...lines, doneCount: 9 }));
+  assert.equal(model.list.value?.doneCount, 9);
 });
 
 test("a new card whose epic was removed keeps its texts, loses the epic and says what to do", async () => {

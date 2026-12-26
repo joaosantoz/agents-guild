@@ -22,6 +22,8 @@ export type BotSession = {
   readonly usedAtMilliseconds: number | null;
   // Null in a session from before the app gave it.
   readonly command: ToldCommand | null;
+  // It opened with the rule that lets it open the images of its messages.
+  readonly readsImages: boolean;
 };
 
 export type SessionBot = {
@@ -37,7 +39,7 @@ export type SessionBot = {
   readonly session: BotSession | null;
 };
 
-type OpeningSaved = { readonly command: ToldCommand | null; readonly isNew: boolean };
+type OpeningSaved = { readonly command: ToldCommand | null; readonly isNew: boolean; readonly readsImages?: boolean };
 
 export interface SessionStore {
   bots(): readonly number[];

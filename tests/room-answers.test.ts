@@ -11,6 +11,7 @@ import { answerOf } from "../server/core/team/room-answers.ts";
 import { turnMilliseconds } from "../server/core/team/room-turns.ts";
 import type { Turn } from "../server/core/team/turn.ts";
 import { writeInRoom } from "./room-messages.ts";
+import { createMessageImages } from "../server/adapters/sqlite/message-images.ts";
 import { rowsIn, temporaryFolder, withDatabase, writeIn } from "./team-folders.ts";
 
 const start = 1_000_000;
@@ -49,7 +50,7 @@ async function room(context: TestContext) {
       return received;
     },
     write: (text: string) => writeInRoom(rooms, 1, text, clock.now),
-    writeAs: (bot: number, text: string, depth = 1) => withDatabase(path, (database) => createRoomQueue(database, deliveryRules.rooms, createQuotes(database, deliveryRules)).post({ room: 1, author: { kind: "bot", bot }, text, depth }, clock.now)),
+    writeAs: (bot: number, text: string, depth = 1) => withDatabase(path, (database) => createRoomQueue(database, deliveryRules.rooms, createQuotes(database, deliveryRules), createMessageImages(database, path)).post({ room: 1, author: { kind: "bot", bot }, text, depth }, clock.now)),
     said: () => rows("select author, author_bot, text, depth from message where room is not null order by id"),
     ending: (delivery: number) => rows(`select state, reason, answer from delivery where id = ${delivery}`)[0],
   };
