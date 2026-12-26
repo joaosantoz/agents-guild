@@ -45,6 +45,19 @@ const windows: Readonly<Record<string, (page: Page) => Promise<Opened>>> = {
     await profile(page);
     return { opener: page.getByRole("button", { name: /^Model of maple/ }), dialog: dialogNamed(page, "Model of maple") };
   },
+  "the question to turn off a bot": async (page) => {
+    await profile(page);
+    return { opener: page.getByRole("button", { name: "Turn off maple" }), dialog: dialogNamed(page, /^Turn off maple/) };
+  },
+  "the question to turn off a workspace": async (page) => {
+    const workspace = { name: "orchard", machine: "orchard", template: "small", state: "running", acceptsTasks: true, deletionAtMilliseconds: null, problem: null, mayBeWorking: [] };
+    await page.routeWebSocket(/\/api\/state/, (socket) => {
+      socket.connectToServer().onMessage((text) => socket.send(JSON.stringify({ ...JSON.parse(String(text)), coder: { kind: "ready" }, workspaces: [workspace] })));
+    });
+    await page.reload();
+    await page.getByRole("button", { name: "Other terminals" }).click();
+    return { opener: page.getByRole("button", { name: "Turn off orchard" }), dialog: dialogNamed(page, /^Turn off orchard/) };
+  },
   "the search": async (page) => ({ opener: page.getByRole("button", { name: "Search", exact: true }), dialog: dialogNamed(page, "Search") }),
   "the categories": async (page) => {
     await profile(page);
