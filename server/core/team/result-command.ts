@@ -1,6 +1,6 @@
 import type { BoardStore } from "../ports/board.ts";
 import { receiptStart } from "../ports/conversations.ts";
-import type { ResultKind } from "../ports/results.ts";
+import type { OtherRun, ResultKind } from "../ports/results.ts";
 import { reasonOfText } from "./board-command.ts";
 import type { CheckWorktrees, WorktreeRefusal } from "./check-worktrees.ts";
 import type { AskedWorktree, createResults, ResultRefusal } from "./run-results.ts";
@@ -9,7 +9,12 @@ export type ResultAction = { readonly kind: "giveResult"; readonly card: string;
 
 export type ResultAnswer = { readonly kind: "resultSaved"; readonly receipt: string } | { readonly kind: "refused"; readonly reason: string };
 
-// The reason never says the number of a run, because a bot could then try another one instead of the one that it received.
+// The reason says no number of a run, so that a bot doesn't try numbers. The one exception is the open run of its own card.
+function openRunText(open: OtherRun | null, card: string): string {
+  if (!open) return "";
+  const use = `use --run ${open.id}.`;
+  return open.wasSent ? ` ${card} has the open run ${open.id}: ${use}` : ` ${card} has the open run ${open.id}, whose message still waits in your queue. End your turn to receive it, and then ${use}`;
+}
 const optionReasons = {
   worktreeNotAllowed: "The user didn't allow a worktree for the Check of this card, so --worktree isn't accepted. Without it, the Check looks at your folder.",
   worktreeOnlyWithDone: "--worktree is only for done.",
@@ -28,7 +33,7 @@ const optionReasons = {
 
 function reasonOf(refusal: Exclude<ResultRefusal, { readonly kind: "lookAtWorktree" }> | WorktreeRefusal, card: string): string {
   if (refusal.kind === "textRefused") return reasonOfText(refusal);
-  if (refusal.kind === "runEnded") return `This run of ${card} has already ended, so it takes no more results.`;
+  if (refusal.kind === "runEnded") return `This run of ${card} has already ended, so it takes no more results.${openRunText(refusal.openRun, card)}`;
   if (refusal.kind === "runInCheck") return `The app has your result for ${card} and is checking it, so this run takes no more results now.`;
   if (refusal.kind === "noOpenMessage") return "The app has no open message to you, so it can't tell which turn gives this result.";
   if (refusal.kind !== "notYourRun") return optionReasons[refusal.kind];

@@ -56,6 +56,28 @@ test("a refused result saves nothing, says why, and never tells the number of th
   assert.deepEqual(results(), []);
 });
 
+test("a result for an ended run says the number of the open run of the same card and bot, and no other", async (context) => {
+  const { give, results, path, board } = await received(context);
+  const errors = async () => (await give(["ONE-1", "--run", "1", "done", "x"])).errors;
+  const ended = "This run of ONE-1 has already ended, so it takes no more results.";
+  writeIn(path, "update card_run set state = 'cancelled', reason = 'x', ended_by = 'user', ended_ms = 1, after_change = 1, step = 1");
+  createBoard(board, () => 5).create({ kind: "user" }, { project: 1, title: "Other", details: "", doneWhen: "", priority: null, cardKind: null, bot: 1, ideaOf: null });
+  const next = (id: number, bot: number, card = 1) => writeIn(path, `create temp table copy as select * from card_run where id = 1; update copy set id = ${id}, bot = ${bot}, card = ${card}, request = null, state = 'open', reason = null, ended_by = null, ended_ms = null, after_change = null, step = null; insert into card_run select * from copy`);
+  next(7, 2);
+  assert.equal(await errors(), `${ended} Nothing was saved.\n`);
+  writeIn(path, "delete from card_run where id = 7");
+  next(8, 1, 2);
+  assert.equal(await errors(), `${ended} Nothing was saved.\n`);
+  writeIn(path, "delete from card_run where id = 8");
+  next(9, 1);
+  assert.equal(await errors(), `${ended} ONE-1 has the open run 9, whose message still waits in your queue. End your turn to receive it, and then use --run 9. Nothing was saved.\n`);
+  writeIn(path, `create temp table sent as select * from message where run = 1; update sent set id = 90, run = 9; insert into message select * from sent;
+    insert into delivery (id, message, project, bot) select 90, 90, project, bot from delivery where id = 1;
+    insert into mark (text, delivery, kind, sending_ms) values ('next', 90, 'message', 2)`);
+  assert.equal(await errors(), `${ended} ONE-1 has the open run 9: use --run 9. Nothing was saved.\n`);
+  assert.deepEqual(results(), []);
+});
+
 test("wrong words show how to use the command, without the number of the run", async (context) => {
   const { folder } = await teamIn(context);
   for (const words of [[], ["result"], ["result", "ONE-1", "done", "x"], ["result", "ONE-1", "--run", "0", "done", "x"], ["result", "ONE-1", "--run", "1", "finished", "x"], ["result", "ONE-1", "--run", "1", "done", "x", "y"]]) {
