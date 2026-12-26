@@ -23,6 +23,10 @@ function isLimitQuestion(screen: string): boolean {
 
 const startsShellCommand = "!";
 
+// Claude Code 2.1.358 takes a line that is only the path of an image out of the text and attaches the image. A large one holds the message in the box.
+// A space before a "/" begins another path in the same line. A line that begins with a command, as in "/review /a/one.png", isn't one of these.
+const imageLine = /^([^\S\r\n\u2028\u2029]*)(["']?\/(?![\w:-]+\s).*\.(?:png|jpe?g|gif|webp)["']?(?: +["']?\/.*)?)([^\S\r\n\u2028\u2029]*)$/gimu;
+
 // The last option wins, so the choice of the user wins over the command of the configuration.
 const optionsFor = (choice?: ChosenModel | null): readonly string[] => (choice ? ["--model", choice.model, "--effort", choice.effort] : []);
 
@@ -46,7 +50,7 @@ export function createClaude(command: readonly string[], hook: string | null = n
     resumeCommand: (conversation, choice, text) => [...command, ...settings, ...withText(text), "--resume", conversation, ...optionsFor(choice)],
     isLimitQuestion,
     hasOpenMenu,
-    asTyped: (text) => (text.startsWith(startsShellCommand) ? ` ${text}` : text),
+    asTyped: (text) => `${text.startsWith(startsShellCommand) ? " " : ""}${text.replaceAll(imageLine, "$1`$2`$3")}`,
     isProgramOf: (terminal) => isStartedAs(terminal, program),
     recognizes: (terminal) => isRunning(terminal, program),
     titleOf: ({ title }) => title.replace(statusMark, "").trim() || null,

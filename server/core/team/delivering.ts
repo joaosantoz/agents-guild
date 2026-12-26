@@ -176,11 +176,11 @@ export function createDelivering(options: DeliveringOptions): Delivering {
   const canSendNew = ({ id, session }: SessionBot, open: readonly Delivery[]) => session !== null && queue.hasWaiting(id) && !open.some((delivery) => delivery.session === session.id);
 
   async function lookForMenu({ bot, program }: Place, { session }: Terminal): Promise<boolean> {
-    const { hasOpenMenu } = program.agent;
+    const { hasOpenMenu, looksBeforeEachMessage } = program.agent;
     if (!hasOpenMenu) return false;
     const screen = await reading(longestCall, "hc read", () => terminals.screen(session.address)).catch(() => null);
     const seen = seenOn(screen, hasOpenMenu);
-    menus.saw(bot.id, session, seen);
+    menus.saw(bot.id, session, seen === "menu" && looksBeforeEachMessage ? "notEmpty" : seen);
     onChange?.();
     return seen !== "clear";
   }
@@ -196,10 +196,12 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     return seen.isReady && seen.terminal === null && !seen.hasTypedText && !seen.wasStopped && terminal?.status?.state === known.status?.state;
   }
 
-  // Only the first message of a conversation that opened again: a menu can be open there with the agent "idle", and Enter would choose in it.
+  // Without "looksBeforeEachMessage", only the first message of a conversation that opened again: a menu can be open there with the agent "idle", and Enter would choose in it.
   async function isHeldByMenu(place: Place, terminal: Terminal): Promise<boolean> {
     const { session } = place.bot;
-    if (!session || session.hasReceived || !place.program.agent.hasOpenMenu || !sessions.isResumed(session.id)) return false;
+    const { hasOpenMenu, looksBeforeEachMessage = false } = place.program.agent;
+    const isFirstAfterOpening = session !== null && !session.hasReceived && sessions.isResumed(session.id);
+    if (!hasOpenMenu || !(looksBeforeEachMessage || isFirstAfterOpening)) return false;
     return (await lookForMenu(place, terminal)) || !(await canStillSend(place, terminal));
   }
 

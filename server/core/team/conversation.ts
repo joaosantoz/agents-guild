@@ -106,14 +106,14 @@ export function createConversation({ sessions, queue, programs }: ConversationOp
   }
 
   // Read after the file, so what the bot sent before the last entry is already saved.
-  function sentAround({ entries, hasNewer }: Page, bot: number, place: Place | null, direction: Direction): { readonly sent: readonly SentByBot[]; readonly begins: number | null; readonly last: number } {
+  function sentAround({ entries, hasNewer }: Page, bot: number, conversation: string, place: Place | null, direction: Direction): { readonly sent: readonly SentByBot[]; readonly begins: number | null; readonly last: number } {
     const begins = entries[0]?.atMilliseconds ?? (direction === "back" ? (place?.sent ?? null) : null);
     if (direction === "on" && place && place.sent !== null) {
       const end = entries.at(-1);
-      const sent = queue.sentBy(bot, { since: { message: place.sent }, beforeMilliseconds: hasNewer && end ? end.atMilliseconds : null });
+      const sent = queue.sentBy(bot, conversation, { since: { message: place.sent }, beforeMilliseconds: hasNewer && end ? end.atMilliseconds : null });
       return { sent, begins, last: hasNewer ? (sent.at(-1)?.message ?? place.sent) : queue.lastMessage() };
     }
-    const sent = entries.length && begins !== null ? queue.sentBy(bot, { since: { atMilliseconds: begins }, beforeMilliseconds: place?.sent ?? null }) : [];
+    const sent = entries.length && begins !== null ? queue.sentBy(bot, conversation, { since: { atMilliseconds: begins }, beforeMilliseconds: place?.sent ?? null }) : [];
     return { sent, begins, last: queue.lastMessage() };
   }
 
@@ -130,7 +130,7 @@ export function createConversation({ sessions, queue, programs }: ConversationOp
     const page = await conversations.readPage(bot.folder, conversation, known?.position ?? null, direction);
     const { entries, older, newer, hasNewer, startsAgain } = page;
     const answers = answersIn(entries, id);
-    const { sent, begins, last } = sentAround(page, id, startsAgain ? null : known, direction);
+    const { sent, begins, last } = sentAround(page, id, conversation, startsAgain ? null : known, direction);
     return {
       entries: withinLimit(inOrder(withQuotes(entries.flatMap((entry) => viewOf(entry, id, answers))), sent.map(viewOfSent))),
       older: older && textOf({ conversation, position: older, sent: begins }),

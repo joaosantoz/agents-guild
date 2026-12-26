@@ -194,7 +194,7 @@ test("a problem at the start says what to do, and nothing is created", async (co
   assert.equal(failure(session, missing), `There is no configuration in ${missing}. The README has an example. To use another file: npm start -- /path/to/config.json\n`);
   assert.equal(existsSync(missing), false);
   assert.match(failure(session, configure(session, { port: "x" })), /config\.json: port: must be/);
-  assert.match(failure(session, configure(session, { agents: { other: ["other"] } })), /agents\.other: isn't an agent.*droid, devin or claude/);
+  assert.match(failure(session, configure(session, { agents: { other: ["other"] } })), /agents\.other: isn't an agent.*droid, devin, claude or antigravity/);
   const used = createServer().listen(0, "127.0.0.1");
   context.after(() => used.close());
   await once(used, "listening");

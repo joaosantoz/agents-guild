@@ -64,6 +64,18 @@ The server creates the folder of the team. Use a folder of its own, never the fo
 
 The page also shows the other agents of the same `hc`. `Stop` and the message box act on them for real.
 
+## Antigravity in a team
+
+A bot can also use the Antigravity CLI. Add its command to `agents`, such as `"antigravity": ["agy"]`, and choose `antigravity` in the form of a new bot. The app was tested with `agy` 1.6.4.
+
+- In a new folder, Antigravity asks if you trust it. Answer in the terminal of the bot.
+- The app can't tell this agent how to write to the other bots. The profile has the text to put in the `AGENTS.md` of the bot. Antigravity may ask for permission when the bot runs that command, and you answer in the terminal.
+- Before each message, the app reads the screen and types only if the message box is empty. With an open menu, a text in the box or a screen that the app doesn't know, the message waits and the page says why. If you type in the terminal between that look and the message, both texts can go out together.
+- After an error 400 or 500 of the service, the message shows as interrupted, and the reason is only in the terminal.
+- A command in the background holds the next messages until it ends or you stop it.
+
+The page doesn't know the model, the tokens, the limits or the work in the background of this agent, and permissions are answered only in its terminal. A conversation that began outside the app can't be chosen.
+
 ## Bringing a team from a file
 
 A team that exists in another place can enter the app from one JSON file. [The architecture](docs/architecture.md#the-file-of-a-team) has the format. The app has no program that writes this file from another app.
@@ -94,7 +106,7 @@ The app never deletes a worktree or a branch. When you no longer need them, use 
 
 ## Messages
 
-Under each open terminal there is a box. Write there and press `Send`, or Ctrl+Enter (Cmd+Enter on macOS). While the agent works or has a question open, the message waits in the page and goes when the agent stops. `Edit` takes it back. In Claude Code, a message that begins with `!` arrives as text, with a space before it, and doesn't run a command. If you type in the terminal or press `Stop` while it waits, it isn't sent: look at the terminal and send again. A message that waits isn't sent if the page closes or its terminal leaves the screen, also when another terminal takes its place. Its text is still in the box when you open the terminal again.
+Under each open terminal there is a box. Write there and press `Send`, or Ctrl+Enter (Cmd+Enter on macOS). While the agent works or has a question open, the message waits in the page and goes when the agent stops. `Edit` takes it back. In Claude Code, a message that begins with `!` arrives as text, with a space before it, and doesn't run a command. A line with only the path of an image arrives between backticks, and Claude Code doesn't attach the image. If you type in the terminal or press `Stop` while it waits, it isn't sent: look at the terminal and send again. A message that waits isn't sent if the page closes or its terminal leaves the screen, also when another terminal takes its place. Its text is still in the box when you open the terminal again.
 
 The answer is one of these:
 
@@ -218,7 +230,7 @@ In a server with a team, the conversation of a bot shows what was said in the la
 
 New text appears within a few seconds. If you are reading above the end, the page doesn't move and shows a `New text below` button.
 
-Each text says where it came from: typed in the terminal, sent by you, by the app or by another bot, from a room, or written by the bot itself. A message that didn't finish also says its state, such as `Not confirmed` or `Failed`. A message that left the last part of the conversation keeps the state it had when it was read. The steps of a turn are closed in one line that you can open. Your own texts appear as you typed them. The page shows only the start of a text over 64 KB and says how long the whole text is.
+Each text says where it came from: typed in the terminal, sent by you, by the app or by another bot, from a room, or written by the bot itself. What this bot and another one wrote to each other has only a line around it, with `To` or `From` and the name. It shows two lines, and `Show all` opens the rest. Press the name to see the same message in the conversation of the other bot. A message that didn't finish also says its state, such as `Not confirmed` or `Failed`. A message that left the last part of the conversation keeps the state it had when it was read. One that this bot sent is updated while it hasn't finished. If it failed, was cancelled or was interrupted, and is sent again, the open conversation keeps the old state until you reload the page. The steps of a turn are closed in one line that you can open. Your own texts appear as you typed them. The page shows only the start of a text over 64 KB and says how long the whole text is.
 
 What a bot wrote appears formatted, in a conversation, in a room, and in the question or the result that it gives in a card: titles, bold, italic, lists, tasks, tables, quotes, code and links. A block of code has a `Copy` button. HTML stays as text, and the page never loads an image from the internet: it shows a link to it. Only `http` and `https` addresses become links. They open in a new tab, and when the text of a link isn't its address, the address comes after it. A text with more than 200,000 characters, 6 levels of lists and quotes, a table with more than 30 columns or 500 rows, or enough parts to need more than 5,000 elements in the page appears without format.
 
@@ -398,7 +410,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `allowedOrigins` | addresses from which the page may be opened, without a path | `http://127.0.0.1:` and the port |
 | `hc` | command or path of `hc` | `hc` |
 | `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
-| `agents` | command that starts each agent. The app knows Claude Code, Devin and Droid, by the name `claude`, `devin` or `droid`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code works only in a team, not in "New task" | required, with at least one |
+| `agents` | command that starts each agent. The app knows Claude Code, Antigravity, Devin and Droid, by the name `claude`, `antigravity`, `devin` or `droid`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code and Antigravity work only in a team, not in "New task" | required, with at least one |
 | `repositories` | where each repository is on the computer that runs the task, the folder for its worktrees and the branch where a task starts | no repositories |
 | `team` | folder of the database of the team. The server creates it and makes [one copy a day](#going-back-to-a-copy-of-the-team) in it. It refuses a folder that other users can open, and one that they could exchange because they can write in a folder above it. The error has the command that corrects it. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
 
@@ -547,6 +559,8 @@ GitHub runs the same checks on Linux for each pull request, with the tests in 4 
 The check `real hc` runs the tests with the real `hc` on Linux for each pull request. It also passes, without them, if only the documents, the tools or `page-tests/` changed. The same tests run on macOS after the merge. If you change how the app deals with processes, terminals or files, run them on macOS before it, and look at the result, because it doesn't hold the merge: `gh workflow run real-hc.yml --ref BRANCH --field system=macos`.
 
 The tests with the real Claude Code don't run on GitHub. Before you open a pull request, run them on a computer with `hc` and Claude Code: `node --test --test-name-pattern='^real Claude Code' $(grep -l 'real Claude Code' tests/*.test.ts)`.
+
+The tests with the real Antigravity don't run on GitHub either. They need macOS, `hc` and `agy`, and use a made-up service, without your account: `node --test --test-name-pattern='^real Antigravity' tests/antigravity-server.test.ts`.
 
 ### Proving a test on GitHub
 
