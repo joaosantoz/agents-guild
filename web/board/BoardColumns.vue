@@ -82,6 +82,18 @@ async function showCard(number: number): Promise<void> {
 defineExpose({ showEpic, showCard });
 
 const cardOf = (number: number) => area.value?.querySelector<HTMLButtonElement>(`[data-card="${number}"]`);
+// The cards above get their real height only when they come near the screen. Chromium keeps what is seen in its place then, and WebKit doesn't, so the card can go back under the name of its column.
+async function focusCard(number: number): Promise<void> {
+  const card = cardOf(number);
+  card?.focus();
+  const name = card?.closest(".column")?.querySelector("h3");
+  if (!card || !name) return;
+  for (let frame = 0; frame < 3 && document.activeElement === card; frame++) {
+    const covered = name.getBoundingClientRect().bottom - card.getBoundingClientRect().top;
+    if (covered > 0) card.closest(".page")?.scrollBy(0, -covered - 8);
+    await new Promise((done) => requestAnimationFrame(done));
+  }
+}
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
 const idIn = (value: string) => (value === "any" || value === "none" ? value : Number(value));
 
@@ -92,7 +104,9 @@ async function move(number: number, target: Move | null, seen: number | null = n
     await nextTick();
     // The focus makes the browser work out the page, so after a drop it waits until the card is drawn.
     if (seen !== null) await new Promise((done) => setTimeout(done));
-    if ([inFocus, document.body].includes(document.activeElement)) cardOf(number)?.focus({ preventScroll: seen !== null });
+    if (![inFocus, document.body].includes(document.activeElement)) return;
+    if (seen === null) void focusCard(number);
+    else cardOf(number)?.focus({ preventScroll: true });
   };
   const moving = model.move(number, target, seen);
   if (seen !== null) await keepsFocus();
@@ -106,7 +120,7 @@ function press(event: KeyboardEvent, number: number): void {
   event.preventDefault();
   if (event.altKey) return void move(number, stepped(list.lines, shown.value, number, direction));
   const next = neighbour(shown.value, number, direction);
-  if (next !== null) cardOf(next)?.focus();
+  if (next !== null) void focusCard(next);
 }
 </script>
 

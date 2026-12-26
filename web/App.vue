@@ -59,6 +59,7 @@ import RoomForm from "./rooms/RoomForm.vue";
 import RoomProfile from "./rooms/RoomProfile.vue";
 import { categoriesIn, partsOf } from "./categories/groups.ts";
 import { withNew } from "./list/room-row.ts";
+import { notPinnedOf } from "./list/pins.ts";
 import RoomsSection from "./rooms/RoomsSection.vue";
 import { isNew, seeShown } from "./rooms/seen.ts";
 import { searchRequests } from "./search/requests.ts";
@@ -176,7 +177,8 @@ const callsAtLimit = computed((before?: ReadonlyMap<number, string>) => keepSame
 const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, isPaused: Boolean(known.value?.queue.pause), now: now.value, limit: known.value && limitOfBot(known.value.queue, bot.id), asked: questions.textOf(bot.id) })])));
 const waits = computed(() => waitsIn(seenInbox.value ?? null));
 const waitsOfBots = computed(() => new Map([...Map.groupBy((seenInbox.value?.lines ?? []).filter(asksUser), ({ bot }) => bot)].map(([bot, lines]) => [bot, lines.length])));
-const marksOfProject = (id: number) => marksOf(id, seenInbox.value ?? null, bots.value);
+// The pinned bots stand outside of their projects.
+const marksOfProject = (id: number) => marksOf(id, seenInbox.value ?? null, notPinnedOf(bots.value));
 
 const teamActions = provideTeamActions({ ask, team: () => known.value, rows: () => rows.value, areAgentsLive: () => areAgentsLive.value });
 const folderChanges = provideFolderChanges();
@@ -794,7 +796,7 @@ onUnmounted(() => {
         <button type="button" class="seek" :disabled="!projects.length" aria-label="Search" :title="shortcutText(onApple)" @click="openSearch"><Icon name="search" /><span>Search</span><kbd>{{ shortcutName(onApple) }}</kbd></button>
         <MenuButton v-if="state" button-class="round" label="New" :items="newForms" :chosen="null" @choose="(chosen) => openNew(chosen as FormKind | 'category')"><Icon name="plus" /></MenuButton>
       </div>
-      <BotList v-if="state" :projects="projects" :categories="categories" :waits-of="waitsOfBots" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :new-rooms="newRooms.length" :ended="endedIn(away)" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :waits="waits" :others="attentionText(otherRows)" :is-closed="isSmall" :has-team="state.team !== null" @open="openFromList" @page="openPage" />
+      <BotList v-if="state" :projects="projects" :categories="categories" :waits-of="waitsOfBots" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :new-rooms="newRooms.length" :ended="endedIn(away)" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :waits="waits" :others="attentionText(otherRows)" :is-closed="isSmall" :has-team="state.team !== null" :ask="ask" @open="openFromList" @page="openPage" />
       <div v-else class="rows bonesOfRows">
         <p class="hidden" role="status">{{ connection === "connecting" ? "Reading the bots…" : "" }}</p>
         <template v-if="connection !== 'refused'"><span v-for="row in 5" :key="row" /></template>
@@ -863,7 +865,7 @@ onUnmounted(() => {
     <Transition :css="false" @enter="(element, done) => profileOpening.enter(element as HTMLElement, done)" @leave="(element, done) => profileOpening.leave(element as HTMLElement, done)">
       <aside v-if="shownSide === 'profile'" class="profile" :aria-label="`Profile of ${openedName}`">
         <div class="atEnd"><button type="button" class="round" aria-label="Close the profile" title="Close the profile" @click="closeProfile"><Icon name="close" /></button></div>
-        <BotProfile v-if="openedBot" :categories="categoriesOf(openedBot.project)" :category-changes="known?.categoryChanges ?? []" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :is-paused="Boolean(known?.queue.pause)" :key="openedBot.id" :bot="openedBot" :bots="bots" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
+        <BotProfile v-if="openedBot" :is-only-project="projects.length < 2" :categories="categoriesOf(openedBot.project)" :category-changes="known?.categoryChanges ?? []" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :is-paused="Boolean(known?.queue.pause)" :key="openedBot.id" :bot="openedBot" :bots="bots" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
         <RoomProfile v-else-if="openedRoom" :key="openedRoom.id" :room="openedRoom" :bots="bots" :requests="requestsOfRooms" :ask="ask" />
       </aside>
     </Transition>

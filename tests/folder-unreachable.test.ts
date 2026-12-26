@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, symlinkSync } from "node:fs";
+import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { world } from "./team-world.ts";
@@ -21,9 +21,11 @@ test("a folder that can't be reached is refused for a new bot and a change of fo
   const { team } = await open();
   mkdirSync(join(folder, "shut", "in"), { recursive: true });
   symlinkSync(join(folder, "loop"), join(folder, "loop"));
+  writeFileSync(join(folder, "file"), "");
+  symlinkSync(join(folder, "file", "in"), join(folder, "through"));
   const before = team.store.bots(1);
   await shut(join(folder, "shut"), async () => {
-    for (const place of ["shut/in", "loop", "x".repeat(300)].map((name) => join(folder, name))) {
+    for (const place of ["shut/in", "loop", "x".repeat(300), "file", "file/in", "through"].map((name) => join(folder, name))) {
       const created = team.store.createBot({ project: 1, name: "cat", agent: "claude", folder: place, description: "", reusesFolder: false }, 5);
       assert.deepEqual(created, { kind: "folderNotFound" }, place.slice(-10));
       assert.equal(team.botFolders.look({ bot: 1, folder: place, reusesFolder: false }).kind, "folderNotFound", place.slice(-10));

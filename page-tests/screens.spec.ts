@@ -42,6 +42,12 @@ const screens: Readonly<Record<string, (page: Page, team: Team) => Promise<void>
     await at.getByRole("button", { name: "maple, profile" }).click();
     await expect(at.getByRole("button", { name: "Turn off maple" })).toBeVisible();
   },
+  "Pinned bot": async (at) => {
+    await openRow(at, "maple");
+    await at.getByRole("button", { name: "maple, profile" }).click();
+    await at.getByRole("button", { name: "Pin to the top" }).click();
+    await expect(at.getByRole("list", { name: "Pinned" }).getByRole("button", { name: /^maple/ })).toBeVisible();
+  },
   Categories: async (at) => {
     await at.getByRole("button", { name: "New", exact: true }).click();
     await at.getByRole("menuitem", { name: "New category" }).click();

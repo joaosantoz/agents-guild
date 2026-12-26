@@ -3,6 +3,8 @@ import { chmodSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, st
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { ChangeFolderRequest, LookAtFolderAnswer } from "../contract/bot-folder.ts";
+import { createAntigravityPlaces } from "../server/adapters/antigravity/places.ts";
+import { createAntigravityUsage } from "../server/adapters/antigravity/usage.ts";
 import { createClaude } from "../server/adapters/claude/agent.ts";
 import { createCheckRunner } from "../server/adapters/checks/runner.ts";
 import { createPlaces } from "../server/adapters/lines/places.ts";
@@ -394,30 +396,51 @@ test("the route says the reason of each other bot, and of which bot a refusal is
   assert.deepEqual([codeOf(refused), (refused.body as { readonly error: { readonly bot: number } }).error.bot], ["409 bot_is_on", 5]);
 });
 
-test("a bot leaves a folder that can't be reached, and its conversation goes with it", { skip: process.getuid?.() === 0 }, async (context) => {
-  for (const target of ["ant", join("shut", "in"), "x".repeat(300)]) {
-    const { files, change, folderOf, told, ant, cat, team, folder } = await moved(context);
-    files.add(`${cat} ${first}`);
-    const usage = createUsageReader({ store: team.usage, sources: new Map([["claude", { files: createClaudeUsage(folder), readLimits: createClaudeLimits(folder) }]]), now: () => 1, after: () => () => undefined, onChange: () => undefined, onError: assert.fail });
-    told.beforeChange = () => usage.keepFilesOf(1);
-    const place = join(folder, ".claude", "projects", ant.replace(/[^a-zA-Z0-9]/g, "-"));
+// Where each program keeps one conversation of a folder, and the reader of its tokens.
+const kept = {
+  claude: (home: string, folder: string) => {
+    const place = join(home, ".claude", "projects", folder.replace(/[^a-zA-Z0-9]/g, "-"));
     mkdirSync(place, { recursive: true });
-    writeFileSync(join(place, `${first}.jsonl`), `${JSON.stringify({ cwd: ant })}\n`);
-    mkdirSync(join(folder, "shut"));
-    symlinkSync(join(folder, target), ant);
-    chmodSync(join(folder, "shut"), 0);
-    try {
-      assert.deepEqual(await change(), { kind: "changed" }, target.slice(0, 10));
-    } finally {
-      chmodSync(join(folder, "shut"), 0o700);
+    writeFileSync(join(place, `${first}.jsonl`), `${JSON.stringify({ cwd: folder })}\n`);
+    return { files: createClaudeUsage(home), path: join(place, `${first}.jsonl`) };
+  },
+  antigravity: (home: string, folder: string) => {
+    const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const root = join(home, ".gemini", "antigravity-cli");
+    const place = join(root, "brain", id, ".system_generated", "logs");
+    mkdirSync(place, { recursive: true });
+    writeFileSync(join(place, "transcript_full.jsonl"), "{}\n");
+    writeFileSync(join(root, "history.jsonl"), `${JSON.stringify({ workspace: folder, conversationId: id })}\n`);
+    return { files: createAntigravityUsage(home), path: join(place, "transcript_full.jsonl") };
+  },
+};
+
+for (const [program, keep] of Object.entries(kept)) {
+  test(`a bot leaves a folder that can't be reached, and its conversation and its tokens go with it: ${program}`, { skip: process.getuid?.() === 0 }, async (context) => {
+    for (const target of ["ant", join("shut", "in"), "x".repeat(300), join("file", "in")]) {
+      const { files, change, folderOf, told, ant, cat, team, folder } = await moved(context);
+      files.add(`${cat} ${first}`);
+      const source = keep(folder, ant);
+      const usage = createUsageReader({ store: team.usage, sources: new Map([["claude", { files: source.files, readLimits: createClaudeLimits(folder) }]]), now: () => 1, after: () => () => undefined, onChange: () => undefined, onError: assert.fail });
+      told.beforeChange = () => usage.keepFilesOf(1);
+      mkdirSync(join(folder, "shut"));
+      writeFileSync(join(folder, "file"), "");
+      symlinkSync(join(folder, target), ant);
+      chmodSync(join(folder, "shut"), 0);
+      try {
+        assert.deepEqual(await change(), { kind: "changed" }, target.slice(0, 10));
+      } finally {
+        chmodSync(join(folder, "shut"), 0o700);
+      }
+      assert.equal(folderOf(), cat);
+      assert.equal(team.usage.file(source.path)?.bot, 1);
     }
-    assert.equal(folderOf(), cat);
-    assert.equal(team.usage.file(join(place, `${first}.jsonl`))?.bot, 1);
-  }
-});
+  });
+}
 
 test("the conversations of a folder that fails in another way aren't looked for", async (context) => {
   const { folder } = await world(context);
   const places = createPlaces({ root: folder, folderName: () => "place" });
   await assert.rejects(places.placeOf("a\0b"), { code: "ERR_INVALID_ARG_VALUE" });
+  await assert.rejects(createAntigravityPlaces(folder).filesOf("a\0b"), { code: "ERR_INVALID_ARG_VALUE" });
 });

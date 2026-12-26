@@ -115,7 +115,7 @@ The app doesn't run `git fetch`. The form shows the commit of the base and its a
 
 Git creates the worktree without running the hooks of the repository, so a `post-checkout` that you count on doesn't run. Files of git-lfs arrive as usual, because they come by a filter.
 
-The folder of the worktree has the name of the branch, with `-` in the place of `/`. `fix/login` and `fix-login` would use the same folder, so the second one is refused.
+The folder of the worktree has the name of the branch, with `-` in the place of `/`. `fix/login` and `fix-login` would use the same folder, so the second one is refused. It is also refused if you deleted the folder by hand, because Git still has it in its list. `git worktree remove` with its path makes Git forget it.
 
 When something fails, the form says what was left. If the agent doesn't start, the worktree stays and the form shows its path. If the app can't tell whether the agent started, it says so and doesn't try again. Look at the list of agents before you start another one.
 
@@ -147,7 +147,7 @@ What you write to a bot of the team or to a room is kept in the same way until t
 
 A bot that waits for something outside the app, such as a build, can ask to be called later. It runs `guild reminder add 30 "Look at the build"` and ends its turn, and after 30 minutes the text arrives in its conversation as a message. The message says that the bot set the reminder itself and when.
 
-- A reminder goes once, from 15 minutes to 24 hours later. Each bot can have 3 waiting, with up to 1,000 characters each.
+- A reminder goes once, from 15 minutes to 24 hours later. Each bot can have 3 waiting, with up to 1,000 characters each. One whose hour came still counts while its message waits in the queue.
 - A bot sets, sees and cancels only its own reminders, with `guild reminder list` and `guild reminder cancel NUMBER`.
 - They survive a restart of the app. If the computer sleeps or the app is closed at the hour, the reminder goes when they return, and says how late it is.
 - The message waits in the queue as any other, so a bot that is off receives it when you turn it on. Removing a bot cancels its reminders.
@@ -254,6 +254,8 @@ A category groups the bots of a project in the list. It changes nothing in the w
 
 The bots without a category come last, under `No category`. While no bot of a project has one, its list has no such headings, and a category without bots is only in the dialog and in the profile. If you remove a category, its bots stay, without one.
 
+You can pin up to three bots of a project at the top of the list. Right-click a bot in the list and choose `Pin to the top`, or use the button in its profile, under `In the list`. A pinned bot leaves its place in the list, and `Unpin`, in the same two places, brings it back. The pins are saved in the server, so every browser shows the same ones.
+
 Press the heading of a category to close it. A closed one says how many bots it has, how many lines of the Inbox wait for you about them, and if one has an answer that you haven't seen. The app remembers what you closed in this browser.
 
 ## Inbox
@@ -349,7 +351,7 @@ In a server with a team, the `Board` button shows the cards of the [project](#pr
 
 Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. A card named in a text opens over the page where you are, and closing it takes you back to the same point. From a card inside another one, the button with the arrow goes back. `Open in Board` shows the card in its column. A text that you didn't save stays with its card until the page reloads. Its history says who did what. It also says which bot started a run, if you didn't. The history of a card says when it entered or left an epic.
 
-Drag a card with a mouse or a pen to another column, or to another place in its column. An outline shows where it will land. `Esc`, or letting go outside of the columns, leaves it where it was. Near an edge the columns or the page scroll. With the keyboard, the arrows go from card to card and Alt with an arrow moves the card. An open card has the `Column` list and the `Move up` and `Move down` buttons. Done has no order of its own, because it shows the newest first.
+Drag a card with a mouse or a pen to another column, or to another place in its column. An outline shows where it will land, and in a wide window the column that will receive the card has one too. There the names of the columns stay at the top while the page scrolls. `Esc`, or letting go outside of the columns, leaves it where it was. Near an edge the columns or the page scroll. With the keyboard, the arrows go from card to card and Alt with an arrow moves the card. An open card has the `Column` list and the `Move up` and `Move down` buttons. Done has no order of its own, because it shows the newest first.
 
 The filters above the columns narrow the cards by title or key, bot, priority and epic. The text filters when you stop typing, or as soon as you press Enter. The filters don't look at older cards of Done that you haven't loaded.
 
