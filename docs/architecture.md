@@ -713,20 +713,20 @@ The page receives one entry for each agent at a limit of the account, with the h
 
 #### The question about a limit
 
-At a limit that ends in days, Claude Code usually asks what to do and waits for a key, also after the hour. `core/team/limit-questions.ts` looks every 5 s at the bots that wait for a limit. When the hour and the 3 minutes have passed, it closes the terminal, and the bot opens again with `--resume`, in the same conversation and with the same model and effort. There the question doesn't exist, so the queue sends "go on".
+At a limit that ends in days, Claude Code usually asks what to do and waits for a key, also after the hour. `core/team/limit-questions.ts` looks every 5 s at the bots that wait for a limit, with a message or with [a turn that the bot began by itself](#how-a-later-text-enters-the-room). When the hour and the 3 minutes have passed, it closes the terminal, and the bot opens again with `--resume`, in the same conversation and with the same model and effort. There the question doesn't exist, so the queue sends "go on".
 
 Right before the close, the server reads everything again, and it needs all of this:
 
 - the terminal is the one that the app opened for this bot, and `hc` says `blocked`, without calling it a permission
 - the screen ends with the question about the limit, with the first answer still marked. The adapter of Claude Code knows its text, and any other text is a doubt
-- the last turn of the conversation is the refusal that the delivery saved
+- the last turn of the conversation is the refusal that was saved
 - no key was typed in the page since that refusal. The hour of the last one stays in memory, and goes to `session.used_ms` with the ones of the same half second and when the server stops, so a restart doesn't forget it. A server that is killed can lose the last half second
 - no work runs in the background, and the server knows that
 - the bot is the next one to go on: the team isn't paused, no change of model is running, and 20 s have passed since the last bot of that agent
 
 In doubt the question stays, and [the Inbox](#lines-of-the-inbox) has a line for that bot. A Stop on the question, or another message of the bot in doubt, is a doubt too. A paused team, a change of model and the 20 s only delay the close, so they bring no line. "Try now" never brings the close forward.
 
-**The app closes once for each refusal.** It saves `limit_closing` in the same transaction that compares the database with what was read, and closes after that. If the server stops between the two, or `hc` doesn't close the terminal in 30 s, the question stays for the user. If the server stops after the close, the bot opens when it returns, because the end of that session isn't the user turning the bot off.
+**The app closes once for each refusal.** It saves `limit_closing`, in `delivery` or in `later_limit`, in the same transaction that compares the database with what was read, and closes after that. If the server stops between the two, or `hc` doesn't close the terminal in 30 s, the question stays for the user. If the server stops after the close, the bot opens when it returns, because the end of that session isn't the user turning the bot off.
 
 **The bot also opens only once.** If its terminal ends before the bot is ready, its agent doesn't start in 90 s, or it can't open, the bot is turned off with a line in the Inbox. If the new terminal opens with another question, that question has its line. Its message goes on waiting: turning the bot on goes on with it, and "Give up" ends it.
 
@@ -1311,6 +1311,8 @@ A wait ends without a text in these cases:
 - **A decision of the user ends the wait, and cancels a message that still waits:** a Stop after the limit, a bot that was turned off, or another conversation. So does another message that reached the conversation first.
 - **No message is made while the bot has another one open or a run of a card without a result.** The reminder of the run, or that other message, makes the bot go on.
 - **When the message ends without an answer,** because it failed or was cancelled, the wait ends without a text.
+- **At a limit that ends in days, the question of Claude Code stays open,** and [the app closes it](#the-question-about-a-limit) as it does for a message, also when a message of the user waits or a run of a card is open. `later_limit` has the last refusal of each bot. A delivery at a limit comes before it, so only one of the two asks for the close.
+- **The page has the hour in `laterLimit`,** because no message has it, until the bot goes on.
 
 The later text of a direct message is saved in the same way, as a message with its own number. The user can quote it, and its question goes to the Inbox. It has no limit of 10, because it is posted nowhere: the Conversation already shows it. If a bot sent the direct message, the text doesn't go back to that bot, just as the first answer doesn't, so that two bots can't answer each other without end. The instructions that a new bot receives tell it to send the result with the command. The answer to a run of a card has no wait, because the result of a run comes by its own command.
 

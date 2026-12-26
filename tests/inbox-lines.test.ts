@@ -39,6 +39,8 @@ test("the question about a limit has a line only when the app can't close it, an
   const line = { kind: "question", bot: 1, address: "t1", sinceMilliseconds: 2, isKnown: true };
   assert.deepEqual([asking("waits", true), asking("waits", false), asking("soon", false)], [[], [{ ...line, limit: { untilMilliseconds: 80, hasEnded: false } }], [{ ...line, limit: { untilMilliseconds: 80, hasEnded: true } }]]);
   assert.deepEqual(lines({ questions: [{ bot: 1, address: "t1", sinceMilliseconds: 2 }], willClose: () => true }), [line]);
+  const later = (willClose: boolean) => lines({ queue: queueOf({ laterLimit: limit }), questions: [{ bot: 1, address: "t1", sinceMilliseconds: 2 }], willClose: () => willClose });
+  assert.deepEqual([later(true), later(false)], [[], [{ ...line, limit: { untilMilliseconds: 80, hasEnded: false } }]]);
 });
 
 test("the calls of one bot in one place are one line, with the last paragraph and the first time", () => {
