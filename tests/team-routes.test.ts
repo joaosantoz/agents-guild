@@ -142,7 +142,7 @@ test("each refusal has its own code, and the one of a folder in use says where t
     return `${status} ${code}`;
   };
   assert.deepEqual(await Promise.all([{ name: "one", cardPrefix: "TWO" }, { name: "two", cardPrefix: "ONE" }, { name: "" }].map((body) => refusal("projects", body))), ["409 project_name_taken", "409 card_prefix_taken", "400 invalid_body"]);
-  const creations = [{ name: "ant" }, { folder: `${folder}/ant` }, { folder: `${folder}/ant/inside` }, { folder: `${folder}/team` }, { folder: "bay" }, { agent: "droid" }, { project: 9 }, { description: "x".repeat(301) }, { project: "1" }, { name: " " }, { name: "a b" }, { name: "list" }];
+  const creations = [{ name: "ant" }, { folder: `${folder}/ant` }, { folder: `${folder}/ant/inside` }, { folder: `${folder}/team` }, { folder: "bay" }, { agent: "devin" }, { project: 9 }, { description: "x".repeat(301) }, { project: "1" }, { name: " " }, { name: "a b" }, { name: "list" }];
   assert.deepEqual(await Promise.all(creations.map((changes) => refusal("bots", bot("bay", changes)))), [
     "409 name_taken", "409 folder_taken", "409 folder_overlaps_bot", "409 folder_of_team", "400 folder_not_found", "400 agent_not_supported", "404 project_not_found", "400 description_too_long", "400 invalid_body", "400 invalid_body", "400 invalid_name", "400 invalid_name",
   ]);
@@ -226,10 +226,10 @@ test("the user groups the bots by category, and every page that is open receives
   assert.equal(team().categories[0]?.version, 8);
 });
 
-test("Claude Code isn't offered for a new task, and a server without a team has no route of it", async (context) => {
+test("Droid is offered for a new task and for a bot, Claude Code only for a bot, and a server without a team has no route of it", async (context) => {
   const { get, team } = await teamServer(context, fakeSession(context));
   assert.deepEqual(((await get("/api/tasks/options")) as { agents: unknown }).agents, ["droid"]);
-  assert.deepEqual(team().agents, ["claude-small"]);
+  assert.deepEqual(team().agents, ["droid", "claude-small"]);
   const other = await run(context, withHome(fakeSession(context)));
   await until(() => other.states.length > 0);
   assert.equal(other.states.at(-1)?.team, null);
