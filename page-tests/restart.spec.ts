@@ -545,6 +545,8 @@ test("a hidden page whose notice fails is refused all the same", async ({ page, 
   });
   await own.team.project("Orchard", "ORC");
   await own.team.open();
+  // A page that never had the state sends no notice.
+  await expect(page.getByRole("button", { name: "New", exact: true })).toBeVisible();
   await page.evaluate(() => Object.assign(window, { isAway: true }));
   await own.restart();
   await expect(page).toHaveTitle("Paste the address · agents-guild");
