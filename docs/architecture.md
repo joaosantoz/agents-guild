@@ -903,6 +903,7 @@ A socket path can have 103 bytes. A longer `team.folder` is refused before the d
 - The message goes to the conversation that is open when it leaves the queue. A pause, a limit and a bot that is off hold it as any other message.
 - **In the turn of a reminder, a name that the bot writes in a room calls nobody.** No message of the user or of a bot began that turn, so its depth is already at [the limit of three answers](#how-a-room-calls-its-bots). Otherwise two bots could go on calling each other without the user, one reminder after another. `guild message` still arrives, and the bot that receives it calls nobody either.
 - Removing a bot cancels the reminders that wait. While the removal isn't finished, none is sent.
+- **When a copy is put back, the reminders whose hour has passed are cancelled,** in the transaction that cancels the messages that waited. They may have gone out after the copy was made. One that was due while the server was off is cancelled too, because the copy can't tell the two apart. The ones for later stay.
 
 The state of the page has the reminders that wait in `reminders` of each bot. A message that was one has `reminder` in the queue and in the conversation, with the text of the bot apart from what the app adds. `POST /api/team/bots/ID/reminders/NUMBER/cancel` answers `cancelled`, `alreadyCancelled` or `alreadySent`.
 
