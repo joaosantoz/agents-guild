@@ -39,6 +39,7 @@ const sendButton = useTemplateRef("sendButton");
 const isTurningOn = ref(false);
 const turnOnProblem = ref("");
 const isEmptied = ref(false);
+const isSayingAnswered = ref(false);
 
 const now = ref(Date.now());
 const clock = setInterval(() => (now.value = Date.now()), 1000);
@@ -111,6 +112,13 @@ function clearMissing(): void {
 function sendAnswer(): void {
   if (!card.answer.text.trim()) answerField.value?.focus();
   else if (!offBot.value) void model.answerRun();
+}
+
+async function sayAnswered(): Promise<void> {
+  if (isSayingAnswered.value) return;
+  isSayingAnswered.value = true;
+  await model.alreadyAnswered();
+  isSayingAnswered.value = false;
 }
 
 function start(): void {
@@ -253,6 +261,7 @@ onUpdated(() => {
       <button v-if="canTalk && nextStep !== 'Send back'" type="button" @click="talk">Conversation</button>
     </div>
     <template v-if="hasAnswer">
+      <p v-if="question && !offBot" id="work-already" class="details">If you answered in the conversation, you don't need to write it again.</p>
       <label>
         Your answer
         <textarea id="work-answer" ref="answerField" :value="card.answer.text" :disabled="isLocked" rows="3" @input="writeAnswer" @blur="isEmptied = false" @keydown.meta.enter.prevent="sendAnswer" @keydown.ctrl.enter.prevent="sendAnswer"></textarea>
@@ -265,6 +274,7 @@ onUpdated(() => {
         <template v-if="question">
           <button v-if="offBot" type="button" :disabled="isTurningOn" @click="turnOn">Turn on {{ offBot.name }}</button>
           <button v-else ref="sendButton" type="button" class="main" :disabled="isLocked || question.hasNewerResult" aria-describedby="work-answer-note" @click="sendAnswer">Send answer</button>
+          <button v-if="!offBot" type="button" :disabled="isLocked || question.hasNewerResult" aria-describedby="work-already" @click="sayAnswered">{{ isSayingAnswered ? "Sending…" : "I already answered" }}</button>
           <button v-if="canTalk" type="button" @click="talk">Conversation</button>
         </template>
         <button v-else-if="card.answer.text" type="button" @click="clearAnswer">Clear</button>
