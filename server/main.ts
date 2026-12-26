@@ -114,7 +114,7 @@ import { permissionRoutes } from "./http/permissions.ts";
 import { questionRoutes } from "./http/questions.ts";
 import { commandFileOf, inShell, permissionHookOf } from "./core/team/command-file.ts";
 import { CommandSocketError, openCommandSocket, socketPathOf } from "./http/command.ts";
-import { conversationRoute, sentStatesRoute } from "./http/conversation.ts";
+import { conversationRoute, runStatesRoute, sentStatesRoute } from "./http/conversation.ts";
 import { fileRoute, openFileRoute } from "./http/files.ts";
 import { attachedFileRoutes } from "./http/attached-files.ts";
 import { imageRoutes } from "./http/images.ts";
@@ -318,7 +318,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     onChange();
   }, onError: (bot, error) => writeLog(`The work in the background of the bot ${bot} isn't known: ${problemOf(error)}`) });
   const imageLimits = Object.fromEntries([...programs].flatMap(([entry, { agent }]) => (agent.imageLimits ? [[entry, agent.imageLimits]] : [])));
-  const images = createImageRules(team.botImagesFolder, [...programs].filter(([, { agent }]) => agent.readsImages).map(([entry]) => entry), imageLimits);
+  const images = createImageRules(team.botImagesFolder, [...programs].filter(([, { agent }]) => agent.readsImages).map(([entry]) => entry), imageLimits, [...programs].filter(([, { agent }]) => agent.readsFiles).map(([entry]) => entry));
   const sessions = createSessions({ background, imagesOf: images.folderOf, models: team.models, team: team.id, oldTeams: team.oldTeams, store: { removeBot: (...given) => {
     const removed = team.store.removeBot(...given);
     if (removed === "removed") onImagesDeleted();
@@ -647,7 +647,7 @@ async function start(path: string, development: Development | null): Promise<voi
 
       ...(waits ? waitRoutes(waits) : []),
 
-      ...(boardPage ? [...boardRoutes(boardPage), ...botPermissionRoutes(boardPage), ...botStartRoutes(boardPage), ...botOperatorRoutes(boardPage), ...botOrganizerRoutes(boardPage), ...botModelChangerRoutes(boardPage), ...botRecorderRoutes(boardPage)] : []),
+      ...(boardPage ? [...boardRoutes(boardPage), runStatesRoute(boardPage.runStates), ...botPermissionRoutes(boardPage), ...botStartRoutes(boardPage), ...botOperatorRoutes(boardPage), ...botOrganizerRoutes(boardPage), ...botModelChangerRoutes(boardPage), ...botRecorderRoutes(boardPage)] : []),
 
       ...(notesPage ? noteRoutes(notesPage) : []),
 

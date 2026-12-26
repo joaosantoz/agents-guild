@@ -94,6 +94,20 @@ export type BotLeadChange = Omit<BotDescriptionChange, "before"> & { readonly be
 export type DescribeBotRequest = { readonly description: string; readonly version?: number };
 export type UndoChangeRequest = { readonly version: number };
 
+// What waits for a bot, for the question that archives it. The cards and the messages of the user stay with it, and the rest ends.
+// `key` is the whole key of the card. A card with an open run has it cancelled.
+export type BotWaitingAnswer = {
+  readonly cards: readonly { readonly key: string; readonly title: string; readonly hasOpenRun: boolean }[];
+  readonly messagesOfUser: number;
+  readonly otherMessages: number;
+  readonly questions: number;
+  readonly reminders: number;
+};
+// What there was at that moment. Null when the bot was already archived, as after a second click.
+export type ArchiveAnswer = { readonly ended: BotWaitingAnswer | null };
+// The bot stays off, and these messages go when the user turns it on.
+export type BringBackAnswer = { readonly messagesOfUser: number };
+
 export type BotView = {
   readonly id: number;
   readonly project: number;
@@ -108,6 +122,8 @@ export type BotView = {
   // The newest change that a bot made and the user can undo. A choice of the user, or the undo, ends it.
   readonly lookChange: BotLookChange | null;
   readonly lead: BotLead;
+  // Only in an archived bot, which is off and can't be turned on, written to or given a card.
+  readonly archivedAtMilliseconds?: number;
   // The newest change that a bot made and the user can undo. A choice of the user, the undo, or the removal of a lead that it has ends it.
   readonly leadChange: BotLeadChange | null;
   // Only of a pinned bot. The first one that was pinned has the lowest, and a project has up to 3.

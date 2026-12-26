@@ -6,7 +6,7 @@ export type RestoredLine = Omit<RestoredMessage, "bot" | "room" | "isInLaterCopy
   readonly bot: string;
   readonly room: string | null;
   readonly botId: number;
-  readonly cannotSendBecause: "alreadySent" | "inLaterCopy" | "inDoubt" | "botRemoved" | "roomRemoved" | "leftRoom" | null;
+  readonly cannotSendBecause: "alreadySent" | "inLaterCopy" | "inDoubt" | "botRemoved" | "botArchived" | "roomRemoved" | "leftRoom" | null;
 };
 
 export type TeamRestores = {
@@ -23,6 +23,7 @@ function obstacleOf({ outcome, isSentAgain, isInLaterCopy, bot, room }: Restored
   if (isSentAgain) return "alreadySent";
   if (outcome === "inDoubt") return "inDoubt";
   if (bot.isRemoved) return "botRemoved";
+  if (bot.isArchived) return "botArchived";
   if (room?.isRemoved) return "roomRemoved";
   return room && !room.hasBot ? "leftRoom" : null;
 }

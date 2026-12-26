@@ -98,6 +98,7 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
     if (!other) return { kind: "notFound" };
     if (caller === bot) return { kind: "itself" };
     if (other["removing_ms"] !== null) return { kind: "beingRemoved" };
+    if (other["archived_ms"] !== null) return { kind: "botArchived" };
     if (other["is_on"] === 1) return { kind: "alreadyOn" };
     const refusal = offRefusal(other, caller);
     if (refusal) return refusal;
@@ -111,10 +112,11 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
     const author = authorOf(session);
     if (!author) return { kind: "callerNotFound" };
     if (!mayStartAndStop(Number(author["id"]))) return { kind: "mayNotStop" };
-    const other = one("select is_on, removing_ms from bot where id = ? and project = ? and removed_ms is null", bot, Number(author["project"]));
+    const other = one("select is_on, removing_ms, archived_ms from bot where id = ? and project = ? and removed_ms is null", bot, Number(author["project"]));
     if (!other) return { kind: "notFound" };
     if (author["id"] === bot) return { kind: "itself" };
     if (other["removing_ms"] !== null) return { kind: "beingRemoved" };
+    if (other["archived_ms"] !== null) return { kind: "botArchived" };
     if (other["is_on"] === 0) return { kind: "alreadyOff" };
     if (isChanging()) return { kind: "modelChanging" };
     const order = Number(database.prepare("insert into bot_order (bot, author, kind, reason, created_ms) values (?, ?, 'stop', ?, ?)").run(bot, Number(author["id"]), reason, nowMilliseconds).lastInsertRowid);
@@ -129,8 +131,8 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
   const wasUsed = (bot: number): boolean => (usedSession ??= database.prepare(`select 1 from session where bot = ? and conversation is not null and ${isAfterLoss} and exists (select 1 from delivery where delivery.session = session.id) limit 1`)).get(bot) !== undefined;
 
   const begin: SessionStore["begin"] = (bot, conversation, nowMilliseconds, instructions, isChosen = false, { command, isNew, readsImages = false } = { command: null, isNew: false }) => {
-    const changes = change("update bot set is_on = 1, off_reason = null, off_by = null where id = ? and removed_ms is null and removing_ms is null", bot);
-    if (!changes) throw new Error(`The bot ${bot} can't open, because it is being removed`);
+    const changes = change("update bot set is_on = 1, off_reason = null, off_by = null where id = ? and removed_ms is null and removing_ms is null and archived_ms is null", bot);
+    if (!changes) throw new Error(`The bot ${bot} can't open, because it is archived or being removed`);
     const session = Number(database.prepare("insert into session (bot, opened_ms, conversation, conversation_ms, is_chosen, instructions_hash, command_text, command_left_out, began, reads_images) values (?1, ?2, ?3, coalesce((select max(conversation_ms) from session where bot = ?1 and conversation = ?3), ?2), ?4, ?5, ?6, ?7, ?8, ?9)").run(bot, nowMilliseconds, conversation, Number(isChosen), instructions ?? null, command?.kind === "given" ? command.text : null, command && command.kind !== "given" ? leftOutTexts[command.kind] : null, isNew ? conversation : null, Number(readsImages)).lastInsertRowid);
     if (change("update model_change set opens = ? where bot = ? and state = 'opening'", session, bot)) change("update session set model_change = (select id from model_change where opens = ?1) where id = ?1", session);
     return session;
@@ -161,6 +163,7 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
         offReason: offReasonOf(row),
         stoppedBy: row["off_by"] === null ? null : stoppedByOf(row["off_by"]),
         removingSinceMilliseconds: numberOrNull(row["removing_ms"]),
+        archivedAtMilliseconds: numberOrNull(row["archived_ms"]),
         choice: typeof row["model"] === "string" && typeof row["effort"] === "string" ? { model: row["model"], effort: row["effort"] } : null,
         session: session ? sessionOf(session) : null,
       };

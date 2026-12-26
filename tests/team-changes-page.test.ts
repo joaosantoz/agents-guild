@@ -125,6 +125,12 @@ test("a text that changed meanwhile is shown, and only the next save goes over t
   assert.deepEqual(sent, [[{ name: "Ant", description: "Old" }, "Mine", 1], [{ name: "Bay", description: "By Walter" }, "Mine", 2], [{ name: "Bay", description: "In another tab" }, "Mine", 3]]);
 });
 
+test("a text that was already saved without an answer is saved, not changed by another tab", async () => {
+  const { details, change } = editing([refused("description_changed")]);
+  change("Mine", null);
+  assert.equal((await details.save({ name: "Ant", description: "Mine" })).kind, "done");
+});
+
 test("a change that was there when the dialog opened isn't told as a new one", async () => {
   const state = { version: 2 };
   const details = createDetails({
@@ -138,9 +144,10 @@ test("a change that was there when the dialog opened isn't told as a new one", a
 test("a text that waited in a closed window is told as changed only when it isn't the one that was seen", () => {
   const seen = { descriptionVersion: 1, descriptionChange: null };
   const present = (descriptionVersion: number, change: number | null) => ({ name: "Ant", description: "Now", descriptionVersion, descriptionChange: change === null ? null : changeOf(change) });
-  assert.equal(conflictSince(seen, present(1, null)), null);
-  assert.deepEqual(conflictSince(seen, present(2, 5)), { text: "Now", author: changeOf(5).author.name, isNameSaved: false });
-  assert.equal(conflictSince({ descriptionVersion: 2, descriptionChange: changeOf(5) }, present(3, 5))?.author, null);
+  assert.equal(conflictSince(seen, present(1, null), "Mine"), null);
+  assert.deepEqual(conflictSince(seen, present(2, 5), "Mine"), { text: "Now", author: changeOf(5).author.name, isNameSaved: false });
+  assert.equal(conflictSince(seen, present(2, 5), "Now"), null);
+  assert.equal(conflictSince({ descriptionVersion: 2, descriptionChange: changeOf(5) }, present(3, 5), "Mine")?.author, null);
 });
 
 test("without the present text the dialog says only what the server said", async () => {

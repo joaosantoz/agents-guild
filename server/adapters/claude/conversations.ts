@@ -7,7 +7,9 @@ import { limitOf } from "./refusals.ts";
 import { workChangesIn, worksEndedIn } from "./works.ts";
 import { withoutPasteMarks } from "./pasted.ts";
 import { type ClaudePlaces, createClaudePlaces } from "./places.ts";
+import { doingOf, tools } from "./tools.ts";
 import { conversationsIn } from "../lines/conversations.ts";
+import { wordsOf } from "../lines/did.ts";
 import { type Block, blocksOf, type Fields, fieldsOf, textIn, textOf } from "../lines/fields.ts";
 
 const command = /^\s*<(?:command-|local-command-)/;
@@ -68,9 +70,16 @@ export function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[
   return [...parts, complete.includes(reason) ? ended("complete", null) : ended("failed", reason)];
 }
 
+function stepOf({ name, input }: Fields, id: string, atMilliseconds: number): Entry {
+  const [tool, given] = [textOf(name) ?? "", fieldsOf(input)];
+  const description = wordsOf(given.description);
+  const did = description === null ? tools.get(tool)?.didOf(given) : null;
+  return { kind: "step", id, atMilliseconds, title: description ?? tool, doing: doingOf(name, input), ...(did && { did }) };
+}
+
 function partOf({ type, text, fields }: Block, id: string, atMilliseconds: number): readonly Entry[] {
   if (type === "text" && text) return [{ kind: "reply", id, atMilliseconds, text }];
-  if (type === "tool_use") return [{ kind: "step", id, atMilliseconds, title: textOf(fieldsOf(fields.input).description) ?? textOf(fields.name) ?? "" }];
+  if (type === "tool_use") return [stepOf(fields, id, atMilliseconds)];
   return [];
 }
 

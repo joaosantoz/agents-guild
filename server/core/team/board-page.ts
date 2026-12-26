@@ -10,7 +10,7 @@ import { createResults } from "./run-results.ts";
 import type { AnswerRequest } from "./run-results.ts";
 import type { CardWaits } from "./card-waits.ts";
 import { createRuns, type StartRequest } from "./run-start.ts";
-import { lineOfWork, type TurnSight, type ViewOfBackground, workOf } from "./run-work.ts";
+import { lineOfWork, stateOfRun, type TurnSight, type ViewOfBackground, workOf } from "./run-work.ts";
 import type { RecordedApproval } from "../ports/user-approvals.ts";
 import { shownFiles } from "./card-conflicts.ts";
 import { checksOf, type PullRequestWatch } from "./pull-request-watch.ts";
@@ -132,6 +132,8 @@ export function createBoardPage({ store, team, works, waits, viewOf, isInTurn = 
       const lines = [...store.cards(project, { isDone: false }), ...doneLines(project, newest.numbers)];
       return { nowMilliseconds: now(), epics: store.epics(project), lines: withWork(project, lines), doneCount: newest.count, managers: store.managers(project) };
     },
+
+    runStates: (bot: number, asked: readonly number[]) => ({ nowMilliseconds: now(), runs: works.runs(bot, asked).map((saved) => stateOfRun(saved, workNow(saved))) }),
 
     // "matchesOf" gives the rule of the filter for the prefix of the project.
     filterDone: (project: number, shown: number, matchesOf: (prefix: string) => (card: DoneCard) => boolean) => {

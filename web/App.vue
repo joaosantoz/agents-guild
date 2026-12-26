@@ -19,6 +19,7 @@ import type { SavedText } from "./conversation/open.ts";
 import type { Target } from "./conversation/target.ts";
 import { keptTexts } from "./kept-page.ts";
 import { dropOldDrafts, hasDraft, type LiveOwners } from "./drafts.ts";
+import { useOutside } from "./files/useOutside.ts";
 import FileNote from "./files/FileNote.vue";
 import { provideFiles } from "./files/provided.ts";
 import { provideImages } from "./images/provided.ts";
@@ -52,7 +53,9 @@ import { formChoices, type FormKind, formTitle, inBar, type Middle, ofProject as
 import RoomPicture from "./list/RoomPicture.vue";
 import { knowsAgents, noticesOf } from "./notices.ts";
 import { waitsInTitle } from "./page-title.ts";
-import { isToldOutside, refusedNotice, refusedTitle } from "./refused.ts";
+import PasteAddress from "./PasteAddress.vue";
+import { isToldOutside, pasteText, pasteTitle, refusedNotice, refusedTitle, withPasteFirst } from "./refused.ts";
+import { keepToken } from "./token.ts";
 import { createProjectChoice } from "./projects/choice.ts";
 import { marksOf } from "./projects/marks.ts";
 import { roomRequests } from "./rooms/requests.ts";
@@ -132,7 +135,7 @@ const chosenWidth = ref(storedWidth(localStorage));
 const isListOver = ref(false);
 const isVisible = ref(document.visibilityState === "visible");
 
-const ask = (path: string, body?: unknown) => askServer(path, token ?? "", body);
+const ask = (path: string, body?: unknown) => askServer(path, token ?? "", body).then(withPasteFirst);
 const requestsOfRooms = roomRequests(ask);
 
 const known = computed<TeamView | null>((previous) => (state.value?.team?.kind === "ready" ? state.value.team : (previous ?? null)));
@@ -157,8 +160,18 @@ const areAgentsLive = computed(() => knowsAgents(connection.value, state.value))
 const isConnected = computed(() => connection.value === "connected");
 const hasTextLeft = ref(false);
 watchEffect(() => (document.title = connection.value === "refused" ? refusedTitle : pageTitle(waitsInTitle.value)));
+const refusal = computed(() => (connection.value === "refused" ? { hadState: state.value !== null, hadToken: token !== null, hasText: hasTextLeft.value } : null));
+const statusOfToken = (pasted: string) => serverAt(location, pasted).sessionStatus();
+const { origin } = location;
+
+// The page loads again in the place where it is, and its address never has the token.
+function openWithToken(pasted: string): void {
+  keepToken(sessionStorage, pasted);
+  location.reload();
+}
+
 const notices = computed(() => [
-  ...noticesOf(connection.value, state.value, hasTextLeft.value),
+  ...noticesOf(connection.value, state.value),
   ...(state.value?.team?.kind === "unavailable" ? [`The app can't read the team now. ${known.value ? "The page shows the last known state." : "The rest of the page still works."}`] : []),
 ]);
 
@@ -196,6 +209,9 @@ const largeImage = computed(() => sentImages.large.value);
 const openedFile = computed(() => files.text.value);
 const openedPicture = computed(() => files.picture.value);
 const fileNote = computed(() => files.note.value);
+// A box behind an open window can't be seen.
+const noteDialog = computed(() => fileNote.value?.asked.anchor.closest("dialog") ?? null);
+useOutside(files, (bot) => bots.value.find(({ id }) => id === bot)?.name ?? "this bot");
 
 const openedBot = computed(() => (opened.value?.kind === "bot" ? (bots.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
 const openedRoom = computed(() => (opened.value?.kind === "room" ? (rooms.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
@@ -762,8 +778,8 @@ window.addEventListener("resize", measure);
 window.addEventListener("popstate", arrive);
 
 function changeConnection(next: Connection): void {
-  if (next === "refused") tellRefused();
   connection.value = next;
+  if (next === "refused") tellRefused();
 }
 
 // The server says it once, and the page doesn't try again.
@@ -773,7 +789,11 @@ function tellRefused(): void {
   hasTextLeft.value = own !== undefined && (keptTexts.names(own, "").length > 0 || hasDraft(own, () => localStorage));
   if (!isToldOutside({ isHidden: document.visibilityState === "hidden", hadState: state.value !== null, isAllowed: "Notification" in window && Notification.permission === "granted" })) return;
   const { title, body, tag } = refusedNotice;
-  new Notification(title, { body, tag }).addEventListener("click", () => window.focus());
+  try {
+    new Notification(title, { body, tag }).addEventListener("click", () => window.focus());
+  } catch {
+    // Some browsers allow notices and refuse to create one here. The page and its title say it too.
+  }
 }
 
 if (token !== null) followServer({ ...serverAt(location, token), onState: show, onConnection: changeConnection });
@@ -792,6 +812,7 @@ onUnmounted(() => {
 
 <template>
   <h1 class="hidden">agents-guild</h1>
+  <p class="hidden" role="status">{{ refusal?.hadState ? pasteTitle(refusal) : "" }}</p>
   <div class="app" :class="{ isSmall, isListOver, withoutMiddle: isWithoutMiddle, isLost: state && !areAgentsLive }" :style="{ '--list': isNarrow(width) ? undefined : `${listSize.width}px` }">
     <aside class="side" aria-label="Bots and rooms">
       <div class="top">
@@ -812,7 +833,7 @@ onUnmounted(() => {
       <ListEdge v-if="hasEdge" :size="listSize" :most="longestList" @small="(isNowSmall) => (isListClosed = isNowSmall)" @choose="chooseList" @toggle="toggleList" />
     </aside>
     <div v-if="isListOver" class="scrim" @click="isListOver = false" />
-    <main v-show="!isWithoutMiddle" ref="middlePart">
+    <main v-show="!isWithoutMiddle" ref="middlePart" :class="{ hasPasteAddress: refusal?.hadState }">
       <div class="head" :class="{ hasBack: middle.kind === 'conversation' && openedThread !== null }">
         <button v-if="middle.kind === 'conversation' && openedRoom && openedThread !== null" type="button" class="back" :aria-label="`Back to ${openedRoom.name}`" :title="`Back to ${openedRoom.name}`" @click="leaveThread(openedRoom.id, openedThread)"><Icon name="back" /><span class="cut">{{ openedRoom.name }}</span></button>
         <div class="names" @pointerenter="isOverNames = true" @pointerleave="isOverNames = false" @pointerdown="isNamePressed = true">
@@ -829,6 +850,7 @@ onUnmounted(() => {
           <button v-else-if="ownTerminal && !isOwnTerminalOpen && openedBot?.model.change?.kind !== 'changing'" ref="terminalButton" type="button" class="named" :aria-label="`Open the terminal of ${openedName}`" title="Terminal" :disabled="!ownTerminal.isReachable" @click="openTerminal(ownTerminal)"><Icon name="terminal" /><span>Terminal</span></button>
         </div>
       </div>
+      <PasteAddress v-if="refusal" :title="pasteTitle(refusal)" :text="pasteText(refusal, origin)" :origin="origin" :is-first="!refusal.hadState" :status-of="statusOfToken" @open="openWithToken" />
       <KeepAlive :max="mostKeptConversations">
         <ConversationSection v-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedBot && opened?.kind === 'bot' && suggested.has(openedBot.project)" :key="`${known.id} bot ${openedBot.id}`" :team="known" :bot="openedBot" :project="suggested.get(openedBot.project)!" :chosen="opened" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :rows="rows" :are-agents-live="areAgentsLive" :is-connected="isConnected" :now="now" :noon="noon" :mark="state?.board ?? null" :ask="ask" @open-card="openCard" @open-quote="openQuote" @open-other="({ bot, target }) => showBot(bot, target)" @open-terminal="openTerminal" @show-work="showInProfile('work-of-bot')" @show-reminders="showInProfile('reminders-of-bot')" />
         <RoomPanel v-else-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedRoom && opened?.kind === 'room' && suggested.has(openedRoom.project)" :key="`${known.id} room ${openedRoom.id} ${openedThread ?? ''}`" :team="known.id" :room="openedRoom" :chosen="opened" :bots="bots" :rows="rowOfBots" :limits="callsAtLimit" :noon="noon" :are-agents-live="areAgentsLive" :is-connected="isConnected" :requests="requestsOfRooms" :prefixes="prefixes" :mark="state?.board ?? null" :project="suggested.get(openedRoom.project)!" :ask="ask" @open-card="openCard" @open-conversation="(bot) => showBot(bot, null, null, {})" :is-visible="isVisible" :inbox="state?.inbox?.lines ?? []" @open-message="(message) => openedRoom && (openedThread === null ? showRoom(openedRoom.id, message) : showThread(openedRoom.id, openedThread, message, false))" @open-thread="(first) => openedRoom && showThread(openedRoom.id, first)" @gone="(first) => openedRoom && leaveGoneThread(openedRoom.id, first)" />
@@ -846,7 +868,9 @@ onUnmounted(() => {
           <button type="button" @click="openForm('setup')">Team from a file</button>
         </template>
       </div>
-      <FileNote v-if="fileNote" :note="fileNote" @again="fileNote && files.open(fileNote.asked)" @hide="files.hideNote" @leave="files.forget" />
+      <Teleport v-if="fileNote" :to="noteDialog ?? 'body'" :disabled="!noteDialog">
+        <FileNote :note="fileNote" @again="fileNote && (fileNote.isOutside ? files.openOutside(fileNote.asked) : files.open(fileNote.asked))" @here="fileNote && files.open(fileNote.asked)" @hide="files.hideNote" @leave="files.forget" />
+      </Teleport>
       <div v-if="state" v-show="middle.kind !== 'conversation'" class="page">
         <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :is-connected="isConnected" :is-shown="isShown('inbox')" :inbox="state.inbox" :away="away" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" @read-night="readAway" />
         <OthersSection v-if="usedPages.has('others')" v-show="isShown('others')" :state="state" :team="known" :rows="otherRows" :are-agents-live="areAgentsLive" :now="now" :wanted-restore="wantedRestore" :ask="ask" @open="openTerminal" />

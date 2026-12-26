@@ -670,7 +670,7 @@ test("a pull request of a removed card says nothing", async (context) => {
   watch.stop();
 });
 
-for (const [name, column] of [["was removed", "removed_ms"], ["is being removed", "removing_ms"]] as const) {
+for (const [name, column] of [["was removed", "removed_ms"], ["is being removed", "removing_ms"], ["is archived", "archived_ms"]] as const) {
   test(`an author that ${name} gets no message`, async (context) => {
     const { github, tell, begin, messages, path } = await world(context);
     tell("opened");

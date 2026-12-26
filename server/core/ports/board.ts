@@ -70,7 +70,7 @@ export type Caller = { readonly kind: "user" } | { readonly kind: "bot"; readonl
 
 export type BoardCaller = { readonly kind: "user" } | { readonly kind: "bot"; readonly bot: number; readonly managesBoard: boolean };
 
-export type BotPresence = "present" | "beingRemoved" | "missing";
+export type BotPresence = "present" | "beingRemoved" | "archived" | "missing";
 
 export type BoardView = {
   readonly caller: BoardCaller;
@@ -147,7 +147,7 @@ export type BoardPlace = {
   readonly bot: number;
   readonly project: number;
   readonly cardPrefix: string;
-  readonly bots: readonly { readonly id: number; readonly name: string; readonly isRemoved: boolean }[];
+  readonly bots: readonly { readonly id: number; readonly name: string; readonly isRemoved: boolean; readonly isArchived: boolean }[];
 };
 
 export interface BoardStore {

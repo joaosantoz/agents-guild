@@ -43,7 +43,7 @@ export type SavedTroubles = {
   readonly longWaits: readonly { readonly bot: number; readonly delivery: number; readonly sinceMilliseconds: number }[];
 };
 
-export type Repeated = { readonly kind: "sent"; readonly message: number } | { readonly kind: "notFound" | "notEnded" | "inRoom" | "ofRun" | "botRemoved" };
+export type Repeated = { readonly kind: "sent"; readonly message: number } | { readonly kind: "notFound" | "notEnded" | "inRoom" | "ofRun" | "botRemoved" | "botArchived" };
 
 export interface InboxStore {
   calls(): readonly UserCall[];

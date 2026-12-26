@@ -37,11 +37,12 @@ export function roomText(answer: RoomAnswer): string {
     const { message, createdAtMilliseconds, isInThread } = answer;
     return `Message ${message}${isInThread ? " in a thread of the room" : ""}, of ${new Date(createdAtMilliseconds).toISOString()}, already says this. Nothing was saved. To write it again on purpose, add: --after ${message}`;
   }
-  const { message, isInThread, called, callsUser, notCalled, namesEveryone } = answer;
+  const { message, isInThread, called, callsUser, notCalled, namesEveryone, archived = [] } = answer;
   const names = [...called.map(memberText), ...(callsUser ? ["the user"] : [])];
   return [
     `Message ${message} is in the ${isInThread ? "thread" : "room"}. ${names.length ? `It calls ${names.join(", ")}.` : "It calls nobody."}`,
     ...(notCalled ? [`Not called: ${notCalled.names.join(", ")}. ${reasons[notCalled.because]} The user can make the call on the page. To write to one bot, run: ${guild} message NAME`] : []),
+    ...(archived.length ? [`Not called, because the user archived ${archived.length === 1 ? "it" : "them"}: ${archived.join(", ")}.`] : []),
     ...(namesEveryone ? ["Only the user can call @everyone. Write the names of the bots that you need."] : []),
   ].join("\n");
 }

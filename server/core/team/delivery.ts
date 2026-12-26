@@ -28,6 +28,7 @@ export type DeliveryEvent =
   | { readonly kind: "moved"; readonly session: number }
   | { readonly kind: "questionClosing"; readonly session: number }
   | { readonly kind: "questionLeft" }
+  | { readonly kind: "botArchived" }
   | { readonly kind: "botRemoved" };
 
 type Step = Pick<Change, "delivery"> & Partial<Pick<Change, "holds" | "sendsAgain" | "triesAgain" | "arrivedLate">>;
@@ -167,6 +168,10 @@ const rules: Rules = {
   questionLeft: (delivery) => {
     const { limit } = delivery;
     return limit?.question?.state === "closing" ? { delivery: { ...delivery, limit: { ...limit, question: { ...limit.question, state: "left" } } } } : null;
+  },
+  botArchived: (delivery, _event, now) => {
+    if (delivery.state === "waiting") return { delivery: ended(delivery, "cancelled", because("botArchived"), now) };
+    return isWaitingToTryAgain(delivery) ? { delivery: ended(delivery, "failed", because("botArchived", delivery.reason?.detail), now) } : null;
   },
   botRemoved: (delivery, _event, now) => {
     if (delivery.state === "waiting") return { delivery: ended(delivery, "cancelled", because("botRemoved"), now) };
