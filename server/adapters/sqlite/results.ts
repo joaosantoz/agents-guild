@@ -101,7 +101,7 @@ export const endQuestion = (database: DatabaseSync, run: number): void => void d
 // When the last message of a run first went out.
 export const sentOfRun = (delivery: string): string => `(select min(mark.sending_ms) from mark where mark.delivery = ${delivery} and mark.refused_ms is null)`;
 
-// A bot that set a reminder for itself in this wait comes back alone, so its run is silent only after the turn of the reminder.
+// A bot that set a reminder for itself in this wait comes back alone, so its run is silent only after the turn of the reminder. One in doubt holds nothing, or the run could stay silent for ever.
 export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
   return database
     .prepare(
@@ -114,7 +114,7 @@ export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
       where card_run.state = 'open' and ${checkOfRun} is null and bot.removing_ms is null and delivery.state = 'finished'
         and not exists (select 1 from card_result where card_result.run = card_run.id and card_result.settled_ms is null)
         and not ${waitsForReminder("card_run.bot", sentOfRun("delivery.id"))}
-        and not exists (select 1 from ${messagesOfReminders("card_run.bot", sentOfRun("delivery.id"))} and own.ended_ms is null) order by card_run.id`,
+        and not exists (select 1 from ${messagesOfReminders("card_run.bot", sentOfRun("delivery.id"))} and own.state in ('waiting', 'sending', 'arrived')) order by card_run.id`,
     )
     .all()
     .map((row) => ({

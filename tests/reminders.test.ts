@@ -323,6 +323,19 @@ test("a cancelled reminder, one set before the card and one of another bot hold 
   assert.deepEqual(parts(other), ["card", "reminder"]);
 });
 
+for (const state of ["failed", "unconfirmed"]) {
+  test(`a reminder whose message is ${state} doesn't hold the run`, async (context) => {
+    const world = await started(context, 1, { reminds: true });
+    withClock(context, world)(15);
+    await world.ends(complete);
+    await world.advance(15 * minute);
+    assert.deepEqual([world.states(), parts(world)], [["finished", "sending"], ["card"]]);
+    world.write(`update delivery set state = '${state}', ended_ms = ${state === "failed" ? world.clock.now : "null"} where state = 'sending'`);
+    await world.advance(quiet);
+    assert.deepEqual(parts(world), ["card", "reminder"]);
+  });
+}
+
 test("the message of a reminder set before the card holds nothing while it waits in the queue", async (context) => {
   const world = await started(context, 1, { reminds: true });
   withClock(context, world)(15);
