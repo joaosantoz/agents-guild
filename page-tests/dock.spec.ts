@@ -1,4 +1,8 @@
+import type { Request } from "@playwright/test";
 import { expect, openRow, test } from "./team.ts";
+
+// The page also says that the user is here, whatever they press.
+const isAction = (request: Request): boolean => request.method() === "POST" && !request.url().endsWith("/api/team/presence");
 
 test("each button of the bar shows its name at the smallest width, and only its picture in the small list", async ({ page, team }) => {
   await team.bot(await team.project("Orchard", "ORC"), "maple");
@@ -23,7 +27,7 @@ test("each button of the bar shows its name at the smallest width, and only its 
 test("Pause becomes Resume, and a double click only pauses", async ({ page, team }) => {
   await team.bot(await team.project("Orchard", "ORC"), "maple");
   const sent: string[] = [];
-  page.on("request", (request) => request.method() === "POST" && sent.push(new URL(request.url()).pathname));
+  page.on("request", (request) => isAction(request) && sent.push(new URL(request.url()).pathname));
   await team.open();
   const bar = page.locator(".dock");
   await bar.getByRole("button", { name: "Pause messages" }).dblclick({ delay: 100 });
@@ -41,7 +45,7 @@ for (const key of ["Enter", "Space"]) {
   test(`${key} held on Pause or on Resume does one action`, async ({ page, team }) => {
     await team.bot(await team.project("Orchard", "ORC"), "maple");
     const sent: string[] = [];
-    page.on("request", (request) => request.method() === "POST" && sent.push(new URL(request.url()).pathname));
+    page.on("request", (request) => isAction(request) && sent.push(new URL(request.url()).pathname));
     await team.open();
     const button = (name: string) => page.locator(".dock").getByRole("button", { name });
     const hold = async (): Promise<void> => {

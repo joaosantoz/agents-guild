@@ -106,7 +106,9 @@ test("the rows keep their places while the Inbox is open, and another absence ta
   await expect(rows(page).nth(2)).toContainText("waits for you since");
   await openRow(page, "Inbox");
   await expect(inbox(page)).toBeHidden();
+  const reads = asked.reads;
   await openInbox(page);
+  await expect.poll(() => asked.reads).toBe(reads + 1);
   await expect(rows(page).locator(".name")).toHaveText([/^walnut/, /^maple/, /^a-very/]);
   const before = asked.reads;
   wait();

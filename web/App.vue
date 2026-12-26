@@ -215,9 +215,9 @@ const isSmall = computed(() => (isNarrow(width.value) ? !isListOver.value : isLi
 const longestList = computed(() => longestIn(width.value, isWithoutMiddle.value ? null : shownSide.value));
 const listSize = computed<ListSize>(() => ({ isSmall: isSmall.value, width: Math.min(chosenWidth.value, longestList.value) }));
 const hasEdge = computed(() => !closesByItself(width.value, shownSide.value));
-watch(() => isShown("inbox"), (isHere) => isHere && readAway());
 const shownPage = computed(() => (middle.value.kind === "conversation" || middle.value.kind === "form" ? null : middle.value.kind));
 const isShown = (page: PageKind) => middle.value.kind === page;
+watch(() => isShown("inbox"), (isHere) => isHere && readAway());
 const projectNamed = (id: number | null) => projects.value.find((one) => one.id === id);
 const suggestedOf = (id: number) => {
   const own = projectNamed(id);
