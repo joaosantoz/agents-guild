@@ -89,7 +89,7 @@ test("the search opens a message in its place, far from the end of a long conver
   await expect(message).not.toBeInViewport();
   await openInbox(page);
   await expect(conversation).toHaveCount(0);
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Meta+k");
   await page.getByRole("combobox", { name: /^Search/ }).fill("lighthouse");
   await page.getByRole("option").filter({ hasText: "Draw the" }).click();
   await expect(message).toBeInViewport();
@@ -180,7 +180,7 @@ test("closing the search keeps the caret in the text that was being written", as
   for (let round = 0; round < 5; round += 1) {
     await field.fill("a second message");
     for (let times = 0; times < 7; times += 1) await field.press("ArrowLeft");
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press("Meta+k");
     await page.getByRole("combobox", { name: /^Search/ }).pressSequentially("nothing like it", { delay: 80 });
     await expect(page.getByText("Nothing was found.")).toBeVisible();
     await page.keyboard.press("Escape");

@@ -49,7 +49,7 @@ test("a link opens outside, with its address in view, and the rest of a long one
 });
 
 test("the code is copied letter by letter, and a refusal of the browser is said", async ({ page, team, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
   const { message } = await answered(page, team, formatted);
   const copy = message.locator(".copy").first();
   const { width } = (await copy.boundingBox()) ?? {};

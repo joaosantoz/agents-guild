@@ -53,7 +53,7 @@ test("a message of the search that arrives late leaves the text and the conversa
   await twoBots(page, team);
   await openRow(page, "pebble");
   const message = await hold(page, /\/api\/search\/\d+\/messages\//);
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Meta+k");
   await page.getByRole("combobox", { name: /^Search/ }).fill("lighthouse");
   await page.getByRole("option").filter({ hasText: "Draw the" }).click();
   await message.asked();
@@ -64,7 +64,7 @@ test("a message of the search that arrives between a press in the field and the 
   await twoBots(page, team);
   await openRow(page, "pebble");
   const message = await hold(page, /\/api\/search\/\d+\/messages\//);
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Meta+k");
   await page.getByRole("combobox", { name: /^Search/ }).fill("lighthouse");
   await page.getByRole("option").filter({ hasText: "Draw the" }).click();
   await message.asked();
