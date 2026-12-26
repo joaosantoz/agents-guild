@@ -1,6 +1,6 @@
 import type { CommandResultKind, ResultAction } from "../../contract/command.ts";
 
-const results: readonly CommandResultKind[] = ["done", "not finished", "needs user"];
+const results: readonly CommandResultKind[] = ["done", "not finished", "waiting", "needs user"];
 
 export function resultActionOf({ kind, card, run, result, text, worktree }: Readonly<Record<string, unknown>>): ResultAction | null {
   const known = results.find((one) => one === result);

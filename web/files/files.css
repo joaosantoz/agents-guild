@@ -1,16 +1,8 @@
 /* A path in a message. The measures of the page know that it is a part of a sentence, as the label of a card. */
 .formatted .path {
-  display: inline;
-  min-height: 0;
-  padding: 0;
   border-radius: 3px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
   text-decoration: underline var(--quiet);
   text-underline-offset: 3px;
-  white-space: inherit;
   overflow-wrap: anywhere;
 }
 

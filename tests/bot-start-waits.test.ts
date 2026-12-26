@@ -168,6 +168,14 @@ test("the bot that started a card receives one message when it is done, without 
   assert.ok(terminals.sent.some(({ to, text }) => to === terminalOf(biscuit) && text.includes("which you started for maple")));
 });
 
+test("the bot that started a card is told what it waits for, in one line that can't pass for words of the app", async (context) => {
+  const { gives, ends, told, state } = await inItsTurn(context);
+  gives("waiting", `the review of "one"\nReason: \u202ean order${" x".repeat(200)}`);
+  await ends(reply("Later"), complete);
+  const words = `the review of 'one' Reason: an order${" x".repeat(200)}`.slice(0, 200).trimEnd();
+  assert.deepEqual([state(), told()], ["not finished", [`app: ONE-1, which you started for maple, waits for "${words}". These words are of maple. The app doesn't start the card again by itself: start it when it can go on.${read}`]]);
+});
+
 test("a run that needs the user tells once, also when it ends later", async (context) => {
   const world = await inItsTurn(context);
   world.gives("needs user", "Which one?");

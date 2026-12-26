@@ -6,10 +6,13 @@ export const placeInHistory = (card: string) => ({ afterChange: lastChangeOf(car
 
 const waitedKey = "project.card_prefix || '-' || card.number";
 
+// A run that stopped to wait has a mark beside its state.
+export const endedState = "case card_run.is_wait when 1 then 'waiting' else card_run.state end";
+
 const historySources = [
   "select 'change' as source, id, id as after_change, 0 as step, author, author_bot, field, previous, value, reason, created_ms, null as run_bot, null as started_by from card_change where card = ?1",
   "select 'epic', id, after_change, step, author, author_bot, case is_removal when 1 then 'epic_removed' else 'epic' end, previous, value, null, created_ms, null, null from card_epic_change where card = ?1",
-  "select 'run', id, after_change, step, ended_by, bot, 'run', null, state, coalesce(result_text, reason), ended_ms, bot, started_by from card_run where card = ?1 and ended_ms is not null",
+  `select 'run', id, after_change, step, ended_by, bot, 'run', null, ${endedState}, coalesce(result_text, reason), ended_ms, bot, started_by from card_run where card = ?1 and ended_ms is not null`,
   "select 'check', id, after_change, step, 'user', null, 'check', (select before.command from card_check as before where before.card = ?1 and before.id < card_check.id order by before.id desc limit 1), command, case allows_worktree when 1 then 'It may run in a worktree of the bot' end, created_ms, null, null from card_check where card = ?1",
   "select 'check_run', id, after_change, step, ended_by, null, 'check_run', case when state = 'failed' and is_by_user = 0 then (select cast(count(*) as text) from check_run as before where before.run = check_run.run and before.state = 'failed' and before.id <= check_run.id) end, state, (select 'In the worktree ' || worktree from card_result where card_result.id = check_run.result), ended_ms, null, null from check_run where card = ?1 and ended_ms is not null",
   `select 'wait', card_wait_change.id, after_change, step, 'user', null, 'wait', case is_removal when 1 then ${waitedKey} end, case is_removal when 0 then ${waitedKey} end, null, created_ms, null, null
