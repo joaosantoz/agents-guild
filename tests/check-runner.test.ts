@@ -6,7 +6,7 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { CheckProcess } from "../server/core/ports/checks.ts";
 import { createCheckRunner, environmentOf } from "../server/adapters/checks/runner.ts";
-import { isAlive } from "./running.ts";
+import { isAlive } from "./processes.ts";
 import { until } from "./sessions.ts";
 import { temporaryFolder } from "./team-folders.ts";
 import { answerWithoutDescriptors } from "./without-descriptors.ts";

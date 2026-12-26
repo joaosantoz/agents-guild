@@ -61,7 +61,7 @@ starts.forEach(({ name, skip, start }) => {
     const listed = () => team().bots[0];
     await until(() => listed()?.address === address);
     const { state, ...view } = listed() ?? assert.fail();
-    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", descriptionVersion: 1, descriptionChange: null, lookChange: null, look: { version: 1, class: "druid", color: "chalk" }, images: "seen", address: "t1", background: { kind: "known", total: 0, works: [], keys: [] }, model: view.model, turn: view.turn, lastMessage: null, unseenAnswer: null, permissions: noPermissions, questions: noQuestions, canChooseConversation: true, command: { kind: "inInstructions" }, oldTerminal: null });
+    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", descriptionVersion: 1, descriptionChange: null, lookChange: null, lead: { version: 1, bot: null, removed: null }, leadChange: null, look: { version: 1, class: "druid", color: "chalk" }, images: "seen", address: "t1", background: { kind: "known", total: 0, works: [], keys: [] }, model: view.model, turn: view.turn, lastMessage: null, unseenAnswer: null, permissions: noPermissions, questions: noQuestions, canChooseConversation: true, command: { kind: "inInstructions" }, oldTerminal: null });
     assert.deepEqual({ ...view.model, case: noModel.case }, noModel);
     assert.ok(["starting", "ready"].includes(state.kind));
     assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(0, 4), [`${folder}/bin/claude`, "--model", "small", "--session-id"]);
@@ -159,6 +159,23 @@ test("each refusal has its own code, and the one of a folder in use says where t
   assert.deepEqual([busy.status, busy.code, busy.address], [409, "agent_in_folder", "t1"]);
   assert.deepEqual([await refusal("left-over/close", { address: "t1", createdAtMilliseconds: 1 }), await refusal("left-over/close", { address: "--all", createdAtMilliseconds: 1 }), await refusal("left-over/close", { address: "t1" }), await refusal("left-over/close")], ["409 not_left_over", "409 not_left_over", "400 invalid_body", "400 invalid_body"]);
   assert.equal(JSON.parse(session.run("get", "--json", "t1")).state, "live");
+});
+
+test("the user chooses the lead on the page, every open page receives it, and each refusal has its code", async (context) => {
+  const { post, bot, team } = await teamServer(context, fakeSession(context));
+  await post("bots", bot("ant"));
+  await post("bots", bot("bay"));
+  await until(() => team().bots.length === 2);
+  const choose = async (body: object, id = 1) => {
+    const { status, code, answer } = await post(`bots/${id}/lead`, body);
+    return [status, code ?? answer];
+  };
+  for (const body of [{ version: 1 }, { lead: 2 }, { version: 1, lead: "bay" }, { version: "1", lead: 2 }]) assert.deepEqual(await choose(body), [400, "invalid_body"]);
+  assert.deepEqual(await choose({ version: 1, lead: 2 }), [200, { version: 2 }]);
+  await until(() => team().bots[0]?.lead.version === 2);
+  assert.deepEqual([team().bots[0]?.lead, team().bots[0]?.leadChange], [{ version: 2, bot: 2, removed: null }, null]);
+  assert.deepEqual([await choose({ version: 1, lead: null }), await choose({ version: 1, lead: 1 }, 2), await choose({ version: 2, lead: 1 }), await choose({ version: 2, lead: 9 }), await choose({ version: 1, lead: 1 }, 9)], [[409, "lead_changed"], [409, "lead_circle"], [409, "lead_itself"], [409, "lead_not_found"], [404, "bot_not_found"]]);
+  assert.deepEqual(await choose({ version: 2, lead: null }), [200, { version: 3 }]);
 });
 
 test("the user chooses the class and the color of a bot from the lists, and every page that is open receives them", async (context) => {

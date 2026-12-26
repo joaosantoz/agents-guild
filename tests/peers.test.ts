@@ -15,6 +15,7 @@ import { createCallers } from "../server/core/team/callers.ts";
 import { createPermissions } from "../server/core/team/permissions.ts";
 import { openCommandSocket, socketPathOf } from "../server/http/command.ts";
 import { client, nobody, sender, sessions, start, teamIn } from "./command-team.ts";
+import { endAll, isAlive, processIn } from "./processes.ts";
 import { until } from "./sessions.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
@@ -91,14 +92,6 @@ test("a connection that closed before its turn asks nothing", async (context) =>
   await assert.rejects(createPeers().lineOf(socket ?? assert.fail()), { message: "The connection closed" });
 });
 
-const isAlive = (id: number) => {
-  try {
-    return process.kill(id, 0);
-  } catch {
-    return false;
-  }
-};
-
 test("without an answer in time there is no caller, also for the connections that wait", async (context) => {
   const { path, next } = await connectionsTo(context);
   const log = join(temporaryFolder(context), "log");
@@ -111,8 +104,10 @@ test("without an answer in time there is no caller, also for the connections tha
   };
   // The start of the first program can take long, so the second connection may still have time for its own. The third one arrives with the second and has none left.
   const answers = await Promise.all((await next(3)).map(ask));
-  const left = readFileSync(log, "utf8").trim().split("\n").map(Number).filter(isAlive);
-  left.forEach((id) => process.kill(id, "SIGKILL"));
+  const written = readFileSync(log, "utf8").split("\n").map(processIn).filter((id) => id !== null);
+  if (written.length === 0) context.diagnostic("no program wrote its number before its end, so nothing was ended");
+  const left = written.filter(isAlive);
+  endAll(left);
   assert.deepEqual(left, []);
   assert.deepEqual(answers, Array.from({ length: 3 }, () => ({ status: "rejected", isInTime: true })));
 });

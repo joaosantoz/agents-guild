@@ -13,7 +13,7 @@ const agent: AgentView = {
   address: "t1", createdAtMilliseconds: now, machine: null, isReachable: true, agent: "claude", title: "Example", hasReportedStatus: true, status: "working", blockedKind: null, statusMessage: null,
   statusChangedAtMilliseconds: now, noMessageBoxBecause: null, heldBecause: null, turn: 1, turnSeenInHerdr: 1, location: null, repository: null, branch: null,
 };
-const bot = (state: BotState): BotView => ({ id: 1, project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, look: noLook, state, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null });
+const bot = (state: BotState): BotView => ({ id: 1, project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, lead: { version: 1, bot: null, removed: null }, leadChange: null, look: noLook, state, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null });
 const rowOf = (changes: Partial<AgentView>) => rowsOf([{ ...agent, ...changes }], new Map(), now + 10_000)[0] ?? assert.fail();
 const shown = (state: BotState, row: ReturnType<typeof rowOf> | null = null) => {
   const { text, reason, address } = botText(bot(state), row);
@@ -145,7 +145,7 @@ test("a request says what the server refused, and a lost answer asks to look fir
   assert.match(lost.kind === "refused" ? lost.refusal.message : "", /Look at the team before/);
   assert.deepEqual(await closeLeftOver(ask, { address: "t2", createdAtMilliseconds: 5 }), { kind: "done", answer: null });
   assert.deepEqual(asked, [["/api/team/bots/1/start", {}], ["/api/team/bots/1/stop", {}], ["/api/team/left-over/close", { address: "t2", createdAtMilliseconds: 5 }]]);
-  const request = { project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, look: noLook, reusesFolder: false };
+  const request = { project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, lead: { version: 1, bot: null, removed: null }, leadChange: null, look: noLook, reusesFolder: false };
   assert.deepEqual(await createBot(ask, request), { kind: "done", answer: { id: 3, instructions: "kept" } });
 });
 

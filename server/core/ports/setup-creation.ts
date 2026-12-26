@@ -13,6 +13,7 @@ export type ChosenBot = InProject & {
   readonly reusesFolder: boolean;
   readonly class: string | null;
   readonly color: string | null;
+  readonly lead?: string | null;
   // The model waits, and is asked at the first opening.
   readonly model: (ChosenModel & { readonly request: string }) | null;
 };
@@ -24,9 +25,12 @@ export type CreationReason =
   | "categoryNotFound"
   | "categoryNameTaken"
   | "invalidCategoryName"
-  | "folderChanged";
+  | "folderChanged"
+  | "leadCircle";
 export type CreatedBot = InProject & { readonly id: number; readonly agent: string; readonly folder: string };
-export type CreatedSetup = { readonly kind: "created"; readonly bots: readonly CreatedBot[] } | { readonly kind: "refused"; readonly part: RefusedPart; readonly reason: CreationReason };
+// A lead that was not chosen and is not here, so its bot was created without one.
+export type LeadLeftOut = InProject & { readonly lead: string };
+export type CreatedSetup = { readonly kind: "created"; readonly bots: readonly CreatedBot[]; readonly leadsLeftOut: readonly LeadLeftOut[] } | { readonly kind: "refused"; readonly part: RefusedPart; readonly reason: CreationReason };
 
 export interface SetupCreationStore {
   // Everything or nothing.

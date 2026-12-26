@@ -161,6 +161,8 @@ Press the name above a conversation to open the profile. It has the job of the b
 
 `Terminal` opens the terminal of the bot beside the conversation. It stays there when you open another bot. With `2` or `4` terminals at once, they take the place of the conversation until you go back to `1`.
 
+The profile of a bot shows the size of the `AGENTS.md` and `MEMORY.md` in its folder, which its agent reads whole in each conversation. From 25 KB for the two together, the line says `Large`.
+
 ## Class and color of a bot
 
 Each bot is a small figure with a class, such as Mage or Smith, and one of twelve colors. Both only help you to recognize it, and change nothing in what the bot does. A new bot is an Apprentice in the color of its number. To choose others, press `Change class and color` in its profile or in the form of a new bot. The choice is saved by itself. A bot with the permission `Organize the team` can change it with `guild team look`.
@@ -179,7 +181,7 @@ When other bots lost their folders in the same place, as after you rename a fold
 
 ## Model of a bot
 
-In the profile of a bot, `Model` says which model and effort it used in its last answer. Press it to choose others. The bot goes on in the same conversation. A bot can make this change with `guild model` only if it has the permission to change models, which the page has no button to give yet.
+In the profile of a bot, `Model` says which model and effort it used in its last answer. Press it to choose others. The bot goes on in the same conversation, and only you can make this change, unless you let a bot [change the model of the others](#what-a-bot-can-do).
 
 Before it closes the terminal of the bot, the app asks the new model for one word, which spends a little of your plan. If the model is refused, the bot keeps the one that it had, and the line below `Model` says why. Claude Code only tells its model in an answer, so after a change the line says that the next answer confirms it. That answer can cost more when the model is another one, because it reads the whole conversation again.
 
@@ -191,12 +193,13 @@ Work in the background ends with the terminal. The page lists it before the chan
 
 ### What a bot can do
 
-Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow five things. Only you can give them, and the page asks you to confirm first.
+Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow six things. Only you can give them, and the page asks you to confirm first.
 
 - `Manage the board`: the bot approves the ideas of other bots and changes any card of the project.
 - `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started, and the profile shows how many it has. After 2 failures in a row, the app tells the bots of the card to ask another bot for help before the next try. A bot that stops to wait for something, such as a review, didn't fail. After 5 of these waits without a finished card, only you can start it.
 - `Record your approvals`: when you approve a card in a message to this bot, or in a room where it is, the bot writes that on the card. The app copies your words, the date and the question before them. The bot can't start a card with an approval that it recorded. See [Approving a card in a message](#approving-a-card-in-a-message).
 - `Turn other bots on and off`: the bot turns the other bots of its project on and off. It can turn one off in the middle of its work, and has to say why. It never turns on a bot that you turned off. The conversation, the profile and the Inbox show who turned a bot off, when and why. In the conversation and the Inbox, `Keep it off` makes the choice yours, and from then on only you turn that bot on.
+- `Change the model of other bots`: the bot chooses the model and the effort of the other bots of its project, never its own, and has to say why. It uses `guild model`. The change waits until the bot ends its turn and its work in the background. There are up to 2 changes of the same bot in 1 hour, and 10 by the same bot that asks. The line below `Model` says who asked for the change, why, and which choice of yours it replaced. `Undo` brings back the model of before, and for 24 hours no bot can change it. The profile says until when.
 - `Organize the team`: the bot changes the job, the class, the color and the category of the bots of its project, its own too, and creates, renames and orders the categories. It also edits, removes and brings back any [note](#notes) of the project, except your decisions. It can't remove a category, a bot or a permission. The profile shows who changed the job, the look or the category and when, and `Undo` brings back what was there before. The changes of the categories themselves are in their dialog. If a bot changes the job while you edit it, your text stays in the dialog, and nothing is saved until you choose.
 
 To take `Start cards` back, unmark it. The cards that this bot started and that still wait are cancelled, and the ones that run go on.

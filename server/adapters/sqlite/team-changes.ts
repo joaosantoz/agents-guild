@@ -1,9 +1,11 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
+import type { ChooseLeadAsBot, LeadChosenAsBot } from "../../core/ports/leads.ts";
 import { comparedCategoryName } from "../../core/ports/categories.ts";
 import { normalName } from "../../core/ports/names.ts";
 import { longestDescription } from "../../core/ports/store.ts";
 import type { CategoriesChangedAsBot, CategoryChange, ChangeCategoriesAsBot, ChooseLookAsBot, DescribeAsBot, DescribedAsBot, DescriptionChange, LookChange, LookChosenAsBot, OpenCategoryChange, TeamChangeStore, Undone } from "../../core/ports/team-changes.ts";
 import { createCategoryWrites } from "./categories.ts";
+import { createLeadWrites } from "./leads.ts";
 import { createOpenChanges } from "./open-changes.ts";
 import { inTransaction } from "./rows.ts";
 
@@ -25,6 +27,7 @@ export function createTeamChanges(database: DatabaseSync, now: () => number): Te
   const all = (sql: string, ...values: readonly Value[]) => database.prepare(sql).all(...values);
   const run = (sql: string, ...values: readonly (Value | null)[]) => database.prepare(sql).run(...values);
   const categories = createCategoryWrites(database);
+  const leads = createLeadWrites(database);
   const open = createOpenChanges(database, now);
 
   const write = (bot: number, description: string) => run("update bot set description = ?, description_version = description_version + 1 where id = ?", description, bot);
@@ -38,7 +41,7 @@ export function createTeamChanges(database: DatabaseSync, now: () => number): Te
     return { bot: Number(caller["id"]), project: Number(caller["project"]) };
   }
 
-  const botNamed = (project: number, name: string) => one("select id, description, description_version, class, color, look_version, removing_ms from bot where project = ? and name = ? and removed_ms is null", project, normalName(name));
+  const botNamed = (project: number, name: string) => one("select id, description, description_version, class, color, look_version, lead, lead_version, removing_ms from bot where project = ? and name = ? and removed_ms is null", project, normalName(name));
 
   function describedAsBot({ session, name, version, description }: DescribeAsBot, nowMilliseconds: number): DescribedAsBot {
     const caller = organizerOf(session);
@@ -67,6 +70,20 @@ export function createTeamChanges(database: DatabaseSync, now: () => number): Te
     run("insert into team_change (project, author, kind, bot, before, after, created_ms) values (?, ?, 'look', ?, ?, ?, ?)", caller.project, caller.bot, Number(bot["id"]), JSON.stringify(before), JSON.stringify(after), nowMilliseconds);
     writeLook(Number(bot["id"]), after);
     return { kind: "chosen", version: version + 1 };
+  }
+
+  function leadChosenAsBot({ session, name, version, lead: leadName }: ChooseLeadAsBot, nowMilliseconds: number): LeadChosenAsBot {
+    const caller = organizerOf(session);
+    if (typeof caller === "string") return { kind: caller };
+    const bot = botNamed(caller.project, name);
+    if (!bot) return { kind: "notFound" };
+    const named = leadName === null ? null : botNamed(caller.project, leadName);
+    if (named === undefined) return { kind: "leadNotFound" };
+    const [id, before, lead] = [Number(bot["id"]), bot["lead"], named && Number(named["id"])];
+    if (bot["lead_version"] === version && before === lead) return { kind: "same" };
+    const result = leads.chooseLead(id, version, lead);
+    if (result.kind === "chosen") run("insert into team_change (project, author, kind, bot, before, after, created_ms) values (?, ?, 'lead', ?, ?, ?, ?)", caller.project, caller.bot, id, String(before ?? ""), String(lead ?? ""), nowMilliseconds);
+    return result;
   }
 
   const versionOf = (project: number) => Number(one("select categories_version from project where id = ?", project)?.["categories_version"]);
@@ -123,7 +140,14 @@ export function createTeamChanges(database: DatabaseSync, now: () => number): Te
     return categories.chooseCategory(Number(row["bot"]), version, before === "" ? null : Number(before)).kind === "saved" ? "undone" : "changed";
   }
 
+  function undoneLead(bot: number, version: number, before: string): Undone {
+    const { kind } = leads.chooseLead(bot, version, before === "" ? null : Number(before));
+    if (kind === "chosen") return "undone";
+    return kind === "circle" ? "leadCircle" : "changed";
+  }
+
   function undoneOf(row: Row, project: number, version: number): Undone {
+    if (row["kind"] === "lead") return undoneLead(Number(row["bot"]), version, String(row["before"]));
     if (row["kind"] !== "description" && row["kind"] !== "look") return undoneCategories(row, project, version);
     const [bot, before] = [Number(row["bot"]), String(row["before"])];
     if (row["kind"] === "description") write(bot, before);
@@ -132,10 +156,10 @@ export function createTeamChanges(database: DatabaseSync, now: () => number): Te
   }
 
   function undone(change: number, version: number, nowMilliseconds: number): Undone {
-    const row = one("select team_change.*, bot.description_version, bot.look_version, bot.removed_ms from team_change left join bot on bot.id = team_change.bot where team_change.id = ?", change);
+    const row = one("select team_change.*, bot.description_version, bot.look_version, bot.lead_version, bot.removed_ms from team_change left join bot on bot.id = team_change.bot where team_change.id = ?", change);
     if (!row || (row["bot"] !== null && row["removed_ms"] !== null)) return "notFound";
     const project = Number(row["project"]);
-    const present = { description: row["description_version"], look: row["look_version"] }[String(row["kind"])] ?? versionOf(project);
+    const present = { description: row["description_version"], look: row["look_version"], lead: row["lead_version"] }[String(row["kind"])] ?? versionOf(project);
     const newer = row["bot"] === null ? one("select 1 from team_change where project = ? and bot is null and closed_ms is null and id > ?", project, change) : one("select 1 from team_change where kind = ? and bot = ? and closed_ms is null and id > ?", String(row["kind"]), Number(row["bot"]), change);
     if (row["closed_ms"] !== null || present !== version || newer) return "changed";
     const result = undoneOf(row, project, version);
@@ -143,7 +167,7 @@ export function createTeamChanges(database: DatabaseSync, now: () => number): Te
     return result;
   }
 
-  const newestOf = (kind: "description" | "look"): readonly DescriptionChange[] =>
+  const newestOf = (kind: "description" | "look" | "lead"): readonly DescriptionChange[] =>
     all(
       `select team_change.id, team_change.bot, team_change.author, author.name, team_change.before, team_change.created_ms from team_change join bot as author on author.id = team_change.author
       where team_change.id in (select max(id) from team_change where kind = ? and closed_ms is null group by bot)`,
@@ -165,7 +189,7 @@ export function createTeamChanges(database: DatabaseSync, now: () => number): Te
       if (!caller) return null;
       const project = Number(caller["project"]);
       return {
-        bots: all("select bot.id, bot.name, description, description_version, class, color, look_version, category.name as category from bot left join bot_category on bot_category.bot = bot.id left join category on category.id = bot_category.category where bot.project = ? and removed_ms is null order by bot.id", project).map((row) => ({ name: String(row["name"]), category: row["category"] === null ? null : String(row["category"]), description: String(row["description"]), version: Number(row["description_version"]), look: { version: Number(row["look_version"]), ...lookIn(row) }, isCaller: row["id"] === caller["bot"] })),
+        bots: all("select bot.id, bot.name, description, description_version, class, color, look_version, lead_version, (select name from bot as leading where leading.id = bot.lead) as lead_name, category.name as category from bot left join bot_category on bot_category.bot = bot.id left join category on category.id = bot_category.category where bot.project = ? and removed_ms is null order by bot.id", project).map((row) => ({ name: String(row["name"]), category: row["category"] === null ? null : String(row["category"]), description: String(row["description"]), version: Number(row["description_version"]), look: { version: Number(row["look_version"]), ...lookIn(row) }, lead: { version: Number(row["lead_version"]), name: nameIn(row["lead_name"]) }, isCaller: row["id"] === caller["bot"] })),
         categories: idsOf(project).map((id) => nameOf(id) ?? ""),
         categoriesVersion: versionOf(project),
       };
@@ -191,12 +215,16 @@ export function createTeamChanges(database: DatabaseSync, now: () => number): Te
 
     lookChanges: () => newestOf("look").map(({ before, ...change }) => ({ ...change, before: JSON.parse(before) as Look })),
 
+    chooseLeadAsBot: (request, nowMilliseconds) => inTransaction(database, () => leadChosenAsBot(request, nowMilliseconds)),
+
+    leadChanges: () => newestOf("lead").map(({ before, ...change }) => ({ ...change, before: before === "" ? null : Number(before) })),
+
     changeCategoriesAsBot: (request, nowMilliseconds) => inTransaction(database, () => changedAsBot(request, nowMilliseconds)),
 
     categoryChanges: () =>
       all(
         `select team_change.*, author.name from team_change join bot as author on author.id = team_change.author
-        where team_change.id in (select max(id) from team_change where kind not in ('description', 'look') and closed_ms is null group by project, bot)
+        where team_change.id in (select max(id) from team_change where kind not in ('description', 'look', 'lead') and closed_ms is null group by project, bot)
         and not exists (select 1 from bot where bot.id = team_change.bot and bot.removed_ms is not null) order by team_change.id`,
       ).map(shownChange),
 

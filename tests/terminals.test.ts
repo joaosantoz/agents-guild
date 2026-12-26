@@ -4,6 +4,7 @@ import test, { type TestContext } from "node:test";
 import { createTerminals } from "../server/adapters/hc/terminals.ts";
 import { formatAddress } from "../server/core/ports/address.ts";
 import type { NewTerminal, TerminalChange } from "../server/core/ports/terminals.ts";
+import { endProcess } from "./processes.ts";
 import { answers, commandsOf, fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
 
 const hc = realHc();
@@ -86,7 +87,7 @@ test("real hc: a kept terminal that loses its program is seen without one, and t
   await until(() => changes.length > 0);
   const address = { machine: null, terminal: text };
   assert.equal((await terminals.read(address))?.endsWithProgram, false);
-  process.kill(JSON.parse(session.run("get", "--json", text)).pid, "SIGKILL");
+  endProcess(JSON.parse(session.run("get", "--json", text)).pid, "SIGKILL");
   await until(() => updated("isProgramRunning", false));
   session.run("keep", text, "--off");
   await until(() => updated("endsWithProgram", true));

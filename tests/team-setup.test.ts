@@ -12,7 +12,7 @@ import { teamSetupRoutes } from "../server/http/team-setup.ts";
 import { biscuit, cedar, maple, place } from "./bot-start-world.ts";
 import { withDatabase, writeIn } from "./team-folders.ts";
 
-const plain = { project: "one", category: null, description: "", agent: "claude", model: null, class: null, color: null };
+const plain = { project: "one", category: null, description: "", agent: "claude", model: null, class: null, color: null, lead: null };
 const bot = (name: string, changes: object = {}) => ({ ...plain, name, folder: `~/${name}`, ...changes });
 const team = [bot("maple"), bot("biscuit"), bot("cedar")];
 const project = { name: "one", cardPrefix: "ONE", categories: [] as readonly string[] };
@@ -93,6 +93,7 @@ test("each field that differs is told, with the ones that the app can't change",
     [{ category: "Builders" }, ["category"]],
     [{ class: "mage" }, ["class"]],
     [{ color: "red" }, ["color"]],
+    [{ lead: "cedar" }, ["lead"]],
     [{ model: { name: "large", effort: "high" } }, ["model"]],
     [{ agent: "claude-small" }, ["agent fixed"]],
     [{ folder: "~/another" }, ["folder fixed"]],
@@ -169,6 +170,22 @@ test("a file that contradicts itself is refused with each place", async (context
     "setup.json: bots[3].category isn't a category of its project in the file",
   ]);
   for (const folder of ["~", "~/", "~/../a", "maple", "$HOME/a", "~maple/a", "/a/"]) assert.match((await refused(setupOf([bot("maple", { folder })])))[0] ?? "", /^setup\.json: bots\[0\]\.folder isn't a whole path/, folder);
+});
+
+test("a file without the lead says nothing about it, and one with it is compared by name", async (context) => {
+  const { compared, team: open } = await here(context);
+  assert.equal(open().store.chooseLead(maple, 1, cedar).kind, "chosen");
+  const { lead: _lead, ...before } = bot("maple");
+  const states = async (first: object) => stateOf((await compared([first, ...team.slice(1)])).bots[0]);
+  assert.deepEqual([await states(before), await states(bot("maple", { lead: "cedar" })), await states(bot("maple")), await states(bot("maple", { lead: "walnut" }))], ["same", "same", ["lead"], ["lead"]]);
+});
+
+test("a file where a bot leads itself is refused with each bot of the circle, and the same name in another project is no circle", async (context) => {
+  const { refused, compared } = await here(context);
+  const two = { name: "two", cardPrefix: "TWO", categories: [] };
+  assert.deepEqual(await refused(setupOf([bot("maple", { lead: "maple" }), bot("oak", { lead: "elm" }), bot("elm", { lead: "ash" }), bot("ash", { lead: "elm" }), bot("fir", { lead: "" })])), ["setup.json: bots[4].lead isn't a name that the page accepts"]);
+  assert.deepEqual(await refused(setupOf([bot("maple", { lead: "maple" }), bot("oak", { lead: "elm" }), bot("elm", { lead: "ash" }), bot("ash", { lead: "elm" })])), [0, 2, 3].map((index) => `setup.json: bots[${index}].lead makes the bot lead itself, directly or through others`));
+  assert.equal((await compared([bot("maple", { lead: "oak" }), bot("oak", { project: "two", lead: "maple" })], [project, two])).bots.length, 4);
 });
 
 test("a file that others can write is read, with a warning", async (context) => {
