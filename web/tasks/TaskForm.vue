@@ -90,7 +90,7 @@ void loadOptions();
     <p v-if="optionsProblem" class="empty">{{ optionsProblem }}</p>
     <p v-else-if="options && !options.repositories.length" class="empty">Add a repository to the configuration to start tasks.</p>
     <form v-else-if="options" @submit.prevent="send">
-      <p v-if="cameBackAt !== null && !isLocked && wasTried" class="cameBack">This task was sent, and may have started. Look at the list of agents before you start it again. <button type="button" class="link" @click="discard">Discard</button></p>
+      <p v-if="cameBackAt !== null && !isLocked && wasTried" class="cameBack">This task was sent, and may have started. Look at Other terminals before you start it again. <button type="button" class="link" @click="discard">Discard</button></p>
       <CameBack v-else-if="cameBackAt !== null && !isLocked" :at="cameBackAt" :now="now" is-answer can-discard @discard="discard" />
       <fieldset :disabled="isLocked">
         <label>

@@ -11,7 +11,7 @@ export type Attempt =
 type TaskFields = Omit<NewTaskRequest, "id">;
 
 const lost: Attempt = { kind: "unconfirmed", message: "The server didn't answer, so the task may have started. Asking again doesn't create another one.", worktreePath: null, canAskAgain: true };
-const unexpected: Attempt = { kind: "unconfirmed", message: "The server failed, so the task may have started. Look at the list of agents before you start another one.", worktreePath: null, canAskAgain: false };
+const unexpected: Attempt = { kind: "unconfirmed", message: "The server failed, so the task may have started. Look at Other terminals before you start another one.", worktreePath: null, canAskAgain: false };
 
 export function attemptOf(status: number, answer: Partial<NewTaskAnswer & ErrorAnswer>, wasLost: boolean): Attempt {
   if (status === 201 && answer.address && answer.worktreePath) return { kind: "started", address: answer.address, worktreePath: answer.worktreePath };

@@ -126,7 +126,7 @@ test("a new task that was sent without an answer says after a reload that it may
   await page.reload();
   await openForm(page, "New task");
   await expect(page.getByLabel("Prompt")).toHaveValue("Paint the door");
-  await expect(page.getByText("This task was sent, and may have started. Look at the list of agents before you start it again.")).toBeVisible();
+  await expect(page.getByText("This task was sent, and may have started. Look at Other terminals before you start it again.")).toBeVisible();
   await expect(page.getByText("Not sent yet")).toHaveCount(0);
 });
 
