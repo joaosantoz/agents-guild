@@ -1,3 +1,4 @@
+import { doubtRestoredTries } from "./early-tries.ts";
 import { randomUUID } from "node:crypto";
 import { realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -205,6 +206,7 @@ function startCopy(database: DatabaseSync, isCopy: boolean, folder: string, nowM
     if (!isCopy) return saveFolder(database, folder);
     const [old] = database.prepare("select id from team where folder = ?").all(folder);
     saveRestore(database, nowMilliseconds, old ? String(old["id"]) : null, endRuns(database, "team", null, runs.endWithRestore, nowMilliseconds));
+    doubtRestoredTries(database, nowMilliseconds);
     database.exec(`update mention set waits = 0, ${keepingFailed("(select delivery.id from delivery join message on message.room = delivery.room where message.id = mention.message and delivery.bot = mention.bot and delivery.state = 'waiting')")} where waits = 1`);
     database.prepare("update delivery set state = 'cancelled', reason = 'restored from a copy, may have been sent', ended_ms = ? where state = 'waiting' or (ended_ms is null and message in (select id from message where run is not null))").run(nowMilliseconds);
     database.exec("update delivery set state = 'unconfirmed', reason = 'restored from a copy' where state = 'sending'");

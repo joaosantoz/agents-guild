@@ -82,7 +82,7 @@ export function createModelStore(database: DatabaseSync): ModelStore {
     const id = numberOrNull(session?.["id"]);
     const open = all("select state from delivery where bot = ? and ended_ms is null and state <> 'waiting' and session = ?", bot, id);
     const isOn = one("select 1 from bot where id = ? and is_on = 1 and removing_ms is null", bot) !== undefined;
-    return { isOn, hasOpenDelivery: open.length > 0, isInDoubt: open.some(({ state }) => state === "unconfirmed") || session?.["held"] === "unconfirmed message", held: textOrNull(session?.["held"]), session: id };
+    return { isOn, hasOpenDelivery: open.length > 0 || one("select 1 from early_try where bot = ? and ended_ms is null", bot) !== undefined, isInDoubt: open.some(({ state }) => state === "unconfirmed") || session?.["held"] === "unconfirmed message", held: textOrNull(session?.["held"]), session: id };
   }
 
   const lastOf = (bot: number, where: string) => one(`${rowsOfChanges} where bot = ? and ${where} order by id desc limit 1`, bot);
