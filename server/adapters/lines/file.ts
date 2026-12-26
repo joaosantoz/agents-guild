@@ -7,8 +7,8 @@ const longLine = step / 16;
 const pageStep = step / 4;
 const proofLength = 4096;
 
-// A long line with one of these contents isn't read, unless it has the other one.
-export type Useless = { readonly content: string; readonly unless?: string };
+// A long line with this content isn't read, unless it has one of the others.
+export type Useless = { readonly content: string; readonly unless?: readonly string[] };
 
 export type Line = { readonly text: string; readonly start: number };
 
@@ -46,7 +46,7 @@ async function withFile<Result>(path: string, use: (file: FileHandle, size: numb
   }
 }
 
-const isUseless = (line: Buffer, uselessWhenLong: readonly Useless[]): boolean => line.length >= longLine && uselessWhenLong.some(({ content, unless }) => line.includes(content) && !(unless && line.includes(unless)));
+const isUseless = (line: Buffer, uselessWhenLong: readonly Useless[]): boolean => line.length >= longLine && uselessWhenLong.some(({ content, unless }) => line.includes(content) && !unless?.some((other) => line.includes(other)));
 
 function* placedLines(bytes: Buffer, start: number, uselessWhenLong: readonly Useless[]): Iterable<Line> {
   let from = 0;
