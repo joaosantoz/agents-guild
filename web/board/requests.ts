@@ -1,4 +1,5 @@
-import type { BoardListAnswer, BotPermissionsAnswer, CardAnswer, CardDetailsView, CardLabelsAnswer, EpicAnswer, NewEpicRequest, RenameEpicRequest, StarterChangedAnswer } from "../../contract/board.ts";
+import type { BoardListAnswer, BotPermissionsAnswer, CardAnswer, CardDetailsView, CardLabelsAnswer, EpicAnswer, FilteredDoneAnswer, NewEpicRequest, RenameEpicRequest, StarterChangedAnswer } from "../../contract/board.ts";
+import type { Filter } from "../../contract/board-filter.ts";
 import type { CheckAnswer } from "../../contract/checks.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Ask } from "../connection.ts";
@@ -27,6 +28,7 @@ export type BoardRequests = ReturnType<typeof boardRequests>;
 export function boardRequests(ask: Ask) {
   return {
     list: (project: number, doneShown: number) => request<BoardListAnswer>(ask, `${project}?done=${doneShown}`),
+    foundInDone: (project: number, { text, bot, priority, epic }: Filter, shown: number) => request<FilteredDoneAnswer>(ask, `${project}/done?${new URLSearchParams({ text, bot: String(bot), priority, epic: String(epic), shown: String(shown) })}`),
     labels: (keys: readonly string[]) => request<CardLabelsAnswer>(ask, `labels?${new URLSearchParams(keys.slice(0, 100).map((key): [string, string] => ["key", key]))}`),
     card: (project: number, number: number) => request<CardAnswer>(ask, `${project}/cards/${number}`),
     check: (project: number, number: number) => request<CheckAnswer>(ask, `${project}/cards/${number}/check`),

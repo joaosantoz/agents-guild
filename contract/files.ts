@@ -18,6 +18,15 @@ export type FileRefusal =
   | "folder_gone"
   | "files_busy";
 
+// Only the opening in another program has these ones.
+export type OutsideRefusal = "file_kind_not_opened" | "file_kind_different" | "file_has_own_program" | "cannot_open_here" | "file_not_opened";
+
+// Opens the file in the program that the system uses for it. Without `folders`, only the folder of the bot counts.
+export type OpenFileRequest = { readonly path: string; readonly folders?: "all" };
+
+// The system accepted the real path. The window may still be on its way.
+export type OpenFileAnswer = { readonly path: string };
+
 export type FileType = "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "text/plain; charset=utf-8" | "application/pdf";
 
 // The size of a picture as the user sees it, also when the photo is turned. They come before the bytes, so the page can stop the reading.
