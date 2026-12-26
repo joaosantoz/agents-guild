@@ -372,7 +372,7 @@ If a bot moved one of the others to Done, nothing starts until you press `Confir
 
 In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. It starts with the project that you see, and a result of another project changes the page to that one. On macOS, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.
 
-Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was.
+Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was. The whole key of a card, such as `WEB-12`, brings that card first, also from another project.
 
 A message opens in its room or conversation, outlined, and a comment opens its card. The page looks for a message in the last ten parts of the last conversation of the bot. If it isn't there, or the file of the conversation is gone, the page says so and shows the text that the app saved.
 

@@ -47,6 +47,8 @@ function placeOf(row: Row): SearchPlace {
 
 const cardOf = (row: Row): SearchPlace => ({ kind: "card", number: Number(row["number"]), key: `${String(row["card_prefix"])}-${Number(row["number"])}`, title: String(row["title"]) });
 
+const foundCard = (row: Row): FoundText => ({ kind: "card", id: Number(row["id"]), place: cardOf(row), author: authorOf(row), atMilliseconds: Number(row["created_ms"]), texts: [String(row["title"]), String(row["details"]), String(row["done_when"])] });
+
 const authorColumns = "author.id as author, author.name as author_name, author.removed_ms is not null as is_author_removed";
 
 const receiver = `case when message.room is null then coalesce(
@@ -62,8 +64,13 @@ const messages = `select message.id, message.text, message.created_ms, ${authorC
     and case when message.room is null then receiver.id is not null and author.removed_ms is null else room.removed_ms is null end
   order by message_text.rowid desc limit ?`;
 
-const cards = `select card.id, card.number, card.title, card.details, card.done_when, project.card_prefix, ${authorColumns},
-    (select created_ms from team.card_change where card_change.card = card.id order by card_change.id limit 1) as created_ms
+const cardColumns = `card.id, card.number, card.title, card.details, card.done_when, project.card_prefix, ${authorColumns},
+    (select created_ms from card_change where card_change.card = card.id order by card_change.id limit 1) as created_ms`;
+
+const cardByNumber = `select ${cardColumns} from card join project on project.id = card.project left join bot as author on author.id = card.created_by
+  where card.project = ? and card.number = ? and card.removed_ms is null`;
+
+const cards = `select ${cardColumns}
   from card_text join team.card on card.id = card_text.rowid join team.project on project.id = card.project
   left join team.bot as author on author.id = card.created_by
   where card_text match ? and card.project = ? and card.removed_ms is null
@@ -184,11 +191,17 @@ export function createSearchStore(team: DatabaseSync, folder: string): SearchSto
         const match = matchOf(words);
         const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
         return [
-          ...all(cards, match, project, most).map((row): FoundText => ({ kind: "card", id: Number(row["id"]), place: cardOf(row), author: authorOf(row), atMilliseconds: Number(row["created_ms"]), texts: [String(row["title"]), String(row["details"]), String(row["done_when"])] })),
+          ...all(cards, match, project, most).map(foundCard),
           ...all(comments, match, project, most).map((row): FoundText => ({ kind: "comment", id: Number(row["id"]), place: cardOf(row), author: authorOf(row), atMilliseconds: Number(row["created_ms"]), texts: [String(row["value"])] })),
           ...all(messages, match, project, most).map((row): FoundText => ({ kind: "message", id: Number(row["id"]), place: placeOf(row), author: authorOf(row), atMilliseconds: Number(row["created_ms"]), texts: [String(row["text"])] })),
         ];
       }),
+
+    card: (prefix, number) => {
+      const project = team.prepare("select id, name, card_prefix from project").all().find((row) => String(row["card_prefix"]).toLowerCase() === prefix.toLowerCase());
+      const row = project && team.prepare(cardByNumber).get(Number(project["id"]), number);
+      return project && row ? { ...foundCard(row), project: { id: Number(project["id"]), name: String(project["name"]) } } : null;
+    },
 
     remake: () => {
       close();
