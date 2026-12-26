@@ -117,6 +117,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Models | the models and efforts that an agent offers, and if the service accepts one of them. It is optional: the model of an agent without it can't change | `claude` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree, and read what a task changed, only when someone asks | `git`, which runs through the port of terminals |
+| Bot copies | if the files of the bots of a day were already copied, and save them | `node:sqlite`, beside the copies of the database |
 | Store | the queue, the rooms, the board and the notes of the team | `node:sqlite` |
 | Search | the texts and names that have some words, and an index that follows the database | `node:sqlite` |
 | Processes | when a process began, to know if a conversation is still open | `ps` |
@@ -469,7 +470,7 @@ Devin wasn't tested as a bot, so only Claude Code, Antigravity and Droid can be 
 
 The user can change the folder of a bot that is off, for example after moving it outside the app. Only the path in the database changes. The app moves, copies, writes and deletes nothing in the two folders or in `~/.claude`.
 
-`POST /api/team/bots/ID/folder/look` takes `folder` and `reusesFolder`, changes nothing, and gives the real path, what happens to the conversation, the cards whose Check has to be confirmed again and if there is an `AGENTS.md`. `POST /api/team/bots/ID/folder` makes the change. It also takes `from` and `conversation`, which are what the user saw. If one of them is different now, the answer is `folder_changed`. No command of a bot does this.
+`POST /api/team/bots/ID/folder/look` takes `folder` and `reusesFolder`, changes nothing, and gives the real path, what happens to the conversation, the cards whose Check has to be confirmed again and if there is an `AGENTS.md`. `POST /api/team/bots/ID/folder` makes the change. It also takes `from` and `conversation`, which are what the user saw, and `others`, which can be empty. If one of them is different now, the answer is `folder_changed`. No command of a bot does this.
 
 | `conversation` | What happens when the bot is turned on |
 |---|---|
@@ -485,6 +486,8 @@ The user can change the folder of a bot that is off, for example after moving it
 - **A lost conversation stops counting.** `bot.conversations_after` keeps the last session from before the change, and only later sessions tell the conversation of the bot. The page then shows no old messages of that conversation, because they are only in its file. The cards and the messages of the queue and the rooms stay.
 - **A bot that gets the old folder isn't offered the conversations of the one that left.** The list leaves out each conversation that another bot has in the app.
 - **The tokens stay with the bot that used them.** Before the change, the app saves which files of the old folder are of this bot, also the ones that it hasn't read yet. If the user then moves one of these files by hand, what is written in it later doesn't count, because its first folder is the old one.
+- **The other bots that lost their folders in the same place can change together.** The app takes away what is the same at the end of the old and of the new path, and what is left is the beginning that changed. When at least the name of the folder is the same, `others` in the look has each bot whose path starts with the old beginning and whose folder isn't there, in any project. Each one comes with its new path and its conversation, or with what refuses it. A bot whose folder can't be read isn't offered.
+- **All of them change, or none does.** `others` in the change has the bots that the user marked, 500 at most. One transaction checks each folder against how all the paths will be at the end, so two bots can trade folders. A refusal has the number of its bot in `bot`.
 - **The permissions don't change,** and a Check is [compared with the new folder](#the-check-of-a-card).
 
 ### An old conversation of a bot
@@ -1530,7 +1533,7 @@ A `done` or a start of the user begins this count again. `run-counts.ts` counts 
 
 **A card that [waits for others](#cards-that-wait-for-others) can be started too.** It stays in its column, and the run keeps which bot started it. When the other cards are done, the server reads the permission, the approval, the limits and the place of the card again, without counting this run. If one of them would refuse the start now, or if the title, the details or "done when" changed after the start, the run is cancelled and its reason says why. The Check isn't read again, because only the user changes it. The user's own start doesn't have this second reading.
 
-**The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card, or that the card was removed. The text that the other bot wrote stays on the card, except what a card [waits for](#the-result-of-a-run): the message has its first 200 characters, in one line, between quotes and with the name of the bot that wrote them. If the card goes on by itself after another card, the message says so. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled.
+**The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card, or that the card was removed. The text that the other bot wrote stays on the card, except what a card [waits for](#the-result-of-a-run): the message has its first 200 characters, in one line, between quotes and with the name of the bot that wrote them. If the card goes on by itself after another card, the message says so. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled. When the wait of a card ends without a start and no bot is told, [the Inbox](#lines-of-the-inbox) tells the user.
 
 The history of the card and its work bring which bot started the run, and `guild board show` prints it.
 
@@ -1737,8 +1740,9 @@ The bot receives the text that the user saw at Start. If the title, the details 
 The command is refused at once if OTHER is the same card, isn't on the board of the project, is already done, waits for this card, or doesn't fit in the list. The transaction that ends the run reads the rules of the list again. It then adds OTHER to the list, unless it is there, and saves a new run with a row in `run_wait`. If OTHER was done between the command and the end of the turn, the new run goes at once.
 
 - **`continues` points from the new run to the one that waited.** Both have the same starter. If that is a bot, the new run counts in its open cards. If it is the user, the new run isn't a new start of the user, and the counts of failures and waits in a row go on.
-- **The fifth wait in a row makes no new run,** and neither does the wait of a card that left Doing.
-- **A wait that can't begin ends the new run as `interrupted`,** with the reason on the card and a line in the Inbox. The reason is a rule of the list, a card without approval, changed after it or given to another bot, or a starter that can't start the card anymore. [An approval that a bot recorded](#an-approval-that-a-bot-records) counts here as in any start: one that waits for the user is no approval, and the bot that recorded it can't be the starter.
+- **The wait of a card that left Doing makes no new run.**
+- **The fifth wait in a row can't begin,** because only the user can start the card after it.
+- **A wait that can't begin ends the new run as `interrupted`,** with the reason on the card and a line in the Inbox. The new run never began, so it isn't a failure or one more wait. The reason is the fifth wait, a rule of the list, a card without approval, changed after it or given to another bot, or a starter that can't start the card anymore. [An approval that a bot recorded](#an-approval-that-a-bot-records) counts here as in any start: one that waits for the user is no approval, and the bot that recorded it can't be the starter.
 - **The new run gets the texts that the card has at the end of the turn.** To send a later change, somebody has to start the card again.
 - A card that the user fixed in Doing stays fixed when it goes on.
 - Adding OTHER to the list isn't a change of the card after its approval, and the Check stays confirmed.
@@ -1859,7 +1863,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | `checkNeedsUser` | the Check of a card was cut, was stopped or didn't run | the same |
 | `waitedCardRemoved` | a card that [waits for others](#cards-that-wait-for-others) has a removed one in its list | the user takes it out of the list, or the run ends |
 | `confirmDone` | only the confirmation of a Done given by a bot is missing for a card to start | the card starts, waits for another one, or its run ends |
-| `waitEnded` | the app or a bot ended the wait of a card | the user changes the card or comments on it, or it is started again |
+| `waitEnded` | the app or a bot ended the wait of a card. When the start of a bot was cancelled, only if no bot is told: the card is its own, or that bot was removed | the user changes the card or comments on it, or it is started again |
 | `question` | the terminal of a bot has a question open. One about a limit appears only when the app [can't close it](#the-question-about-a-limit), with the hour and whether the limit ended | it is answered |
 | `off` | the server or another bot turned the bot off | the bot is turned on or removed |
 | `oldTerminal` | a terminal of the bot from before a restored copy is still open | that terminal closes |
@@ -2569,7 +2573,7 @@ All of these share one version for each project. A request has the version that 
 
 The page sends one of these requests at a time, in `web/categories/model.ts`. Meanwhile the choice of the category of a bot waits for its turn, only the last one of each bot, and any other change does nothing. After the last request, the next change can go after the state with the new version arrives, or after about 2 seconds without it. It has the version of the last answer or the one of the state, whichever is higher. A refused change isn't sent again, and the choices that waited for it aren't sent: the page says so, below what caused it. `web/categories/groups.ts` puts the bots of a project in groups. What the user closed is only in the browser, with the numbers of the project and of the category.
 
-Instructions and memory stay as files (`AGENTS.md`, `MEMORY.md`) in the folder of each bot, because the agents read them there. The app doesn't copy those folders. The daily copy of the database stays on the same disk, so a copy somewhere else is up to the user.
+Instructions and memory stay as files (`AGENTS.md`, `MEMORY.md`) in the folder of each bot, because the agents read them there. Once a day the app [copies these two files](#the-copy-of-the-files-of-the-bots) of each bot, and nothing else of those folders. It never writes there because of the copy. The copies stay on the same disk, so a copy somewhere else is up to the user.
 
 The database and its daily copies are in the folder that `team.folder` names. Only the user can open it. At each start, the server also looks at every folder and link on the way to it, up to the root, and stops if another user owns one of them or can write in it, because that user could put another folder in its place. A folder such as `/tmp`, where nobody can rename what is of another user, is accepted. So is one where the group writes, if the group is `admin` on macOS, whose users can become root, or has the number of the user on Linux, where it is usually only of that user. Only the common permissions are read, and not the access lists (ACL):
 
@@ -2584,11 +2588,21 @@ The database and its daily copies are in the folder that `team.folder` names. On
 | `images/saved/ID` | an [image of a message](#images-of-a-message). `ID.part` is one that is still being saved |
 | `images/bots/BOT` | the images that this bot received, the only ones that it reads without asking |
 | `copies/team-YYYY-MM-DD.db` | the daily copies, the last 7 |
+| `copies/bots-YYYY-MM-DD/` | [the files of the bots](#the-copy-of-the-files-of-the-bots) on that day |
 | `copies/before-N.db` | the copy made before the migrations of a start, where N is the first one. If it already exists with other content, the new one has the time in its name |
 
 After a good copy of today, the server deletes the daily copies of the same team that are older than the last 7. It deletes none if one of them has more rows than today's in a table, has a date after today or can't be read, because the database may have lost data. The tables `permission`, `member`, `category` and `bot_category` don't count here, because they lose rows in normal use, as when the user takes a permission back or a bot leaves a room. A new copy is compared with the database in every table before it is accepted. Lost rows aren't noticed when as many new ones were written before the next copy. The copies made before a migration are never deleted, so the user removes them by hand.
 
 When a copy fails, the server tries again every 30 minutes, and the state of the page has `failedCopy` until a copy works, with the reason and the day of the newest copy of this team that opens and passes the check. If the folder can't be read either, it is the day of the last copy since the server started. The server reads the old copies one at a time and answers the page between two of them.
+
+### The copy of the files of the bots
+
+`bots-YYYY-MM-DD` has a folder for each bot that wasn't removed, with its id as the name, and in it the `AGENTS.md` and the `MEMORY.md` as they were. `list.json` has the id, the name and the folder of each bot, and the size of each file or why it was left out. The folders have the mode 700 and the files 600.
+
+- **It never holds the copy of the database.** `core/team/bot-files.ts` has a loop of its own, which looks when that copy ends and every minute, and begins only when the database of the day is there. So a day whose database wasn't copied has no copy of the files either. A failure goes only to the log and is tried again every 30 minutes.
+- **The files are read through the port Files,** which refuses a link that leaves the folder of the bot, up to 1 MB each. A file is read twice. If the two readings differ, it is read once more, and left out as `changed` if it still differs from the one before. An empty file is copied as it is, because the days before still have the old content.
+- **The folder gets its name only when it is whole.** Until then it is `copying-bots-ID`, which the next start deletes.
+- **It leaves with the database of its day,** by the same rule, and before it. If it can't be deleted, that database stays too, and both are tried again on the next day. A file or a link with the name of such a folder is never deleted.
 
 The [README](../README.md#going-back-to-a-copy-of-the-team) has the steps with their commands. To go back to a copy, stop the server, move `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and put the copy there with the name `team.db`. For a copy made before a migration, start the older version of the app. What was written after the copy isn't in it.
 

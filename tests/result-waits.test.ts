@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import type { CardRequest } from "../server/core/team/board.ts";
 import { createBoard } from "../server/core/team/board.ts";
+import { failuresToSay, hasTooManyWaits } from "../server/core/team/run-counts.ts";
 import { runReasons } from "../server/core/ports/runs.ts";
 import { runAs, sessions, teamIn } from "./command-team.ts";
 import { reply, started } from "./card-world.ts";
@@ -66,9 +67,12 @@ test("the board says which card it waits for and since when, and the Inbox has n
   assert.deepEqual([work.waitsFor.map(({ number }) => number), team().waits.endedWaits(), team().inbox.questions()], [[2], [], []]);
 });
 
+const waitedTooMuch = `${runReasons.waitNotSaved}, ONE-2: the card stopped 5 times to wait without being done, so only the user can start it now`;
+
 for (const isByBot of [false, true]) {
-  test(`the fifth wait in a row makes no new run, with a restart in the middle, for a card that ${isByBot ? "a bot" : "the user"} started`, async (context) => {
-    const { waits, runs, lastRun, ask, receives, restart, sentTo } = await world(context, { isByBot });
+  test(`the fifth wait in a row ends at once with its reason and a line in the Inbox, with a restart in the middle, for a card that ${isByBot ? "a bot" : "the user"} started`, async (context) => {
+    const { waits, runs, rows, lastRun, ask, receives, restart, sentTo, team, clock } = await world(context, { isByBot });
+    const lines = () => team().waits.endedWaits().map(({ number, reason }) => [number, reason]);
     for (const count of [1, 2, 3, 4]) {
       await waits();
       assert.equal(lastRun(), count + 1);
@@ -77,12 +81,19 @@ for (const isByBot of [false, true]) {
       await receives();
       ask(toDoing, 2);
     }
+    assert.deepEqual(lines(), []);
     await waits();
     const starter = isByBot ? biscuit : null;
-    assert.deepEqual(runs(), Array.from({ length: 5 }, (_, index) => ["not finished", 1, index === 0 ? null : index, starter]));
+    assert.deepEqual(runs(), [...Array.from({ length: 5 }, (_, index) => ["not finished", 1, index === 0 ? null : index, starter]), ["interrupted", 0, 5, starter]]);
+    assert.deepEqual([rows("select reason, ended_by from card_run where id = 6"), lines()], [[[waitedTooMuch, "app"]], [[1, waitedTooMuch]]]);
     ask(toDone, 2);
-    assert.equal(lastRun(), 5);
-    if (isByBot) assert.match(sentTo(biscuit).at(-1) ?? "", /waits for "its design"\. .* doesn't start the card again by itself/);
+    assert.deepEqual([lastRun(), sentTo(maple).length], [6, 5]);
+    assert.equal(sentTo(biscuit).length, isByBot ? 5 : 0);
+    if (isByBot) assert.match(sentTo(biscuit).at(-1) ?? "", /^ONE-1, which you started for maple, was interrupted\.\nReason: [^\n]*, so only the user can start it now\nTo read the card/);
+    team().board.startRun(key(1), "only to read the counts", ({ endedRuns }) => {
+      assert.deepEqual([endedRuns.length, failuresToSay(endedRuns), hasTooManyWaits(endedRuns), hasTooManyWaits(endedRuns.slice(0, 5))], [6, null, true, false]);
+      return { kind: "cardNotFound" };
+    }, clock.now);
   });
 }
 

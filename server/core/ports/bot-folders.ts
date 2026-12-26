@@ -15,11 +15,14 @@ export type FolderChange = FolderAsked & {
   readonly losesConversation: boolean;
 };
 
+// A bot that changes together with the one that is asked, so its present folder doesn't count.
+export type Moving = { readonly bot: number; readonly folder: string };
+
 export interface BotFolderStore {
   // The real path of the new folder, or what refuses it. It changes nothing.
-  look(asked: FolderAsked): { readonly kind: "possible"; readonly folder: string } | FolderRefusal;
-  // Only the path of the bot changes, and everything that refuses is read again in the same transaction.
-  change(change: FolderChange): { readonly kind: "changed" } | { readonly kind: "folderChanged" } | FolderRefusal;
+  look(asked: FolderAsked, together?: readonly Moving[]): { readonly kind: "possible"; readonly folder: string } | FolderRefusal;
+  // Only the paths change, of all of these bots or of none. Everything that refuses is read again in the same transaction.
+  change(changes: readonly FolderChange[]): { readonly kind: "changed" } | (({ readonly kind: "folderChanged" } | FolderRefusal) & { readonly bot: number });
   // Of the cards of the bot that aren't done.
   checksOf(bot: number): readonly { readonly card: string; readonly check: SavedCheck }[];
 }

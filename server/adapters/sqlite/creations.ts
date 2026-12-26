@@ -2,6 +2,7 @@ import { realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { areNested } from "../../core/ports/folders.ts";
+import type { Moving } from "../../core/ports/bot-folders.ts";
 import { isValidName, normalName } from "../../core/ports/names.ts";
 import type { Store } from "../../core/ports/store.ts";
 import { isTooLong } from "./team-changes.ts";
@@ -15,16 +16,16 @@ function realFolder(folder: string): string | null {
 
 type FolderFound = { readonly kind: "possible"; readonly folder: string } | { readonly kind: "folderNotFound" | "folderOfTeam" | "folderTaken" | "folderOverlapsBot" | "folderOfRemovedBot" };
 
-// The rules of a new bot, and of a bot that changes its folder, which then doesn't count.
-export function folderFor(database: DatabaseSync, teamFolder: string, { folder, reusesFolder, bot = 0 }: { readonly folder: string; readonly reusesFolder: boolean; readonly bot?: number }): FolderFound {
+// The rules of a new bot, and of the bots that change their folders together. Of these, only the new folders count.
+export function folderFor(database: DatabaseSync, teamFolder: string, { folder, reusesFolder, bot = 0, together = [] }: { readonly folder: string; readonly reusesFolder: boolean; readonly bot?: number; readonly together?: readonly Moving[] }): FolderFound {
   const place = realFolder(folder);
   if (place === null) return { kind: "folderNotFound" };
   if (areNested(place, teamFolder)) return { kind: "folderOfTeam" };
-  const others = database.prepare("select folder, removed_ms from bot where id <> ?").all(bot);
-  const present = others.filter((other) => other["removed_ms"] === null).map((other) => String(other["folder"]));
+  const others = database.prepare("select id, folder, removed_ms from bot where id <> ?").all(bot);
+  const present = others.filter((other) => other["removed_ms"] === null).map((other) => together.find((moving) => moving.bot === other["id"])?.folder ?? String(other["folder"]));
   if (present.includes(place)) return { kind: "folderTaken" };
   if (present.some((other) => areNested(place, other))) return { kind: "folderOverlapsBot" };
-  if (!reusesFolder && others.some((other) => other["folder"] === place)) return { kind: "folderOfRemovedBot" };
+  if (!reusesFolder && others.some((other) => other["removed_ms"] !== null && other["folder"] === place)) return { kind: "folderOfRemovedBot" };
   return { kind: "possible", folder: place };
 }
 

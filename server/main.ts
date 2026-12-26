@@ -48,6 +48,7 @@ import { createSaid } from "./core/team/said.ts";
 import { followLimitQuestions, type LimitQuestions } from "./core/team/limit-questions.ts";
 import { createLinks } from "./core/terminals/links.ts";
 import { viewsOf } from "./core/terminals/views.ts";
+import { type BotFilesNotice, followBotFiles } from "./core/team/bot-files.ts";
 import { type CopyFollower, followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
 import { commandInstructions } from "./core/team/instructions.ts";
 import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
@@ -229,8 +230,14 @@ export async function teamOf(team: Configuration["team"]): Promise<OpenTeam | nu
 function textOf(notice: CopyNotice): string {
   if (notice.kind === "copyFailed") return `The daily copy of the team failed, and the server tries again every 30 minutes: ${notice.reason}`;
   const { problem } = notice;
+  if (problem.kind === "filesNotDeleted") return `The old copy ${problem.file} of the team stays, because the files of the bots of that day couldn't be deleted. The server tries again with the next daily copy.`;
   const problems = { fewerRows: "has more rows than the copy of today", dateAfterToday: "has a date after today", unreadable: "can't be read" };
   return `No old copy of the team was deleted, because ${problem.file} ${problems[problem.kind]}.`;
+}
+
+function textOfFiles(notice: BotFilesNotice): string {
+  if (notice.kind === "botFilesFailed") return `The daily copy of the files of the bots failed, and the server tries again every 30 minutes: ${notice.reason}`;
+  return `The daily copy of the files of the bots was made without ${notice.files.map(({ bot, file, reason }) => `${file} of the bot ${bot} (${reason})`).join(", ")}.`;
 }
 
 function programsOf(configured: readonly ConfiguredAgent[], hook: string | null, answers: Parameters<typeof createClaude>[2]): Programs {
@@ -576,7 +583,13 @@ async function start(path: string, development: Development | null): Promise<voi
   search?.start();
   usageReader?.start();
   longWaits = runningTeam?.followLongWaits() ?? null;
-  dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, lastGoodCopy: team.store.lastGoodCopy, now: Date.now, after, tell: (notice) => console.error(textOf(notice)), onChange: source.changed });
+  const botFiles = team && followBotFiles({ bots: () => team.store.projects().flatMap(({ id }) => team.store.bots(id)), files, copies: team.botCopies, now: Date.now, after, tell: (notice) => console.error(textOfFiles(notice)) });
+  const copyDaily = async (day: string, { store }: OpenTeam) => {
+    const copy = await store.copyDaily(day);
+    botFiles?.look();
+    return copy;
+  };
+  dailyCopy = team && followDailyCopy({ copy: (day) => copyDaily(day, team), lastGoodCopy: team.store.lastGoodCopy, now: Date.now, after, tell: (notice) => console.error(textOf(notice)), onChange: source.changed });
 
   awake?.start();
 
@@ -603,6 +616,7 @@ async function start(path: string, development: Development | null): Promise<voi
     attached.closeAll();
     links.stop();
     dailyCopy?.stop();
+    botFiles?.stop();
     await server.close();
     await commandSocket?.close();
     await delivered;

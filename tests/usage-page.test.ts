@@ -3,6 +3,7 @@ import test from "node:test";
 import type { AccountLimit, LimitsOfAgent, UsageBot, UsageOfBot, UsagePeriod, UsageTokens, UsageView } from "../contract/usage.ts";
 import { dayText, hourText, whenText } from "../web/usage/hours.ts";
 import { limitRow } from "../web/usage/limits.ts";
+import { listText } from "../web/usage/names.ts";
 import { createReading, type Reading } from "../web/usage/reading.ts";
 import { askUsage, type Sent } from "../web/usage/requests.ts";
 import { failureText, hasNoBots, periodText, tableOf, type ReadUsage, usesClaudeCode } from "../web/usage/table.ts";
@@ -49,6 +50,7 @@ test("an old reading is the least that the use can be, and nothing is known afte
   const read = now - 3 * hour;
   assert.deepEqual([lineOf(read, limit(84)), lineOf(read, limit(100)), lineOf(read, limit(84, null))].map((line) => line?.[2]), ["At least 84% used", "Reached", "84% used"]);
   assert.deepEqual(lineOf(now - minute, limit(100, at(25, 10))), [null, "normal", "Not known", "Reset at 10:00"]);
+  assert.deepEqual(lineOf(now - minute, limit(100, now)), [null, "normal", "Not known", "Reset at 10:45"]);
   const row = (readAt: number) => limitRow(limitsAt(readAt), now);
   assert.deepEqual([now - hour, read, at(23, 7, 40)].map((readAt) => [plain(row(readAt).details), row(readAt).isOld]), [["Read at 09:45", false], ["Read at 07:45, 3 h ago", true], ["Read on Dec 23, 07:40, 2 d ago", true]]);
 });
@@ -105,6 +107,10 @@ test("the line of the period says when it begins, and loses its hour when nothin
     "Since Dec 19, 2026, the day of the first answer that the app found. Read at 10:44.",
   ]);
   assert.equal(periodText({ ...usage, kind: "old" }, "today", now), "Since midnight.");
+});
+
+test("two names have an and between them, and more have commas before it", () => {
+  assert.deepEqual([["ant"], ["ant", "bee"], ["ant", "bee", "cat"]].map(listText), ["ant", "ant and bee", "ant, bee and cat"]);
 });
 
 test("a failure names the bots that are in the table", () => {
