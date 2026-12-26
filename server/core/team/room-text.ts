@@ -10,7 +10,7 @@ export const mostBytesOfOthers = 40_000;
 export const mostBytesOfFirst = 20_000;
 export const lettersOfKnownFirst = 300;
 
-type Shown = RoomMessage & { readonly isFirst?: boolean };
+type Shown = RoomMessage & { readonly isFirst?: boolean; readonly imagesLeftOut?: number };
 type Part = { readonly message: Shown; readonly text: string; readonly bytes: number };
 
 const inOneLine = (text: string): string => cleaned(text).replaceAll(/\s+/g, " ").trim();
@@ -43,7 +43,7 @@ const quoteIn = ({ quote }: RoomMessage, space = longestText): string => (quote 
 
 function partOf(message: Shown, letters: readonly string[], kept: number, quote = quoteIn(message)): Part {
   const cut = letters.length - kept;
-  const attributes = [`from="${attribute(message.from)}"`, message.callsReader ? 'calls-you="yes"' : "", message.mayBeRepeated ? 'maybe-repeated="yes"' : "", message.isFirst ? 'first="yes"' : "", cut > 0 ? `cut="${cut} characters at the end were left out"` : ""].filter((one) => one !== "");
+  const attributes = [`from="${attribute(message.from)}"`, message.callsReader ? 'calls-you="yes"' : "", message.mayBeRepeated ? 'maybe-repeated="yes"' : "", message.isFirst ? 'first="yes"' : "", message.imagesLeftOut ? `images="${message.imagesLeftOut}"` : "", cut > 0 ? `cut="${cut} characters at the end were left out"` : ""].filter((one) => one !== "");
   const text = `<guild-message ${attributes.join(" ")}>\n${quote}${imagesIn(message)}${cleaned(letters.slice(0, kept).join(""))}\n</guild-message>\n`;
   return { message, text, bytes: bytesOf(text) };
 }
@@ -81,10 +81,12 @@ function firstThatFit(parts: readonly Part[], space: number): readonly Part[] {
   return tooLarge === -1 ? parts : parts.slice(0, tooLarge);
 }
 
-function firstMessageOf({ from, text, quote, images = [] }: FirstMessage): { readonly long: Part; readonly brief: Part } {
+function firstMessageOf({ from, text, quote, images = [], isKnown }: FirstMessage): { readonly long: Part; readonly brief: Part } {
   const message: Shown = { id: 0, from, text, quote: quote ?? null, images, isOwn: false, callsReader: false, mayBeRepeated: false, depth: 0, isFirst: true };
   const letters = [...text];
-  return { long: cutToFit(message, mostBytesOfFirst), brief: partOf(message, letters, Math.min(letters.length, lettersOfKnownFirst), "") };
+  // The bot already opened the images of a message that it knows.
+  const again: Shown = isKnown ? { ...message, images: [], imagesLeftOut: images.length } : message;
+  return { long: cutToFit(message, mostBytesOfFirst), brief: partOf(again, letters, Math.min(letters.length, lettersOfKnownFirst), "") };
 }
 
 function othersThatFit(others: readonly RoomMessage[], space: number, most: number): readonly Part[] {

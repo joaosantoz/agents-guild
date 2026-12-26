@@ -135,10 +135,10 @@ type TeamParts = {
   readonly messages: ReturnType<typeof createMessages>;
   readonly isConnected: () => boolean;
   readonly onChange: () => void;
+  readonly onImagesDeleted: () => void;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = {  readonly images: ImageRules;
- readonly permissions: Permissions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
+type RunningTeam = { readonly images: ImageRules; readonly permissions: Permissions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const antigravityKinds = ["antigravity", "agy"];
@@ -234,15 +234,19 @@ function usageSourcesOf(configured: readonly ConfiguredAgent[]): Parameters<type
   return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry }) => [entry, source]));
 }
 
-function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner, checkWorktrees, terminals, agents, programs, menus, live, messages, isConnected, onChange: tellPage }: TeamParts): RunningTeam {
+function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner, checkWorktrees, terminals, agents, programs, menus, live, messages, isConnected, onChange: tellPage, onImagesDeleted }: TeamParts): RunningTeam {
   const folders = createFolders();
-  const said = createSaid({ store: team.said, sentWith: team.queue.sentWith });
+  const said = createSaid({ store: team.said, sentWith: team.queue.sentWith, imagesOf: team.queue.imagesOf });
   const background = followBackground({ store: team.background, programs, said, working: () => workingSessions(live(), team.id), now: Date.now, after, onChange: tellPage, onRest: (bot) => {
     delivering.look(bot);
     onChange();
   }, onError: (bot, error) => writeLog(`The work in the background of the bot ${bot} isn't known: ${problemOf(error)}`) });
   const images = createImageRules(team.botImagesFolder, [...programs].filter(([, { agent }]) => agent.readsImages).map(([entry]) => entry));
-  const sessions = createSessions({ background, imagesOf: images.folderOf, models: team.models, team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, terminals, folders, command: commandFileOf(folder), agents, programs, now: Date.now, newConversation: randomUUID });
+  const sessions = createSessions({ background, imagesOf: images.folderOf, models: team.models, team: team.id, oldTeams: team.oldTeams, store: { removeBot: (...given) => {
+    const removed = team.store.removeBot(...given);
+    if (removed === "removed") onImagesDeleted();
+    return removed;
+  } }, sessions: team.sessions, terminals, folders, command: commandFileOf(folder), agents, programs, now: Date.now, newConversation: randomUUID });
   const create = createBotCreation({ store: team.store, sessions: team.sessions, folders, programs, instructionsOf: (name) => `# ${name}\n\n${commandInstructions(name, commandFileOf(folder))}`, now: Date.now });
   const rooms: RoomLoop = createRoomLoop({
     store: team.roomTurns, isPaused: () => team.queue.paused() !== null, bot: team.sessions.bot, terminals: live, isConnected, isAtRest: background.isAtRest, now: Date.now, after,
@@ -378,7 +382,10 @@ async function start(path: string, development: Development | null): Promise<voi
   const teamCommand = configuration.team ? inShell(commandFileOf(configuration.team.folder)) : "";
   const hook = configuration.team?.answersPermissions ? permissionHookOf(configuration.team.folder) : null;
   const programs = programsOf(configured, hook);
-  const runningTeam = configuration.team && team && checkWorktrees && createTeam({ permissionReaders: permissionReadersOf(configured, hook), checkRunner, checkWorktrees, folder: configuration.team.folder, team, teamCommand, terminals, agents, programs, menus, live: shownTerminals, messages, isConnected: () => isConnected(), onChange: source.changed });
+  const files = createFiles();
+  const images = team && createImages({ store: team.images, files: createImageFiles({ folder: team.imagesFolder, ofBots: team.botImagesFolder, files, longest: longestPicture }), now: Date.now, onError: (error) => writeLog(`An image of a message had a problem: ${codeOf(error) ?? "unknown error"}`) });
+  await images?.start();
+  const runningTeam = configuration.team && team && checkWorktrees && createTeam({ onImagesDeleted: () => void images?.clean(), permissionReaders: permissionReadersOf(configured, hook), checkRunner, checkWorktrees, folder: configuration.team.folder, team, teamCommand, terminals, agents, programs, menus, live: shownTerminals, messages, isConnected: () => isConnected(), onChange: source.changed });
   const awake = team && runningTeam && configuration.team && keepAwakeOf(configuration.team.keepsAwake, () => needsAwake(workOf(team, runningTeam), Date.now()), source.changed);
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
   const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
@@ -403,16 +410,13 @@ async function start(path: string, development: Development | null): Promise<voi
     now: Date.now,
   });
   const boardPage = team && board && waits && createBoardPage({ store: board, team: teamCommand, works: team.works, waits, viewOf: (bot, session) => runningTeam?.background.viewOf(bot, session) ?? { kind: "notKnown" }, onMessage: () => teamMessageSaved(), identityOf: checkRunner.identityOf, command: checkRunner, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
-  const rooms = team && announcedRooms(team.rooms, runningTeam ? runningTeam.queue.changed : source.changed);
+  const rooms = team && announcedRooms(team.rooms, runningTeam ? runningTeam.queue.changed : source.changed, () => void images?.clean());
   const roomsPage = team && rooms && runningTeam && createRoomsPage(rooms, { ...team.roomsPage, ...team.roomTurns }, runningTeam.rooms.clock, Date.now);
   const notes = team && announcedNotes(team.notes, source.changed);
   const notesPage = notes && createNotesPage(notes, Date.now);
   const usageSources = usageSourcesOf(configured);
   const usageReader = team && createUsageReader({ store: team.usage, sources: usageSources, now: Date.now, after, onChange: source.changed, onError: (bot, error) => writeLog(`The tokens of ${bot ? `the bot ${bot}` : "the team"} couldn't be read: ${problemOf(error)}`) });
   const usage = team && usageReader && createUsageView({ store: team.usage, reader: usageReader, tells: (agent) => usageSources.has(agent), now: Date.now });
-  const files = createFiles();
-  const images = team && createImages({ store: team.images, files: createImageFiles({ folder: team.imagesFolder, ofBots: team.botImagesFolder, files, longest: longestPicture }), now: Date.now, onError: (error) => writeLog(`An image of a message had a problem: ${codeOf(error) ?? "unknown error"}`) });
-  await images?.start();
   const search = team && createSearch({ store: team.search, now: Date.now, after, tell: ({ problem }) => writeLog(`The search stopped, and the rest goes on: ${problem}`) });
   const commandSocket =
     configuration.team &&

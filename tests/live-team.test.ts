@@ -24,7 +24,7 @@ async function liveTeam(context: TestContext, agent?: readonly string[]) {
   };
   const timers = new Map<() => void, number>();
   let changes = 0;
-  const said = createSaid({ store: team.said, sentWith: () => [{ mark: "m", kind: "message", text: "hi", parts: null, room: null, author: { kind: "bot", bot: 2, name: "before" } }] as never });
+  const said = createSaid({ store: team.said, imagesOf: () => new Map(), sentWith: () => [{ mark: "m", kind: "message", text: "hi", parts: null, room: null, author: { kind: "bot", bot: 2, name: "before" } }] as never });
   const live = createLiveTeam({
     images: createImageRules("/images", ["claude"]),
     store: team.store,

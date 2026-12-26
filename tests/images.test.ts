@@ -41,7 +41,7 @@ async function opened(context: TestContext, root: string, { files: changeFiles =
   context.after(close);
   const ask = async (method: "GET" | "POST", path: string, body: Uint8Array | string = "", headers: Readonly<Record<string, string>> = valid) => {
     const { promise, resolve, reject } = Promise.withResolvers<{ status: number; type: string; headers: NodeJS.Dict<string | string[]>; body: Buffer; code: string | null }>();
-    request({ port: server.port, host: "127.0.0.1", method, path: `/api/team/images/${path}`, headers }, async (response) => {
+    request({ port: server.port, host: "127.0.0.1", method, path: path.startsWith("/") ? path : `/api/team/images/${path}`, headers }, async (response) => {
       const answer = Buffer.concat(await response.toArray());
       const status = response.statusCode ?? 0;
       resolve({ status, type: String(response.headers["content-type"]), headers: response.headers, body: answer, code: status >= 400 ? (JSON.parse(answer.toString()) as ErrorAnswer).error.code : null });
@@ -229,4 +229,13 @@ test("a start deletes no finished image, also one that an older copy of the data
   await closeAgain();
   assert.equal(readFileSync(`${folder}/${idOf(2)}`).equals(png(8, 8)), true);
   assert.equal(existsSync(`${root}/team/images/saved`), true);
+});
+
+test("the page asks how much space the images of a bot or a room take", async (context) => {
+  const spaces = new Map([[JSON.stringify({ bot: 3 }), { images: 2, bytes: 30, onlyHere: 1 }], [JSON.stringify({ room: 4 }), { images: 1, bytes: 10, onlyHere: 0 }]]);
+  const { ask } = await place(context, { store: () => ({ spaceOf: (owner) => spaces.get(JSON.stringify(owner)) ?? assert.fail(JSON.stringify(owner)) }) });
+  const get = async (path: string) => JSON.parse((await ask("GET", path)).body.toString());
+  assert.deepEqual([await get("/api/team/bots/3/images"), await get("/api/rooms/4/images")], [...spaces.values()]);
+  assert.equal((await ask("GET", "/api/rooms/x/images")).status, 404);
+  assert.equal((await ask("GET", "/api/rooms/4/images", "", { ...valid, Authorization: "" })).status, 401);
 });

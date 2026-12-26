@@ -27,9 +27,9 @@ test("a button smaller than 24 px is found, and a link in a sentence isn't one",
   expect(await found(page, `<button style="width:40px;height:23.99px;padding:0">x</button>`)).toEqual([]);
   expect(await found(page, `<label class="check" style="display:block"><input type="checkbox"> one choice</label>`)).toEqual(["small button: input in label.check"]);
   expect(await found(page, `<p>See <a href="/">the notes</a> first.</p>`)).toEqual([]);
-  const label = `<span role="button" class="mention">WEB-1</span>`;
+  const label = `<span role="button" class="inlineButton">WEB-1</span>`;
   expect(await found(page, `<p>look at ${label} today</p>`)).toEqual([]);
-  expect(await found(page, `<p>${label}</p>`)).toEqual([`small button: span.mention "WEB-1"`]);
+  expect(await found(page, `<p>${label}</p>`)).toEqual([`small button: span.inlineButton "WEB-1"`]);
   expect(await found(page, `<p>look at <button style="height:20px;padding:0">this</button></p>`)).toEqual([`small button: button "this"`]);
 });
 

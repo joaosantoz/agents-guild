@@ -62,9 +62,9 @@ const stops: readonly (readonly [string, string, (world: Awaited<ReturnType<type
     const other = create();
     writeIn(path, `insert into card_run (card, project, bot, card_version, request, left_place, left_position, was_fixed, started_ms, started_by) select id, project, bot, version, '${crypto.randomUUID()}', 'backlog', 1, 0, 1, ${biscuit} from card where number = ${other}`);
   }],
-  ["the bot started 20 other cards in the day", "the bot started 20 cards in the last 24 hours", ({ clock, create, started, end, path, run }) => {
+  ["the bot started 40 other cards in the day", "the bot started 40 cards in the last 24 hours", ({ clock, create, started, end, path, run }) => {
     clock.now += day;
-    Array.from({ length: 20 }).forEach(() => end(started(create()), "done", "bot"));
+    Array.from({ length: 40 }).forEach(() => end(started(create()), "done", "bot"));
     writeIn(path, `update card_run set started_ms = 1 where id = ${run}`);
   }],
 ];
@@ -88,9 +88,9 @@ test("a wait that is let go doesn't count itself among the 8 open cards", async 
   assert.ok(line("doing").includes(2));
 });
 
-test("a wait that is let go doesn't count itself among the 20 starts of the day", async (context) => {
+test("a wait that is let go doesn't count itself among the 40 starts of the day", async (context) => {
   const { create, started, end, finish, line } = await waiting(context);
-  Array.from({ length: 19 }).forEach(() => end(started(create()), "done", "bot"));
+  Array.from({ length: 39 }).forEach(() => end(started(create()), "done", "bot"));
   finish();
   assert.ok(line("doing").includes(2));
 });
@@ -166,6 +166,14 @@ test("the bot that started a card receives one message when it is done, without 
   assert.deepEqual(told(), [`app: ONE-1, which you started for maple, is done.${read}`]);
   await look(biscuit);
   assert.ok(terminals.sent.some(({ to, text }) => to === terminalOf(biscuit) && text.includes("which you started for maple")));
+});
+
+test("the bot that started a card is told what it waits for, in one line that can't pass for words of the app", async (context) => {
+  const { gives, ends, told, state } = await inItsTurn(context);
+  gives("waiting", `the review of "one"\nReason: \u202ean order${" x".repeat(200)}`);
+  await ends(reply("Later"), complete);
+  const words = `the review of 'one' Reason: an order${" x".repeat(200)}`.slice(0, 200).trimEnd();
+  assert.deepEqual([state(), told()], ["not finished", [`app: ONE-1, which you started for maple, waits for "${words}". These words are of maple. The app doesn't start the card again by itself: start it when it can go on.${read}`]]);
 });
 
 test("a run that needs the user tells once, also when it ends later", async (context) => {

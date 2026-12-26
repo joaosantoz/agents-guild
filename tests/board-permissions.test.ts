@@ -5,18 +5,18 @@ import { removalNote, startedByText, starterPoints, startsLines, takenBackText, 
 import { changeText } from "../web/board/text.ts";
 
 const now = new Date(2026, 4, 6, 13, 30).getTime();
-const starts = (changes: Partial<BotPermissionsAnswer["starts"]> = {}): BotPermissionsAnswer["starts"] => ({ open: 2, mostOpen: 8, inADay: 5, mostInADay: 20, nextStartAtMilliseconds: null, waiting: 0, running: 0, ...changes });
+const starts = (changes: Partial<BotPermissionsAnswer["starts"]> = {}): BotPermissionsAnswer["starts"] => ({ open: 2, mostOpen: 8, inADay: 5, mostInADay: 40, nextStartAtMilliseconds: null, waiting: 0, running: 0, ...changes });
 const lines = (changes: Partial<BotPermissionsAnswer["starts"]>) => startsLines(starts(changes), now).map(({ text, isFull }) => [text.replaceAll("\u00a0", " "), isFull]);
 const names = (id: number) => ["", "ant", "bay"][id] ?? "a removed bot";
 const note = (isStarter: boolean, waiting: number) => removalNote({ kind: "done", answer: { isManager: false, isStarter, isOperator: false, isOrganizer: false, lastOrder: null, starts: starts({ waiting }) } });
 
 test("the profile says how much of each limit is used, and when the bot can start again", () => {
   const next = new Date(2026, 4, 6, 15, 40).getTime();
-  assert.deepEqual(lines({}), [["2 of 8 open cards, and 5 of 20 starts in 24 hours.", false]]);
+  assert.deepEqual(lines({}), [["2 of 8 open cards, and 5 of 40 starts in 24 hours.", false]]);
   assert.deepEqual(lines({ open: 8 }), [["8 of 8 open cards. It can start another when one of them ends.", true]]);
-  assert.deepEqual(lines({ inADay: 20, nextStartAtMilliseconds: next }), [["20 of 20 starts in 24 hours. It can start another at 15:40.", true]]);
-  assert.deepEqual(lines({ inADay: 20, nextStartAtMilliseconds: next + 86_400_000 }), [["20 of 20 starts in 24 hours. It can start another at 15:40 on May 7.", true]]);
-  assert.deepEqual(lines({ open: 8, inADay: 20, nextStartAtMilliseconds: next }).map(([, isFull]) => isFull), [true, true]);
+  assert.deepEqual(lines({ inADay: 40, nextStartAtMilliseconds: next }), [["40 of 40 starts in 24 hours. It can start another at 15:40.", true]]);
+  assert.deepEqual(lines({ inADay: 40, nextStartAtMilliseconds: next + 86_400_000 }), [["40 of 40 starts in 24 hours. It can start another at 15:40 on May 7.", true]]);
+  assert.deepEqual(lines({ open: 8, inADay: 40, nextStartAtMilliseconds: next }).map(([, isFull]) => isFull), [true, true]);
   assert.equal(starterPoints(starts({ mostOpen: 3, mostInADay: 4 }))[1], "Up to 3 open cards at the same time, and 4 starts in 24 hours.");
 });
 

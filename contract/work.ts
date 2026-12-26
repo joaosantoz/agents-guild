@@ -18,6 +18,8 @@ export type BotState =
 
 export type EndState = { readonly endedAtMilliseconds: number } & (
   | { readonly kind: "done" | "notFinished"; readonly result: string | null }
+  // The bot stopped to wait for what `result` says, since the end of the run. Nothing failed.
+  | { readonly kind: "waiting"; readonly result: string }
   | { readonly kind: "failed"; readonly reason: string }
   | { readonly kind: "interrupted"; readonly reason: string; readonly wasBotRemoved: boolean }
   | { readonly kind: "cancelledByCopy" }
@@ -64,10 +66,11 @@ type BotLine =
 export type LineWork =
   | BotLine
   | { readonly kind: "done" | "donePassed"; readonly result: string }
+  | { readonly kind: "waiting"; readonly sinceMilliseconds: number; readonly result: string }
   | { readonly kind: "checking"; readonly startedAtMilliseconds: number }
   | { readonly kind: "afterFailedCheck"; readonly now: BotLine }
   | { readonly kind: "waitsForCards"; readonly missing: readonly number[]; readonly toConfirm: readonly number[] }
-  | { readonly kind: Exclude<CardWork["kind"], BotState["kind"] | "done" | "donePassed" | "checking" | "afterFailedCheck" | "waitsForCards"> };
+  | { readonly kind: Exclude<CardWork["kind"], BotState["kind"] | "done" | "donePassed" | "waiting" | "checking" | "afterFailedCheck" | "waitsForCards"> };
 
 export type StartCardRequest = { readonly request: string; readonly version: number; readonly lastLine: { readonly source: CardChangeSource; readonly id: number }; readonly check: number | null; readonly missing: string | null };
 export type CancelRunRequest = { readonly run: number };

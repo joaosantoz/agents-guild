@@ -76,6 +76,7 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   stopBot: `The bot may have been stopped. To know, run: ${guild} bots`,
   showTeam: "Try again.",
   describeBot: `The description may have been saved. To know, run: ${guild} team show`,
+  changeCategories: `The categories may have been changed. To know, run: ${guild} team show`,
   giveResult: "The result may have been saved. It is safe to run the same command again.",
   readUsage: "Try again.",
   listNotes: "Try again.",

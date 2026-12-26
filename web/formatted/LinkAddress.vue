@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, useTemplateRef } from "vue";
+import InlineButton from "../InlineButton.vue";
 
 const { short, whole } = defineProps<{ readonly short: string; readonly whole: string }>();
 const isWhole = ref(false);
@@ -13,5 +14,5 @@ function showWhole(): void {
 </script>
 
 <template>
-  <span ref="address" class="address" tabindex="-1">{{ isWhole ? whole : short }}</span><button v-if="!isWhole" type="button" class="more" aria-label="Show the whole address" @click="showWhole">…</button>
+  <span ref="address" class="address" tabindex="-1">{{ isWhole ? whole : short }}</span><InlineButton v-if="!isWhole" class="more" aria-label="Show the whole address" @press="showWhole">…</InlineButton>
 </template>

@@ -135,7 +135,7 @@ async function world(context: TestContext) {
   const start = (opened = current) => {
     current = opened;
     let changes = 0;
-    const said = createSaid({ store: opened.said, sentWith: opened.queue.sentWith });
+    const said = createSaid({ store: opened.said, sentWith: opened.queue.sentWith, imagesOf: opened.queue.imagesOf });
     const follower = followBackground({
       store: opened.background, said, programs: new Map([["claude", { background: createClaudeBackground(root) }]]), working: () => new Set(working), now: () => clock.now,
       after: (milliseconds, run) => (timers.set(milliseconds, run), () => void timers.delete(milliseconds)), onChange: () => void (changes += 1), onError: (_bot, error) => void errors.push(error),
@@ -210,7 +210,7 @@ test("a time from the future hides no answer that comes later", async (context) 
 test("the last message has its author, and a text of the app or of a room doesn't take its place", async (context) => {
   const { team, start } = await world(context);
   const sent = new Map<string, unknown>([["b", { author: { kind: "bot", bot: 2, name: "pebble" }, room: null }], ["u", { author: { kind: "user" }, room: null }], ["a", { author: { kind: "app" }, room: null }], ["g", { author: { kind: "user" }, room: null, kind: "goOn" }], ["r", { author: { kind: "user" }, room: 3 }]]);
-  const said = createSaid({ store: team.said, sentWith: (_bot, marks) => marks.map((mark) => ({ mark, kind: "message", text: `text ${mark}`, parts: null, ...(sent.get(mark) as object) })) as never });
+  const said = createSaid({ store: team.said, imagesOf: () => new Map(), sentWith: (_bot, marks) => marks.map((mark) => ({ mark, kind: "message", text: `text ${mark}`, parts: null, ...(sent.get(mark) as object) })) as never });
   const hear = (mark: string) => {
     const place = mark === "r" ? "room" : "from";
     said.heard(1, { written: [{ kind: "received", atMilliseconds: 1, text: `<guild id="${mark}" ${place}="x">\n${mark === "g" ? goOnText : `text ${mark}`}\n</guild>` }], answer: null, conversation: "one" });
@@ -224,7 +224,7 @@ test("the last message has its author, and a text of the app or of a room doesn'
 
 test("another conversation takes the answer not seen away, and keeps the last message", async (context) => {
   const { team } = await world(context);
-  const said = createSaid({ store: team.said, sentWith: () => [] });
+  const said = createSaid({ store: team.said, imagesOf: () => new Map(), sentWith: () => [] });
   said.heard(1, { written: [{ kind: "reply", atMilliseconds: 5, text: "done" }], answer: { entry: "r", atMilliseconds: 5 }, conversation: "one" });
   said.heard(1, { written: [], answer: null, conversation: "two" });
   assert.deepEqual(said.viewOf(1), { lastMessage: { author: { kind: "self" }, atMilliseconds: 5, text: "done" }, unseenAnswer: null });
@@ -293,7 +293,7 @@ test("after a restart, a bot that goes on in the same conversation keeps the mar
 
 test("a message that was lost stays lost after a restart, also when there was no answer", async (context) => {
   const { team } = await world(context);
-  const open = () => createSaid({ store: team.said, sentWith: () => [] });
+  const open = () => createSaid({ store: team.said, imagesOf: () => new Map(), sentWith: () => [] });
   const said = open();
   said.heard(1, { written: [{ kind: "reply", atMilliseconds: 5, text: "half" }], answer: null, conversation: "one" });
   said.save(1);
@@ -398,7 +398,7 @@ test("an old database opens with nothing not seen and no last message, and an an
   writeIn(path, "insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'maple', 'claude', '/a', 1)");
   const team = await openTeam({ rules: deliveryRules, folder, now: Date.now });
   context.after(team.close);
-  const said = createSaid({ store: team.said, sentWith: () => [] });
+  const said = createSaid({ store: team.said, imagesOf: () => new Map(), sentWith: () => [] });
   assert.deepEqual(said.viewOf(1), { lastMessage: null, unseenAnswer: null });
   said.heard(1, { written: [], answer: { entry: "old", atMilliseconds: Date.now() - 60_000 }, conversation: "one" });
   assert.equal(said.viewOf(1).unseenAnswer, null);

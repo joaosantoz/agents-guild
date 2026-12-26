@@ -1,5 +1,6 @@
 import type { AppOffReason } from "../ports/sessions.ts";
 import { type Delivery, type DeliveryState, type Notice, reasonTexts, type StartEnd } from "../ports/deliveries.ts";
+import { inOneLine } from "../ports/one-line.ts";
 
 const toldStates = ["unconfirmed", "failed", "interrupted", "cancelled"] as const satisfies readonly DeliveryState[];
 const toldTry = 3;
@@ -47,9 +48,11 @@ const howItEnded: Readonly<Record<string, string>> = {
   "needs user": "waits for an answer of the user. You receive no other message about this start",
 };
 
-// The text of the other bot stays on the card, which says who wrote it.
-export const textOfStartEnd = ({ key, isRemoved, bot, state, reason }: StartEnd, team: string): string =>
-  `${key}, which you started for ${bot}, ${howItEnded[state] ?? state}.${reason === null ? "" : `\nReason: ${reason}`}\n${isRemoved ? "The card was removed from the board." : `To read the card, run: ${team} board show ${key}`}`;
+const textOfWait = (bot: string, waitsFor: string): string => `waits for "${inOneLine(waitsFor).replaceAll('"', "'")}". These words are of ${bot}. The app doesn't start the card again by itself: start it when it can go on`;
+
+// The text of the other bot stays on the card, which says who wrote it. Only what a card waits for comes here, in one short line that can't pass for words of the app.
+export const textOfStartEnd = ({ key, isRemoved, bot, state, reason, waitsFor }: StartEnd, team: string): string =>
+  `${key}, which you started for ${bot}, ${waitsFor === null ? (howItEnded[state] ?? state) : textOfWait(bot, waitsFor)}.${reason === null ? "" : `\nReason: ${reason}`}\n${isRemoved ? "The card was removed from the board." : `To read the card, run: ${team} board show ${key}`}`;
 
 export function textOfNotice({ kind, reason }: Notice, message: number, to: string): string {
   if (kind === "cancelled" && reason?.kind === "sentAgain") return `Your message ${message} to ${to} had no proof that it arrived, so the user asked the app to send it again. The app does it: don't write the message again.`;
