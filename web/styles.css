@@ -6425,6 +6425,7 @@ button.cap {
 }
 
 .modelRow .change,
+.modelRow .held,
 .modelRow .problem {
   margin: 0;
   padding: 0 14px 11px;
@@ -6451,6 +6452,14 @@ button.cap {
 .change.review,
 .change.alert {
   color: var(--text);
+}
+
+.change .author {
+  margin-top: 4px;
+}
+
+.change.alert .author::before {
+  content: none;
 }
 
 .change .name {

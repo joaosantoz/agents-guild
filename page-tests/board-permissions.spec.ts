@@ -151,3 +151,61 @@ test("a bot with all its open cards says when it can start another, and its remo
   await page.getByRole("button", { name: "Remove maple" }).click();
   await expect(page.getByRole("dialog")).toContainText("2 cards that it started and still wait will be cancelled.");
 });
+
+test("the user lets a bot change the model of others after the question, and takes it back at once", async ({ page, team }) => {
+  const bot = await openProfile(page, team);
+  const sent: unknown[] = [];
+  page.on("request", (request) => request.url().endsWith(`/api/board/bots/${bot}/model-changer`) && sent.push(request.postDataJSON()));
+  const model = box(page, "Change the model of other bots");
+  await expect(model).toBeEnabled();
+  await expect(model).toHaveAccessibleDescription("It can't change the model of a bot.");
+  await model.click();
+  const question = page.getByRole("dialog", { name: "Let maple change the model of other bots?" });
+  await expect(question).toContainText("the model and the effort of the other bots of Orchard");
+  await expect(model).not.toBeChecked();
+  expect(sent).toEqual([]);
+  await question.getByRole("button", { name: "Give" }).click();
+  await expect(model).toBeChecked();
+  await expect(model).toHaveAccessibleDescription("Only the other bots of Orchard, never its own.");
+  await expect(box(page, "Turn other bots on and off")).not.toBeChecked();
+  await model.click();
+  await expect(model).not.toBeChecked();
+  await expect(page.getByText("Taken back. What it changed stays, and its changes that were waiting are cancelled.")).toBeVisible();
+  expect(sent).toEqual([{ project: 1, isModelChanger: true }, { project: 1, isModelChanger: false }]);
+});
+
+test("the profile says which bot changed the model, why, and until when an undo keeps it", async ({ page, team }) => {
+  let model: object = {};
+  let last = "";
+  let push = (): void => {};
+  await page.routeWebSocket(/\/api\/state/, (socket) => {
+    const server = socket.connectToServer();
+    push = () => {
+      const state = JSON.parse(last);
+      socket.send(JSON.stringify({ ...state, team: { ...state.team, bots: state.team?.bots?.map((view: { readonly model: object }) => ({ ...view, model: { ...view.model, ...model } })) } }));
+    };
+    server.onMessage((text) => {
+      last = String(text);
+      push();
+    });
+  });
+  const undone: string[] = [];
+  await page.route(/\/model\/undo|\/model-changes\//, (route) => {
+    undone.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ json: { change: 8 } });
+  });
+  await openProfile(page, team);
+  const reed = { model: "reed-2", effort: "high" };
+  const change = { id: 7, to: { model: "moss-1", effort: "low" }, from: reed, by: { bot: 2, name: "clover", reason: "Small cards <b>need</b> less.", replacesUser: true }, kind: "done", confirmation: "confirmed", endedAtMilliseconds: Date.now() };
+  model = { change, before: { ...reed, change: 7 } };
+  push();
+  const line = page.locator(".modelRow");
+  await expect(line).toContainText('clover asked for it: "Small cards <b>need</b> less."');
+  await expect(line).toContainText("It replaced your choice of reed-2, high effort.");
+  await line.getByRole("button", { name: /^Undo: maple returns to reed-2/ }).click();
+  await expect.poll(() => undone.length).toBe(1);
+  model = { change: null, before: null, heldUntilMilliseconds: Date.now() + 86_400_000 };
+  push();
+  await expect(line).toContainText("You undid the last change, so no bot can change it until");
+  await expect(line).not.toContainText("clover");
+});
