@@ -86,7 +86,8 @@ export type RoomRules = {
 
 export type LaterRules = { readonly most: number; readonly textOfLast: (bot: string) => string };
 
-export type TeamRules = DeliveryRules & { readonly rooms: RoomRules; readonly later: LaterRules; readonly user: UserRules; readonly runs: RunRules };
+// filesSeenBy: the agents that open a file of a message. A bot of another one receives only the name.
+export type TeamRules = DeliveryRules & { readonly rooms: RoomRules; readonly later: LaterRules; readonly user: UserRules; readonly runs: RunRules; readonly filesSeenBy?: readonly string[] };
 
 export type Room = { readonly id: number; readonly project: number; readonly name: string; readonly members: readonly Member[] };
 

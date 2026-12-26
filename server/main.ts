@@ -248,11 +248,11 @@ export function startErrorOf(error: unknown): unknown {
   return isKnown ? new StartError(`team.folder: ${error.message}`) : error;
 }
 
-export async function teamOf(team: Configuration["team"]): Promise<OpenTeam | null> {
+export async function teamOf(team: Configuration["team"], filesSeenBy: readonly string[]): Promise<OpenTeam | null> {
   if (!team) return null;
   try {
     socketPathOf(team.folder);
-    return await openTeam({ folder: team.folder, now: Date.now, rules: team.user === null ? deliveryRules : { ...deliveryRules, user: userRules(team.user) } });
+    return await openTeam({ folder: team.folder, now: Date.now, rules: { ...deliveryRules, filesSeenBy, ...(team.user !== null && { user: userRules(team.user) }) } });
   } catch (error) {
     throw startErrorOf(error);
   }
@@ -483,7 +483,11 @@ async function start(path: string, development: Development | null): Promise<voi
   const agents = configured.map(({ agent }) => agent);
   const taskAgents = configured.filter(({ kind }) => !isOnlyOfTeam(kind)).map(({ entry, agent }) => ({ ...agent, name: entry }));
   const page: Page = development ? new Map() : await builtPage();
-  const team = await teamOf(configuration.team);
+  const hook = configuration.team && permissionHookOf(configuration.team.folder);
+  const answers = { permissions: configuration.team?.answersPermissions ?? false, questions: configuration.team?.answersQuestions ?? false };
+  const programs = programsOf(configured, configuration.team?.folder ?? null, answers.permissions || answers.questions ? hook : null, answers.permissions ? "all" : "questions");
+  const filesSeenBy = [...programs].filter(([, { agent }]) => agent.readsFiles).map(([entry]) => entry);
+  const team = await teamOf(configuration.team, filesSeenBy);
   const foldersOfApp = [...read.folders, ...(configuration.team ? [await realpath(configuration.team.folder)] : []), ...(configuration.github ? [await placeOfToken(configuration.github.tokenFile)] : [])];
   const access = createAccess(configuration.allowedOrigins, development?.token);
   const readState = () => {
@@ -530,9 +534,6 @@ async function start(path: string, development: Development | null): Promise<voi
     onError: (error) => writeLog(`Git couldn't confirm the worktree of a Check: ${codeOf(error) ?? "unknown error"}`),
   });
   const teamCommand = configuration.team ? inShell(commandFileOf(configuration.team.folder)) : "";
-  const hook = configuration.team && permissionHookOf(configuration.team.folder);
-  const answers = { permissions: configuration.team?.answersPermissions ?? false, questions: configuration.team?.answersQuestions ?? false };
-  const programs = programsOf(configured, configuration.team?.folder ?? null, answers.permissions || answers.questions ? hook : null, answers.permissions ? "all" : "questions");
   const files = createFiles();
   const images = team && createImages({ store: team.images, files: createImageFiles({ folder: team.imagesFolder, ofBots: team.botImagesFolder, files, longest: longestPicture }), now: Date.now, onError: (error) => writeLog(`An image of a message had a problem: ${codeOf(error) ?? "unknown error"}`) });
   await images?.start();

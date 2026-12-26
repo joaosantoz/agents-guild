@@ -3518,7 +3518,9 @@ compare them
 
 **Only Claude Code receives files.** Its rule for the images already covers the folder. Claude Code 2.1.358 opened a `.md`, an `.html`, a `.sh` and a PDF there without asking, and refused the folder of another bot. It reads a text of more than 256 KB in parts. A whole PDF opened without another program, with 30 pages and with 8.6 MB. To read only some pages it needs `pdftoppm`, and without it the model gets an error that says what to install.
 
-Nobody tried Droid and Antigravity with these files. A message with a file to one of their bots is refused with `files_not_seen` before it is saved, also in a room where another called bot could open it. A Droid that wasn't called can still receive the path later, with the messages of the room.
+Nobody tried Droid and Antigravity with these files. A message with a file to one of their bots is refused with `files_not_seen` before it is saved, also in a room where another called bot could open it. A bot of theirs that wasn't called and gets the message later, with the others of the room, receives only the name and `missing="you can't open files in this terminal"`. A path that nobody tried could leave it stopped at a question of permission.
+
+The field `files` of a bot says if it takes files, with the same values as `images`. In a Droid, `images` is `seen` and `files` is `agentCannot`.
 
 In a thread, a bot that knows the first message gets the numbers, as in `images="1" files="2"`. A quote has them too. Where only one line fits, a message without text says `File`, `2 files` or `1 image and 2 files`.
 

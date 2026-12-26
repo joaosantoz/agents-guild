@@ -473,7 +473,7 @@ test("the images and the text fit together, with a quote too", () => {
 test("a folder whose path has a meaning in the rule refuses the images, and gives no rule", () => {
   ["/a[b]/c", "/a]b", '/a"b', "/a<b", "/a&b", "/a\\b", "/a\nb"].forEach((folder) => {
     const rules = createImageRules(folder, seenBy);
-    assert.deepEqual([rules.folderOf(1), rules.seenBy, rules.viewOf("claude", null)], [null, [], "folderRefused"], folder);
+    assert.deepEqual([rules.folderOf(1), rules.seenBy, rules.viewOf("claude", null).images], [null, [], "folderRefused"], folder);
     assert.match(rules.problemWith({ text: "a", images: [one] }) ?? "", /has a character/);
     assert.equal(rules.problemWith({ text: "a" }), null);
   });
@@ -482,7 +482,7 @@ test("a folder whose path has a meaning in the rule refuses the images, and give
 
 test("the page knows if a bot sees images now", () => {
   const { viewOf } = createImageRules("/t", seenBy);
-  assert.deepEqual([viewOf("claude", null), viewOf("claude", { readsImages: true }), viewOf("claude", { readsImages: false }), viewOf("plain", null)], ["seen", "seen", "afterOffAndOn", "agentCannot"]);
+  assert.deepEqual([viewOf("claude", null), viewOf("claude", { readsImages: true }), viewOf("claude", { readsImages: false }), viewOf("plain", null)].map(({ images }) => images), ["seen", "seen", "afterOffAndOn", "agentCannot"]);
 });
 
 test("Claude Code opens with a rule that only reads the folder of its bot, new and resumed, beside the one of the command", () => {
