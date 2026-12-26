@@ -471,6 +471,8 @@ npm run check
 
 `check` runs the types, the lint, the build of the page and the tests, each of which is also a script of its own. `npm test` builds the page first. The tests use a false `hc` and a false `coder`. If `hc` is installed, some also run with the real one, in a private session with its own temporary home folder, so your terminals aren't touched. The tests also compare the imports between the folders with the [diagram of the modules](docs/architecture.md#modules) and the [table of packages](docs/architecture.md#libraries). To allow a new import between modules or a new package, change the document first.
 
+`npm ci` stops, before it runs anything, if a package has an install script and isn't in `allowScripts`, in `package.json`. There, `true` lets the script run and `false` installs the package without it. npm 11.21, which comes with Node 24.24, does this. npm 10 ignores the rule and runs the script.
+
 While you work on a change, `npm run changed` runs the types, the lint, the build of the page and the tests of what changed. It prints only the failures, how many tests ran, were skipped or were left out, and the file with the whole output, `.local/changed.txt`. The next run replaces that file.
 
 - What changed is your branch against `origin/main`, with what you didn't commit. It doesn't run `git fetch`.

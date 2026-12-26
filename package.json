@@ -28,6 +28,7 @@
     "ws": "8.23.4"
   },
   "allowScripts": {
+    "fsevents": false,
     "node-pty@1.1.0": true
   },
   "devDependencies": {
