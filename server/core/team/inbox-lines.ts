@@ -133,7 +133,7 @@ function linesOfLimits({ queue: { limits = [] } }: TeamSeen): readonly Line<"lim
 
 // The app closes the question about a limit by itself after the hour, so the user has something to do only when it can't.
 function questionLineOf(question: Question, queue: BotQueue | null, { areQuestionsKnown, willClose }: Given): readonly Line<"question">[] {
-  const limit = queue?.deliveries.find(({ state }) => state === "arrived")?.limit;
+  const limit = queue?.deliveries.find(({ state }) => state === "arrived")?.limit ?? queue?.laterLimit;
   if (limit && willClose?.(question.bot)) return [];
   return [{ kind: "question", ...question, isKnown: areQuestionsKnown, ...(limit && { limit: { untilMilliseconds: limit.untilMilliseconds, hasEnded: limit.moment === "soon" } }) }];
 }

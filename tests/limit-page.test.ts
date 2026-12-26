@@ -25,6 +25,17 @@ function shown(changes: Partial<LimitOfDelivery>, own: Partial<BotView> = {}, ar
   return [plain(row.text), plain(standOf({ ...bot, ...own }, row, failedAgent, now).text), row.mark];
 }
 
+test("a bot whose own turn a limit stopped says until when, also while the app expects to close its question", () => {
+  const view: QueueView = { pause: null, bots: [{ bot: 1, waiting: 0, deliveries: [], box: null, stoppedByFailures: null, laterLimit: limit() }] };
+  const asking = { ...bot, state: { kind: "asking" } as const };
+  const around = { agent: { ...failedAgent, situation: "needsYou" as const, message: "dialog open" }, lines: [], areAgentsLive: true, now };
+  const row = botRow(asking, { ...around, limit: limitOfBot(view, 1) });
+  assert.deepEqual([plain(row.text), row.mark], ["Waits until 15:00", null]);
+  assert.equal(botRow(asking, { ...around, limit: null }).mark, "asks");
+  assert.equal(botRow({ ...asking, questions: { ...asking.questions, open: { id: "q" } as never } }, { ...around, limit: limitOfBot(view, 1) }).mark, "asks");
+  assert.equal(limitOfBot({ ...view, pause }, 1), null);
+});
+
 test("the row and the line above the field say each moment of a limit, without a mark", () => {
   assert.deepEqual(shown({}), ["Waits until 15:00", "Waits for the limit until 15:00", null]);
   assert.deepEqual(shown({ untilMilliseconds: at(15, 0, 8) }), ["Waits until May 8, 15:00", "Waits for the limit until May 8, 15:00", null]);
@@ -81,7 +92,7 @@ test("the day comes before the hour, or after it when the text has at, and neith
 const asked = (own: Partial<OpenDelivery>, way: "cancel" | "giveUp" = "giveUp") => cancelQuestion(way, delivery(own), "maple", "ORC");
 const refused = (code: string) => continueProblem({ code, message: "No.", address: null });
 const onCard = (own: Partial<OpenDelivery>) => limitedCard(delivery(own), "barnaby", now, null);
-const saidInRoom = (changes: Partial<LimitOfDelivery>) => plain(limitCallText({ ...limit(changes), delivery: 7, nextTryAtMilliseconds: at(14, 45) }, "maple", now, null));
+const saidInRoom = (changes: Partial<LimitOfDelivery>) => plain(limitCallText({ ...limit(changes), nextTryAtMilliseconds: at(14, 45) }, "maple", now, null));
 const pause = { sinceMilliseconds: now, because: "user", willGoOut: 1 } as const;
 type Held = { readonly isPaused?: boolean; readonly isOff?: boolean };
 const teamWith = (one: OpenDelivery, { isPaused = false, isOff = false }: Held = {}): TeamView => ({ kind: "ready", id: "team", projects: [], agents: [], categories: [], categoryChanges: [], leftOver: [], failedCopy: null, isGuildClosed: false, restores: [], bots: [isOff ? { ...bot, state: { kind: "off", reason: null } } : bot], queue: queue(one, isPaused ? pause : null) });

@@ -7,6 +7,7 @@ import { runStartTakenBack } from "../../core/ports/runs.ts";
 import type { AppOffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import type { LaterTextStore } from "../../core/ports/later-texts.ts";
+import { createLaterLimits } from "./later-limits.ts";
 import { createLaterTextStore, saveLeftWorks } from "./later-texts.ts";
 import { createSilenceStore } from "./silences.ts";
 import type { SilenceStore } from "../../core/ports/silences.ts";
@@ -283,10 +284,13 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     });
   }
 
+  const laterLimits = createLaterLimits(database, (id) => deliveriesWhere("delivery.id = ?", id)[0]);
+
   const laterTexts = createLaterTextStore(database, {
     rooms, userCalls, rules: rules.later, tellBots, saveDirectAnswer,
     refused: usageLimits.refused,
     limitOf: usageLimits.of,
+    refusedLater: laterLimits.refused,
     askToGoOn: (bot, text, nowMilliseconds) => sendAsApp(projectOf(bot), bot, text, nowMilliseconds).delivery,
     cancelGoOn: (delivery, nowMilliseconds) => void changeAll("delivery.id = ?", delivery, rules.notNeeded, nowMilliseconds),
   });
@@ -549,18 +553,31 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
       limits: usageLimits.all,
 
-      atLimit: () =>
-        all("select id, bot, exists (select 1 from session where session.id = delivery.session and held is not null) or exists (select 1 from delivery as other where other.bot = delivery.bot and other.id <> delivery.id and other.ended_ms is null and other.state <> 'waiting') as is_held from delivery where ended_ms is null and state = 'arrived' and limit_of is not null and next_ms is not null order by bot").flatMap((row) =>
+      atLimit: () => [
+        ...all("select id, bot, exists (select 1 from session where session.id = delivery.session and held is not null) or exists (select 1 from delivery as other where other.bot = delivery.bot and other.id <> delivery.id and other.ended_ms is null and other.state <> 'waiting') as is_held from delivery where ended_ms is null and state = 'arrived' and limit_of is not null and next_ms is not null order by bot").flatMap((row) =>
           deliveriesWhere("delivery.id = ?", Number(row["id"])).map((delivery) => ({ bot: Number(row["bot"]), delivery, isHeld: row["is_held"] === 1 })),
         ),
+        ...laterLimits.all(),
+      ],
+
+      changeLater: (bot, decide) =>
+        inTransaction(database, () => {
+          const later = laterLimits.of(bot);
+          const delivery = later && decide(later.delivery);
+          if (delivery) laterLimits.save(bot, delivery);
+        }),
 
       askToClose: (bot, choose, nowMilliseconds) =>
         inTransaction(database, () => {
           if (isChangingModel(bot)) return false;
           const [open, other] = openOf(bot);
-          const change = open && !other ? choose(lineOf(bot, nowMilliseconds)) : null;
-          if (!open || change?.delivery.id !== open.id) return false;
-          save(open, change, nowMilliseconds);
+          const later = open ? null : laterLimits.of(bot);
+          if (other || later?.isHeld) return false;
+          const line = lineOf(bot, nowMilliseconds);
+          const change = choose(later ? { ...line, open: later.delivery } : line);
+          if (!change || change.delivery.id !== (open ?? later?.delivery)?.id) return false;
+          if (open) save(open, change, nowMilliseconds);
+          if (later) laterLimits.save(bot, change.delivery);
           usageLimits.woke(bot, nowMilliseconds);
           return true;
         }),

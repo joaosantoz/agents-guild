@@ -65,6 +65,8 @@ export type BotQueue = {
   readonly deliveries: readonly OpenDelivery[];
   readonly box: HeldBox | null;
   readonly stoppedByFailures: StoppedByFailures | null;
+  // The limit that stopped a turn that the bot began by itself. No delivery has it.
+  readonly laterLimit?: LimitOfDelivery;
 };
 
 export type StoppedByFailures = { readonly lastFailureAtMilliseconds: number };

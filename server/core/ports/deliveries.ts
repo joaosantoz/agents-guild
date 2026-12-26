@@ -106,7 +106,8 @@ export const isWaitingAtLimit = ({ state, limit, retries }: Delivery): boolean =
 // The user asked for one more try of a message that had arrived. The mark of the try in doubt can still appear.
 export const isTryAskedFor = ({ state, marks, retries }: Delivery): boolean => state === "arrived" && retries.nextAtMilliseconds !== null && marks.at(-1)?.arrivedAtMilliseconds === null;
 
-export type AtLimit = { readonly bot: number; readonly delivery: Delivery; readonly isHeld: boolean };
+// With `later`, the limit stopped a turn that the bot began by itself. The delivery is then the one that left these works, in the form of one that waits at that limit.
+export type AtLimit = { readonly bot: number; readonly delivery: Delivery; readonly isHeld: boolean; readonly later?: { readonly works: readonly string[] } };
 
 export type Notice = {
   readonly bot: number;
@@ -268,7 +269,9 @@ export interface QueueStore {
   busy(): readonly number[];
   limits(): ReadonlyMap<string, AgentLimit>;
   // `isHeld` says that something else needs the user first: the box of that session, or another delivery that didn't end.
+  // A bot has one at most: a delivery that didn't end comes before a turn that the bot began by itself.
   atLimit(): readonly AtLimit[];
+  changeLater(bot: number, decide: (delivery: Delivery) => Delivery | null): void;
   askToClose(bot: number, choose: (line: Line) => Change | null, nowMilliseconds: number): boolean;
   // The bot of a call is still in its room.
   canGoOn(delivery: number): boolean;
