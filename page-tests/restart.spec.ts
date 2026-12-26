@@ -220,6 +220,25 @@ test("what is missing in a card comes back after a restart, open and not sent", 
   await expect(work.getByRole("button", { name: "Send back…" })).toBeVisible();
 });
 
+test("a priority and a type that weren't saved say so after a reload", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  await own.team.card(project, "Paint the door");
+  await own.team.open();
+  const kept = card(page).getByText("Not saved yet, only kept in this browser.");
+  for (const [name, value] of [["Priority", "high"], ["Type", "bug"]] as const) {
+    await openCard(page);
+    await card(page).getByRole("combobox", { name, exact: true }).selectOption(value);
+    await page.waitForTimeout(1000);
+    await page.reload();
+    await openCard(page);
+    await expect(card(page).getByRole("combobox", { name, exact: true })).toHaveValue(value);
+    await expect(kept).toHaveCount(1);
+    await card(page).getByRole("button", { name: "Drop my changes" }).click();
+    await expect(kept).toHaveCount(0);
+    await page.reload();
+  }
+});
+
 test("a note that wasn't saved comes back after a restart", async ({ page, own }) => {
   await own.team.project("Orchard", "ORC");
   await own.team.open();
@@ -350,6 +369,27 @@ test("a hidden page that the server refuses says so in its title, and with one n
   await next.open();
   await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
   await expect(page).toHaveTitle("agents-guild");
+});
+
+test("a hidden page whose notice fails is refused all the same", async ({ page, own }) => {
+  await page.addInitScript(() => {
+    window.Notification = class {
+      static readonly permission = "granted";
+      constructor() {
+        Object.assign(window, { hasTried: true });
+        throw new TypeError("Illegal constructor");
+      }
+    } as unknown as typeof Notification;
+    Object.defineProperty(document, "visibilityState", { get: () => (window as unknown as { isAway?: boolean }).isAway ? "hidden" : "visible" });
+  });
+  await own.team.project("Orchard", "ORC");
+  await own.team.open();
+  await page.evaluate(() => Object.assign(window, { isAway: true }));
+  await own.restart();
+  await expect(page).toHaveTitle("Open the new address · agents-guild");
+  await expect(page.getByText("The server restarted, so this page stopped.")).toBeVisible();
+  await expect(page.getByText("Reconnecting")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { hasTried?: boolean }).hasTried)).toBe(true);
 });
 
 test("a wrong address has the same title, and sends no notice", async ({ page, own }) => {

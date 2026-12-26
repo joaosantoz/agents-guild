@@ -760,8 +760,8 @@ window.addEventListener("resize", measure);
 window.addEventListener("popstate", arrive);
 
 function changeConnection(next: Connection): void {
-  if (next === "refused") tellRefused();
   connection.value = next;
+  if (next === "refused") tellRefused();
 }
 
 // The server says it once, and the page doesn't try again.
@@ -771,7 +771,11 @@ function tellRefused(): void {
   hasTextLeft.value = own !== undefined && (keptTexts.names(own, "").length > 0 || hasDraft(own, () => localStorage));
   if (!isToldOutside({ isHidden: document.visibilityState === "hidden", hadState: state.value !== null, isAllowed: "Notification" in window && Notification.permission === "granted" })) return;
   const { title, body, tag } = refusedNotice;
-  new Notification(title, { body, tag }).addEventListener("click", () => window.focus());
+  try {
+    new Notification(title, { body, tag }).addEventListener("click", () => window.focus());
+  } catch {
+    // Some browsers allow notices and refuse to create one here. The page and its title say it too.
+  }
 }
 
 if (token !== null) followServer({ ...serverAt(location, token), onState: show, onConnection: changeConnection });

@@ -77,6 +77,7 @@ function discardComment(): void {
 }
 
 const cameBackAt = (name: KeptField): number | null => (card.cameBack.includes(name) ? (card.writtenAt[name] ?? null) : null);
+const choicesCameBackAt = computed(() => Math.max(cameBackAt("priority") ?? 0, cameBackAt("cardKind") ?? 0));
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
 
 function chosen(event: Event, onCard: string): string {
@@ -208,6 +209,7 @@ function remove(): void {
           <option v-for="type in cardTypes" :key="type">{{ type }}</option>
         </select>
       </label>
+      <CameBack v-if="choicesCameBackAt" :at="choicesCameBackAt" :now="card.nowMilliseconds" />
     </fieldset>
     <NamedCards v-if="named.length" :key="card.number" :cards="named" @open="follow" />
     <div v-for="name in card.draft.changedUnder" :key="name" class="theirs">
