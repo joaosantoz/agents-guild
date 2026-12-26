@@ -115,7 +115,7 @@ The app doesn't run `git fetch`. The form shows the commit of the base and its a
 
 Git creates the worktree without running the hooks of the repository, so a `post-checkout` that you count on doesn't run. Files of git-lfs arrive as usual, because they come by a filter.
 
-The folder of the worktree has the name of the branch, with `-` in the place of `/`. `fix/login` and `fix-login` would use the same folder, so the second one is refused.
+The folder of the worktree has the name of the branch, with `-` in the place of `/`. `fix/login` and `fix-login` would use the same folder, so the second one is refused. It is also refused if you deleted the folder by hand, because Git still has it in its list. `git worktree remove` with its path makes Git forget it.
 
 When something fails, the form says what was left. If the agent doesn't start, the worktree stays and the form shows its path. If the app can't tell whether the agent started, it says so and doesn't try again. Look at the list of agents before you start another one.
 

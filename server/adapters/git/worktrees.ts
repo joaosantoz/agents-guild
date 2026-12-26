@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import { TerminalsError, type CommandResult, type Terminals } from "../../core/ports/terminals.ts";
 import { changesReader } from "./changes.ts";
 import { listPrograms, namedHooksOff, programsOff, variablesOf } from "./settings.ts";
@@ -48,8 +49,18 @@ export function createWorktrees(terminals: Pick<Terminals, "run">): Worktrees {
   async function realRoot(machine: string | null, root: string): Promise<string> {
     const { exitCode, output } = await check(machine, "realpath", root);
     if (exitCode === 0) return withoutLastBreak(output);
-    return (await exists(machine, root)) ? failed("realpath") : root;
+    if (await exists(machine, root)) return failed("realpath");
+    // Git keeps the real path of a worktree, also after the root of the worktrees is gone.
+    const parent = posix.dirname(root);
+    return parent === root ? root : posix.join(await realRoot(machine, parent), posix.basename(root));
   }
+
+  async function worktreeList(repository: RepositoryPlace): Promise<string> {
+    const { exitCode, output } = await git(repository, "worktree", "list", "--porcelain");
+    return exitCode === 0 ? output : failed("git worktree list");
+  }
+
+  const caseSetting = async (repository: RepositoryPlace) => (await git(repository, "config", "--type=bool", "core.ignorecase")).output.trim() === "true";
 
   async function checkBranch(repository: RepositoryPlace, branch: string): Promise<BranchUse> {
     const { exitCode } = await git(repository, "check-ref-format", "--branch", branch);
@@ -57,16 +68,17 @@ export function createWorktrees(terminals: Pick<Terminals, "run">): Worktrees {
     const [isFound, listed, setting] = await Promise.all([
       isBranch(repository, branch),
       git(repository, "for-each-ref", "--ignore-case", "--format=%(refname)", "--", branchReference(branch)),
-      git(repository, "config", "--type=bool", "core.ignorecase"),
+      caseSetting(repository),
     ]);
     if (listed.exitCode !== 0) failed("git for-each-ref");
     const names = listed.output.split("\n");
     // Where the disk ignores case, two names that differ only in case are one branch. Git finds it only while it has a file of its own.
-    const ignoresCase = setting.output.trim() === "true" || (isFound && !names.includes(branchReference(branch)));
+    const ignoresCase = setting || (isFound && !names.includes(branchReference(branch)));
     const reference = inList(names, branchReference(branch), ignoresCase);
     if (!isFound && reference === null) return { kind: "free" };
-    const list = await git(repository, "worktree", "list", "--porcelain");
-    return { kind: "taken", branch: reference?.slice(branchReference("").length) ?? branch, worktreePath: list.exitCode === 0 ? worktreeOf(branch, list.output, ignoresCase) : failed("git worktree list") };
+    const worktreePath = worktreeOf(branch, await worktreeList(repository), ignoresCase);
+    const isMissing = worktreePath !== null && !(await exists(repository.machine, worktreePath));
+    return { kind: "taken", branch: reference?.slice(branchReference("").length) ?? branch, worktreePath, isMissing };
   }
 
   async function whatWasLeft({ repository, branch, path }: NewWorktree, { errorOutput }: CommandResult): Promise<Creation> {
@@ -92,9 +104,11 @@ export function createWorktrees(terminals: Pick<Terminals, "run">): Worktrees {
       return shown.exitCode === 0 && Number.isInteger(seconds) ? { commit, committedAtMilliseconds: seconds * 1000 } : failed("git show");
     },
     checkBranch,
-    findFolder: async (machine, root, name) => {
-      const path = `${(await realRoot(machine, root)).replace(/\/$/, "")}/${name}`;
-      return { path, isTaken: await exists(machine, path) };
+    findFolder: async (repository, root, name) => {
+      const path = `${(await realRoot(repository.machine, root)).replace(/\/$/, "")}/${name}`;
+      if (await exists(repository.machine, path)) return { path, use: "taken" };
+      const [list, ignoresCase] = await Promise.all([worktreeList(repository), caseSetting(repository)]);
+      return { path, use: inList(list.split("\n"), `worktree ${path}`, ignoresCase) === null ? "free" : "missing" };
     },
     create: async (worktree) => {
       const { repository, branch, baseCommit, path } = worktree;

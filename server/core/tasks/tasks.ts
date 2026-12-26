@@ -58,6 +58,7 @@ const longestListDelay = 10_000;
 
 const failure = (reason: TaskFailure["reason"], message: string, worktreePath: string | null = null): TaskFailure => ({ kind: "failed", reason, message, worktreePath });
 const unconfirmed = (message: string, worktreePath: string): TaskFailure => ({ kind: "unconfirmed", reason: "outside", message, worktreePath });
+const missingFolder = (path: string) => `The folder ${path} is missing, but Git still has it as a worktree. Its disk may not be connected. If you deleted the folder, "git worktree remove" with this path, in a terminal, makes Git forget it.`;
 const checkFailed = failure("outside", "The repository couldn't be checked. Nothing was created.");
 const placeRefused = failure("conflict", "This place doesn't accept tasks now. Nothing was created.");
 
@@ -121,11 +122,14 @@ export function createTasks({ repositories, agents, worktrees, terminals, accept
     if (use.kind === "invalid") return failure("invalid", "Git doesn't accept this name for a branch. Nothing was created.");
     const isOtherCase = use.kind === "taken" && use.branch !== branch;
     const sameName = isOtherCase ? ` In this repository, ${branch} is the same name, because upper and lower case don't count.` : "";
+    if (use.kind === "taken" && use.worktreePath !== null && use.isMissing) return failure("conflict", `The branch ${use.branch} already exists.${sameName} ${missingFolder(use.worktreePath)} Use another name.`);
     if (use.kind === "taken" && use.worktreePath !== null) return failure("conflict", `The branch ${use.branch} already exists, in the worktree below.${sameName} Use another name.`, use.worktreePath);
     if (use.kind === "taken" && isOtherCase) return failure("conflict", `The branch ${use.branch} already exists, without a worktree.${sameName} Use another name.`);
     if (use.kind === "taken") return failure("conflict", `The branch ${branch} already exists, without a worktree. A creation that failed can leave it like that. Use another name, or delete that branch in a terminal.`);
-    const { path, isTaken } = await worktrees.findFolder(machine, repository.worktreeRoot, branch.replaceAll("/", "-"));
-    if (isTaken) return failure("conflict", `The folder of this branch already exists: ${path}. Names that differ only in / and - use the same folder. Use another name.`);
+    const folder = await worktrees.findFolder(place, repository.worktreeRoot, branch.replaceAll("/", "-"));
+    const { path } = folder;
+    if (folder.use === "missing") return failure("conflict", `${missingFolder(path)} Nothing was created. Names that differ only in / and - use the same folder. Use another name.`);
+    if (folder.use === "taken") return failure("conflict", `The folder of this branch already exists: ${path}. Names that differ only in / and - use the same folder. Use another name.`);
     const creation = await worktrees.create({ repository: place, branch, baseCommit: base.commit, path });
     return creation.kind === "created" ? { path, baseCommit: base.commit } : creationFailure(creation, branch, path);
   }
