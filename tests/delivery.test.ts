@@ -63,7 +63,7 @@ test("every state answers every event, and a late event never opens a delivery t
     ["cancelled by the user", { kind: "cancelled", by: "user" }, { waiting: "cancelled", unconfirmed: "cancelled" }],
     ["cancelled by its author", { kind: "cancelled", by: "author" }, { waiting: "cancelled" }],
     ["doubted", { kind: "sendDoubted" }, { sending: "unconfirmed", sendingAgain: "unconfirmed" }],
-    ["sent again", { kind: "sentAgain" }, { unconfirmed: "cancelled" }],
+    ["sent again", { kind: "sentAgain", isKnown: false }, { unconfirmed: "cancelled" }],
     ["tried now", { kind: "triedNow" }, { waiting: "waiting", retrying: "arrived" }],
     ["gave up", { kind: "gaveUp" }, { retrying: "failed" }],
     ["room closed", { kind: "roomClosed", because: "roomRemoved" }, { waiting: "cancelled" }],
@@ -135,7 +135,7 @@ test("a Stop, a turn without an end and a message left in doubt hold the session
     [arrived, { kind: "turnRead", mark: "one", turn: { kind: "stopped" } }, "stopped", false],
     [arrived, { kind: "turnRead", mark: "one", turn: { kind: "open" } }, "stopped", false],
     [unconfirmed, { kind: "cancelled", by: "user" }, "unconfirmed message", false],
-    [unconfirmed, { kind: "sentAgain" }, "unconfirmed message", true],
+    [unconfirmed, { kind: "sentAgain", isKnown: false }, "unconfirmed message", true],
     [waiting, { kind: "cancelled", by: "user" }, null, false],
     [arrived, { kind: "turnRead", mark: "one", turn: finished }, null, false],
     [arrived, { kind: "terminalEnded", mark: "one", turn: { kind: "open" } }, null, false],
@@ -159,7 +159,7 @@ test("each ending says why, and when", () => {
     [waiting, { kind: "roomClosed", because: "leftRoom" }, "leftRoom", null],
     [waiting, { kind: "roomClosed", because: "joinedCall" }, "joinedCall", null],
     [unconfirmed, { kind: "botRemoved" }, "botRemovedInDoubt", null],
-    [unconfirmed, { kind: "sentAgain" }, "sentAgain", null],
+    [unconfirmed, { kind: "sentAgain", isKnown: false }, "sentAgain", null],
     [waiting, { kind: "cancelled", by: "author" }, "cancelledByAuthor", null],
   ];
   cases.forEach(([delivery, event, kind, detail]) => {
@@ -241,6 +241,6 @@ test("the bot that wrote is told of each doubt, each bad ending and the third tr
 const told = (event: DeliveryEvent) => textOfNotice(after(unconfirmed, event).notice ?? assert.fail(), 1, "bay");
 
 test("the bot that wrote a message sent again by the user is told not to write it again, and a message only cancelled has the usual text", () => {
-  assert.equal(told({ kind: "sentAgain" }), "Your message 1 to bay had no proof that it arrived, so the user asked the app to send it again. The app does it: don't write the message again.");
+  assert.equal(told({ kind: "sentAgain", isKnown: false }), "Your message 1 to bay had no proof that it arrived, so the user asked the app to send it again. The app does it: don't write the message again.");
   assert.match(told({ kind: "cancelled", by: "user" }), /^Your message 1 to bay was cancelled\. Reason: /);
 });

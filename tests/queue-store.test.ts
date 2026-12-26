@@ -177,7 +177,7 @@ test("a hold is saved with the ending, only in its session, and the next message
   queue.emptyBox(1);
   assert.equal(claim("two")?.delivery.id, 2);
   change(2, { kind: "sendDoubted" });
-  change(2, { kind: "sentAgain" });
+  change(2, { kind: "sentAgain", isKnown: false });
   assert.deepEqual(rows("select held from session where id = 1"), [["unconfirmed message"]]);
   assert.deepEqual(rows("select id, message, state, mark from delivery order by id"), [[1, 1, "interrupted", "one"], [2, 2, "cancelled", "two"], [3, 2, "waiting", null]]);
 });

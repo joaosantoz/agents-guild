@@ -259,8 +259,9 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     const delivery = bot === null ? undefined : queue.openOf(bot).find((open) => open.id === id && open.state === "unconfirmed");
     if (bot === null || !delivery) return "notInDoubt";
     const search = await delivering.searchAgain(bot, delivery).catch(() => "unreadable" as const);
-    if (search !== "notFound") return search;
-    return apply(id, { kind: "sentAgain" })?.resent?.kind ?? "notInDoubt";
+    if (search === "arrived" || search === "unreadable") return search;
+    const change = apply(id, { kind: "sentAgain", isKnown: search === "known" });
+    return change?.triesAgain ? "called" : (change?.resent?.kind ?? "notInDoubt");
   }
 
   return {
