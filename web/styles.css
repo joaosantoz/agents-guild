@@ -8512,6 +8512,12 @@ button.cap {
   text-align: center;
 }
 
+/* The state of a row of the list is narrow and at its right. */
+.tree .state {
+  max-width: none;
+  text-align: center;
+}
+
 .tree .picture {
   margin-bottom: 4px;
 }
