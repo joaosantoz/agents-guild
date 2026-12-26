@@ -84,7 +84,7 @@ test("the page reads the open card again when a bot is removed, and the list of 
 });
 
 test("an open card writes every name with the ones of the removed bots", () => {
-  const [, template = ""] = readFileSync(new URL("../web/board/CardDialog.vue", import.meta.url), "utf8").split("<template>");
+  const [, template = ""] = readFileSync(new URL("../web/board/CardDetails.vue", import.meta.url), "utf8").split("<template>");
   assert.match(template, /changeText\(change, nameIn\)/);
   assert.doesNotMatch(template, /botName/);
 });

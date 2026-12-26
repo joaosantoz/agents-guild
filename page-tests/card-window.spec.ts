@@ -1,5 +1,5 @@
 import { writeFileSync } from "node:fs";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import { conversationOf, expect, inbox, messagesOf, openInbox, openRow, test, type Team, writeTo } from "./team.ts";
 
 const lines = (from: number) => Array.from({ length: 40 }, (_, index) => `Line ${from + index} of the plan.`).join("\n\n");
@@ -176,6 +176,69 @@ test("a slow card opens the window with its key, and a double click or a late an
   await arrives;
   await page.waitForTimeout(200);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+const slowly = (page: Page, number: number, answer: (route: Route) => Promise<void>) => page.route(answerOfCard(number), async (route) => {
+  await new Promise((done) => { setTimeout(done, 900); });
+  await answer(route);
+});
+const colorOf = (element: Element) => getComputedStyle(element).backgroundColor;
+const isGone = (route: Route) => route.fulfill({ status: 404, json: { error: { code: "card_not_found", message: "gone" } } });
+
+test("the way back while a slow card is awaited, or couldn't be read, goes to the card that it covers", async ({ page, team }) => {
+  const { link } = await openPlan(page, team);
+  await link.click();
+  const dialog = page.getByRole("dialog");
+  await linkIn(dialog, 2).scrollIntoViewIfNeeded();
+  const scroll = await dialog.evaluate((element) => element.scrollTop);
+  await slowly(page, 2, (route) => route.fallback());
+  await linkIn(dialog, 2).click();
+  await shows(page, "WEB-2");
+  const shape = dialog.locator(".cardShapes span").first();
+  await expect(shape).toBeVisible();
+  expect(await shape.evaluate(colorOf)).not.toBe(await dialog.evaluate(colorOf));
+  await dialog.getByRole("button", { name: "Back to WEB-1" }).click();
+  await shows(page, "WEB-1");
+  await expect(linkIn(dialog, 2)).toBeFocused();
+  expect(await dialog.evaluate((element) => element.scrollTop)).toBe(scroll);
+  await expect(dialog.getByRole("button", { name: /^Back to/ })).toHaveCount(0);
+
+  await linkIn(dialog, 2).click();
+  await expect(linkIn(dialog, 3)).toBeVisible();
+  await slowly(page, 3, (route) => route.abort());
+  await linkIn(dialog, 3).click();
+  await expect(dialog.getByRole("alert")).toHaveText("The card couldn't be read.");
+  await dialog.getByRole("button", { name: "Back to WEB-2" }).click();
+  await shows(page, "WEB-2");
+  await expect(linkIn(dialog, 3)).toBeFocused();
+  await dialog.getByRole("button", { name: "Back to WEB-1" }).click();
+  await expect(linkIn(dialog, 2)).toBeFocused();
+  expect(await dialog.evaluate((element) => element.scrollTop)).toBe(scroll);
+});
+
+test("a removed card that answers late gives the focus back, from the page and from inside a card", async ({ page, team }) => {
+  const { link } = await openPlan(page, team);
+  await slowly(page, 1, isGone);
+  await link.click();
+  await expect(cardOf(page, 1)).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText("WEB-1 isn't on the board anymore.");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(link).toBeFocused();
+
+  await page.unroute(answerOfCard(1));
+  await link.click();
+  const dialog = page.getByRole("dialog");
+  await linkIn(dialog, 2).scrollIntoViewIfNeeded();
+  const scroll = await dialog.evaluate((element) => element.scrollTop);
+  await slowly(page, 2, isGone);
+  await linkIn(dialog, 2).click();
+  await shows(page, "WEB-2");
+  await expect(dialog.getByRole("alert")).toHaveText("WEB-2 isn't on the board anymore.");
+  await shows(page, "WEB-1");
+  await expect(linkIn(dialog, 2)).toBeFocused();
+  expect(await dialog.evaluate((element) => element.scrollTop)).toBe(scroll);
+  const [box, line] = [await dialog.getByRole("alert").boundingBox(), await linkIn(dialog, 2).boundingBox()];
+  expect(Math.abs((box?.y ?? 0) - (line?.y ?? 0))).toBeLessThan(80);
 });
 
 test("a card opens over a room, is changed there, and shows what another one changed", async ({ page, team }) => {

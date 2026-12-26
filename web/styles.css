@@ -1317,7 +1317,7 @@ dialog.opened {
   :scope > .cardShapes span {
     height: 96px;
     border-radius: 14px;
-    background: var(--inside);
+    background: var(--control);
   }
 
   :scope form fieldset,
