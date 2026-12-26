@@ -45,6 +45,7 @@ const cases: readonly (readonly [string, boolean, TeamWork])[] = [
   ["a message before its hour", true, team({}, waiting({ kind: "tooEarly", untilMilliseconds: now + hour }))],
   ["a pair that reached its limit", true, team({}, waiting({ kind: "limitOfPair", untilMilliseconds: now + hour }))],
   ["a turn of another bot in a room", true, team({}, waiting({ kind: "waitsTurn", for: 2, untilMilliseconds: now + 1000 }))],
+  ["a change of model that goes first", true, team({}, waiting({ kind: "modelChange", untilMilliseconds: now + 1000 }))],
   ["a turn in a room that doesn't count", false, team({}, waiting({ kind: "waitsTurn", for: 2, untilMilliseconds: null }))],
   ["a message for a paused team", false, team({}, waiting({ kind: "paused" }), { isPaused: true })],
   ["another try of a paused team", false, team({}, { state: "arrived", waitsBecause: null, nextTryAtMilliseconds: now + hour }, { isPaused: true })],

@@ -26,6 +26,7 @@ const reasons: readonly (readonly [WaitReason, string])[] = [
   [{ kind: "twoFailedTurns" }, 'The last two turns of this bot failed, so only what you write to it goes out. When one of your messages ends well, the others go too. Press "Go on" to let them go out before that.'],
   [{ kind: "inLine" }, "Other messages go first."],
   [{ kind: "waitsTurn", for: 1, untilMilliseconds: null }, "Another bot has the turn in the room."],
+  [{ kind: "modelChange", untilMilliseconds: 5 }, "The bot changes its model or effort first."],
   [{ kind: "boxMayHaveText", because: "stopped" }, "The message box of the bot may have text."],
   [{ kind: "terminal", because: "unreachable" }, "The machine of its terminal isn't connected."],
   [{ kind: "terminal", because: "notStartedAsAgent" }, "Its terminal didn't start as an agent."],

@@ -462,6 +462,8 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     undo,
     cancel: (id) => {
       const result = models.cancel(id, now());
+      const bot = result === "cancelled" ? models.byId(id)?.bot : undefined;
+      if (bot !== undefined) onSettled(bot);
       onChange();
       return result;
     },
