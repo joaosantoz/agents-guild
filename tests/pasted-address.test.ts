@@ -4,7 +4,7 @@ import { type PasteProblem, problemText, readPasted, tryPasted } from "../web/pa
 import { pasteText, pasteTitle, unlessRefused, withPasteFirst } from "../web/refused.ts";
 
 const origin = "http://127.0.0.1:4317";
-const token = "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1_";
+const token = `${"a".repeat(41)}-_`;
 const problemOf = (text: string) => {
   const pasted = readPasted(text, origin);
   return "problem" in pasted ? pasted.problem : null;
