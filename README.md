@@ -325,7 +325,7 @@ A click opens a file in the folder of the bot that wrote the message, in the fol
 
 Enter sends what you wrote and Shift+Enter makes a new line. On a phone or tablet, Enter makes a new line and the button sends. A message that waits for the bot stays below the conversation, with the reason and the buttons to change that. The line above the field says what the bot is doing.
 
-A message to a bot that works waits until its turn ends. With Claude Code, you can send yours during the work: open the profile of the bot and mark `Send during the work`, in `Your messages`. It is off at first, and is one choice for all the Claude Code bots of the project. The message enters when the tool in use ends, and appears between the steps of the bot with `Entered during the work`. If the bot is already writing its last answer, the message begins the next turn. A message with an image or with more than 30,000 characters still waits, and so does what the bots write to each other. If the app can't confirm that one of these messages arrived, that bot goes back to waiting until you turn it off and on.
+A message to a bot that works waits until its turn ends. With Claude Code, you can send yours during the work: turn on `Send during the work` in the [settings](#settings), in `Messages`. The profile of the bot says which way is on, and `Change it` leads there. It is off at first, and is one choice for all the Claude Code bots of the project. The message enters when the tool in use ends, and appears between the steps of the bot with `Entered during the work`. If the bot is already writing its last answer, the message begins the next turn. A message with an image or with more than 30,000 characters still waits, and so does what the bots write to each other. If the app can't confirm that one of these messages arrived, that bot goes back to waiting until you turn it off and on.
 
 `Reply` on a message quotes it in your next one. The bot receives the quote, with its author, before your text, unless you press `Remove the quote`. A message sent with a quote shows its author and its first 200 characters, here and in the rooms. Press the quote to go to the original, which gets an outline. If it isn't in the conversation anymore, the page says so and shows its saved text. These texts have no `Reply` button: what the bot wrote in the middle of a turn, its answer to something typed in its terminal, and the request of the app to go on after an error.
 
@@ -495,6 +495,14 @@ A bot reads the same numbers of its own project with `guild usage` in its termin
 
 `Not known` means that the app has no number, as with the harnesses of "New task", which don't tell theirs, or the limits of Antigravity. When a reading fails, the last numbers stay on the page with their hour.
 
+## Settings
+
+Press the round button beside the Inbox, or ⌘ and the comma (Ctrl and the comma outside a Mac). Some browsers keep these keys for themselves, and there only the button works. What you change counts at once, without a button to save.
+
+- `Appearance` has the theme of this browser: `Light`, `Dark`, or `System`, which follows the computer.
+- `Messages` changes the project for everybody who opens it. Its choice, `Send during the work`, is explained in [Conversation](#conversation).
+- `Browsers` lists the [remembered browsers](#remembered-browsers), and is there only with a team.
+
 ## Configuration
 
 The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
@@ -622,7 +630,9 @@ On Linux, the app doesn't do this.
 
 With a team, the server can remember up to 20 browsers. Each one enters with a key of its own, also after a restart. The page doesn't have the button for it yet.
 
-Only a page opened with the address of the terminal can add a browser. When one is removed, its open pages stop and the address changes too. The terminal shows the new one. A [restored copy](#going-back-to-a-copy-of-the-team) of the team has no remembered browser.
+Only a page opened with the address of the terminal can add a browser. `Browsers`, in the [settings](#settings), lists the remembered ones and removes one or all. When one is removed, its open pages stop and the address changes too. The terminal shows the new one. A removed browser stays in the list, with the hours when it was added and removed.
+
+When a browser is added, the Inbox of every other one asks if it was you. The answer counts only for the browser where you give it. A [restored copy](#going-back-to-a-copy-of-the-team) of the team has no remembered browser.
 
 Two risks stay:
 

@@ -3,13 +3,13 @@ import type { ErrorAnswer } from "../contract/requests.ts";
 // The server refuses the page after it starts again, because each start has another token.
 export const refusedTitle = "Paste the address · agents-guild";
 
-export const refusedNotice = { title: "agents-guild restarted", body: "This page stopped. Paste the new address, which the server shows in its terminal.", tag: "agents-guild.restarted" };
+export const refusedNotice = { title: "The address of agents-guild changed", body: "This page stopped. Paste the new address, which the server shows in its terminal.", tag: "agents-guild.restarted" };
 
 type Refusal = { readonly hadState: boolean; readonly hadToken: boolean; readonly hasText: boolean };
 
 // A page that never had a state was opened without the token, as an installed app is, or with a wrong one.
 export function pasteTitle({ hadState, hadToken }: Pick<Refusal, "hadState" | "hadToken">): string {
-  if (hadState) return "The server restarted. Paste the new address";
+  if (hadState) return "The address changed. Paste the new one";
   return hadToken ? "This address is wrong or old. Paste the new one" : "Paste the address of agents-guild";
 }
 

@@ -37,7 +37,7 @@ import WorkList from "./WorkList.vue";
 
 const { bot, bots, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly project: string; readonly sendsDuringWork: boolean | null; readonly isOnlyProject: boolean; readonly categories: ProjectCategoriesView | null; readonly categoryChanges: readonly CategoryChangeView[]; readonly mark: string | null; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isPaused: boolean; readonly now: number; readonly ask: Ask }>();
 
-const emit = defineEmits<{ choose: []; categories: [] }>();
+const emit = defineEmits<{ choose: []; categories: []; openSettings: [] }>();
 
 const { isSending, refusalOf, send, show, askToRemove } = useTeamActions();
 const folderChanges = useFolderChanges();
@@ -122,7 +122,7 @@ async function turnOn(): Promise<void> {
     <PinRow :bot="bot" :bots="bots" :project="isOnlyProject ? null : project" :is-connected="isConnected" :ask="ask" />
   </template>
   <ImagesPart :owner="{ kind: 'bot', id: bot.id }" :name="bot.name" :ask="ask" />
-  <MessagesPart v-if="sendsDuringWork !== null && bot.duringWork" :bot="bot" :project="project" :is-on="sendsDuringWork" :is-connected="isConnected" :ask="ask" />
+  <MessagesPart v-if="sendsDuringWork !== null && bot.duringWork" :bot="bot" :is-on="sendsDuringWork" @change="emit('openSettings')" />
   <BoardPermissions :bot="bot" :bots="bots" :project="project" :mark="mark" :is-connected="isConnected" :now="now" :ask="ask" />
   <BotOrders :bot="bot" :is-connected="isConnected" :now="now" :ask="ask" />
   <!-- The styles of the profile never reach the dialog. -->

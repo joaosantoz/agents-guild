@@ -38,7 +38,7 @@ test("the text of a card and its comment come back after a restart", async ({ pa
   await card(page).getByLabel("Comment", { exact: true }).fill("Which blue?");
   await page.waitForTimeout(1000);
   const next = await own.restart();
-  await expect(page.getByRole("heading", { name: "The server restarted. Paste the new address" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The address changed. Paste the new one" })).toBeVisible();
   await next.open();
   await openCard(page);
   await expect.soft(card(page).getByLabel("Details")).toHaveValue("In two coats");
@@ -526,7 +526,7 @@ test("a hidden page that the server refuses says so in its title, and with one n
   await expect(page).toHaveTitle("Paste the address · agents-guild");
   await expect(page.getByText("What you were writing comes back. The page shows the last known state.")).toBeVisible();
   await page.waitForTimeout(1500);
-  expect(await page.evaluate(() => (window as unknown as { told: string[] }).told)).toEqual(["agents-guild restarted: This page stopped. Paste the new address, which the server shows in its terminal."]);
+  expect(await page.evaluate(() => (window as unknown as { told: string[] }).told)).toEqual(["The address of agents-guild changed: This page stopped. Paste the new address, which the server shows in its terminal."]);
   await next.open();
   await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
   await expect(page).toHaveTitle("agents-guild");
@@ -550,7 +550,7 @@ test("a hidden page whose notice fails is refused all the same", async ({ page, 
   await page.evaluate(() => Object.assign(window, { isAway: true }));
   await own.restart();
   await expect(page).toHaveTitle("Paste the address · agents-guild");
-  await expect(page.getByRole("heading", { name: "The server restarted. Paste the new address" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The address changed. Paste the new one" })).toBeVisible();
   await expect(page.getByText("Reconnecting")).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { hasTried?: boolean }).hasTried)).toBe(true);
 });
@@ -633,7 +633,7 @@ test("after a restart the page stays readable, a wrong address loses nothing, an
   await written.fill("The blue is number 12");
   const old = own.team.url;
   const next = await own.restart();
-  const box = page.getByRole("region", { name: "The server restarted. Paste the new address" });
+  const box = page.getByRole("region", { name: "The address changed. Paste the new one" });
   await expect(box).toContainText("What you were writing comes back. The page shows the last known state.");
   await expect(written).toBeFocused();
   await paste(page, old);
@@ -666,7 +666,7 @@ test("after a restart only the box says to paste the address, also in a conversa
   const field = (bot: string) => page.getByRole("form", { name: `Message to ${bot}` }).getByRole("textbox");
   await field("maple").fill("And the door?");
   await own.restart();
-  await expect(page.getByRole("region", { name: "The server restarted. Paste the new address" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "The address changed. Paste the new one" })).toBeVisible();
   const refused = page.waitForResponse((response) => response.status() === 401);
   await openRow(page, "walter");
   await refused;

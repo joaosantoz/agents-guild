@@ -47,7 +47,7 @@ async function openWith(page: Page, team: Team, first: Change = {}) {
 }
 
 const conversation = (page: Page) => conversationOf(page, "maple");
-const choice = (page: Page) => page.getByRole("checkbox", { name: "Send during the work" });
+const choice = (page: Page) => page.getByRole("switch", { name: "Send during the work" });
 const openProfile = async (page: Page) => {
   await page.getByRole("button", { name: "maple, profile" }).click();
   await expect(page.getByRole("heading", { name: "What it can do" })).toBeVisible();
@@ -77,15 +77,18 @@ test("a message in doubt says once that the bot went back to the queue, in the c
   await openWith(page, team, { isOn: true, isClosed: true, deliveries: [doubt, { ...doubt, id: 72, message: 72 }] });
   await expect(conversation(page).getByText("From now on, your messages to maple wait until the turn ends. To send during the work again, turn maple off and on.")).toHaveCount(1);
   await openProfile(page);
-  await expect(choice(page)).toBeChecked();
-  await expect(choice(page)).toHaveAccessibleDescription(/^A message to maple wasn't confirmed, so they wait until the turn ends\./);
+  await expect(page.locator(".ownMessages")).toContainText("A message to maple wasn't confirmed, so yours wait until the turn ends.");
 });
 
 test("the choice is off at first, and changes for the project by the keyboard, also at 320 px", async ({ page, team }) => {
   const { project } = await openWith(page, team);
   await openProfile(page);
+  await expect(page.locator(".ownMessages")).toContainText("Your messages wait for the end of the work.");
+  const starts = await page.locator("h3, .ownMessages p").filter({ hasText: /^Your messages/ }).evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(one).paddingLeft))));
+  expect(starts).toEqual([starts[0], starts[0]]);
+  await page.getByRole("button", { name: /^Change it/ }).click();
   await expect(choice(page)).not.toBeChecked();
-  await expect(choice(page)).toHaveAccessibleDescription("They wait until the turn ends. This is for all the Claude Code bots of Orchard. What the bots write to each other always waits.");
+  await expect(choice(page)).toHaveAccessibleDescription("Your messages wait until the turn ends. This is for all the Claude Code bots of Orchard. What the bots write to each other always waits.");
   await page.setViewportSize({ width: 320, height: 700 });
   await choice(page).focus();
   const sent = page.waitForRequest(/sends-during-work$/);
@@ -94,17 +97,22 @@ test("the choice is off at first, and changes for the project by the keyboard, a
   expect([new URL(request.url()).pathname, request.postDataJSON()]).toEqual([`/api/team/projects/${project}/sends-during-work`, { isOn: true }]);
   await expect(choice(page)).toBeChecked();
   await expect(choice(page)).toBeFocused();
-  await expect(choice(page)).toHaveAccessibleDescription(/^They enter when the tool in use ends, not in the middle of it\./);
+  await expect(choice(page)).toHaveAccessibleDescription(/^Your messages enter when the tool in use ends, not in the middle of it\./);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   await page.route(/sends-during-work$/, (route) => route.abort());
   await page.keyboard.press("Space");
   await expect(page.getByRole("alert").filter({ hasText: "The server didn't answer. It is safe to try again." })).toBeVisible();
   await expect(choice(page)).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".ownMessages")).toContainText("Your messages enter during the work.");
 });
 
 test("with an older server, the page has no choice", async ({ page, team }) => {
   await openWith(page, team, { isOlder: true });
   await openProfile(page);
+  await expect(page.locator(".ownMessages")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Your messages" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("tab")).toHaveText(["Appearance"]);
   await expect(choice(page)).toHaveCount(0);
 });
