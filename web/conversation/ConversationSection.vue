@@ -23,7 +23,6 @@ import { focusChoice, useOldModels } from "../old/models.ts";
 import OldChoice from "../old/OldChoice.vue";
 import { needsChoice, worksText } from "../old/text.ts";
 import { useActive } from "../projects/active.ts";
-import { holdReading } from "../reading.ts";
 import { replyInConversation } from "../reply.ts";
 import { keepSame } from "../same.ts";
 import type { SuggestedProject } from "../suggestions/model.ts";
@@ -103,6 +102,8 @@ const permission = useTemplateRef("permission");
 const { hasNewBelow, isAtEnd, toEnd, toTop, measure, placed } = followEnd(area);
 provideArea(area, { isAtEnd, toEnd, measure });
 const found = ref<string | null>(null);
+// The messages that were open while they waited. They stay open when the conversation has them.
+const openWaits = new Set<number>();
 const foundWaiting = ref<number | null>(null);
 const isMissing = ref(false);
 const { send, refusalOf } = useTeamActions();
@@ -142,14 +143,10 @@ watch(
     const move = moveAfter(previous, next, isAtEnd());
     const element = area.value;
     const fromTheEnd = element ? element.scrollHeight - element.scrollTop : 0;
-    const moved = element && !isAtEnd() ? holdReading(element) : () => 0;
     await nextTick();
     if (move === "end") toEnd();
     else if (move === "keepLine" && element) element.scrollTop = element.scrollHeight - fromTheEnd;
-    else if (element) {
-      element.scrollTop += moved();
-      if (move === "offer") hasNewBelow.value = true;
-    }
+    else if (move === "offer") hasNewBelow.value = true;
     if (next?.isLoaded && !previous?.isLoaded && !chosen.target) toFirstNew();
   },
 );
@@ -316,7 +313,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
             <div v-if="!conversation.isLoaded || isReadingFolder" class="bones"><p class="hidden" role="status">{{ isReadingFolder ? "Reading the conversations in its folder…" : empty }}</p><span /><span /><span /></div>
             <div v-else-if="isReady" class="blank"><p class="title">{{ row.state === "Stopped" ? `${bot.name} is ready` : "No messages yet" }}</p><p>Say what you want done.</p></div>
             <p v-else-if="empty" class="empty">{{ empty }}</p>
-            <ConversationEntries :bot="bot.id" :bot-name="bot.name" :bots="bots" :lines="lines" :found="found" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
+            <ConversationEntries :bot="bot.id" :bot-name="bot.name" :bots="bots" :lines="lines" :found="found" :open-waits="openWaits" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
             <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
             <div v-if="isMissing && chosen.saved" class="notice" role="status">
               <p>This message isn't in the part of the conversation that the page read. This is the text that the app saved:</p>
@@ -328,7 +325,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
           <ProblemBox v-if="(!isChoosing || !isOff) && !(isReadingFolder && stoppedBy)" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" :is-connected="isConnected" :now="now" @open-terminal="(own) => emit('openTerminal', own)" @turn-on="fromBox(turnOn)" @keep-off="keepItOff" />
           <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
           <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
-          <WaitingMessages v-if="queue" :queue="queue" :found="foundWaiting" :bots="bots" :prefixes="prefixes" :labels="labels" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" @open-card="openCard" @open-other="openOther" />
+          <WaitingMessages v-if="queue" :queue="queue" :found="foundWaiting" :open-waits="openWaits" :bots="bots" :prefixes="prefixes" :labels="labels" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" @open-card="openCard" @open-other="openOther" />
         </div>
       </div>
     </div>

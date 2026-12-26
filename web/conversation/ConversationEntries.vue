@@ -9,17 +9,18 @@ import { hourText, stampText } from "../list/time.ts";
 import MessageImages from "../images/MessageImages.vue";
 import { lineOf } from "../images/shown.ts";
 import QuotedMessage from "../QuotedMessage.vue";
-import type { Other } from "./between.ts";
+import type { Between, Other } from "./between.ts";
 import BetweenMessage from "./BetweenMessage.vue";
 import BetweenSign from "./BetweenSign.vue";
 import { type Row, rowsOf, signText } from "./signs.ts";
 import type { Line, Said } from "./text.ts";
 
 // Apart from the conversation, so that a change of the state of the bot doesn't draw every message again.
-const { lines } = defineProps<{ readonly bot: number; readonly botName: string; readonly bots: ReadonlySet<number>; readonly lines: readonly Line[]; readonly found: string | null; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
+const { lines, found, openWaits } = defineProps<{ readonly bot: number; readonly botName: string; readonly bots: ReadonlySet<number>; readonly lines: readonly Line[]; readonly found: string | null; readonly openWaits: ReadonlySet<number>; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: ShownQuote]; openOther: [other: Other]; reply: [entry: { readonly message: number | null; readonly from: string; readonly text: string }] }>();
 
 const rows = computed((before?: readonly Row[]) => rowsOf(lines, before));
+const opens = ({ id, way, others }: Between): boolean => id === found || (way === "From" && others.some(({ target }) => openWaits.has(target.delivery)));
 const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== null;
 </script>
 
@@ -27,7 +28,7 @@ const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== nu
   <template v-for="{ entry, day, isFirstNew, isSameWriter } in rows" :key="entry.id">
     <p v-if="day" class="day">{{ day }}</p>
     <p v-if="isFirstNew" class="newLine">New</p>
-    <BetweenSign v-if="entry.kind === 'sign'" :text="signText(entry.messages)" :is-found="entry.messages.some(({ id }) => id === found)">
+    <BetweenSign v-if="entry.kind === 'sign'" :text="signText(entry.messages)" :opens="entry.messages.some(opens)">
       <BetweenMessage v-for="one in entry.messages" :key="one.id" class="entry" :entry="one" :bot="bot" :bots="bots" :is-alone="entry.messages.length === 1" :is-found="one.id === found" :can-reply="canWrite && one.way === 'From'" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-quote="(quote) => emit('openQuote', quote)" @open-other="(other) => emit('openOther', other)" @reply="emit('reply', { message: one.message, from: one.others[0]?.name ?? '', text: one.text })" />
     </BetweenSign>
     <details v-else-if="entry.kind === 'steps'" class="entry steps" :class="{ isSameWriter }">

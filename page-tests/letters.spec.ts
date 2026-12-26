@@ -31,7 +31,7 @@ test("a message of another bot enters the open conversation by itself, once, als
   team.goOn("go");
   await expect(waits).toHaveCount(0);
   await expect(waiting).toHaveCount(0);
-  await conversation.getByRole("button", { name: /^\d? ?[Mm]essages? .*maple/, expanded: false }).click();
+  // It was open while it waited.
   await expect(from("The door is closed")).toHaveCount(1);
   await expect(from("I saw it again")).toHaveCount(1);
   const texts = await conversation.getByRole("article").allInnerTexts();

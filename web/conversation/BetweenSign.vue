@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, useTemplateRef, watch } from "vue";
 import Icon from "../Icon.vue";
 import BotPicture from "../list/BotPicture.vue";
 import { signLabel, type SignText } from "./signs.ts";
 
-const { text, isFound } = defineProps<{ readonly text: SignText; readonly isFound: boolean }>();
+// `opens` begins when one of its messages has to be seen. After that, the user can close it.
+const { text, opens } = defineProps<{ readonly text: SignText; readonly opens: boolean }>();
 
 const mostPictures = 3;
 const button = useTemplateRef("button");
-const isOpen = ref(false);
+const isOpen = defineModel<boolean>("isOpen", { default: false });
 const isMany = computed(() => text.others.length >= mostPictures);
-watch(() => isFound, (isNow) => isNow && (isOpen.value = true), { immediate: true });
+watch(() => opens, (isNow) => isNow && (isOpen.value = true), { immediate: true });
 
 // A conversation shorter than the window stands at its bottom and grows up, so the sign is taken back to its place.
 async function toggle(): Promise<void> {
