@@ -33,7 +33,7 @@ async function permissions(context: TestContext, options: Parameters<typeof plac
 test("the page reads what one bot may do and its starts, and a bot without anything has zeros", async (context) => {
   const { team, shown, answerOf, create, started, arrive } = await permissions(context);
   team().board.setManager(cedar, true, 1);
-  assert.deepEqual([shown(maple), shown(biscuit), shown(cedar)], [{ isManager: false, isStarter: false, isOperator: false, isOrganizer: false, lastOrder: null, starts: noStarts }, { isManager: false, isStarter: true, isOperator: false, isOrganizer: false, lastOrder: null, starts: noStarts }, { isManager: true, isStarter: false, isOperator: false, isOrganizer: false, lastOrder: null, starts: noStarts }]);
+  assert.deepEqual([shown(maple), shown(biscuit), shown(cedar)], [{ isManager: false, isStarter: false, isOperator: false, isOrganizer: false, isRecorder: false, lastOrder: null, starts: noStarts }, { isManager: false, isStarter: true, isOperator: false, isOrganizer: false, isRecorder: false, lastOrder: null, starts: noStarts }, { isManager: true, isStarter: false, isOperator: false, isOrganizer: false, isRecorder: false, lastOrder: null, starts: noStarts }]);
   [create(), create(), create()].forEach(() => undefined);
   [started(1), started(2)].slice(0, 1).forEach(arrive);
   team().waits.change(key(3), 2, () => ({ kind: "add" }), 1);

@@ -1,4 +1,4 @@
-import { type BoardAction, type BoardAnswer, cardPlaces, cardPriorities, cardTypes, type CommandCard, type CommandCardChange, type CommandCardLine, type CommandEpic } from "../../contract/board.ts";
+import { type BoardAction, type BoardAnswer, cardPlaces, cardPriorities, cardTypes, type CommandCard, type CommandCardChange, type CommandCardLine, type CommandEpic, type CommandRecordedApproval } from "../../contract/board.ts";
 
 export const boardUsage = `Usage:
   guild board list [--column COLUMN] [--bot BOT] [--approved yes|no] [--epic "NAME"|--no-epic] [--newest]
@@ -10,6 +10,7 @@ export const boardUsage = `Usage:
   guild board assign CARD --version V --bot BOT|--no-bot
   guild board approve CARD --version V --reason "TEXT"
   guild board unapprove CARD --version V --reason "TEXT"
+  guild board record-approval CARD --version V --message MESSAGE
   guild board comment CARD "TEXT"
   guild board comment CARD < FILE
   guild board epics
@@ -22,6 +23,7 @@ COLUMN: ${cardPlaces.join(", ")}
 PRIORITY: ${cardPriorities.join(", ")}
 TYPE: ${cardTypes.join(", ")}
 V is the version that "guild board show CARD" gave you.
+record-approval says that the user approved the card in a message to you, or in a room of yours. It needs the permission to record approvals, which only the user gives, on the page. MESSAGE is the number that "guild message from-user" shows. The app copies the words. Ask about one card at a time, with its key.
 For a long text, write - in its place and give the file: --details - < FILE
 `;
 
@@ -45,6 +47,7 @@ const known: Readonly<Record<string, readonly string[]>> = {
   assign: ["version", "bot", "no-bot"],
   approve: ["version", "reason"],
   unapprove: ["version", "reason"],
+  "record-approval": ["version", "message"],
   comment: [],
   epics: [],
   epic: ["epic", "no-epic"],
@@ -134,6 +137,10 @@ function changing(command: string, card: string, options: Options): BoardAction 
     const place = choice(cardPlaces, options, "column");
     return place ? { kind: "moveCard", card, version, place, before } : null;
   }
+  if (command === "record-approval") {
+    const message = options.get("message") ?? "";
+    return /^[1-9]\d{0,14}$/.test(message) ? { kind: "recordApproval", card, version, message: Number(message) } : null;
+  }
   if (reason === undefined) return null;
   return command === "approve" ? { kind: "approveCard", card, version, reason } : { kind: "unapproveCard", card, version, reason };
 }
@@ -189,6 +196,8 @@ function deedOf(change: CommandCardChange): string {
   const { field, previous, value } = change;
   if (field === "created") return "created the card";
   if (field === "comment") return "commented";
+  if (field === "approval" && value === "recorded") return "recorded an approval of the user";
+  if (field === "approval" && value === "waits") return "recorded an approval that waits for the user";
   if (field === "approval") return value === null ? "took the approval back" : "approved the card";
   if (field === "fixed") return value === "true" ? "fixed the card in its place" : "freed the place of the card";
   if (field === "order") return value === null ? "changed the place in the column" : `changed the place in the column from ${previous} to ${value}`;
@@ -209,6 +218,12 @@ function historyOf(change: CommandCardChange): readonly string[] {
 
 const changedOf = ({ author, field, previous, value, createdAtMilliseconds }: CommandCardChange) => [`  ${dateOf(createdAtMilliseconds)}  ${author} changed ${names[field] ?? field}`, "    Before:", ...block(previous ?? "", "    "), "    After:", ...block(value ?? "", "    ")];
 
+const recordLines = ({ recordedBy, message, writtenAtMilliseconds, words, question }: CommandRecordedApproval) => [
+  `  Recorded by ${recordedBy}, from message ${message} of the user, ${dateOf(writtenAtMilliseconds)}:`,
+  ...block(words, "    "),
+  ...(question ? [`  What ${question.author} wrote before it:`, ...block(question.text, "    ")] : ["  There was no question before it."]),
+];
+
 function cardText(card: CommandCard): string {
   const { key, version, title, place, isFixed, bot, priority, type, epic, createdBy, ideaOf, approval, details, doneWhen, check, history } = card;
   return [
@@ -224,6 +239,8 @@ function cardText(card: CommandCard): string {
     `Created by: ${createdBy}`,
     `Idea of: ${ideaOf}`,
     `Approved: ${approval ? `by ${approval.author}, ${dateOf(approval.createdAtMilliseconds)}` : "no"}`,
+    ...(approval?.recorded ? recordLines(approval.recorded) : []),
+    ...(card.waitingApproval ? ["An approval waits for the user to confirm it. Until then it doesn't count:", ...recordLines(card.waitingApproval)] : []),
     ...(details === "" ? [] : ["Details:", ...block(details, "  ")]),
     ...(doneWhen === "" ? [] : ["Done when:", ...block(doneWhen, "  ")]),
     ...(check === null ? [] : [`Check ${check.id} of the user, a command that must end with 0:`, ...block(check.command, "  "), check.allowsWorktree ? "It looks at this folder, or at the worktree that you say with --worktree, if the message of the card shows it:" : "It looks only at this folder, and not at a worktree:", ...block(check.folder, "  ")]),
@@ -242,9 +259,20 @@ function epicText(answer: Extract<BoardAnswer, { readonly kind: "epics" | "epicS
   return answer.isChanged ? `${answer.key} is now ${place}.` : `${answer.key} is already ${place}. Nothing changed.`;
 }
 
+const missing = {
+  cardChanged: "The user wrote it before the last change of the card.",
+  noKey: "Neither the message nor the question before it is only about this card. Ask again with the key of this card, and of no other, in the question.",
+} as const;
+
+function recordedText({ key, version, waitsBecause }: Extract<BoardAnswer, { readonly kind: "approvalRecorded" }>): string {
+  if (waitsBecause.length === 0) return `The approval of the user is recorded on ${key}, in version ${version}. Another bot or the user starts the card.`;
+  return [`The words are recorded on ${key}, in version ${version}, but they don't approve it until the user confirms them on the page.`, ...waitsBecause.map((reason) => missing[reason])].join(" ");
+}
+
 function answerText(answer: BoardAnswer): string {
   if (answer.kind === "card") return cardText(answer.card);
   if (answer.kind === "stale") return `The card changed after the version that you gave. Nothing was saved. Read it as it is now, and decide again.\n\n${cardText(answer.card)}`;
+  if (answer.kind === "approvalRecorded") return recordedText(answer);
   if (answer.kind === "commented") return `The comment on ${answer.key} is saved.`;
   if (answer.kind === "cardSaved") return answer.change === "unchanged" ? `${answer.key} is already like that, in version ${answer.version}. Nothing changed.` : `${answer.key} is ${answer.change}, in version ${answer.version}.`;
   if (answer.kind !== "cards") return epicText(answer);

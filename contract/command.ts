@@ -21,6 +21,7 @@ export type CommandAction =
   | { readonly kind: "bots" }
   | { readonly kind: "message"; readonly to: readonly string[]; readonly text: string }
   | { readonly kind: "list" }
+  | { readonly kind: "listOfUser"; readonly room: string | null }
   | { readonly kind: "cancel"; readonly message: number }
   | BoardAction
   | ResultAction
@@ -62,6 +63,7 @@ export type CommandAnswer =
   | { readonly kind: "bots"; readonly bots: readonly CommandBot[] }
   | { readonly kind: "saved"; readonly message: number; readonly deliveries: readonly CommandDelivery[] }
   | { readonly kind: "messages"; readonly messages: readonly CommandMessage[] }
+  | { readonly kind: "messagesOfUser"; readonly messages: readonly { readonly id: number; readonly text: string; readonly createdAtMilliseconds: number; readonly isInThread: boolean }[] }
   | { readonly kind: "cancelled"; readonly bots: readonly string[] }
   // `now` is what the server saw of the bot up to 20 s after it opened.
   | { readonly kind: "botStarted"; readonly bot: string; readonly now: "ready" | "waitsForUser" | "opening" | "off" | "notOpened" }

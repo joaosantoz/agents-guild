@@ -2,7 +2,8 @@ import { reasonTexts } from "../ports/deliveries.ts";
 import type { StartToLetGo } from "../ports/runs.ts";
 import type { BoardStore, Card, CardKey, RunStart } from "../ports/board.ts";
 import { type BotStartView, type EndedRun, mostStartsInADay, type SavedStarts } from "../ports/bot-starts.ts";
-import { problemWithBot, valuesOf, written } from "./board.ts";
+import { problemWithBot } from "./board.ts";
+import { valuesOf, written } from "./card-writes.ts";
 import { stateOfWaited } from "./card-waits.ts";
 import { problemWithCheckAtStart } from "./run-start.ts";
 import { runText } from "./run-text.ts";
@@ -17,7 +18,7 @@ export type BotStartRefusal =
   | { readonly kind: "stale"; readonly card: Card }
   | { readonly kind: "botNotFound" | "botBeingRemoved"; readonly bot: number }
   | { readonly kind: "tooManyInADay"; readonly endsAtMilliseconds: number }
-  | { readonly kind: "mayNotStart" | "tooManyOpen" | "tooManyFailures" | "onlyUserStarts" | "asksUser" | "alreadyStarted" | "alreadyDone" | "fixed" | "noBot" | "withoutApproval" | "changedAfterApproval" | "approvalTakenByUser" | "approvedByStarter" | "checkChanged" | "checkNotConfirmed" | "cardTooLong" };
+  | { readonly kind: "mayNotStart" | "tooManyOpen" | "tooManyFailures" | "onlyUserStarts" | "asksUser" | "alreadyStarted" | "alreadyDone" | "fixed" | "noBot" | "withoutApproval" | "changedAfterApproval" | "approvalTakenByUser" | "approvedByStarter" | "recordedByStarter" | "checkChanged" | "checkNotConfirmed" | "cardTooLong" };
 
 const failures: readonly string[] = ["failed", "interrupted", "not finished"];
 
@@ -39,6 +40,7 @@ function isOnlyForUser({ endedRuns, history }: BotStartView): boolean {
 function problemWithApproval({ card: { approval }, history, starter }: BotStartView): BotStartRefusal | null {
   if (!approval) return { kind: "withoutApproval" };
   if (approval.changedSince.length) return { kind: "changedAfterApproval" };
+  if (approval.recorded?.recordedBy === starter) return { kind: "recordedByStarter" };
   if (approval.author.kind !== "bot") return null;
   if (approval.author.bot === starter) return { kind: "approvedByStarter" };
   const lastOfUser = history.findLast(({ field, author }) => field === "approval" && author.kind === "user");
@@ -76,6 +78,7 @@ const whyNot: Readonly<Partial<Record<BotStartRefusal["kind"], string>>> = {
   changedAfterApproval: "the card changed after its approval",
   approvalTakenByUser: "the user took back the approval",
   approvedByStarter: "only the bot that started it approved it",
+  recordedByStarter: "the bot that started it recorded its approval",
   tooManyOpen: `the bot has ${mostOpenStarts} open cards`,
   tooManyInADay: `the bot started ${mostStartsInADay} cards in the last 24 hours`,
 };

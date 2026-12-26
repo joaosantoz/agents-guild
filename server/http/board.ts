@@ -29,6 +29,7 @@ const refusals: Readonly<Record<Exclude<Refusal["kind"], "stale" | "unchanged" |
   epicNotFound,
   epicNameTaken: failure(409, "epic_name_taken", "This project already has an epic with this name."),
   notApproved: failure(409, "not_approved", "This card isn't approved."),
+  notWaiting: failure(409, "not_waiting", "This approval doesn't wait for you anymore."),
   notInColumn: failure(409, "not_in_column", "The card to put it before isn't in that column anymore."),
   notYourCard: failure(403, "not_your_card", "Only its bot can change this card."),
   onlyUser: failure(403, "only_user", "Only the user can do this."),
@@ -88,6 +89,7 @@ const requests: Readonly<Record<string, (given: Fields) => CardRequest | null>> 
   fix: ({ isFixed }) => (typeof isFixed === "boolean" ? { kind: "fix", isFixed } : null),
   approve: ({ reason }) => (isOptional(isText, reason) ? { kind: "approve", ...(reason !== undefined && { reason }) } : null),
   unapprove: ({ reason }) => (isOptional(isText, reason) ? { kind: "unapprove", ...(reason !== undefined && { reason }) } : null),
+  confirmApproval: ({ change }) => (isCount(change) ? { kind: "confirmApproval", change } : null),
   remove: () => ({ kind: "remove" }),
 };
 
