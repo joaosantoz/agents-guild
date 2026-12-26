@@ -26,7 +26,9 @@ function shadeOf(name: string, theme: "light" | "dark"): string {
 test("the panel of a terminal is black in both themes, so it always uses the colors of the dark one", () => {
   assert.match(panel, /color-scheme: dark;/);
   assert.match(panel, /background: #000;/);
-  assert.match(styles, /^:root,\n\.terminal \{\n  --page: light-dark/m);
+  assert.match(styles, /^:root,\n\.terminal,\n\.atCorner \{\n  --page: light-dark/m);
+  // The Inbox at the corner of the terminals is over the same black.
+  assert.match(styles, /\n\.atCorner \{[^}]*color-scheme: dark;[^}]*color: var\(--text\);/);
 });
 
 test("every text color of the dark theme can be read on the black panel", () => {
@@ -77,7 +79,7 @@ test("the dark text of a message can be read on the color of every bot, in both 
 });
 
 test("every shade is declared in one place, and only a bot has a color of its own", () => {
-  const rest = styles.replace(/:root,\n\.terminal \{[^}]*\}/, "");
+  const rest = styles.replace(/:root,\n\.terminal,\n\.atCorner \{[^}]*\}/, "");
   assert.deepEqual(rest.match(/#[0-9a-f]{3,8}\b|light-dark/g), ["#000", "#000"]);
   for (const [color] of styles.replaceAll(/^ {2}--bot-[a-z]+:.*$/gm, "").matchAll(/#[0-9a-f]{6}/g)) {
     const parts = [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16));

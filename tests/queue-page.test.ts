@@ -4,7 +4,8 @@ import test from "node:test";
 import type { NewMessageRequest, OpenDelivery, QueueView, WaitReason } from "../contract/queue.ts";
 import { keptDraft } from "../web/drafts.ts";
 import { createLetter, type Letter, letterText } from "../web/team/letter.ts";
-import { boxNotice, cancelText, deliveryText, giveUpText, goOnText, heldDelivery, heldPairOf, heldText, hiddenText, pauseButtonOf, pauseText, sendAgainText, timeText, waitText } from "../web/team/queue-text.ts";
+import { ignoreRepeat } from "../web/held-key.ts";
+import { boxNotice, cancelText, deliveryText, giveUpText, goOnText, heldDelivery, heldPairOf, heldText, hiddenText, pauseAllText, pauseText, sendAgainText, timeText, waitText, workText } from "../web/team/queue-text.ts";
 import { cancelDelivery, changePause, changeTry, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning } from "../web/team/requests.ts";
 import { memory } from "./memory-storage.ts";
 import { run } from "./running.ts";
@@ -92,9 +93,19 @@ test("the pause says why, since when, and how many messages go out", () => {
   assert.equal(plain(pauseText(pause, now)), "Paused since 14:00. The bots end what they are doing, and nothing else goes out.");
   assert.match(pauseText({ ...pause, because: "firstStart" }, now), /They may be old/);
   assert.deepEqual([0, 1, 2].map((willGoOut) => goOnText({ ...pause, willGoOut })), ["Resume", "Resume and send 1 message", "Resume and send 2 messages"]);
-  assert.deepEqual(pauseButtonOf(null), { text: "Pause", label: "Pause messages", tip: "Pause messages" });
-  assert.deepEqual(pauseButtonOf(pause), { text: "Resume", label: "Resume messages", tip: "Resume and send 2 messages" });
-  assert.equal(pauseButtonOf({ ...pause, willGoOut: 0 }).tip, "Resume messages");
+  assert.deepEqual([0, 1, 2].map(pauseAllText), ["Pause all the bots", "Pause all the bots", "Pause all the bots of every project"]);
+  assert.deepEqual([workText(1, 0), workText(2, 1), workText(20, 7)], ["1 bot. None works now.", "2 bots. 1 works now.", "20 bots. 7 work now."]);
+});
+
+test("a lost answer of the pause can be asked again", async () => {
+  const sent = await changePause(() => Promise.reject(new Error("no server")), "pause");
+  assert.equal(sent.kind === "refused" && sent.refusal.message, "The server didn't answer. It is safe to try again.");
+});
+
+test("a key that is held presses the button only once", () => {
+  let stopped = 0;
+  for (const repeat of [false, true, true]) ignoreRepeat({ repeat, preventDefault: () => void (stopped += 1) });
+  assert.equal(stopped, 2);
 });
 
 test("the held box says what may be in it, and what to do first", () => {

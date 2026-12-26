@@ -63,8 +63,8 @@ test("three bots are smaller than two, and nothing goes out of the narrowest lis
   expect(await isWider()).toBe(false);
 
   // The first rows of the list for the arrows, also to the sides.
-  await row(page, "Inbox").focus();
-  for (const [key, name] of [["ArrowUp", "birch"], ["ArrowLeft", "maple"], ["Home", "cedar"], ["ArrowRight", "maple"], ["ArrowDown", "birch"], ["ArrowDown", "Inbox"]] as const) {
+  await row(page, "birch").focus();
+  for (const [key, name] of [["ArrowLeft", "maple"], ["Home", "cedar"], ["ArrowRight", "maple"], ["ArrowDown", "birch"], ["End", "Other terminals"]] as const) {
     await page.keyboard.press(key);
     await expect(row(page, name), key).toBeFocused();
   }
@@ -120,7 +120,7 @@ test("with two projects the limit names its own, and a closed one counts only wh
   team.willAnswer("maple", "@zoe which color should the button have?");
   await team.writeToBot(project, maple, "Paint the button");
   await team.open();
-  await expect(page.getByRole("button", { name: /^Inbox.*1 waits for you/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Inbox, 1 waits for you/ })).toBeVisible();
   const heading = list(page).getByRole("button", { name: /^Orchard/ });
   await heading.click();
   await expect(heading).toHaveAccessibleName(/^Orchard 1 waits for you, .*4 inside$/);
