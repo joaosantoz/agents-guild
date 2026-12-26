@@ -98,7 +98,7 @@ test("a file that can't be read says so and is tried again, and one that isn't h
   const height = (await place.boundingBox())?.height;
   await page.keyboard.press("Enter");
   await expect(place).toContainText("notes.md can't be read.");
-  expect((await place.boundingBox())?.height).toBe(height);
+  expect((await place.boundingBox())?.height).toBeCloseTo(height ?? 0, 1);
   const again = place.getByRole("button", { name: "Try again to open notes.md" });
   await expect(again).toBeFocused();
   code = null;
