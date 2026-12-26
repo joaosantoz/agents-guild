@@ -102,6 +102,9 @@ function openMessage(one: RecordedApprovalView): void {
 async function sayApproval(): Promise<void> {
   saidApproval.value = approvedText(card.card.approval, nameIn.value);
   await nextTick();
+  // Who went on to another field keeps the cursor there.
+  const { activeElement } = document;
+  if (activeElement && activeElement !== document.body && !activeElement.matches("dialog")) return;
   approvalTitle.value?.focus({ preventScroll: true });
 }
 

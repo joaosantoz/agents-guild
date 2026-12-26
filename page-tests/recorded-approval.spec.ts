@@ -108,6 +108,26 @@ test("an approval that doesn't wait anymore says so, and shows the card as it is
   await expect(cardOf(page).getByRole("alert")).toHaveCount(1);
 });
 
+test("an answer that arrives late leaves the focus where the user went", async ({ page, team }) => {
+  await withRecorder(team);
+  team.willAnswer("maple", "Can I start?", record(1, 3, 2));
+  await team.open();
+  await talk(page, team, "ORC-1, what now?", "yes");
+  await openCard(page);
+  let answer = (): void => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(/\/confirmApproval$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await button(page, "Confirm").click();
+  const close = cardOf(page).getByRole("button", { name: "Close" });
+  await close.focus();
+  answer();
+  await expect(approvalOf(page)).toContainText("Approved by you.");
+  await expect(close).toBeFocused();
+});
+
 test("the message of a room opens in its room, and a short answer without a question looks strange", async ({ page, team }) => {
   const { project, maple } = await withRecorder(team);
   const room = await team.room(project, "garden", [maple]);
