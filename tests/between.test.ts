@@ -3,7 +3,7 @@ import test from "node:test";
 import type { ConversationEntry, Receiver } from "../contract/conversation.ts";
 import { hasMoreThanWords, namesText } from "../web/conversation/between.ts";
 import { moveAfter } from "../web/conversation/scroll.ts";
-import { entryOf, hasTarget } from "../web/conversation/target.ts";
+import { entryOf } from "../web/conversation/target.ts";
 import { linesOf, shownOf } from "../web/conversation/text.ts";
 
 const now = new Date(2026, 4, 6, 14, 32).getTime();
@@ -11,7 +11,7 @@ const to = (bot: number, name: string, changes: Partial<Receiver> = {}): Receive
 const sent = (id: string, ...receivers: readonly Receiver[]): ConversationEntry => ({ kind: "sent", id, atMilliseconds: now, text: id, cutFrom: null, message: 7, to: receivers });
 const reply = (id: string): ConversationEntry => ({ kind: "reply", id, atMilliseconds: now, text: id, cutFrom: null, message: 1 });
 const received: ConversationEntry = { kind: "message", id: "r", atMilliseconds: now, text: "hello", cutFrom: null, author: { kind: "bot", bot: 2, name: "pebble" }, delivery: 4, state: "finished", message: 9, quote: null };
-const conversation = (...entries: readonly ConversationEntry[]) => ({ bot: 1, entries, older: null, newer: null, isLoaded: true, startedAgain: false, replacements: 0, problem: "" });
+const conversation = (...entries: readonly ConversationEntry[]) => ({ bot: 1, entries, older: null, newer: null, hasNewer: false, part: 0, found: null, failed: null, isLoaded: true, startedAgain: false, replacements: 0, problem: "" });
 const statesOf = (...receivers: readonly Receiver[]) => shownOf([sent("s", ...receivers)], "maple", now).flatMap((one) => (one.kind === "between" ? one.states : []));
 
 test("only the bots that a message didn't reach have a state, with the name when there is more than one", () => {
@@ -42,7 +42,7 @@ test("the name opens the same message in the other conversation, also when it wa
   assert.equal(entryOf([reply("a"), received], toReceiver), "r");
   const again: ConversationEntry = { ...sent("again", to(1, "maple", { delivery: 99 })), message: 9 } as ConversationEntry;
   assert.equal(entryOf([sent("s", to(1, "maple")), again], toAuthor), "again");
-  assert.equal(hasTarget([sent("s", to(2, "pebble", { delivery: 4 }))], toReceiver), false);
+  assert.equal(entryOf([sent("s", to(2, "pebble", { delivery: 4 }))], toReceiver), null);
 });
 
 test("a message between bots doesn't offer to go to the new text", () => {

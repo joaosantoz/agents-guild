@@ -1531,6 +1531,39 @@ dialog.opened {
     background: var(--control);
   }
 
+  .cardStanding:has(> ul) {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0;
+  }
+
+  .cardStanding ul {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .cardStanding :is(li, p) {
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .cardStanding .quiet {
+    color: var(--quiet);
+  }
+
+  .cardStanding p.quiet {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .cardStanding .time {
+    white-space: nowrap;
+  }
+
   :scope form fieldset,
   :scope > fieldset {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
@@ -1937,12 +1970,14 @@ dialog.opened {
   background: var(--chosen);
   font: 13px/20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-.formatted a {
+.formatted a,
+.pullRequest {
   color: inherit;
   text-decoration: underline var(--quiet);
   text-underline-offset: 3px;
 }
-.formatted a:hover {
+.formatted a:hover,
+.pullRequest:hover {
   text-decoration-color: currentColor;
 }
 .formatted .address {
@@ -3435,6 +3470,120 @@ button.seek {
   outline-offset: -2px;
 }
 
+.conversations {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pins {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  justify-content: center;
+  max-height: 60%;
+  margin: 0;
+  padding: 4px 8px 12px;
+  overflow: hidden auto;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--on) transparent;
+}
+
+button.pin {
+  --ring: var(--side);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-height: 0;
+  padding: 10px 0 8px;
+  border-radius: 16px;
+  background: none;
+  font-weight: 400;
+}
+
+@media (hover: hover) {
+  button.pin:hover {
+    --ring: color-mix(in srgb, var(--inside) 70%, var(--side));
+    background: var(--ring);
+  }
+}
+
+button.pin[aria-current] {
+  --ring: var(--chosen);
+  background: var(--ring);
+}
+
+button.pin:focus-visible {
+  outline-offset: -2px;
+}
+
+.pin .name,
+.pin .state {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0 4px;
+}
+
+.pin .name {
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.pins.isWide .name {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.pin .state {
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.pin.isBold .name,
+.pin.isBold .state {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.menu.pinMenu {
+  position: fixed;
+  z-index: 7;
+}
+
+.pinMenu p {
+  max-width: 250px;
+  padding: 4px 10px 8px;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.pinMenu [aria-disabled="true"] {
+  background: none;
+  color: var(--quiet);
+  cursor: default;
+}
+
+.pinRow {
+  margin-top: 8px;
+}
+
+.pinRow :is(.details, .problem) {
+  padding: 0 14px;
+}
+
+.pinRow .details,
+.pinRow .problem {
+  margin-top: 8px;
+}
+
 .rows {
   flex: 1;
   min-height: 0;
@@ -3444,12 +3593,12 @@ button.seek {
   scrollbar-color: var(--on) transparent;
 }
 
-.isLost .rows {
+.isLost :is(.pins, .rows) {
   opacity: 0.55;
 }
 
 @media (prefers-color-scheme: dark) {
-  .isLost .rows {
+  .isLost :is(.pins, .rows) {
     opacity: 0.8;
   }
 }
@@ -3914,8 +4063,16 @@ button.listRow.last {
   height: 40px;
 }
 
-.isSmall .rows {
+.isSmall :is(.pins, .rows) {
   scrollbar-width: none;
+}
+
+.isSmall .pins {
+  padding: 0 4px 8px;
+}
+
+.isSmall button.pin {
+  padding: 4px 0;
 }
 
 .isSmall .rows .listRow {
@@ -6058,6 +6215,22 @@ button.cap {
   translate: -50%;
 }
 
+.toNewest {
+  display: flex;
+  align-items: center;
+  max-width: calc(100% - 40px);
+  white-space: nowrap;
+}
+
+.toNewest > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.looking {
+  text-align: center;
+}
+
 .goToEnd {
   transition:
     opacity 120ms ease-out,
@@ -6196,19 +6369,38 @@ button.cap {
   }
 }
 
-.letterState {
+.letterState,
+.savingLine {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  margin-bottom: 8px;
+  margin-top: 4px;
 }
 
-.letterState:not(:has(button)):has(> p:empty) {
+.letterState:not(:has(button, .problem)):has(> p:empty),
+.savingLine:not(:has(button)):has(> p:empty) {
   display: none;
 }
 
-.letterState p {
+.letterState > p:empty,
+.savingLine > p:empty {
+  display: none;
+}
+
+.savingLine p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* The gap of the grid is already 8 px. */
+.roomComposer > .savingLine {
+  margin-top: -4px;
+}
+
+.letterState p,
+.savingLine .problem {
   flex: 1 1 240px;
 }
 
@@ -7985,4 +8177,318 @@ button.cap {
   .nightBar {
     margin: 4px 0;
   }
+}
+
+/* The team as a chart. The widths of a bot and of the gap are also in web/chart/tree.ts. */
+.chart {
+  outline: 0;
+  overflow-wrap: anywhere;
+}
+
+.chart ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chart .you {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  background: var(--text);
+  color: var(--page);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.noLeads {
+  margin: 0 0 20px;
+  text-align: center;
+}
+
+.leftBots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  justify-content: center;
+  margin: 0 0 20px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.leftBots p {
+  margin: 0;
+}
+
+.leftBots .problem {
+  width: 100%;
+  text-align: center;
+}
+
+.chartBot {
+  display: flex;
+  background: none;
+  color: var(--text);
+  font-weight: 400;
+  /* The name of the page is above it, and the line with the job below. */
+  scroll-margin: 76px 0 56px;
+}
+
+@media (hover: hover) {
+  .chartBot:hover:not(:disabled) {
+    background: var(--hover);
+  }
+}
+
+.chartBot .name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.chartBot .state {
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.chartBot .state.isStrong {
+  color: inherit;
+  font-weight: 600;
+}
+
+.tree {
+  text-align: center;
+}
+
+.tree ul {
+  position: relative;
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  padding-top: 33px;
+}
+
+.tree li {
+  position: relative;
+}
+
+.tree ul::before,
+.tree li::before,
+.tree li::after,
+.together.isRow::before {
+  content: "";
+  position: absolute;
+  border: 0 solid var(--quiet);
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.tree ul::before {
+  top: 0;
+  left: 50%;
+  height: 16px;
+  border-left-width: 1.5px;
+}
+
+.tree li::before,
+.tree li::after {
+  top: -17px;
+  width: calc(50% + 8px);
+  height: 17px;
+  border-top-width: 1.5px;
+}
+
+.tree li::before {
+  right: 50%;
+}
+
+.tree li::after {
+  left: 50%;
+  border-left-width: 1.5px;
+}
+
+.tree li:first-child::before,
+.tree li:last-child::after {
+  border-top-width: 0;
+}
+
+.together {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-content: center;
+}
+
+.together.isRow::before {
+  top: 0;
+  right: 8px;
+  left: 8px;
+  border-top-width: 1.5px;
+}
+
+.tree .chartBot {
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  width: 84px;
+  height: auto;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 6px 2px 8px;
+  border-radius: 14px;
+  text-align: center;
+}
+
+.tree .picture {
+  margin-bottom: 4px;
+}
+
+.tree .name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.pointedJob {
+  position: sticky;
+  bottom: 0;
+  height: 40px;
+  margin: 20px 0 0;
+  background: var(--page);
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.pointedJob > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.levels {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.levels .you {
+  margin-bottom: 6px;
+}
+
+.levels ul {
+  position: relative;
+  margin-left: 19px;
+  padding-left: 21px;
+}
+
+.levels li {
+  position: relative;
+}
+
+.levels li::before,
+.levels li::after {
+  content: "";
+  position: absolute;
+  left: -21px;
+  border: 0 solid var(--quiet);
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.levels li::before {
+  top: 0;
+  bottom: 0;
+  border-left-width: 1.5px;
+}
+
+.levels li:last-child::before {
+  bottom: auto;
+  height: 26px;
+}
+
+.levels li::after {
+  top: 26px;
+  width: 15px;
+  border-top-width: 1.5px;
+}
+
+.levels .chartBot {
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  height: auto;
+  min-height: 52px;
+  padding: 6px 10px 6px 0;
+  border-radius: 12px;
+  text-align: left;
+}
+
+.levels .who {
+  flex: 1;
+  min-width: 0;
+}
+
+.levels :is(.name, .job) {
+  display: block;
+}
+
+.levels .job {
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.levels .state {
+  flex: none;
+}
+
+@media (max-width: 700px) {
+  .levels ul {
+    margin-left: 7px;
+    padding-left: 13px;
+  }
+
+  .levels li::before,
+  .levels li::after {
+    left: -13px;
+  }
+
+  .levels li::after {
+    width: 9px;
+  }
+
+  .levels .chartBot {
+    flex-wrap: wrap;
+    gap: 0 10px;
+  }
+
+  .levels .who {
+    flex: 1 1 0;
+  }
+
+  .levels .state {
+    box-sizing: border-box;
+    flex: 0 0 100%;
+    padding-left: 48px;
+  }
+
+  .levels .job {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+.leadRow .menu {
+  right: 0;
+  max-width: none;
+  max-height: min(60vh, 260px);
 }

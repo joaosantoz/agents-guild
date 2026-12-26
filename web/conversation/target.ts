@@ -10,7 +10,12 @@ const isAt = (entry: ConversationEntry, { delivery, message }: Target): boolean 
   return "delivery" in entry && entry.delivery === delivery;
 };
 
-export const hasTarget = (entries: readonly ConversationEntry[], target: Target): boolean => entries.some((entry) => isAt(entry, target));
+// The text of an answer can end after a part that isn't the last one, so there the part has it only with what was received next.
+export function isWholeIn(entries: readonly ConversationEntry[], target: Target, hasNewer: boolean): boolean {
+  const start = entries.findLastIndex((entry) => isAt(entry, target));
+  if (start === -1) return false;
+  return !hasNewer || target.what === "message" || entries.some(({ kind }, index) => index > start && received.includes(kind));
+}
 
 export function entryOf(entries: readonly ConversationEntry[], target: Target): string | null {
   const start = entries.findLastIndex((entry) => isAt(entry, target));

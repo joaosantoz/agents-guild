@@ -11,7 +11,7 @@ import { createBoard } from "../server/core/team/board.ts";
 import { checksOf, lookAgainAfterNotFound, lookAtPullRequestsEvery, watchPullRequests } from "../server/core/team/pull-request-watch.ts";
 import { falseGithub, firstCommit } from "./false-github.ts";
 import { world as roomWorld } from "./room-world.ts";
-import { temporaryFolder } from "./team-folders.ts";
+import { temporaryFolder, writeIn } from "./team-folders.ts";
 
 // It is built here, so no text of the repository looks like a real token.
 const tokenOf = (letter: string) => ["github", "pat", letter.repeat(30)].join("_");
@@ -394,6 +394,118 @@ test("one that gets no answer goes last, so the others are still read", async (c
   assert.deepEqual(messages(), []);
   await look();
   assert.deepEqual([messages(), watch.seen(link).last?.look.commit], [[failedText()], firstCommit]);
+  watch.stop();
+});
+
+// The bot is off, so its messages stay in the queue.
+async function offWorld(context: TestContext) {
+  const own = await world(context);
+  own.tell("opened");
+  writeIn(own.path, "update bot set is_on = 0 where id = 1");
+  const inQueue = () => own.rows("select text from delivery join message on message.id = delivery.message where delivery.state = 'waiting' order by delivery.id").flat();
+  const reasons = () => own.rows("select distinct reason from delivery where state = 'cancelled'").flat();
+  return { ...own, inQueue, reasons };
+}
+
+test("a message about an older commit leaves the queue at the new commit, before its checks end", async (context) => {
+  const { github, begin, inQueue, reasons, restart } = await offWorld(context);
+  github.put(7, { runs: [failed] });
+  const first = begin();
+  first.watch.start();
+  await first.looked();
+  await first.look();
+  assert.deepEqual(inQueue(), [failedText()]);
+  first.watch.stop();
+  await restart();
+  const { watch, looked, look } = begin();
+  const [second, third] = ["b".repeat(40), "c".repeat(40)];
+  github.put(7, { commit: second, runs: [{ ...running, id: 2 }] });
+  watch.start();
+  await looked();
+  assert.deepEqual([inQueue(), reasons()], [[], ["the pull request changed since then"]]);
+  github.put(7, { commit: second, runs: [{ ...failed, id: 2 }] });
+  await look();
+  assert.deepEqual(inQueue(), [failedText(second, 2)]);
+  github.put(7, { commit: third, runs: [{ ...failed, id: 3 }] });
+  await look();
+  assert.deepEqual(inQueue(), [failedText(third, 3)]);
+  watch.stop();
+});
+
+test("a new end on the same commit takes the older one out of the queue", async (context) => {
+  const { github, begin, inQueue } = await offWorld(context);
+  github.put(7, { runs: [failed] });
+  const { watch, looked, look } = begin();
+  watch.start();
+  await looked();
+  github.put(7, { runs: [{ ...running, attempt: 2 }] });
+  await look();
+  assert.deepEqual(inQueue(), [failedText()], "nothing newer is known yet");
+  github.put(7, { runs: [{ ...passed, attempt: 2 }] });
+  await look();
+  await look();
+  assert.deepEqual(inQueue(), [passedText()]);
+  watch.stop();
+});
+
+test("a message that was sent, or may have been, stays when the pull request changes", async (context) => {
+  for (const state of ["sending", "arrived", "unconfirmed", "finished"]) {
+    const { github, begin, rows, path } = await offWorld(context);
+    github.put(7, { runs: [failed] });
+    const { watch, looked, look } = begin();
+    watch.start();
+    await looked();
+    const ends = state === "finished" ? 5 : null;
+    writeIn(path, `insert into mark (text, delivery, kind, sending_ms, arrived_ms) values ('m', 1, 'message', 1, 2);
+      update delivery set state = '${state}', session = (select max(id) from session where bot = 1), mark = 'm', sending_ms = 1, arrived_ms = ${state === "arrived" || state === "finished" ? 2 : null}, ended_ms = ${ends} where id = 1`);
+    const commit = "b".repeat(40);
+    github.put(7, { commit, runs: [{ ...failed, id: 2 }] });
+    await look();
+    assert.deepEqual(rows("select id, state, ended_ms from delivery order by id"), [[1, state, ends], [2, "waiting", null]]);
+    watch.stop();
+  }
+});
+
+test("another pull request and a conflict that is still there keep their messages in the queue", async (context) => {
+  const { github, tell, begin, inQueue } = await offWorld(context);
+  const ofOther = failedText().replace(link, linkOf(8));
+  tell("opened", linkOf(8));
+  github.put(7, { runs: [failed], mergeable: false });
+  github.put(8, { runs: [failed] });
+  const { watch, looked, look } = begin();
+  watch.start();
+  await looked();
+  assert.deepEqual(inQueue().toSorted(), [failedText(), ofOther, conflictText].toSorted());
+  const commit = "b".repeat(40);
+  for (const mergeable of [null, false]) {
+    github.put(7, { commit, runs: [{ ...running, id: 2 }], mergeable });
+    await look();
+    assert.deepEqual(inQueue().toSorted(), [ofOther, conflictText].toSorted());
+  }
+  github.put(7, { commit, runs: [{ ...running, id: 2 }], mergeable: true });
+  await look();
+  assert.deepEqual(inQueue(), [ofOther]);
+  watch.stop();
+});
+
+test("one that is seen closed leaves nothing in the queue, and begins again when it is opened", async (context) => {
+  const { github, tell, begin, inQueue } = await offWorld(context);
+  github.put(7, { runs: [failed], mergeable: false });
+  const { watch, looked, look } = begin();
+  watch.start();
+  await looked();
+  assert.deepEqual(inQueue().toSorted(), [failedText(), conflictText].toSorted());
+  github.put(7, { state: "closed" });
+  await look();
+  assert.deepEqual(inQueue(), []);
+  tell("approved", link, 2);
+  tell("opened");
+  github.put(7, { runs: [failed], mergeable: false });
+  await look();
+  assert.deepEqual(inQueue().toSorted(), [failedText(), conflictText].toSorted());
+  github.put(7, { runs: [failed], mergeable: true });
+  await look();
+  assert.deepEqual(inQueue(), [failedText()]);
   watch.stop();
 });
 

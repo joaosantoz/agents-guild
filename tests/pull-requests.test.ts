@@ -4,7 +4,7 @@ import { createBoard } from "../server/core/team/board.ts";
 import { openPullRequests, plainLink } from "../server/core/team/pull-requests.ts";
 import { pullRequestActionOf } from "../server/command/pull-request-words.ts";
 import { boardActionOf } from "../server/http/board-command.ts";
-import { changeText } from "../web/board/text.ts";
+import { changeText, reviewerText } from "../web/board/text.ts";
 import { runAs, sessions, teamIn } from "./command-team.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
 
@@ -148,8 +148,7 @@ const names = (bot: number) => (bot === 1 ? "ant" : "bay");
 
 test("the page has a text for the line", () => {
   const line = { source: "pull_request", id: 1, author: { kind: "bot", bot: 1 }, field: "pull_request", previous: link, value: "opened", reason: null, createdAtMilliseconds: 1 } as const;
-  assert.ok(changeText({ ...line, reviewer: 2 }, names).endsWith(`opened ${link}, for bay to review`));
-  assert.ok(changeText({ ...line, value: "merged" }, names).endsWith(`merged ${link}`));
+  assert.deepEqual([changeText(line, names).split(" ").at(-1), reviewerText({ ...line, reviewer: 2 }, names), reviewerText(line, names)], ["opened", ", for bay to review", ""]);
 });
 
 test("wrong words and fields that the command never sends are refused", () => {

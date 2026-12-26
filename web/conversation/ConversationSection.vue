@@ -37,22 +37,23 @@ import ModelLine from "../team/model/ModelLine.vue";
 import { changeBot, keepOff } from "../team/requests.ts";
 import { botText } from "../team/text.ts";
 import ConversationEntries from "./ConversationEntries.vue";
-import { createConversationModel, lastMessageAtOf } from "./model.ts";
+import { awayFromEnd } from "./chosen.ts";
+import { createConversationModel, type Finding, lastMessageAtOf } from "./model.ts";
 import type { OpenedBotConversation } from "./open.ts";
 import { useFolderChanges } from "../team/folder/asked.ts";
 import ProblemBox from "./ProblemBox.vue";
 import { queuesIn } from "./queues.ts";
 import { conversationRequests, sentRequests } from "./requests.ts";
-import { goesToStart, moveAfter } from "./scroll.ts";
+import { goesToLast, goesToStart, moveAfter } from "./scroll.ts";
 import { createSeen } from "./seen.ts";
 import { standOf } from "./stand.ts";
 import StandLine from "./StandLine.vue";
 import { lastStopOf } from "./stop.ts";
-import { entryOf, type Target } from "./target.ts";
+import type { Target } from "./target.ts";
 import type { Other } from "./between.ts";
 import { drawnOf, topOf } from "./drawn.ts";
 import { type Row, rowsOf } from "./signs.ts";
-import { emptyText, linesOf, shownOf } from "./text.ts";
+import { emptyText, linesOf, notReadText, shownOf } from "./text.ts";
 import { partedBy } from "./waiting.ts";
 import WaitingMessages from "./WaitingMessages.vue";
 
@@ -62,6 +63,7 @@ const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [bot: number
 const millisecondsBetweenReads = 2000;
 const nearTheStart = 200;
 const aboveFound = 84;
+const untilLooking = 300;
 
 const lookOfBot = useLook(() => bot.id);
 const model = createConversationModel(conversationRequests(ask), sentRequests(ask), (bots) => queuesIn(team.queue, bots), shallowRef);
@@ -125,10 +127,19 @@ const found = ref<string | null>(null);
 const openWaits = new Set<number>();
 const foundWaiting = ref<number | null>(null);
 const isMissing = ref(false);
+// An old part doesn't show what belongs after the last message, because it would seem to answer an old one.
+const isAway = computed(() => conversation.value?.hasNewer ?? false);
+const isLooking = ref(false);
+const tryAgain = shallowRef<(() => void) | null>(null);
+const needsUser = computed(() => bot.permissions.open !== null || bot.questions.open !== null || bot.state.kind === "asking");
 const { send, refusalOf } = useTeamActions();
 
+// The bottom of an old part isn't the end, and what is read there enters below it.
+let isReadingBelow = false;
+const isAtLast = (): boolean => isAtEnd() && !isAway.value && !isReadingBelow;
+
 // The box of a permission grows when its command arrives, and the one of a question with what the user writes.
-const boxSize = new ResizeObserver(() => isAtEnd() && toEnd());
+const boxSize = new ResizeObserver(() => isAtLast() && toEnd());
 watch(() => [permission.value?.$el, question.value?.$el] as readonly (HTMLElement | undefined)[], (boxes) => {
   boxSize.disconnect();
   boxes.forEach((element) => element && boxSize.observe(element));
@@ -138,7 +149,7 @@ const answeredAt = computed(() => conversation.value?.entries.findLast(({ kind }
 const ownRow = computed(() => rows.find(({ address }) => address === bot.address) ?? null);
 
 async function drawMore(element: HTMLElement): Promise<void> {
-  await holdPlace(element, isAtEnd(), toEnd, () => {
+  await holdPlace(element, isAtLast(), toEnd, () => {
     reached.value = topOf(drawn.value.rows);
     return nextTick();
   });
@@ -159,6 +170,10 @@ async function showEarlier(): Promise<void> {
 
 // The browser would stop at the first row that is drawn.
 async function pressed(event: KeyboardEvent): Promise<void> {
+  if (isAway.value && goesToLast(event)) {
+    event.preventDefault();
+    return showNewest();
+  }
   if (!hasUndrawn.value || !goesToStart(event)) return;
   event.preventDefault();
   reached.value = topOf(rowsOfAll.value);
@@ -181,7 +196,28 @@ watch(area, (element) => {
 async function scrolled(): Promise<void> {
   measure();
   await drawAbove();
-  if (area.value?.clientHeight && area.value.scrollTop < nearTheStart) await model.readOlder();
+  if (area.value?.clientHeight && area.value.scrollTop < nearTheStart && conversation.value?.failed !== "older") await model.readOlder();
+  if (conversation.value?.failed !== "newer") await readBelow();
+}
+
+async function readLater(): Promise<void> {
+  isReadingBelow = true;
+  await model.readLater();
+  await nextTick();
+  measure();
+  isReadingBelow = false;
+}
+
+async function readBelow(): Promise<void> {
+  const { value: element } = area;
+  if (isReadingBelow || !isAway.value || !element?.clientHeight || element.scrollHeight - element.scrollTop - element.clientHeight >= element.clientHeight) return;
+  await readLater();
+  if (conversation.value?.failed !== "newer") await readBelow();
+}
+
+async function showLater(): Promise<void> {
+  await readLater();
+  await readBelow();
 }
 
 function scrollTo(selector: string): void {
@@ -209,6 +245,7 @@ async function showHeld(): Promise<void> {
 }
 
 function questionShown(isNew: boolean): void {
+  if (isReadingBelow) return;
   if (!isNew || isAtEnd()) toQuestion();
   else hasNewBelow.value = true;
 }
@@ -230,6 +267,10 @@ watch(
   () => model.conversation.value,
   async (next, previous) => {
     if (isChoosing.value) return;
+    if (next?.part !== previous?.part) {
+      drawing.value += 1;
+      reached.value = next?.found ?? null;
+    }
     const move = moveAfter(previous, next, isAtEnd());
     const element = area.value;
     const fromTheEnd = element ? element.scrollHeight - element.scrollTop : 0;
@@ -244,7 +285,7 @@ watch(
 
 // A label is longer than its key, and the messages that wait change with their state, so what is above and below grows.
 watch([labels, () => parted.value.waiting, () => row.state, () => JSON.stringify(bot.model.change)], async () => {
-  if (area.value) await holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
+  if (area.value) await holdPlace(area.value, isAtLast(), toEnd, () => nextTick());
 });
 
 const itemOf = (entry: ConversationEntry): readonly Item[] => {
@@ -258,7 +299,7 @@ const itemOf = (entry: ConversationEntry): readonly Item[] => {
 const closing = useArrivals({
   area,
   items: () => [...parted.value.entries.flatMap(itemOf), ...parted.value.waiting.map(({ delivery }) => ({ key: `delivery-${delivery.id}`, by: delivery.author.kind }))],
-  place: () => (conversation.value?.isLoaded && !isChoosing.value ? `${conversation.value.bot} ${conversation.value.replacements}` : null),
+  place: () => (conversation.value?.isLoaded && !isChoosing.value && !isAway.value ? `${conversation.value.bot} ${conversation.value.replacements} ${conversation.value.part}` : null),
   question: () => [row.state, ownRow.value?.situation, bot.state.kind, bot.permissions.open !== null, bot.questions.open?.request, questions.textOf(bot.id) !== null].join(" "),
   isConnected: () => isConnected,
   isAtEnd,
@@ -267,26 +308,87 @@ const closing = useArrivals({
 // The conversation has the answer a moment after the question leaves.
 watch(() => bot.questions.last?.request, () => void model.poll());
 
+// Only what takes long is said.
+let looking: ReturnType<typeof setTimeout> | undefined;
+function endLooking(): void {
+  clearTimeout(looking);
+  isLooking.value = false;
+}
+
+async function showEnd(): Promise<boolean> {
+  endLooking();
+  found.value = null;
+  tryAgain.value = null;
+  const taken = await model.toEnd();
+  if (taken === "failed") tryAgain.value = () => void showEnd();
+  await nextTick();
+  return taken === "taken";
+}
+
+const focusEnd = () => (isTouch(page) ? area.value : letter.value)?.focus();
+
+async function showNewest(): Promise<void> {
+  if (!needsUser.value) {
+    focusEnd();
+    await showEnd();
+    return;
+  }
+  const isLast = lastChoice.hold();
+  if ((await showEnd()) && isLast()) toNeed();
+}
+
+function toNeed(): void {
+  if (bot.permissions.open) return permission.value?.focus();
+  if (questions.textOf(bot.id) !== null) return toAnswer();
+  focusEnd();
+}
+
+const isWaiting = (target: Target): boolean => parted.value.waiting.some(({ delivery }) => delivery.id === target.delivery);
+
+// A message that waits is after the end.
+async function look(target: Target): Promise<Finding> {
+  if (!isWaiting(target)) return model.find(target);
+  if (!model.isAway()) await model.poll();
+  else {
+    const taken = await model.toEnd();
+    if (taken !== "taken") return { kind: taken };
+  }
+  return isWaiting(target) ? { kind: "missing" } : model.find(target);
+}
+
 async function goTo(target: Target): Promise<void> {
-  await model.poll();
-  const isWaiting = (): boolean => parted.value.waiting.some(({ delivery }) => delivery.id === target.delivery);
-  const isThere = isWaiting() || (await model.find(target));
+  tryAgain.value = null;
+  endLooking();
+  looking = setTimeout(() => (isLooking.value = true), untilLooking);
+  const isLast = lastChoice.hold();
+  const before = conversation.value?.part;
+  const finding = await look(target);
   if (chosen.target !== target) return;
-  foundWaiting.value = isWaiting() ? target.delivery : null;
-  isMissing.value = !isThere;
-  found.value = entryOf(conversation.value?.entries ?? [], target);
+  endLooking();
+  if (finding.kind === "replaced") return;
+  if (finding.kind === "failed") {
+    tryAgain.value = () => void goTo(target);
+    return;
+  }
+  foundWaiting.value = isWaiting(target) ? target.delivery : null;
+  isMissing.value = finding.kind === "missing" && foundWaiting.value === null;
+  found.value = finding.kind === "there" ? finding.entry : null;
   reached.value = found.value ?? reached.value;
   await nextTick();
   scrollTo(".entry.found, .waitingList .found");
+  // The message is read first, and not the field.
+  if (conversation.value?.part !== before && isLast()) area.value?.querySelector<HTMLElement>(".entry.found")?.focus({ preventScroll: true });
   await drawAbove();
+  await readBelow();
 }
 
 const isActive = useActive();
 const isVisible = ref(document.visibilityState === "visible");
-const look = () => (isVisible.value = document.visibilityState === "visible");
-document.addEventListener("visibilitychange", look);
-const isLooking = computed(() => isActive.value && isVisible.value);
-watch(isLooking, (isBack) => isBack && model.lookAgain());
+const see = () => (isVisible.value = document.visibilityState === "visible");
+document.addEventListener("visibilitychange", see);
+const isWatched = computed(() => isActive.value && isVisible.value);
+watch(isWatched, (isBack) => isBack && model.lookAgain());
+watch(() => isAway.value && isActive.value, (isElsewhere) => (isElsewhere ? awayFromEnd.add(bot.id) : awayFromEnd.delete(bot.id)));
 
 watch(
   () => chosen.opening,
@@ -305,8 +407,17 @@ watch(
     found.value = null;
     foundWaiting.value = null;
     isMissing.value = !target && saved !== null;
-    void model.show(bot.id);
+    tryAgain.value = null;
+    endLooking();
+    const isBack = !target && model.isAway();
+    void model.show(bot.id, target !== null);
     if (target) void goTo(target);
+    const end = isBack ? showEnd() : null;
+    if (isToAnswer) {
+      const isLast = lastChoice.hold();
+      await end;
+      if (!isLast()) return;
+    }
     await nextTick();
     if (!isToWrite || !lastChoice.canTakeFocus()) return;
     if (isToAnswer && bot.permissions.open) return permission.value?.focus();
@@ -374,25 +485,27 @@ watch(() => stoppedBy.value?.order, async (_order, before) => {
 
 const keepItOff = (order: number) => fromBox(() => send(`bot ${bot.id}`, () => keepOff(ask, bot.id, order)));
 
-const see = createSeen(ask, bot.id);
+const tellSeen = createSeen(ask, bot.id);
 watch(
-  () => [bot.unseenAnswer?.atMilliseconds, isLooking.value, conversation.value?.entries] as const,
+  () => [bot.unseenAnswer?.atMilliseconds, isWatched.value, conversation.value?.entries] as const,
   () => {
     const answer = bot.unseenAnswer;
-    if (answer && !isLooking.value) firstNew.value ??= answer.entry;
-    void see(answer, { isLooking: isLooking.value, hasEntry: (id) => conversation.value?.entries.some((entry) => entry.id === id) ?? false });
+    if (answer && !isWatched.value) firstNew.value ??= answer.entry;
+    void tellSeen(answer, { isLooking: isWatched.value, hasEntry: (id) => conversation.value?.entries.some((entry) => entry.id === id) ?? false });
   },
   { immediate: true },
 );
 
 const timer = setInterval(() => {
-  if (isLooking.value) void model.poll();
+  if (isWatched.value) void model.poll();
 }, millisecondsBetweenReads);
 onUnmounted(() => {
   boxSize.disconnect();
   areaSize.disconnect();
   clearInterval(timer);
-  document.removeEventListener("visibilitychange", look);
+  clearTimeout(looking);
+  awayFromEnd.delete(bot.id);
+  document.removeEventListener("visibilitychange", see);
 });
 
 const reply = ({ message, from, text }: { readonly message: number | null; readonly from: string; readonly text: string }) => message !== null && replyInConversation(bot.id, { message, from, text });
@@ -412,32 +525,40 @@ const openCard = (label: CardLabel) => emit("openCard", label);
           </OldChoice>
           <template v-else>
             <button v-if="hasUndrawn || conversation.older !== null" type="button" class="link atStart" @click="showEarlier">Show what came before</button>
+            <p v-if="conversation.failed === 'older'" class="problem atStart" role="alert">{{ notReadText }} <button type="button" class="link" @click="model.readOlder()">Try again</button></p>
             <p v-if="conversation.startedAgain" class="notice">The conversation was replaced or cut. This is what it has now.</p>
-            <div v-if="!conversation.isLoaded || isReadingFolder" class="bones"><p class="hidden" role="status">{{ isReadingFolder ? "Reading the conversations in its folder…" : empty }}</p><span /><span /><span /></div>
+            <div v-if="isReadingFolder || (!conversation.isLoaded && !tryAgain)" class="bones"><p class="hidden" role="status">{{ isReadingFolder ? "Reading the conversations in its folder…" : (isLooking ? "" : empty) }}</p><span /><span /><span /></div>
             <div v-else-if="isReady" class="blank"><p class="title">{{ row.state === "Stopped" ? `${bot.name} is ready` : "No messages yet" }}</p><p>Say what you want done.</p></div>
-            <p v-else-if="empty" class="empty">{{ empty }}</p>
-            <ConversationEntries :bot="bot.id" :bot-name="bot.name" :bots="bots" :rows="drawn.rows" :found="found" :open-waits="openWaits" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
+            <p v-else-if="empty && conversation.isLoaded" class="empty">{{ empty }}</p>
+            <ConversationEntries :bot="bot.id" :bot-name="bot.name" :bots="bots" :rows="drawn.rows" :found="found" :noon="noon" :open-waits="openWaits" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
             <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
             <div v-if="isMissing && chosen.saved" class="notice" role="status">
-              <p>This message isn't in the part of the conversation that the page read. This is the text that the app saved:</p>
+              <p>This message isn't in the conversation anymore. This is the text that the app saved:</p>
               <p class="text savedText">{{ chosen.saved.text }}</p>
               <p v-if="chosen.saved.note" class="details">{{ chosen.saved.note }}</p>
             </div>
-            <p v-else-if="isMissing" class="notice" role="status">{{ conversation.older === null ? "This message isn't in this conversation." : "This message isn't in the recent part of the conversation. Scroll up to look for it." }}</p>
+            <p v-else-if="isMissing" class="notice" role="status">This message isn't in this conversation.</p>
+            <button v-if="isAway" type="button" class="link atStart" @click="showLater">Show what came after</button>
+            <p v-if="conversation.failed === 'newer'" class="problem atStart" role="alert">{{ notReadText }} <button type="button" class="link" @click="showLater">Try again</button></p>
           </template>
-          <ProblemBox v-if="(!isChoosing || !isOff) && !(isReadingFolder && stoppedBy)" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" :is-connected="isConnected" :now="now" @open-terminal="(own) => emit('openTerminal', own)" @turn-on="fromBox(turnOn)" @keep-off="keepItOff" />
-          <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
-          <QuestionBox ref="question" :bot="bot" :now="now" :is-connected="isConnected" :has-terminal="ownRow !== null" :answered-at="answeredAt" :last-message-at="lastMessageAt" :closing="closing" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" @to-message="(text) => (wantedText = { bot: bot.id, text })" @shown="questionShown" />
-          <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
-          <WaitingMessages v-if="queue" :queue="queue" :terminal="rows.find(({ address }) => address === queue?.box?.address) ?? null" :found="foundWaiting" :open-waits="openWaits" :bots="bots" :prefixes="prefixes" :labels="labels" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" @open-card="openCard" @open-other="openOther" @open-terminal="(own) => emit('openTerminal', own)" @reveal="showHeld" />
+          <template v-if="!isAway || isChoosing">
+            <ProblemBox v-if="(!isChoosing || !isOff) && !(isReadingFolder && stoppedBy)" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" :is-connected="isConnected" :now="now" @open-terminal="(own) => emit('openTerminal', own)" @turn-on="fromBox(turnOn)" @keep-off="keepItOff" />
+            <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
+            <QuestionBox ref="question" :bot="bot" :now="now" :is-connected="isConnected" :has-terminal="ownRow !== null" :answered-at="answeredAt" :last-message-at="lastMessageAt" :closing="closing" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" @to-message="(text) => (wantedText = { bot: bot.id, text })" @shown="questionShown" />
+            <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
+            <WaitingMessages v-if="queue" :queue="queue" :terminal="rows.find(({ address }) => address === queue?.box?.address) ?? null" :found="foundWaiting" :open-waits="openWaits" :bots="bots" :prefixes="prefixes" :labels="labels" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" @open-card="openCard" @open-other="openOther" @open-terminal="(own) => emit('openTerminal', own)" @reveal="showHeld" />
+          </template>
         </div>
       </div>
     </div>
     <div class="foot">
-      <EndButton :is-far="isFar && !isChoosing" :has-new-below="hasNewBelow" @to-end="toEnd" @to-field="(isTouch(page) ? area : letter)?.focus()" />
+      <button v-if="isAway && !isChoosing" type="button" class="newBelow toNewest" @click="showNewest"><template v-if="needsUser"><span>{{ bot.name }}</span>&nbsp;needs you: show it</template><template v-else>Show the newest messages</template></button>
+      <EndButton v-else :is-far="isFar && !isChoosing" :has-new-below="hasNewBelow" @to-end="toEnd" @to-field="focusEnd" />
+      <p class="looking details" role="status">{{ isLooking ? "Looking for this message…" : "" }}</p>
+      <p v-if="tryAgain" class="problem" role="alert">{{ notReadText }} <button type="button" class="link" @click="tryAgain">Try again</button></p>
       <p v-if="!isChoosing && old.problem.value" class="problem" role="alert">{{ old.problem.value.text }}<template v-if="old.problem.value.isFolderMissing">{{ " " }}<button type="button" class="link" @click="folderChanges.ask(bot.id, true)">Change folder…</button></template></p>
-      <StandLine :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" :again="again" :is-whole="isChoosing && (isOff || (areAgentsLive && isWorking))" :ask="ask" :is-connected="isConnected" :has-terminal="ownRow !== null" :last-stop="lastStopOf(known)" @again="chooseAgain" @turn-on="turnOn" @show-work="emit('showWork')" @show-reminders="emit('showReminders')" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
-      <LetterForm ref="letter" :key="team.id" :team="team.id" :bot="bot" :project="project" :ask="ask" :is-connected="isConnected" />
+      <StandLine :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" :again="again" :is-whole="isChoosing && (isOff || (areAgentsLive && isWorking))" :ask="ask" :is-connected="isConnected" :has-terminal="ownRow !== null" :last-stop="isAway ? null : lastStopOf(known)" @again="chooseAgain" @turn-on="turnOn" @show-work="emit('showWork')" @show-reminders="emit('showReminders')" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
+      <LetterForm ref="letter" :key="team.id" :team="team.id" :bot="bot" :project="project" :ask="ask" :is-connected="isConnected" @sends="model.isAway() && showEnd()" />
     </div>
   </section>
 </template>

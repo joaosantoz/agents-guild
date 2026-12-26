@@ -8,6 +8,8 @@ import LookChoice from "../bots/LookChoice.vue";
 import { useLook, useLooks } from "../bots/looks.ts";
 import type { BotRow } from "../list/bot-row.ts";
 import BotPicture from "../list/BotPicture.vue";
+import PinRow from "../list/PinRow.vue";
+import LeadRow from "../chart/LeadRow.vue";
 import CategoryRow from "../categories/CategoryRow.vue";
 import ImagesPart from "../images/ImagesPart.vue";
 import RemindersPart from "../reminders/RemindersPart.vue";
@@ -32,7 +34,7 @@ import { canRemove, canTurnOff, canTurnOn } from "./text.ts";
 import { createUndo } from "./undo.ts";
 import WorkList from "./WorkList.vue";
 
-const { bot, bots, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly project: string; readonly categories: ProjectCategoriesView | null; readonly categoryChanges: readonly CategoryChangeView[]; readonly mark: string | null; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isPaused: boolean; readonly now: number; readonly ask: Ask }>();
+const { bot, bots, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly project: string; readonly isOnlyProject: boolean; readonly categories: ProjectCategoriesView | null; readonly categoryChanges: readonly CategoryChangeView[]; readonly mark: string | null; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isPaused: boolean; readonly now: number; readonly ask: Ask }>();
 
 const emit = defineEmits<{ choose: []; categories: [] }>();
 
@@ -94,6 +96,7 @@ async function turnOn(): Promise<void> {
     <p class="part">{{ bot.description }}</p>
   </template>
   <ChangeLine :change="change" :of="`the job of ${bot.name}`" :problem="undoing.problem.value" :is-locked="!isConnected || undoing.isSlow.value" :undo="undoing.undo" :next="() => edit" />
+  <LeadRow :bot="bot" :bots="bots" :is-connected="isConnected" :now="now" :ask="ask" />
   <template v-if="!isWithoutWork">
     <h3 id="work-of-bot" tabindex="-1">In the background</h3>
     <p v-if="work.kind === 'text'" class="part">{{ work.text }}</p>
@@ -115,6 +118,7 @@ async function turnOn(): Promise<void> {
   <template v-if="categories">
     <h3>In the list</h3>
     <CategoryRow :bot="bot" :view="categories" :changes="categoryChanges" :now="now" :is-connected="isConnected" :ask="ask" @change="emit('categories')" />
+    <PinRow :bot="bot" :bots="bots" :project="isOnlyProject ? null : project" :is-connected="isConnected" :ask="ask" />
   </template>
   <ImagesPart :owner="{ kind: 'bot', id: bot.id }" :name="bot.name" :ask="ask" />
   <BoardPermissions :bot="bot" :bots="bots" :project="project" :mark="mark" :is-connected="isConnected" :now="now" :ask="ask" />

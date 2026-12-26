@@ -48,18 +48,27 @@ export function createAntigravityUsage(home: string, { fileOf, filesOf }: Places
     return found.flat();
   }
 
+  // What the last listing of each folder found without the known files, so that a reading lists a folder once.
+  const listed = new Map<string, ReadonlySet<string>>();
+
   const list: UsageFiles["list"] = async (folder, known) => {
     const present = (await filesOf(folder)).map(({ path }) => path);
     // The history has only the last messages, and a bot may have changed its folder.
     const paths = [...new Set([...present, ...known])];
     const seen = new Set(paths);
     const found = await Promise.all(paths.map(async (path) => [...(await fileAt(path)), ...(await subagentsOf(folder, path, path, seen))]));
-    return found.flat();
+    const files = found.flat();
+    const here = new Set(present);
+    listed.set(folder, new Set(files.filter(({ path, of }) => here.has(of ?? path)).map(({ path }) => path)));
+    return files;
   };
 
   return {
     list,
-    isOf: async (folder, path) => (await list(folder, [])).some((file) => file.path === path),
+    isOf: async (folder, path) => {
+      if (!listed.has(folder)) await list(folder, []);
+      return listed.get(folder)?.has(path) ?? false;
+    },
     isRead,
     read: usageReading([], answerOf),
   };

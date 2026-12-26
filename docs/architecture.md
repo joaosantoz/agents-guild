@@ -989,7 +989,7 @@ One transaction checks that the session of the author is open, that it has the p
 - **The class and the color are one change,** `lookChange` in the state of the bot, with an undo that brings both back. It has the version of the look, and any choice of the user closes the open ones. A name outside the lists is refused with the list. The change is only in the database, so the terminal and the turn of the bot go on.
 - **The lead of a bot only organizes the team.** It is another bot of the same project, or none when the bot answers to the user. It gives no permission and approves nothing, and no text for a bot says that it has to obey its lead. The user chooses it with `POST /api/team/bots/ID/lead`, and the open changes of bots to it are `leadChange`, with an undo as for the look.
 - **No bot leads itself, directly or through others.** The transaction that writes the lead looks for a circle, and a trigger of the database refuses one too. Of two changes that would close a circle together, the second is refused. An undo that would close one changes nothing, and its answer is `lead_circle`.
-- **The removal of a lead leaves its bots without one, in the same transaction.** `lead.removed`, in the state of each of them, has the name of the removed bot until somebody chooses again. The open changes that go to that lead or back to it are closed in `team_change` with `removal`.
+- **The removal of a lead leaves its bots without one, in the same transaction.** `lead.removed`, in the state of each of them, has the name of the removed bot until somebody chooses again. `OK` on the page of the team is such a choice: it saves that the bot answers to the user. The open changes that go to that lead or back to it are closed in `team_change` with `removal`.
 - **The categories have two more kinds of open changes:** the category of each bot, and the creation, the names and the order of the categories of a project together. `categoryChanges`, in the state of the team, has the newest of each. Their version is the one of the categories of the project. Only the newest of its kind can be undone.
 - **The creation of a category that has bots can't be undone.** The answer is `category_in_use`. When a category leaves, by its removal or by the undo, the moves to it and from it are closed, with the older ones of the same bots.
 - **A change of the categories by the user closes the ones of bots that it replaces.** The choice of a category for one bot closes only the moves of this bot.
@@ -1345,7 +1345,7 @@ A wait ends without a text in these cases:
 - **Turns that the limit stopped one after the other get one message.**
 - **While that message waits, the agent can still go on by itself.** Then its text enters, and the message is cancelled in the same transaction.
 - **A decision of the user ends the wait, and cancels a message that still waits:** a Stop after the limit, a bot that was turned off, or another conversation. So does another message that reached the conversation first.
-- **No message is made while the bot has another one open or a run of a card without a result.** The reminder of the run, or that other message, makes the bot go on.
+- **No message is made while the bot has another one open or a run of a card without a result.** The reminder of the run, or that other message, makes the bot go on. A run whose bot has a reminder of its own that waits doesn't count, because nothing reminds it before that.
 - **When the message ends without an answer,** because it failed or was cancelled, the wait ends without a text. After a crash, the wait opens again only if the user [goes on with that turn](#going-on-after-a-crash). Then the new answer enters the room.
 - **At a limit that ends in days, the question of Claude Code stays open,** and [the app closes it](#the-question-about-a-limit) as it does for a message, also when a message of the user waits or a run of a card is open. `later_limit` has the last refusal of each bot. A delivery at a limit comes before it, so only one of the two asks for the close.
 - **The page has the hour in `laterLimit`,** because no message has it, until the bot goes on.
@@ -1387,7 +1387,7 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **The page asks for new text every 2 seconds** while a conversation is open and the tab is visible. No event tells it that the file grew.
 - **A state or a reading that says the same draws no message again.** Each one brings new objects, so the page compares what the messages read from them: the entries, the queue and the name of the bot. Without this, a long conversation is drawn again about once a second.
 - **`around=DELIVERY&what=message`, `around=DELIVERY&what=answer` or `sent=MESSAGE` gives the part around one text,** also far from the end. The server takes its time from the database, finds that time in the file by halves, with a few small reads, and reads half of a part to each side. Lines can be out of order and a clock can be wrong, so it checks that the text is there. If it isn't, the server looks for the mark in the whole file, outside the turns of the queue. `found` is the entry of the text. It is null, with the last part, when the conversation doesn't have it, such as after a `/clear`. A file that can't be read is an error. The message of an answer comes in place of it when the end of its turn is too far to know which text was the last. What a bot sent, and a message brought by an import, are found only by their time.
-- **To open at a message, the page still reads back until the entry of that delivery appears,** up to ten parts. A question of a bot is at the last answer before the next text that the bot received. The search covers only the last conversation, so it finds nothing from before a `/clear`.
+- **To open at a message that it doesn't have, the page reads the part around it,** which takes the place of what it showed. It then reads each side only when the user comes near it, and the reading every 2 seconds waits until the end is there again. While the end is missing, the page doesn't show what belongs after the last message, and the line of who waits for the user counts this bot too. The page reads back, up to ten parts, only for a message without a delivery, which the server can't find. A question of a bot is at the last answer before the next text that the bot received. The search covers only the last conversation, so it finds nothing from before a `/clear`.
 - **A position has a digest of the 4 KB before it.** If the file was cut or replaced, the digest is different: the server sends the last part again and says that it started again. After `/clear`, the position belongs to another conversation, and the same happens. For Devin the position has the number and the time of a message.
 - **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, from the newest to the oldest, and gives the whole size beside a text that was cut.
 - **The parts read back are the entries that the queue reads forward.** A test compares them for each agent, also while the conversation grows.
@@ -1776,6 +1776,7 @@ When the turn of the last message of an open run ends well and no result waits, 
 
 `core/team/reminders.ts` looks every 5 s. It waits until the bot has been stopped for 20 s, because the end of a work can begin another turn. It also waits for the work in the background that started after the last message of the run was first sent. A server left running never ends, so this wait has a limit of one hour from the end of the turn. The hour begins again when the computer wakes or the server starts. When the server doesn't know which works are running, only the 20 s count.
 
+- **A bot that set a reminder for itself comes back alone, so it isn't reminded or asked before that.** Only [a reminder](#a-reminder-that-a-bot-sets-for-itself) set after the last message of the run was first sent counts, also while its message is in the queue. When the turn of the reminder ends, the waits begin again. One that was cancelled, or whose message failed or is in doubt, holds nothing.
 - If the card left Doing or was removed during the turn, nobody is reminded or asked. The run ends as `not finished`, with the app as its author. If the user takes the card out while the reminder is still in the queue, the run is cancelled with it, as with [any message that waits](#runs).
 - An ordinary message isn't a reminder, so the end of its turn doesn't ask the user.
 - After the user answers, the bot can get one more reminder.
@@ -1793,6 +1794,8 @@ The answer with an open card has `work`, the last run of the card that the user 
 | `working` | the bot has it. The time counts from the last message of the user, so a reminder doesn't start it again |
 | `inBackground` | the turn ended, and works of the run still run |
 | `needsUser` | the user has to answer. `hasNewerResult` says that an answer would be refused now |
+
+`working` and `inBackground` have `comesBackAtMilliseconds` while [a reminder of the bot itself](#a-bot-that-ends-without-a-result) holds the run. It is the hour of the first of those reminders, by the rule that keeps the bot from being asked for the result. It is absent from the moment when that hour comes until the message of the reminder leaves the queue, during any turn of the bot, also one that the user began in the terminal, and while the bot is being removed.
 
 After the end it is `done`, `notFinished`, `failed`, `interrupted`, `cancelledByCopy` or `closedByMove`. The last one keeps the question that the user closed by taking the card out of Doing, or the result that the Check hadn't proved.
 
@@ -1817,7 +1820,7 @@ A run with [a Check](#when-a-check-runs) has states of its own. `core/team/check
 
 `mayBeOpen` says that the command began and the server doesn't know that everything it opened has ended. The output is only in the open card. The page shows every state in the card and in its line.
 
-The page reads the board again when its mark in the state changes. The mark counts the writes, including a result that is saved or dropped, and has the state and the works of each open run, because a work in the background can end without a write.
+The page reads the board again when its mark in the state changes. The mark counts the writes, including a result that is saved or dropped, and has the state, the works and the hour of the reminder of each open run, because a work in the background or a turn in the terminal can end without a write.
 
 The page starts, cancels and answers with three routes under `/api/board/:project/cards/:number`, only with the token and the origin of the page: `start`, `cancel` and `answer`. The identifier of `start` and `answer` has to be a UUID, and any other is a 400.
 
@@ -1873,6 +1876,7 @@ A fine-grained token [can't call the Checks API](https://docs.github.com/en/auth
 - What happens while no bot of the team called the pull request `opened` is told when one says so.
 - What the bots said is read again after each answer of GitHub, so a merge or another author said meanwhile counts.
 - A conflict is told when it begins. While `mergeable` is null, GitHub is still finding it out, and the answer of before stays.
+- A message that still waits in the queue leaves it when it isn't true anymore: the one about the checks at a new commit or a new end, and the one about a conflict when the conflict ends. Both leave it when the pull request is seen closed. `pull_request_look` has the last message of each kind for this. One that was sent, or may have been, stays.
 - One that was merged or closed isn't looked at again until a bot says `opened`.
 
 **The token never leaves the request.**
@@ -2166,7 +2170,7 @@ The 15 minutes come from the same clock that tells the author of a long wait, wh
 | `failed` | the runs that failed, weren't finished or were interrupted by someone else than the user, and the cards that left Done. `endedLaterAtMilliseconds` tells that the card ended after it |
 | `stop` | `off`, when the app or a bot turned it off, `limit`, or `nothingToDo` |
 
-A bot has `nothingToDo` when its last turn ended an hour or more before the end of the absence, another bot worked at least an hour more than it, and no card or message was open for it. The hour is a guess. `off` and `limit` are the ones of now: a bot that stopped in the absence and already went on has none.
+A bot has `nothingToDo` when its last turn ended an hour or more before the end of the absence, another bot worked at least an hour more than it, no card or message was open for it, and [no reminder of its own](#a-reminder-that-a-bot-sets-for-itself) waited. The hour is a guess. `off` and `limit` are the ones of now: a bot that stopped in the absence and already went on has none.
 
 ## Team notes
 
@@ -2889,7 +2893,7 @@ The database refuses these errors itself: a message without an author, a message
 
 The class and the color of a bot only help the user to recognize it. The user chooses them when the bot is created or with `POST /api/team/bots/ID/look`, and a bot with the permission [chooses them too](#a-bot-that-organizes-the-team). Only `guild team` names them to a bot, and no message does. Both lists are in `contract/team.ts`, and the server refuses a name outside them. The database checks only the length, so a new class needs no migration. A saved name that this version doesn't know stays in the database, and the page receives null, the same as without a choice. Each request has the version of the look that the page showed. If it is an old one, the server refuses with `look_changed`, so a request that arrives late never replaces a newer choice.
 
-The user pins up to three bots of each project at the top of the list, with `POST /api/team/bots/ID/pin` and `.../unpin`. The state of a pinned bot has `pinnedAtMilliseconds`, and the page puts them in this order. The limit is read in the transaction that writes, so two tabs never pin a fourth: the second one gets `too_many_pinned`. The same request twice changes nothing. A bot that is removed loses its pin. No command of `guild` pins a bot or names the pinned ones.
+The user pins up to three bots of each project at the top of the list, with `POST /api/team/bots/ID/pin` and `.../unpin`. The state of a pinned bot has `pinnedAtMilliseconds`, and the page puts them in this order, those of every project together. A pinned bot is not in its group of the list, and it moves only when the new state arrives. The limit is read in the transaction that writes, so two tabs never pin a fourth: the second one gets `too_many_pinned`. The same request twice changes nothing. A bot that is removed loses its pin. No command of `guild` pins a bot or names the pinned ones.
 
 A category groups the bots of a project in the list, and does nothing else. It gives no permission, no message or room names it to a bot, and only `guild team` shows it. A bot with the permission [organizes them](#a-bot-that-organizes-the-team). The other requests are only of the page: `POST /api/team/projects/ID/categories` creates one, `.../categories/order` puts them in order, `POST /api/team/categories/ID/rename` and `.../remove` change one, and `POST /api/team/bots/ID/category` chooses the one of a bot, or none. A bot has at most one, always of its own project, and the database refuses another. Removing a category keeps its bots, without one. Two names of a project are the same if they differ only in capitals or in the spaces at the ends.
 

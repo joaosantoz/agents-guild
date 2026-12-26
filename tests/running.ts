@@ -114,5 +114,7 @@ async function runOn(context: TestContext, session: Session, configuration: obje
   const states: ApplicationState[] = [];
   const socket = new WebSocket(`${origin.replace("http", "ws")}/api/state`, ["agents-guild", `token.${token}`], { origin });
   socket.on("message", (data) => void states.push(JSON.parse(String(data))));
+  // The end of a short test would cut a connection that is still opening, and nobody would receive that error.
+  await once(socket, "open");
   return { child, origin, token, states, eventsPid, stop, log: () => log };
 }

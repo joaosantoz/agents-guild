@@ -1,10 +1,9 @@
 import type { CommandNote, DecideNoteRequest, NewNoteRequest, NoteChangesAnswer, NoteListAnswer, RestoredNoteAnswer, SavedNoteAnswer } from "../../contract/notes.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Ask } from "../connection.ts";
+import { lostText } from "../saving.ts";
 
 export type Sent<Answer> = { readonly kind: "done"; readonly answer: Answer } | { readonly kind: "refused"; readonly message: string };
-
-const noAnswer = "The server didn't answer. It is safe to try again.";
 
 async function request<Answer>(ask: Ask, path: string, body?: object): Promise<Sent<Answer>> {
   try {
@@ -13,7 +12,7 @@ async function request<Answer>(ask: Ask, path: string, body?: object): Promise<S
     const answer: unknown = text ? JSON.parse(text) : null;
     return response.ok ? { kind: "done", answer: answer as Answer } : { kind: "refused", message: (answer as ErrorAnswer).error.message };
   } catch {
-    return { kind: "refused", message: noAnswer };
+    return { kind: "refused", message: lostText };
   }
 }
 

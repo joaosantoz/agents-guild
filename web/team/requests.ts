@@ -1,7 +1,7 @@
 import type { EmptyBoxRequest, ReleasePairRequest, SendAgainRequest } from "../../contract/queue.ts";
 import type { CancelReminderAnswer } from "../../contract/reminders.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
-import type { BotLookAnswer, BotLookRequest, BotOrdersAnswer, CreatedAnswer, DescribeBotRequest, KeepOffRequest, LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest, StopTurnAnswer, StopTurnRequest, UndoChangeRequest } from "../../contract/team.ts";
+import type { BotLeadAnswer, BotLeadRequest, BotLookAnswer, BotLookRequest, BotOrdersAnswer, CreatedAnswer, DescribeBotRequest, KeepOffRequest, LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest, StopTurnAnswer, StopTurnRequest, UndoChangeRequest } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 
 export type Refusal = { readonly code: string; readonly message: string; readonly address: string | null; readonly order?: number; readonly isOfKeepOff?: true };
@@ -29,6 +29,8 @@ export const createBot = (ask: Ask, bot: NewBotRequest): Promise<Sent<NewBotAnsw
 
 export const changeBot = (ask: Ask, id: number, action: "start" | "stop" | "remove"): Promise<Sent<null>> => post(ask, `bots/${id}/${action}`, {}, nothing);
 
+export const pinBot = (ask: Ask, id: number, action: "pin" | "unpin"): Promise<Sent<null>> => post(ask, `bots/${id}/${action}`, {}, nothing);
+
 export const stopTurn = (ask: Ask, id: number, turn: string): Promise<Sent<StopTurnAnswer>> => post(ask, `bots/${id}/stop-turn`, { turn } satisfies StopTurnRequest, (response) => response.json() as Promise<StopTurnAnswer>);
 
 export const cancelReminder = (ask: Ask, bot: number, reminder: number): Promise<Sent<CancelReminderAnswer>> => post(ask, `bots/${bot}/reminders/${reminder}/cancel`, {}, (response) => response.json() as Promise<CancelReminderAnswer>);
@@ -53,6 +55,8 @@ export async function ordersOf(ask: Ask, bot: number): Promise<BotOrdersAnswer |
 }
 
 export const changeLook = (ask: Ask, id: number, look: BotLookRequest): Promise<Sent<BotLookAnswer>> => post(ask, `bots/${id}/look`, look, (response) => response.json() as Promise<BotLookAnswer>);
+
+export const chooseLead = (ask: Ask, id: number, lead: BotLeadRequest): Promise<Sent<BotLeadAnswer>> => post(ask, `bots/${id}/lead`, lead, (response) => response.json() as Promise<BotLeadAnswer>);
 
 export const closeLeftOver = (ask: Ask, { address, createdAtMilliseconds }: LeftOverTerminal): Promise<Sent<null>> => post(ask, "left-over/close", { address, createdAtMilliseconds }, nothing);
 

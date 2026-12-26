@@ -6,6 +6,7 @@ import type { ErrorAnswer } from "../contract/requests.ts";
 import { createCardWaits } from "../server/core/team/card-waits.ts";
 import { announced, createBoardPage } from "../server/core/team/board-page.ts";
 import { createResults } from "../server/core/team/run-results.ts";
+import { isInTurn } from "../server/core/team/seen.ts";
 import { boardRoutes } from "../server/http/board.ts";
 import { findRoutes } from "../server/http/routes.ts";
 import { openCardsOf } from "../web/team/open-cards.ts";
@@ -20,13 +21,14 @@ async function served(context: TestContext, options: Parameters<typeof started>[
   const world = await started(context, options.cards ?? 1, options);
   const told = { page: 0, queue: 0 };
   const folder = { hasChanged: false };
+  const turns = new Set<number>();
   const { board, boardPage, works, waits, store } = world.team();
   const announcing = announced(board, () => void (told.page += 1));
   const viewOf = (bot: number) => {
     const names = world.works.running.get(bot) ?? [];
     return { kind: "known", total: names.length, keys: names, works: names.map((name) => ({ kind: "command" as const, name, startedAtMilliseconds: world.works.startedAtMilliseconds })) } as const;
   };
-  const page = createBoardPage({ team: "/t/bin/guild", store: announcing, works, waits: createCardWaits({ board, store: waits, onChange: () => undefined, now: () => world.clock.now }), viewOf, onMessage: () => void (told.queue += 1), identityOf: (path) => (folder.hasChanged ? "1 /other" : world.identityOf(path)), command: { path: "/bin", limitMilliseconds: 600_000 }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
+  const page = createBoardPage({ team: "/t/bin/guild", store: announcing, works, waits: createCardWaits({ board, store: waits, onChange: () => undefined, now: () => world.clock.now }), viewOf, isInTurn: (bot) => turns.has(bot), onMessage: () => void (told.queue += 1), identityOf: (path) => (folder.hasChanged ? "1 /other" : world.identityOf(path)), command: { path: "/bin", limitMilliseconds: 600_000 }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
   const routes = boardRoutes(page);
   const send = async (method: "GET" | "POST", path: string, body: unknown = undefined) => {
     const [found] = findRoutes(routes.filter((route) => route.method === method), `/api/board/${path}`);
@@ -46,7 +48,7 @@ async function served(context: TestContext, options: Parameters<typeof started>[
     const { source, id } = history?.at(-1) ?? assert.fail();
     return { request: crypto.randomUUID(), version: card?.version ?? 0, lastLine: { source, id }, check: world.team().board.check({ project: 1, number })?.id ?? null, missing: null };
   };
-  return { ...world, told, folder, page, post, open, work, line, list, toStart };
+  return { ...world, told, turns, folder, page, post, open, work, line, list, toStart };
 }
 
 const kindOf = (work: { readonly kind: string } | null | undefined) => work?.kind ?? null;
@@ -214,4 +216,110 @@ test("the question that removes a bot lists the cards with open work, at most fi
   await world.ends(complete);
   assert.deepEqual(await cards(1), { kind: "list", sentence: "The work on this card stops:", first: named.filter(({ key }) => key === "ONE-2"), more: 0 });
   assert.deepEqual(await cards(1, async () => ({ kind: "noAnswer" })), { kind: "notKnown" });
+});
+
+const minute = 60_000;
+
+// Its turn ended without a result, and it set a reminder in that turn.
+async function reminded(context: TestContext, minutes = 90) {
+  const world = await served(context);
+  const remind = (after: number, text = `after ${after}`, session = 1) => {
+    const added = world.team().ownReminders.add({ session, text, afterMilliseconds: after * minute, most: 3 }, world.clock.now);
+    return added.kind === "added" ? added.reminder : assert.fail(added.kind);
+  };
+  const { id, dueAtMilliseconds } = remind(minutes);
+  const before = world.page.revision();
+  await world.ends(complete);
+  const both = async () => [await world.work(), await world.line()].map((work) => (work && "comesBackAtMilliseconds" in work ? work.comesBackAtMilliseconds : null));
+  const says = async (hour: number | null, why: string) => assert.deepEqual(await both(), [hour, hour], why);
+  return { ...world, remind, id, dueAtMilliseconds, says, before };
+}
+
+test("a run that a reminder of its bot holds says when the bot comes back, in the card and in its line", async (context) => {
+  const world = await reminded(context);
+  await world.says(world.dueAtMilliseconds, "the turn ended");
+  assert.deepEqual([kindOf(await world.work()), kindOf(await world.line())], ["working", "working"]);
+  assert.notEqual(world.page.revision(), world.before);
+
+  const marks = [world.page.revision()];
+  const first = world.remind(30);
+  await world.says(first.dueAtMilliseconds, "the first one of two");
+  marks.push(world.page.revision());
+  assert.equal(world.team().ownReminders.cancel(1, first.id, world.clock.now), "cancelled");
+  await world.says(world.dueAtMilliseconds, "the other one still waits");
+  marks.push(world.page.revision());
+  assert.equal(world.team().ownReminders.cancel(1, world.id, world.clock.now), "cancelled");
+  await world.says(null, "both were cancelled");
+  marks.push(world.page.revision());
+  assert.deepEqual(marks.map((mark, index) => mark !== marks[index - 1]), [true, true, true, true]);
+});
+
+test("a reminder of another bot, or one set before the last message of the run, doesn't say when the bot comes back", async (context) => {
+  const world = await reminded(context);
+  world.write("update own_reminder set set_ms = (select min(sending_ms) - 1 from mark)");
+  await world.says(null, "set before the card");
+  world.write("update own_reminder set set_ms = set_ms + 1");
+  await world.says(world.dueAtMilliseconds, "set at the moment of the card");
+  world.write("update own_reminder set bot = 2");
+  await world.says(null, "of another bot");
+});
+
+test("the hour is gone when it comes, and while the message of the reminder waits in the queue", async (context) => {
+  const world = await reminded(context, 15);
+  const later = world.remind(60);
+  world.team().queue.pause(world.clock.now);
+  world.clock.now = world.dueAtMilliseconds;
+  await world.says(null, "the hour came, and nothing was sent yet");
+  assert.equal(world.team().ownReminders.sendDue(({ text }) => text, world.clock.now), 1);
+  await world.says(null, "the bot comes back before the next reminder");
+  world.write(`update delivery set state = 'cancelled', ended_ms = ${world.clock.now} where state = 'waiting'`);
+  await world.says(later.dueAtMilliseconds, "the message was cancelled");
+});
+
+test("nothing says when the bot comes back during a turn, a question to the user or after the end of the run", async (context) => {
+  const world = await reminded(context);
+  const mark = world.page.revision();
+  world.turns.add(1);
+  await world.says(null, "a turn that the user began in the terminal");
+  assert.notEqual(world.page.revision(), mark);
+  world.turns.clear();
+
+  world.fromUser("How is it going?", 1);
+  await world.look(1);
+  await world.says(null, "a message is being sent");
+  world.receives(1);
+  await world.look(1);
+  await world.says(null, "the bot answers another message");
+  await world.ends(complete);
+  await world.says(world.dueAtMilliseconds, "that turn ended");
+
+  world.write("update bot set removing_ms = 1 where id = 1");
+  await world.says(null, "a bot that is being removed gets no reminder");
+  world.write("update bot set removing_ms = null where id = 1; update card_run set state = 'needs user', asked_ms = 1");
+  await world.says(null, "the run asks the user");
+  world.write(`update card_run set state = 'done', asked_ms = null, result_text = 'x', ended_by = 'bot', ended_ms = ${world.clock.now}, after_change = 1, step = 1`);
+  await world.says(null, "the run ended");
+});
+
+test("a run whose bot left work in the background also says when the bot comes back", async (context) => {
+  const world = await reminded(context);
+  world.works.running.set(1, ["npm test"]);
+  world.works.startedAtMilliseconds = world.clock.now;
+  assert.deepEqual(await world.line(), { kind: "inBackground", oldestWork: "npm test", comesBackAtMilliseconds: world.dueAtMilliseconds });
+  await world.says(world.dueAtMilliseconds, "in the card too");
+});
+
+test("a bot is in a turn while its terminal works or asks, and not when only its work in the background goes on", async (context) => {
+  const world = await started(context);
+  const isBusy = () => isInTurn({ isAtRest: (bot) => world.resting.cached.has(bot) }, world.team().sessions.bot(1) ?? assert.fail(), world.terminals.live());
+  const states = (["working", "blocked", "done", "idle"] as const).map((state) => {
+    world.status(1, state);
+    return isBusy();
+  });
+  assert.deepEqual(states, [true, true, false, false]);
+  world.status(1, "working");
+  world.resting.cached.add(1);
+  assert.equal(isBusy(), false, "at rest");
+  world.terminals.finish(world.terminalOf(1), { reason: "exited", exitCode: 0 });
+  assert.equal(isBusy(), false, "without a terminal");
 });

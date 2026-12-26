@@ -11,7 +11,7 @@ The period includes --from and ends just before --to.
 
 type Tokens = UsageTokens | null;
 type Models = readonly { readonly model: string; readonly tokens: UsageTokens }[];
-type Row = { readonly name: string; readonly isRemoved: boolean; readonly state: string; readonly readAtMilliseconds: number | null; readonly agentsNotKnown: readonly string[]; readonly tokens: Tokens; readonly models: Models };
+type Row = { readonly name: string; readonly isRemoved: boolean; readonly state: string; readonly readAtMilliseconds: number | null; readonly agentsNotKnown: readonly string[]; readonly agentWithUntoldRequests?: string; readonly tokens: Tokens; readonly models: Models };
 type Table = { readonly team: Tokens; readonly rows: readonly Row[] };
 type View = Extract<UsageAnswer, { readonly kind: "usage" }>;
 type OfPeriod = Extract<UsageAnswer, { readonly kind: "usageOfPeriod" }>;
@@ -50,17 +50,24 @@ function teamIn(period: UsagePeriod): Tokens {
   return period.kind === "noAnswers" ? nothing : null;
 }
 
+const untoldIn = ({ agentWithUntoldRequests }: Pick<Row, "agentWithUntoldRequests">) => (agentWithUntoldRequests === undefined ? {} : { agentWithUntoldRequests });
+
+function untoldNotes(bots: readonly Pick<Row, "isRemoved" | "agentWithUntoldRequests">[]): readonly string[] {
+  const untold = [...new Set(bots.flatMap(({ isRemoved, agentWithUntoldRequests }) => (isRemoved ? [] : (agentWithUntoldRequests ?? []))))];
+  return untold.map((agent) => `${inOneLine(agent)} makes some small requests without telling their tokens, so its numbers leave them out.`);
+}
+
 function tableOf(period: UsagePeriod, bots: readonly UsageBot[]): Table {
   const rows = usesIn(period, bots).flatMap((use) => {
     const bot = bots.find((other) => other.bot === use.bot);
-    return bot ? [{ name: bot.name, isRemoved: bot.isRemoved, state: bot.reading.kind, readAtMilliseconds: readAtOf(bot), agentsNotKnown: bot.agentsThatDoNotTell, ...partsOf(use) }] : [];
+    return bot ? [{ name: bot.name, isRemoved: bot.isRemoved, state: bot.reading.kind, readAtMilliseconds: readAtOf(bot), agentsNotKnown: bot.agentsThatDoNotTell, ...untoldIn(bot), ...partsOf(use) }] : [];
   });
   return { team: teamIn(period), rows };
 }
 
-const rowOfPeriod = ({ use, name, isRemoved, lastReadAtMilliseconds, agentsThatDoNotTell }: PeriodOfBot): Row => {
+const rowOfPeriod = ({ use, name, isRemoved, lastReadAtMilliseconds, agentsThatDoNotTell, ...rest }: PeriodOfBot): Row => {
   const state = agentsThatDoNotTell.length ? "notTold" : "notReadYet";
-  return { name, isRemoved, state: use.kind === "known" ? "read" : state, readAtMilliseconds: lastReadAtMilliseconds, agentsNotKnown: agentsThatDoNotTell, ...partsOf(use) };
+  return { name, isRemoved, state: use.kind === "known" ? "read" : state, readAtMilliseconds: lastReadAtMilliseconds, agentsNotKnown: agentsThatDoNotTell, ...untoldIn(rest), ...partsOf(use) };
 };
 
 function whyNotKnown({ state, readAtMilliseconds, agentsNotKnown }: Row, timeZone: string): string {
@@ -121,14 +128,13 @@ function tokensText({ usage, timeZone }: View): readonly string[] {
   if (!("bots" in usage)) return [states[usage.kind]];
   const title = `Read at ${hourIn(usage.readAtMilliseconds, timeZone)}, ${timeZone}.${usage.kind === "old" ? " The app couldn't read the numbers after that." : ""}`;
   const periods = [["Today", usage.today], ["Last 7 days", usage.lastSevenDays], ["All time", usage.allTime]] as const;
-  const untold = [...new Set(usage.bots.flatMap(({ isRemoved, agentWithUntoldRequests }) => (isRemoved ? [] : (agentWithUntoldRequests ?? []))))];
-  const notes = untold.map((agent) => `${inOneLine(agent)} makes some small requests without telling their tokens, so its numbers leave them out.`);
-  return [title, ...notes, ...periods.flatMap(([name, period]) => ["", `${name}, ${sinceText(period)}`, ...tableLines(tableOf(period, usage.bots), timeZone)])];
+  return [title, ...untoldNotes(usage.bots), ...periods.flatMap(([name, period]) => ["", `${name}, ${sinceText(period)}`, ...tableLines(tableOf(period, usage.bots), timeZone)])];
 }
 
 const periodText = ({ from, to, timeZone, firstDay, team, bots }: OfPeriod): readonly string[] => [
   `From ${from} to ${to}, ${timeZone}.`,
   firstDay === null ? "No answers found yet." : `The first answer that the app found is of ${firstDay}.`,
+  ...untoldNotes(bots),
   ...tableLines({ team, rows: bots.map(rowOfPeriod) }, timeZone),
 ];
 

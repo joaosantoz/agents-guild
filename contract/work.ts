@@ -7,12 +7,15 @@ export type RunMessage = "card" | "answer" | "reminder" | "check";
 
 export type RunWorkView = { readonly kind: "command" | "subagent"; readonly name: string | null; readonly startedAtMilliseconds: number };
 
+// The hour of the first reminder that holds the run. Absent in a turn of the bot, and when no reminder holds the run.
+type ComesBack = { readonly comesBackAtMilliseconds?: number };
+
 export type BotState =
   | { readonly kind: "waitsForBot"; readonly canCancel: boolean }
   | { readonly kind: "answerWaits" | "reminderWaits" }
   | { readonly kind: "notConfirmed"; readonly message: RunMessage }
-  | { readonly kind: "working"; readonly sinceMilliseconds: number }
-  | { readonly kind: "inBackground"; readonly works: readonly RunWorkView[]; readonly untilMilliseconds: number }
+  | ({ readonly kind: "working"; readonly sinceMilliseconds: number } & ComesBack)
+  | ({ readonly kind: "inBackground"; readonly works: readonly RunWorkView[]; readonly untilMilliseconds: number } & ComesBack)
   // An answer carries the number of the question. While a newer result waits, the server refuses it. Without a text, the bot ended twice without a result.
   | { readonly kind: "needsUser"; readonly sinceMilliseconds: number; readonly question: number; readonly text: string | null; readonly hasNewerResult: boolean };
 
@@ -61,8 +64,8 @@ export type EndedWaitReason = "botRemoved" | "botBeingRemoved" | "botChanged" | 
 export type CardWork = Work & (BotState | EndState | CheckState | WaitState);
 
 type BotLine =
-  | { readonly kind: "working"; readonly sinceMilliseconds: number }
-  | { readonly kind: "inBackground"; readonly oldestWork: string | null }
+  | ({ readonly kind: "working"; readonly sinceMilliseconds: number } & ComesBack)
+  | ({ readonly kind: "inBackground"; readonly oldestWork: string | null } & ComesBack)
   | { readonly kind: Exclude<BotState["kind"], "working" | "inBackground"> };
 
 export type LineWork =

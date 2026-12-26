@@ -23,6 +23,8 @@ export type SavedWork = {
   readonly endedAtMilliseconds: number | null;
   readonly question: { readonly number: number; readonly text: string | null; readonly askedAtMilliseconds: number; readonly hasNewerResult: boolean };
   readonly receivedAtMilliseconds: number;
+  // The first reminder that the bot set for itself after the last message of this open run.
+  readonly comesBackAtMilliseconds: number | null;
   readonly hadCheckAtStart: boolean;
   readonly check: SavedCheckRun | null;
   // Null while the card waits for others, because no message was made yet.

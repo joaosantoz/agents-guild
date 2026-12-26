@@ -209,3 +209,15 @@ test("without a file in the configuration, the page says how to give one", async
   await expect(setup(page)).toContainText('"team": { "setup": "team.json" }');
   await expect(setup(page).getByRole("button", { name: "Read again" })).toBeEnabled();
 });
+
+test("a bot whose lead wasn't marked is created without one, and the page says it", async ({ page, team }) => {
+  makeFolders(team, "maple", "walter");
+  write(team, [{ ...bot("maple"), lead: "walter" }, { ...bot("walter"), lead: null }]);
+  await team.open();
+  await openSetup(page);
+  await setup(page).getByRole("checkbox", { name: "Create walter" }).uncheck();
+  await setup(page).getByRole("button", { name: "Create 1 bot" }).click();
+  await expect(title(page)).toHaveText("1 bot created");
+  await expect(setup(page).getByRole("heading", { name: "Without their lead" })).toBeVisible();
+  await expect(setup(page)).toContainText("Answers to you. walter, its lead in the file, isn't here.");
+});
