@@ -52,6 +52,8 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
 
     bots: (project) => database.prepare("select * from bot where project = ? and removed_ms is null order by id").all(project).map(botOf),
 
+    removedBots: (project) => database.prepare("select name, folder from bot where project = ? and removed_ms is not null order by id").all(project).map((row) => ({ name: String(row["name"]), folder: String(row["folder"]) })),
+
     botsBeside: (session) =>
       database
         .prepare("select other.* from session join bot on bot.id = session.bot join bot as other on other.project = bot.project where session.id = ? and session.ended_ms is null and other.id <> bot.id and other.removed_ms is null order by other.id")

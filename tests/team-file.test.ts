@@ -50,9 +50,9 @@ test("a file that isn't whole is refused", () => {
 });
 
 test("a file of another format or version is refused by its first lines", () => {
-  const formatProblem = 'The file isn\'t a team: its "format" must be "agents-guild-team".';
+  const formatProblem = 'The file isn\'t of this format: its "format" must be "agents-guild-team".';
   [null, 3, "text", [], {}, changed("format", "another")].forEach((value) => assert.equal(problemsOf(JSON.stringify(value))[0]?.problem, formatProblem));
-  [0, 2, "1", null].forEach((version) => assert.deepEqual(problemsOf(changed("version", version)), [{ place: "", problem: "This version of the app reads only the version 1 of the format." }]));
+  [0, 2, "1", null].forEach((version) => assert.deepEqual(problemsOf(changed("version", version)), [{ place: "", problem: "The file has another version of the format. This version of the app reads only the version 1." }]));
 });
 
 test("a file over 64 MB is refused before it is read", () => {
@@ -68,7 +68,7 @@ test("a field that isn't known, is missing or is written twice is refused", () =
   Object.assign(team.bots[1] ?? {}, { "\u001b[2J": 1 });
   assert.deepEqual(problemsOf(team), [{ place: "bots[1]", problem: "has a field that this version doesn't know" }]);
   assert.deepEqual(problemsOf(JSON.stringify(madeUpTeam()).replace('"cardPrefix":"GARDEN",', "")), [{ place: "projects[0].cardPrefix", problem: "is missing" }]);
-  assert.deepEqual(problemsOf(JSON.stringify(madeUpTeam()).replace('"title":"Card 1"', '"title":"Lost","title":"Card 1"')), [{ place: "", problem: "An object of the file has the same field twice." }]);
+  assert.deepEqual(problemsOf(JSON.stringify(madeUpTeam()).replace('"title":"Card 1"', '"title":"Lost","title":"Card 1"')), [{ place: "", problem: "The file has an object with the same field twice." }]);
   assert.deepEqual(problemsOf(changed("cards[0].details", '{"title": "a", "title": "b"} \\" : ')), []);
 });
 

@@ -2515,6 +2515,43 @@ The answer has the first 20 problems and how many there are. Each one says its p
 
 A class or a color of a bot that this version doesn't know is accepted, as in the database, and the page shows the bot without it.
 
+### The team that a file proposes
+
+`team.setup`, in the configuration, is the path of a JSON file with the projects, the categories and the bots that the user wants on each computer. It has no cards, messages or other data. `GET /api/team/setup` reads the file at each request, compares it with the team and changes nothing. No other route uses the file yet, and the page doesn't ask for it.
+
+```json
+{
+  "format": "agents-guild-setup",
+  "version": 1,
+  "projects": [{ "name": "Garden", "cardPrefix": "GARDEN", "categories": ["Builders"] }],
+  "bots": [
+    {
+      "project": "Garden", "name": "maple", "category": "Builders", "description": "Plants the roses", "agent": "claude",
+      "folder": "~/garden/maple", "model": { "name": "large", "effort": "high" }, "class": "druid", "color": "green"
+    }
+  ]
+}
+```
+
+Every field is required. `category`, `model`, `class` and `color` can be null. The readers of the fields, in `core/team/file-fields.ts`, are also the ones of [the file of a team](#the-file-of-a-team), but neither format is accepted in the place of the other. There is no field for permissions, so a file with one is refused.
+
+- **The path is relative to the configuration file that has it.** In the local file, null turns off the one of the shared file.
+- **`~/` at the beginning of a folder is the home of the user of the server.** No other shortcut or variable is known.
+- **A wrong file never stops the server.** The answer is `refused`, with up to 20 problems that begin with the path as the user wrote it. The file can be a link, and has at most 1 MB.
+- **`warning` says who else can write in the file.** It is still read, as the shared configuration is.
+
+A project is found by its name. A bot is the one with the same real folder, or else the one with the same name in that project. The state of each one says what was found:
+
+| State | What it means |
+| --- | --- |
+| `onlyInFile` | It doesn't exist here. `wasRemoved` says that the user removed a bot with this name or this folder |
+| `onlyHere` | It isn't in the file |
+| `same` | Nothing differs |
+| `different` | `differences` has the fields. `canUse` is false for the project, the agent and the folder, because the app can't change them in a bot that exists. The prefix of a project can't change either |
+| `conflict` | The name and the folder point to different bots, or two bots of the file point to the same one |
+
+`folder` has the real path of the folder on this computer, and whether it exists. The order of the categories isn't compared.
+
 ### How a team enters from a file
 
 `npm run import -- FILE [CONFIGURATION]` runs `server/import.ts`, with the server stopped. The server has no route for it, and the page has no button. The command takes the same lock as the server, `owner.db`, so only one of them has the team.

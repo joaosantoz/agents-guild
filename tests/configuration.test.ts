@@ -311,3 +311,19 @@ test("the folders that the page may open are accepted only in the local file, wi
   write(local, { team: { folder: join(link, "team"), opensFolders: [join(designs, "team")] } });
   await stops(new RegExp(`^${escaped(`${local}: team.opensFolders[0]: is a folder of the data`)}`));
 });
+
+test("the file of team.setup is looked for beside the file that names it, and null in the local one turns it off", async (context) => {
+  const { folder, shared, local, stops } = placeOf(context);
+  const setupOf = async () => (await configurationAt(shared)).setup;
+  const team = { folder: "/team" };
+  write(shared, { ...smallest, team });
+  assert.equal(await setupOf(), null);
+  write(shared, { ...smallest, team: { ...team, setup: "setup/team.json" } });
+  assert.deepEqual(await setupOf(), { written: "setup/team.json", path: `${folder}/setup/team.json` });
+  write(local, { team: { setup: "/other/team.json" } });
+  assert.deepEqual(await setupOf(), { written: "/other/team.json", path: "/other/team.json" });
+  write(local, { team: { setup: null } });
+  assert.equal(await setupOf(), null);
+  write(local, { team: { setup: 3 } });
+  await stops(`${local}: team.setup: must be a text that isn't empty`);
+});
