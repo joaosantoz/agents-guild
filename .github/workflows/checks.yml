@@ -83,7 +83,6 @@ jobs:
           key: chromium-${{ runner.os }}-${{ hashFiles('page-tests/package-lock.json') }}
       - run: npx playwright install --only-shell chromium
         working-directory: page-tests
-      - run: test "${{ matrix.part }}" != "3/3"
       - run: npm test -- --shard="$TEST_PART"
         working-directory: page-tests
         env:
