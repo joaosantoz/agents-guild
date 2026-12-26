@@ -6347,6 +6347,40 @@ button.cap {
   padding: 11px 14px;
 }
 
+.noteChanges summary {
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.noteChanges ol {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.noteChanges li {
+  position: relative;
+  padding: 0 0 12px 30px;
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.noteChanges li > .picture {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.noteChanges .label {
+  color: var(--quiet);
+}
+
+.noteChanges li .text {
+  margin-top: 2px;
+  font-size: 14px;
+}
+
 .changeLine,
 .changeProblem {
   margin: 6px 0 0;

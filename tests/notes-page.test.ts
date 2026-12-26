@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import test, { type TestContext } from "node:test";
-import type { CommandNote, NoteChangesAnswer, NoteListAnswer } from "../contract/notes.ts";
+import type { NoteChangeView, CommandNote, NoteChangesAnswer, NoteListAnswer } from "../contract/notes.ts";
 import type { BotView } from "../contract/team.ts";
 import { comparedText, mostNotesOfBot } from "../server/core/team/notes.ts";
 import { announcedNotes, createNotesPage } from "../server/core/team/notes-page.ts";
-import { createNoteList, type NoteList } from "../web/notes/list.ts";
+import { createChangeList, createNoteList, type NoteList, type PartList } from "../web/notes/list.ts";
 import { noteRequests } from "../web/notes/requests.ts";
-import { authorsKey, decisionText, noteTitle, savedText } from "../web/notes/text.ts";
+import { changeTitle, authorsKey, decisionText, noteTitle, savedText } from "../web/notes/text.ts";
 import { sessions, teamIn } from "./command-team.ts";
 import { run } from "./running.ts";
 import { fakeSession, until } from "./sessions.ts";
@@ -265,4 +265,22 @@ test("the server saves, decides and removes notes only for the page of the user,
   assert.deepEqual(empty, { notes: [], left: 0 });
   await until(() => server.states.at(-1)?.notes === "2:0:4");
   assert.ok(!JSON.stringify(server.states).includes("SECRET") && !server.log().includes("SECRET"));
+});
+
+const change = (id: number): NoteChangeView => ({ id, note: 4, kind: "edited", by: { kind: "user" }, before: "old", after: "new", atMilliseconds: 1 });
+
+test("the changes come in parts, the newest first, and each one says who did it", async () => {
+  const asked: string[] = [];
+  const lists: PartList<NoteChangeView>[] = [];
+  const answers = [{ changes: [change(9), change(8)], left: 1 }, { changes: [change(7)], left: 0 }];
+  const list = createChangeList(noteRequests(async (path) => {
+    asked.push(path);
+    return Response.json(answers[asked.length - 1]);
+  }, 1), (next) => lists.push(next));
+  await list.refresh();
+  await list.more();
+  assert.deepEqual(asked, ["/api/notes/1/changes", "/api/notes/1/changes?before=8"]);
+  assert.deepEqual([lists.at(-1)?.items.map(({ id }) => id), lists.at(-1)?.left], [[9, 8, 7], 0]);
+  const biscuit = { kind: "bot", name: "biscuit", isRemoved: true } as const;
+  assert.deepEqual([changeTitle(change(9)), changeTitle({ ...change(8), kind: "removed", by: { ...biscuit, isRemoved: false } }), changeTitle({ ...change(7), kind: "restored", by: biscuit })], ["You edited note 4", "biscuit removed note 4", "biscuit (removed) brought back note 4"]);
 });

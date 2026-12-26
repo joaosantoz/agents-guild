@@ -2117,7 +2117,7 @@ The page has routes of its own under `/api/notes`, and the server takes every re
 - **The user brings back any removed note,** also a decision, with `POST /api/notes/PROJECT/NOTE/restore`. The limit of notes of its author doesn't count. The answer is `restored`, also when the note was already active. If another active note has the same text, nothing changes, and the answer is `alreadyThere` with its number.
 - **Every request can be repeated after a lost answer.** To save an equal text answers with the note that exists. To remove a note that the user already removed, or to decide one that is already a decision, changes nothing.
 - `GET /api/notes/PROJECT` gives 50 notes in the order of the command and how many are left. `after` gives the ones that come next. A note has `editedBy` when its last edit isn't of its author.
-- `GET /api/notes/PROJECT/changes` gives the last 50 rows of `note_change`, the newest first, and how many are left. `before` gives the ones that come next.
+- `GET /api/notes/PROJECT/changes` gives the last 50 rows of `note_change`, the newest first, and how many are left. `before` gives the ones that come next. The page asks for them only while `What changed` is open.
 
 The state of the page has no text of a note. It carries a mark, made of the last number of `note`, how many notes are active and the last number of `note_change`. When the mark changes, the page reads the parts that it shows again, one after the other, because a new note moves the limits of each part.
 
