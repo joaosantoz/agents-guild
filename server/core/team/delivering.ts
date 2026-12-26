@@ -57,7 +57,7 @@ export type Delivering = {
   readonly look: (bot: number) => void;
   readonly lookAtAll: () => void;
   readonly lookAtNew: () => void;
-  // A step of this bot runs or has its time, nothing in it needed the user until now, and it isn't late. The page is told when it gets late.
+  // The box of this stopped bot is still being read: nothing needed the user until now, and it isn't late. The page is told when it gets late.
   readonly isLooking: (bot: number, terminal: Terminal) => boolean;
   readonly searchAgain: (bot: number, delivery: Delivery) => Promise<"arrived" | "known" | "notFound">;
   readonly stop: () => Promise<void>;
@@ -445,7 +445,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
   function isLooking(id: number, terminal: Terminal): boolean {
     const work = works.get(id);
     const lateAt = Math.max(lastFromUser.get(id) ?? 0, terminal.statusChangedAtMilliseconds ?? 0) + longestQuietLook;
-    if (!work || (work.running === null && work.cancel === null) || work.errorsInRow > 0 || stoppedBoxes.asksUser(id, terminal) || now() >= lateAt) return false;
+    if (!work || work.errorsInRow > 0 || stoppedBoxes.asksUser(id, terminal) || now() >= lateAt) return false;
     tellWhenLate(id, lateAt);
     return true;
   }
