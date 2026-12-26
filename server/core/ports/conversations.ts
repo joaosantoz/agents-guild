@@ -31,6 +31,9 @@ export type Found = {
   readonly position: string;
 };
 
+// Of two at the same time, the first one of the list.
+export const firstArrived = (found: readonly Found[]): Found | null => found.toSorted((one, other) => one.arrivedAtMilliseconds - other.arrivedAtMilliseconds)[0] ?? null;
+
 export type Direction = "back" | "on";
 
 export type Page = {

@@ -6,6 +6,8 @@ import type { TeamState } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
 import { needsChoice } from "../old/text.ts";
+import { useFolderChanges } from "../team/folder/asked.ts";
+import { missingCode } from "../team/folder/text.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { openOrders, openTerminals, stillRefused, type Refused } from "../team/refused.ts";
 import { interruptionText } from "../team/text.ts";
@@ -47,6 +49,11 @@ function putInMessage(bot: number, text: string): void {
 const sending = ref(false);
 const question = shallowRef<{ readonly line: string; readonly action: Action } | null>(null);
 const refused = shallowRef<Refused | null>(null);
+const folderChanges = useFolderChanges();
+// The folder that was missing is another one now.
+watch(folderChanges.done, (done) => {
+  if (done && refused.value?.refusal.code === missingCode) refused.value = null;
+});
 
 const noon = computed(() => new Date(now).setHours(12, 0, 0, 0));
 const known = computed(() => (inbox && team.kind === "ready" ? { inbox, about: { team, rooms, now: noon.value, askedBy: questions.textOf } } : null));
@@ -132,7 +139,7 @@ onUnmounted(() => (document.title = pageTitle(0)));
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
     <QuestionBox v-if="answeringBot && !isLineOpen" :key="answeringBot.id" :bot="answeringBot" :now="now" :is-connected="isConnected" :has-terminal="terminalOf(answeringBot.address) !== null" is-alone :answered-at="0" :last-message-at="0" @open-terminal="emit('open', { kind: 'terminal', address: answeringBot.address ?? '' })" @to-field="section?.focus({ preventScroll: true })" @to-message="(text) => putInMessage(answeringBot!.id, text)" />
     <ul v-if="lines.length" class="list">
-      <InboxLine v-for="line in lines" :key="line.key" :line="line" :refusal="refused?.key === line.key && !question ? refused.refusal.message : null" :is-sending="sending" :can-open="line.place !== null && canOpen(line.place)" @act="(action) => start(line.key, action)" @open="(place) => emit('open', place)" :is-answering="line.question !== undefined && line.question === answering" @answer="answerHere">
+      <InboxLine v-for="line in lines" :key="line.key" :line="line" :refusal="refused?.key === line.key && !question ? refused.refusal.message : null" :is-without-folder="refused?.key === line.key && refused.refusal.code === missingCode && line.place?.kind === 'conversation'" :is-sending="sending" :can-open="line.place !== null && canOpen(line.place)" @act="(action) => start(line.key, action)" @open="(place) => emit('open', place)" :is-answering="line.question !== undefined && line.question === answering" @answer="answerHere" @change-folder="line.place?.kind === 'conversation' && folderChanges.ask(line.place.bot, true)">
         <QuestionBox v-if="line.question !== undefined && line.question === answering && answeringBot" ref="box" :key="answeringBot.id" :bot="answeringBot" :now="now" :is-connected="isConnected" :has-terminal="terminalOf(answeringBot.address) !== null" is-alone :answered-at="0" :last-message-at="0" @open-terminal="emit('open', { kind: 'terminal', address: answeringBot.address ?? '' })" @to-field="section?.focus({ preventScroll: true })" @to-message="(text) => putInMessage(answeringBot!.id, text)" />
       </InboxLine>
     </ul>

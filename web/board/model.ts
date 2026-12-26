@@ -493,6 +493,23 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
       );
     },
 
+    // It approves the texts as they are now, so the user has to have seen them, as in "approve".
+    confirmApproval: async (waiting: number): Promise<"done" | "notWaiting" | "notDone"> => {
+      const card = opened.value;
+      const isUnseen = card && (textsOf(card.card) !== card.read || hasTextChanges(card.draft));
+      if (isUnseen || card?.card.waitingApproval?.change !== waiting) return "notDone";
+      let end: "done" | "notWaiting" | "notDone" = "notDone";
+      await send(
+        (ofProject, { number, card: shown }) => requests.act(ofProject, number, "confirmApproval", { change: waiting, version: shown.version }),
+        (sent) => {
+          if (sent.kind === "done") end = "done";
+          else if (sent.kind === "refused" && sent.code === "not_waiting") end = "notWaiting";
+          return { problem: end === "notWaiting" ? "" : problemOf(sent, changedSince) };
+        },
+      );
+      return end;
+    },
+
     comment: (): Promise<void> =>
       send(
         (ofProject, { number, comment, sentComment }) => {

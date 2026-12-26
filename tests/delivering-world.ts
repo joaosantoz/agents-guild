@@ -134,7 +134,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       requireReadable();
       requireLast(place, last);
       const entries = talk(place);
-      const index = entries.findLastIndex((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
+      const index = entries.findIndex((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
       return index === -1 ? null : { conversation: `talk of ${place}`, position: String(index), arrivedAtMilliseconds: entries[index]?.atMilliseconds ?? 0 };
     },
     findReceipt: async (place, receipt, _givenAt, last) => {
@@ -216,7 +216,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     limitQuestions = followLimitQuestions({ sight, queue, sessions, live, background: { viewOf, lookNow: async () => undefined }, terminals, listed: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onChange: changed, onSettled: (bot) => delivering?.look(bot), onError: (bot, error) => void errors.push(`limit ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     laterTexts = followLaterTexts({ store: team.laterTexts, awakeSince: () => awake.since, sessions, programs, background: { viewOf, isAtRest }, terminals: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`later ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     results = followResults({ store: team.board, team: "/t/bin/guild", sessions, programs, background: { isAtRest }, terminals: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`result ${bot} ${error instanceof Error ? error.message : String(error)}`) });
-    reminders = followReminders({ store: team.board, team: "/t/bin/guild", sessions, background: { isAtRest, viewOf }, terminals: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`reminder ${bot} ${error instanceof Error ? error.message : String(error)}`) });
+    reminders = followReminders({ store: team.board, team: "/t/bin/guild", awakeSince: () => awake.since, sessions, background: { isAtRest, viewOf }, terminals: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`reminder ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     followWaits = () => followLongWaits({ sight, sessions, queue, terminals: shown, isConnected: () => link.isConnected, hasEnded: (bot) => {
       ended.asked += 1;
       return ended.look(bot);

@@ -249,6 +249,8 @@ export type LongWaitChanges = {
 export interface QueueStore {
   // A card started by a bot that lost the permission while its message was being sent, when the message is in the queue again. Says if there was one.
   giveUpLostStarts(nowMilliseconds: number): boolean;
+  // Of these marks, the ones of messages that began to be sent to this bot after the one of `mark`. When the order isn't known, the mark counts as later.
+  laterMarks(bot: number, mark: string, marks: readonly string[]): readonly string[];
   sentWith(bot: number, marks: readonly string[]): readonly Sent[];
   // Outside the rooms, in the order in which they were saved. Without what it sent while it was in another conversation.
   sentBy(bot: number, conversation: string, stretch: SentStretch): readonly SentByBot[];

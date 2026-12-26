@@ -6,7 +6,7 @@ import type { ShownQuote } from "../contract/quotes.ts";
 import { createConversationModel, lastMessageAtOf, mostPartsBack, type Position, type Read } from "../web/conversation/model.ts";
 import { queuesIn } from "../web/conversation/queues.ts";
 import { conversationRequests, sentRequests } from "../web/conversation/requests.ts";
-import { moveAfter } from "../web/conversation/scroll.ts";
+import { goesToStart, moveAfter } from "../web/conversation/scroll.ts";
 import { entryOf } from "../web/conversation/target.ts";
 import { emptyText, shownOf } from "../web/conversation/text.ts";
 import { replyingTo } from "../web/quote.ts";
@@ -518,4 +518,11 @@ test("the states are asked in one address, and a refusal or no answer changes no
   assert.deepEqual(await read(() => new Response(JSON.stringify({ sent: [{ message: 7, to: done }] }))), [{ message: 7, to: done }]);
   assert.deepEqual([await read(() => new Response("{}", { status: 503 })), await read(() => assert.fail())], [null, null]);
   assert.equal(paths[0], "/api/team/bots/3/sent?messages=7,8");
+});
+
+test("only a plain Home, or the arrow with Command, goes to the beginning, and never from a field", () => {
+  const press = { key: "Home", shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, defaultPrevented: false, target: { closest: () => null } };
+  assert.deepEqual([press, { ...press, ctrlKey: true }, { ...press, key: "ArrowUp", metaKey: true }].map(goesToStart), [true, true, true]);
+  const others = [{ shiftKey: true }, { altKey: true }, { metaKey: true }, { defaultPrevented: true }, { key: "ArrowUp" }, { key: "End" }, { target: { closest: () => ({}) } }];
+  assert.deepEqual(others.map((change) => goesToStart({ ...press, ...change })), others.map(() => false));
 });

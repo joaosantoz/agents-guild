@@ -11,7 +11,7 @@ export const longestWorkWait = 60 * 60 * 1000;
 // After a start, the server needs a moment to see the terminals and the work in the background again.
 export const graceForReminders = 30_000;
 
-type Seen = { readonly isSameSession: boolean; readonly still: Stillness; readonly view: BackgroundView; readonly now: number };
+type Seen = { readonly isSameSession: boolean; readonly still: Stillness; readonly view: BackgroundView; readonly awakeSince: number; readonly now: number };
 
 // A work that a later turn of the same wait started counts too, but the limit is always the one of the end of the message.
 export function worksOfRun({ sentAtMilliseconds }: Pick<SilentRun, "sentAtMilliseconds">, view: BackgroundView) {
@@ -21,8 +21,9 @@ export function worksOfRun({ sentAtMilliseconds }: Pick<SilentRun, "sentAtMillis
 // The view leaves out the newest works when there are many, so one of them may be of this run.
 const mayStillWork = (run: Pick<SilentRun, "sentAtMilliseconds">, view: BackgroundView): boolean => worksOfRun(run, view).length > 0 || (view.kind === "known" && view.total > view.works.length);
 
-export function isTimeToRemind(run: Pick<SilentRun, "sentAtMilliseconds" | "endedAtMilliseconds">, { isSameSession, still, view, now }: Seen): boolean {
-  if (!isSameSession || now - run.endedAtMilliseconds >= longestWorkWait) return true;
+// The work sleeps with the computer, so the hour begins again when it wakes.
+export function isTimeToRemind(run: Pick<SilentRun, "sentAtMilliseconds" | "endedAtMilliseconds">, { isSameSession, still, view, awakeSince, now }: Seen): boolean {
+  if (!isSameSession || now - Math.max(run.endedAtMilliseconds, awakeSince) >= longestWorkWait) return true;
   return !mayStillWork(run, view) && isTurnOver({ kind: "open" }, still, now);
 }
 
@@ -35,12 +36,13 @@ export type RemindersOptions = Omit<StillnessOptions, "background"> & {
   readonly store: Pick<ResultStore, "silentRuns" | "endSilence">;
   readonly background: Pick<BackgroundFollower, "isAtRest" | "viewOf">;
   readonly team: string;
+  readonly awakeSince: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly onSettled: () => void;
   readonly onError: (bot: number, error: unknown) => void;
 };
 
-export function followReminders({ store, team, after, onSettled, onError, ...sight }: RemindersOptions): Follower {
+export function followReminders({ store, team, awakeSince, after, onSettled, onError, ...sight }: RemindersOptions): Follower {
   const { sessions, background, now } = sight;
   const stillnessOf = stillnessIn(sight);
   let cancelGrace: (() => void) | null = null;
@@ -54,7 +56,7 @@ export function followReminders({ store, team, after, onSettled, onError, ...sig
       onSettled();
       return false;
     }
-    const seen = { isSameSession: sessions.bot(bot)?.session?.id === session, still, view: background.viewOf(bot, session), now: now() };
+    const seen = { isSameSession: sessions.bot(bot)?.session?.id === session, still, view: background.viewOf(bot, session), awakeSince: awakeSince(), now: now() };
     if (!isTimeToRemind(run, seen)) return false;
     store.endSilence(run, (silent, view) => effectOfSilence(silent, view, team), now());
     onSettled();

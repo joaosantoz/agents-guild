@@ -493,6 +493,12 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     quotes,
     images,
     queue: {
+      laterMarks: (bot, mark, marks) =>
+        all(
+          "select mark.text from mark join delivery on delivery.id = mark.delivery where delivery.bot = ?1 and mark.text <> ?2 and mark.text in (select value from json_each(?3)) and mark.sending_ms >= coalesce((select sending_ms from mark where text = ?2), 0)",
+          bot, mark, JSON.stringify(marks),
+        ).map(({ text }) => String(text)),
+
       sentWith: (bot, marks) =>
         all(
           `select mark.text as mark, mark.kind, mark.command_text, mark.instructions_text, mark.notes_text, mark.cards_text, mark.quote_text, mark.images_text, delivery.id as delivery, delivery.state, delivery.reason, delivery.limit_of, delivery.ended_ms, message.id as message, message.text, message.author, message.author_bot, bot.name, ${shownRoom} as room, ${shownRoomName} as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))`,

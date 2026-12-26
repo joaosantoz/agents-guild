@@ -165,6 +165,14 @@ The figure also shows what the bot does. It looks up while it thinks, looks from
 
 Figures move in the list, above the conversation, above the message field and in the profile. In a room, only the bot that is answering moves. All of them stand still while the cursor is in a terminal, and always if your system asks for less movement.
 
+## Folder of a bot
+
+If you moved or renamed the folder of a bot, give the app the new path. Turn the bot off, open its profile and press `Folder`. The new folder has to exist and be only for this bot. The app doesn't move or copy any file.
+
+Before the change, the page says what happens to the conversation. The bot goes on with it when the app finds it for the new folder. If it isn't found, the old messages leave the page, and you choose another conversation or begin a new one when you turn the bot on. Its cards, rooms, permissions and waiting messages stay, and a Check that you confirmed has to be confirmed again.
+
+When other bots lost their folders in the same place, as after you rename a folder that holds several of them, the page lists them with their new paths and changes the marked ones together. All of them stay off until you turn them on.
+
 ## Model of a bot
 
 In the profile of a bot, `Model` says which model and effort it used in its last answer. Press it to choose others. The bot goes on in the same conversation. A bot can make this change with `guild model` only if it has the permission to change models, which the page has no button to give yet.
@@ -179,10 +187,11 @@ Work in the background ends with the terminal. The page lists it before the chan
 
 ### What a bot can do
 
-Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow four things. Only you can give them, and the page asks you to confirm first.
+Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow five things. Only you can give them, and the page asks you to confirm first.
 
 - `Manage the board`: the bot approves the ideas of other bots and changes any card of the project.
 - `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started, and the profile shows how many it has. After 2 failures in a row, the app tells the bots of the card to ask another bot for help before the next try. A bot that stops to wait for something, such as a review, didn't fail. After 5 of these waits without a finished card, only you can start it.
+- `Record your approvals`: when you approve a card in a message to this bot, or in a room where it is, the bot writes that on the card. The app copies your words, the date and the question before them. The bot can't start a card with an approval that it recorded. See [Approving a card in a message](#approving-a-card-in-a-message).
 - `Turn other bots on and off`: the bot turns the other bots of its project on and off. It can turn one off in the middle of its work, and has to say why. It never turns on a bot that you turned off. The conversation, the profile and the Inbox show who turned a bot off, when and why. In the conversation and the Inbox, `Keep it off` makes the choice yours, and from then on only you turn that bot on.
 - `Organize the team`: the bot changes the job, the class, the color and the category of the bots of its project, its own too, and creates, renames and orders the categories. It also edits, removes and brings back any [note](#notes) of the project, except your decisions. It can't remove a category, a bot or a permission. The profile shows who changed the job, the look or the category and when, and `Undo` brings back what was there before. The changes of the categories themselves are in their dialog. If a bot changes the job while you edit it, your text stays in the dialog, and nothing is saved until you choose.
 
@@ -245,7 +254,7 @@ In a server with a team, the conversation of a bot shows what was said in the la
 
 While a bot with Claude Code works, `Stop` is above the message field. One click stops the turn that the page shows, and the conversation says `You stopped maple.` If the bot was working on a card, the card stops too, and only you start it again. What is in the message box of its terminal stays there, so the next message can wait until you say that the box is empty. With a permission or a question open there is no `Stop`: answer it first.
 
-New text appears within a few seconds. If you are reading above the end, the page doesn't move and shows a `New text below` button.
+New text appears within a few seconds. If you are reading above the end, the page doesn't move and shows a `New text below` button. When the end is more than one screen away, a round button with an arrow goes there.
 
 A message can wait because the message box of the terminal may still have text, such as after a message that isn't confirmed and that you sent again. The first message that waits for this says what to do, in the conversation and in the Inbox: look at the terminal, erase what is there and press `The box is empty`.
 
@@ -327,6 +336,14 @@ To approve a card you have to see the text that you are approving. Save or drop 
 
 What you type and don't save stays while the page is open. A reload loses it.
 
+### Approving a card in a message
+
+A bot with the permission `Record your approvals` can write on a card that you approved it in a message. `Approval` in the card then shows the question, your words, when you wrote them and which bot recorded it. `Open the message` takes you to it, and `Take back` ends the approval.
+
+If the card changed after your message, or if it isn't clear that you wrote about this card, the approval waits until you press `Confirm`. The page doesn't notify you about it.
+
+The app checks who wrote the message and where, not what it means. If a bot recorded a "no" as a yes, take it back on the card.
+
 ## Starting a card
 
 Open a card that has a bot and press `Start`. The bot receives the title, the details, "done when" and the comments, and the card goes to Doing. Start also approves the texts, so if they or the comments changed while the card was open, the page asks you to read them first. A card that is fixed in its place is let go.
@@ -391,7 +408,7 @@ Only you can make a decision. Check `This is a decision` when you write the note
 
 You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. On the page a note can't be edited: remove it and write another.
 
-A bot edits and removes its own notes, and with the permission `Organize the team` any note that isn't a decision. It can also bring back a note that it removed, and with that permission one that another bot removed. The other bots see who edited a note of another author.
+A bot edits and removes its own notes, and with the permission `Organize the team` any note that isn't a decision. It can also bring back a note that it removed, and with that permission one that another bot removed. The other bots see who edited a note of another author. `What changed`, below the notes, shows who edited, removed or brought back each note, when, and the text from before.
 
 A bot receives the notes of its project with its next message, and again when they change. The part with the notes has up to 4,000 characters: decisions go in first, then the newest notes, and it says how many were left out. The notes wait for the message after that when they don't fit beside a long one. A bot can read all of them with `guild note list`.
 
@@ -441,7 +458,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
 | `agents` | command that starts each agent. The app knows Claude Code, Antigravity, Devin and Droid, by the name `claude`, `antigravity`, `devin` or `droid`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code and Antigravity work only in a team, not in "New task", and Droid works in both | required, with at least one |
 | `repositories` | where each repository is on the computer that runs the task, the folder for its worktrees and the branch where a task starts | no repositories |
-| `team` | folder of the database of the team. The server creates it and makes [one copy a day](#going-back-to-a-copy-of-the-team) in it. It refuses a folder that other users can open, and one that they could exchange because they can write in a folder above it. The error has the command that corrects it. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
+| `team` | folder of the database of the team. The server creates it and makes [one copy a day](#going-back-to-a-copy-of-the-team) in it. It refuses a folder that other users can open, and one that they could exchange because they can write in a folder above it. The error has the command that corrects it. Its path has at most 93 bytes. `setup` is the path of [a file with the projects and the bots](#creating-the-same-team-on-another-computer) of the team. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
 
@@ -493,6 +510,34 @@ EOF
 ```
 
 Whoever writes in these files chooses the programs that the app runs. The server doesn't start if another user of the computer can change `config.local.json`, its folder or the folder of any link on the way to it. For `config.json` it starts and warns in the terminal, because a repository cloned with `umask 002` lets the group write in every file. Both messages have the `chmod` that corrects it.
+
+### Creating the same team on another computer
+
+A JSON file can say which projects, categories and bots a team has, so you don't create each one again by hand. On the computer that has the team, open `Team from a file` in the `+` menu and press `Download team.json`. Read the file before you put it in a public repository, because names, descriptions and paths can be personal. A bot whose folder doesn't exist anymore stays out, and the page says so.
+
+On the other computer, put the path of the file in `team.setup` and start the server again. The path begins at the folder of the configuration file that has it, and in `config.local.json` `null` turns off the one of `config.json`:
+
+```json
+{ "team": { "setup": "team.json" } }
+```
+
+`Team from a file` then shows the bots that aren't there yet, each with its folder, agent, model and look. Only what you mark is created. The page can't create a bot whose folder doesn't exist, so make or clone the folders first. Bots enter off and without permissions, and a folder without an `AGENTS.md` gets a first one. For a bot that already exists, the page shows what differs from the file and changes nothing.
+
+[The architecture](docs/architecture.md#the-team-that-a-file-proposes) has the format of the file. It isn't the one that [`npm run import`](#bringing-a-team-from-a-file) reads.
+
+This file doesn't bring back the data of a computer that was erased:
+
+| What is lost | What to keep in another place |
+| --- | --- |
+| Which projects, categories and bots the team has | `team.json`, downloaded again after a change |
+| The configuration | `config.json`. Write `config.local.json` again, because it is only for that computer |
+| `AGENTS.md`, `MEMORY.md` and the other files in the folder of each bot | The folder, in a repository or a copy. A memory can have personal things |
+| Cards, epics, rooms, messages, notes, history, approvals, permissions and the count of tokens | A [copy of the team](#going-back-to-a-copy-of-the-team), `copies/team-DATE.db`. It has every message, so never put it in a shared repository. The permissions don't return with it |
+| Conversations of Claude Code, in `~/.claude/projects` | That folder. Without it, each bot begins a new conversation |
+| Worktrees, and work that wasn't pushed | Push the work |
+| Logins, such as the ones of Claude Code and GitHub | Nothing. Log in again |
+
+The daily copies are on the same disk as the team, so they are lost with it.
 
 ### Keeping the computer awake
 

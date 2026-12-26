@@ -33,7 +33,7 @@ async function waitForPrograms(folder: string): Promise<void> {
 }
 
 async function launch(folder: string, port: number, claudeOptions: readonly string[]) {
-  writeFileSync(`${folder}/config.json`, JSON.stringify({ port, hc: `${folder}/hc`, agents: { claude: [`${folder}/claude`, ...claudeOptions] }, team: { folder: `${folder}/team`, user: "zoe" } }));
+  writeFileSync(`${folder}/config.json`, JSON.stringify({ port, hc: `${folder}/hc`, agents: { claude: [`${folder}/claude`, ...claudeOptions] }, team: { folder: `${folder}/team`, user: "zoe", setup: "team.json" } }));
   const environment = { PATH: process.env.PATH, HOME: `${folder}/home`, FAKE_HC_FOLDER: folder, PROGRAMS_FILE: `${folder}/programs` };
   const options = ["--import", new URL("fakes/children.ts", import.meta.url).href, fileURLToPath(new URL("../server/main.ts", import.meta.url)), `${folder}/config.json`];
   const child = spawn(process.execPath, options, { env: environment, stdio: ["ignore", "pipe", "pipe"] });
@@ -78,9 +78,9 @@ export function teamOf(page: Page, folder: string, url: string) {
     const text = await response.text();
     return text ? JSON.parse(text) : null;
   };
-  const offBot = async (project: number, name: string): Promise<number> => {
-    mkdirSync(`${folder}/${name}`, { recursive: true });
-    return (await post("team/bots", { project, name, agent: "claude", folder: `${folder}/${name}`, description: "", reusesFolder: false })).id;
+  const offBot = async (project: number, name: string, own = `${folder}/${name}`): Promise<number> => {
+    mkdirSync(own, { recursive: true });
+    return (await post("team/bots", { project, name, agent: "claude", folder: own, description: "", reusesFolder: false })).id;
   };
   return {
     folder,
@@ -93,6 +93,7 @@ export function teamOf(page: Page, folder: string, url: string) {
     },
     offBot,
     letOrganize: (project: number, bot: number) => post(`board/bots/${bot}/organizer`, { project, isOrganizer: true }),
+    letRecord: (project: number, bot: number) => post(`board/bots/${bot}/recorder`, { project, isRecorder: true }),
     category: async (project: number, version: number, name: string): Promise<number> => (await post(`team/projects/${project}/categories`, { version, name })).id,
     removeCategory: (category: number, version: number) => post(`team/categories/${category}/remove`, { version }),
     chooseCategory: (bot: number, version: number, category: number | null) => post(`team/bots/${bot}/category`, { version, category }),
@@ -114,7 +115,8 @@ export function teamOf(page: Page, folder: string, url: string) {
     turnOff: (bot: number) => post(`team/bots/${bot}/stop`),
     card: (project: number, title: string, bot: number | null = null) => post(`board/${project}/cards`, { id: randomUUID(), title, details: "", doneWhen: "", priority: null, cardKind: null, bot }),
     comment: (project: number, card: number, text: string) => post(`board/${project}/cards/${card}/comment`, { id: randomUUID(), text }),
-    writeDetails: (project: number, card: number, details: string) => post(`board/${project}/cards/${card}/edit`, { version: 1, details }),
+    approve: (project: number, card: number, version: number) => post(`board/${project}/cards/${card}/approve`, { version }),
+    writeDetails: (project: number, card: number, details: string, version = 1) => post(`board/${project}/cards/${card}/edit`, { version, details }),
     removeCard: (project: number, card: number, version: number) => post(`board/${project}/cards/${card}/remove`, { version }),
     // A card whose Check failed and needs the user. The run is written in the database, because no bot of these tests gives a result.
     failedCheck: async (project: number, bot: number, title: string, output: string): Promise<void> => {
@@ -170,7 +172,14 @@ export function teamOf(page: Page, folder: string, url: string) {
       writeFileSync(`${folder}/home/.claude.json`, JSON.stringify({ oauthAccount: { accountUuid: "made-up" }, cachedUsageUtilization: saved }));
     },
     // A result is given with the command of the team, as the stop of another bot, and "waitsFor" is a file that lets the turn go on.
-    willAnswer: (bot: string, ...answers: readonly (string | { readonly organizes: readonly string[]; readonly waitsFor?: string } | { readonly describes: string; readonly version: number; readonly text: string; readonly waitsFor?: string } | { readonly dresses: string; readonly version: number; readonly class: string; readonly waitsFor?: string } | { readonly turnsOff: string; readonly reason: string; readonly waitsFor?: string } | { readonly writesTo: string; readonly text: string; readonly waitsFor?: string } | { readonly result: "done" | "not-finished" | "needs-user"; readonly text: string; readonly waitsFor?: string })[]) => appendFileSync(`${folder}/answers-${bot}`, answers.map((answer) => `${JSON.stringify(answer)}\n`).join("")),
+    willAnswer: (bot: string, ...answers: readonly (string | { readonly boards: readonly string[]; readonly waitsFor?: string } | { readonly organizes: readonly string[]; readonly waitsFor?: string } | { readonly describes: string; readonly version: number; readonly text: string; readonly waitsFor?: string } | { readonly dresses: string; readonly version: number; readonly class: string; readonly waitsFor?: string } | { readonly turnsOff: string; readonly reason: string; readonly waitsFor?: string } | { readonly writesTo: string; readonly text: string; readonly waitsFor?: string } | { readonly result: "done" | "not-finished" | "needs-user"; readonly text: string; readonly waitsFor?: string })[]) => appendFileSync(`${folder}/answers-${bot}`, answers.map((answer) => `${JSON.stringify(answer)}\n`).join("")),
+    // How many messages arrived at the bots, and how many already have their answer saved.
+    delivered: (): { readonly arrived: number; readonly ended: number } => {
+      const database = new DatabaseSync(`${folder}/team/team.db`, { readOnly: true });
+      const { arrived, ended } = database.prepare("select count(arrived_ms) as arrived, count(ended_ms) as ended from delivery").get() ?? {};
+      database.close();
+      return { arrived: Number(arrived), ended: Number(ended) };
+    },
     goOn: (file: string) => writeFileSync(`${folder}/${file}`, ""),
     received: (bot: string): readonly string[] => (existsSync(`${folder}/received-${bot}`) ? readFileSync(`${folder}/received-${bot}`, "utf8") : "").split("\n").filter(Boolean).map((line) => JSON.parse(line)),
   };

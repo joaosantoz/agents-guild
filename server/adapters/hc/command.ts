@@ -1,5 +1,5 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import type { Readable } from "node:stream";
+import { type ChildProcess, spawn, type SpawnOptions } from "node:child_process";
+import { Readable } from "node:stream";
 import { TerminalsError } from "../../core/ports/terminals.ts";
 import { fieldsOf, textOf } from "./fields.ts";
 
@@ -39,19 +39,27 @@ function reportedKind(errorOutput: string): HcErrorKind {
 
 const mostOutput = 64 * 1024 * 1024;
 
+export type StartedHc = { readonly child: ChildProcess; readonly output: Readable; readonly errorOutput: Readable };
+
+// The only place that starts hc. Without a free descriptor, Node gives a child without its streams and tells it in "error": here the streams are then empty, and that event always has a listener, because without one it stops the server.
+export function startHc({ command, environment }: HcOptions, words: readonly string[], errors: "pipe" | "ignore", options: Pick<SpawnOptions, "detached" | "killSignal" | "signal"> = {}): StartedHc {
+  const child: ChildProcess = spawn(command, words, { ...options, env: environment, stdio: ["ignore", "pipe", errors] });
+  child.on("error", () => undefined);
+  return { child, output: child.stdout ?? Readable.from([]), errorOutput: child.stderr ?? Readable.from([]) };
+}
+
 // Each command has a group of its own, so Ctrl+C in the terminal of the server doesn't cut a send.
-export function runHc({ command, environment }: HcOptions, options: readonly string[], timeoutMilliseconds: number, signal?: AbortSignal): Promise<unknown> {
+export function runHc(options: HcOptions, words: readonly string[], timeoutMilliseconds: number, signal?: AbortSignal): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const child: ChildProcess = spawn(command, options, { env: environment, detached: true, stdio: ["ignore", "pipe", "pipe"], killSignal: "SIGKILL", ...(signal && { signal }) });
-    const { stdout, stderr } = child;
+    const { child, output: stdout, errorOutput: stderr } = startHc(options, words, "pipe", { detached: true, killSignal: "SIGKILL", ...(signal && { signal }) });
     const timer = setTimeout(() => end("timeout"), timeoutMilliseconds);
     let endedFor: "timeout" | "unknown" | null = null;
     const output: string[] = [];
     const errors: string[] = [];
     const close = () => {
       clearTimeout(timer);
-      stdout?.destroy();
-      stderr?.destroy();
+      stdout.destroy();
+      stderr.destroy();
     };
     const end = (reason: "timeout" | "unknown") => {
       endedFor ??= reason;
@@ -62,8 +70,6 @@ export function runHc({ command, environment }: HcOptions, options: readonly str
       close();
       reject(new HcError(child.pid === undefined ? "not_started" : reportedKind(errors.join(""))));
     });
-    // Without a free descriptor, Node gives a child without its streams.
-    if (!stdout || !stderr) return;
     const read = (stream: Readable, parts: string[]) => {
       let size = 0;
       stream.setEncoding("utf8").on("data", (part: string) => {
