@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
-import type { BotView, CategoryView, ProjectCategoriesView } from "../../contract/team.ts";
+import type { BotView, CategoryChangeView, CategoryView, ProjectCategoriesView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import Icon from "../Icon.vue";
 import BotPicture from "../list/BotPicture.vue";
 import { moved, noCategory } from "./groups.ts";
 import { countText, goneText, noConnection, removalText } from "./text.ts";
 import { useCategories } from "./useCategories.ts";
+import ChangeLine from "../team/ChangeLine.vue";
+import { changeOfCategories } from "../team/changes.ts";
 import { closeAtOnce } from "../team/close-at-once.ts";
 
-const { view, project, bots, isFromBot, isConnected, ask } = defineProps<{ readonly view: ProjectCategoriesView; readonly project: string; readonly bots: readonly BotView[]; readonly isFromBot: boolean; readonly isConnected: boolean; readonly ask: Ask }>();
+const { view, changes, now, project, bots, isFromBot, isConnected, ask } = defineProps<{ readonly view: ProjectCategoriesView; readonly changes: readonly CategoryChangeView[]; readonly now: number; readonly project: string; readonly bots: readonly BotView[]; readonly isFromBot: boolean; readonly isConnected: boolean; readonly ask: Ask }>();
 const emit = defineEmits<{ close: [] }>();
 
 const dialog = useTemplateRef("dialog");
 const model = useCategories(ask, () => view);
+const change = computed(() => changeOfCategories(changes, view.project, now));
+const field = useTemplateRef("field");
 const added = ref("");
 const status = ref("");
 // The line that is being renamed or removed.
@@ -123,6 +127,7 @@ async function choose(bot: number, event: Event): Promise<void> {
   <dialog ref="dialog" class="categoriesDialog" aria-labelledby="categories-title" @cancel.prevent="closeAtOnce(dialog)" @close="emit('close')">
     <h2 id="categories-title">Categories of {{ project }}</h2>
     <p class="details">They only group the bots in the list. Nothing changes in the work of a bot.</p>
+    <ChangeLine :change="change" of="the categories" :problem="problemAt('undo')" :is-locked="isLocked" :undo="model.undo" :next="() => field" />
     <ul v-if="view.categories.length" class="categories">
       <li v-for="(category, at) in view.categories" :key="category.id">
         <form v-if="open?.id === category.id && open.kind === 'rename'" class="renameCategory" @submit.prevent="rename(category)" @keydown.esc.prevent.stop="goBack(category.id)">
@@ -146,7 +151,7 @@ async function choose(bot: number, event: Event): Promise<void> {
       </li>
     </ul>
     <form class="newCategory" @submit.prevent="add">
-      <input v-model="added" data-focus="new" maxlength="40" aria-label="Name of a new category" placeholder="New category" :aria-invalid="problemAt('new') ? true : undefined" :disabled="isLocked" spellcheck="false" />
+      <input ref="field" v-model="added" data-focus="new" maxlength="40" aria-label="Name of a new category" placeholder="New category" :aria-invalid="problemAt('new') ? true : undefined" :disabled="isLocked" spellcheck="false" />
       <button type="submit" :disabled="isLocked">Add</button>
     </form>
     <p v-if="problemAt('new')" class="problem" role="alert">{{ problemAt("new") }}</p>

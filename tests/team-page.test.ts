@@ -164,8 +164,9 @@ test("only what changed in the details is sent, and a refused name leaves the de
   ];
   for (const { after, answers, paths } of cases) {
     const { ask, asked } = server(...answers);
-    await saveDetails(ask, 1, before, after);
+    await saveDetails(ask, 1, before, after, 6);
     assert.deepEqual(asked.map((item) => (item as readonly unknown[])[0]), paths);
+    for (const [path, body] of asked as readonly (readonly [string, unknown])[]) if (path.endsWith("/describe")) assert.deepEqual(body, { description: "writes", version: 6 });
   }
 });
 

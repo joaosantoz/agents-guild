@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import type { BotView, ProjectCategoriesView } from "../../contract/team.ts";
+import { computed, ref, shallowRef, useTemplateRef } from "vue";
+import type { BotView, CategoryChangeView, ProjectCategoriesView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
 import { drawings } from "../bots/drawings.ts";
@@ -16,14 +16,17 @@ import { shownWork } from "./background.ts";
 import { stoppedByOf, turnedOffAt } from "./bot-orders.ts";
 import BotOrders from "./BotOrders.vue";
 import BoardPermissions from "./BoardPermissions.vue";
+import ChangeLine from "./ChangeLine.vue";
+import { jobChange, lookChange } from "./changes.ts";
 import CommandRow from "./CommandRow.vue";
 import DetailsDialog from "./DetailsDialog.vue";
 import ModelRow from "./model/ModelRow.vue";
-import { changeBot } from "./requests.ts";
+import { changeBot, undoChange } from "./requests.ts";
 import { canRemove, canTurnOff, canTurnOn } from "./text.ts";
+import { createUndo } from "./undo.ts";
 import WorkList from "./WorkList.vue";
 
-const { bot, bots, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly project: string; readonly categories: ProjectCategoriesView | null; readonly mark: string | null; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
+const { bot, bots, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly project: string; readonly categories: ProjectCategoriesView | null; readonly categoryChanges: readonly CategoryChangeView[]; readonly mark: string | null; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
 
 const emit = defineEmits<{ choose: []; categories: [] }>();
 
@@ -31,6 +34,13 @@ const { isSending, refusalOf, send, show, askToRemove } = useTeamActions();
 const looks = useLooks();
 const look = useLook(() => bot.id);
 const isEditing = ref(false);
+const edit = useTemplateRef("edit");
+const change = computed(() => bot.descriptionChange && jobChange(bot.descriptionChange, bot.id, now));
+const undoOf = (lookAt: string, version: () => number) => createUndo({ send: (id, from) => undoChange(ask, id, from), version, lookAt, wait: (milliseconds) => new Promise((resolve) => void setTimeout(resolve, milliseconds)), cell: shallowRef });
+const undoing = undoOf("the text", () => bot.descriptionVersion);
+const top = useTemplateRef("top");
+const changedLook = computed(() => bot.lookChange && lookChange(bot.lookChange, bot.id, now));
+const undoingLook = undoOf("the bot", () => bot.look.version);
 const stoppedBy = computed(() => stoppedByOf(bot));
 const work = computed(() => shownWork(bot, areAgentsLive, now));
 const isWithoutWork = computed(() => areAgentsLive && bot.state.kind !== "off" && bot.background.kind === "known" && !bot.background.total);
@@ -52,7 +62,7 @@ async function turnOn(): Promise<void> {
 </script>
 
 <template>
-  <div class="big">
+  <div ref="top" class="big">
     <BotPicture :bot="bot.id" :size="104" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" is-live />
     <h2>{{ bot.name }}</h2>
     <p class="details">{{ drawings[look.class].name }} · {{ drawings[look.class].work }}</p>
@@ -60,9 +70,10 @@ async function turnOn(): Promise<void> {
     <LookChoice :bot="bot.id" :look="look" :is-locked="!isConnected" @choose="(choice) => looks?.choose(bot.id, choice)">
       <p v-if="looks?.failedOf(bot.id)" class="problem" role="alert">Not saved. <button type="button" class="link" :disabled="!isConnected" @click="looks.tryAgain(bot.id)">Try again</button>.</p>
     </LookChoice>
+    <ChangeLine :change="changedLook" :of="`the look of ${bot.name}`" :problem="undoingLook.problem.value" :is-locked="!isConnected || undoingLook.isSlow.value" :undo="undoingLook.undo" :next="() => top?.querySelector('summary')" />
   </div>
   <div class="actions">
-    <button type="button" class="small" :aria-label="`Edit ${bot.name}`" @click="isEditing = true">Edit…</button>
+    <button ref="edit" type="button" class="small" :aria-label="`Edit ${bot.name}`" @click="isEditing = true">Edit…</button>
     <button v-if="canTurnOn(bot) && !isChangingModel && !choose && !old.isSending.value && !isReadingFolder" type="button" class="small" :disabled="isSending" :aria-label="`Turn on ${bot.name}`" @click="turnOn">Turn on</button>
     <button v-if="choose && !isChangingModel" type="button" class="small" @click="emit('choose')">{{ choose }}</button>
     <button v-if="canTurnOff(bot) && !isChangingModel" type="button" class="small" :disabled="isSending" :aria-label="`Turn off ${bot.name}`" @click="show({ kind: 'turnOff', bot })">Turn off…</button>
@@ -75,6 +86,7 @@ async function turnOn(): Promise<void> {
     <h3>Job</h3>
     <p class="part">{{ bot.description }}</p>
   </template>
+  <ChangeLine :change="change" :of="`the job of ${bot.name}`" :problem="undoing.problem.value" :is-locked="!isConnected || undoing.isSlow.value" :undo="undoing.undo" :next="() => edit" />
   <template v-if="!isWithoutWork">
     <h3 id="work-of-bot" tabindex="-1">In the background</h3>
     <p v-if="work.kind === 'text'" class="part">{{ work.text }}</p>
@@ -93,7 +105,7 @@ async function turnOn(): Promise<void> {
   </dl>
   <template v-if="categories">
     <h3>In the list</h3>
-    <CategoryRow :bot="bot" :view="categories" :is-connected="isConnected" :ask="ask" @change="emit('categories')" />
+    <CategoryRow :bot="bot" :view="categories" :changes="categoryChanges" :now="now" :is-connected="isConnected" :ask="ask" @change="emit('categories')" />
   </template>
   <BoardPermissions :bot="bot" :bots="bots" :project="project" :mark="mark" :is-connected="isConnected" :now="now" :ask="ask" />
   <BotOrders :bot="bot" :is-connected="isConnected" :now="now" :ask="ask" />

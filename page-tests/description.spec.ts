@@ -17,8 +17,17 @@ test("a bot changes a description without a reload, and what the user writes in 
   const profile = page.getByRole("complementary", { name: "Profile of walter", includeHidden: true });
   await expect(profile).toContainText("Written by a bot");
   await expect(text).toHaveValue("Written by the user");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit walter" });
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("maple changed this text while you were writing. Yours isn't saved yet.");
+  await expect(dialog).toContainText("Now it says:Written by a bot");
+  await expect(text).toHaveValue("Written by the user");
+  await expect(text).toBeFocused();
+  await expect(profile).toContainText("Written by a bot");
+  await dialog.getByRole("button", { name: "Save mine" }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(profile).toContainText("Written by the user");
+  await expect(profile.getByText("Changed by maple")).toHaveCount(0);
 });
 
 test("a bot changes the class of another without a reload, and the color that the user chose stays", async ({ page, team }) => {

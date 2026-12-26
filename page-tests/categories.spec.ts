@@ -39,7 +39,7 @@ test("the user makes, orders, renames and removes categories by the keyboard", a
 
   await dialog(page).getByRole("button", { name: "Move Pages up" }).focus();
   await page.keyboard.press("Enter");
-  await expect(dialog(page).getByRole("status")).toHaveText("Pages is now 1 of 2.");
+  await expect(dialog(page).getByRole("status").filter({ hasText: "Pages is now 1 of 2." })).toHaveCount(1);
   await expect(dialog(page).getByRole("button", { name: "Move Pages down" })).toBeFocused();
 
   await dialog(page).getByLabel("maple").selectOption("Pages");

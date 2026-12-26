@@ -1,6 +1,6 @@
 import type { EmptyBoxRequest, ReleasePairRequest, SendAgainRequest } from "../../contract/queue.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
-import type { BotLookAnswer, BotLookRequest, BotOrdersAnswer, CreatedAnswer, KeepOffRequest, LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest } from "../../contract/team.ts";
+import type { BotLookAnswer, BotLookRequest, BotOrdersAnswer, CreatedAnswer, DescribeBotRequest, KeepOffRequest, LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest, UndoChangeRequest } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 
 export type Refusal = { readonly code: string; readonly message: string; readonly address: string | null; readonly order?: number; readonly isOfKeepOff?: true };
@@ -73,8 +73,10 @@ export const sayBoxIsEmpty = (ask: Ask, bot: number, { address, createdAtMillise
 
 export type BotDetails = { readonly name: string; readonly description: string };
 
-export async function saveDetails(ask: Ask, id: number, before: BotDetails, after: BotDetails): Promise<Sent<null>> {
+export async function saveDetails(ask: Ask, id: number, before: BotDetails, after: BotDetails, version: number): Promise<Sent<null>> {
   const renamed: Sent<null> = after.name === before.name ? { kind: "done", answer: null } : await post(ask, `bots/${id}/rename`, { name: after.name }, nothing);
   if (renamed.kind === "refused" || after.description === before.description) return renamed;
-  return post(ask, `bots/${id}/describe`, { description: after.description }, nothing);
+  return post(ask, `bots/${id}/describe`, { description: after.description, version } satisfies DescribeBotRequest, nothing);
 }
+
+export const undoChange = (ask: Ask, change: number, version: number): Promise<Sent<null>> => post(ask, `changes/${change}/undo`, { version } satisfies UndoChangeRequest, nothing);
