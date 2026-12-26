@@ -1,0 +1,178 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { createDroid, createDroidBot, hasEmptyBox } from "../server/adapters/droid/agent.ts";
+import { createStartQuestions, followStartQuestions } from "../server/core/team/start-questions.ts";
+import { isOnlyOfTeam, isTeamKind } from "../server/main.ts";
+import { complete, deliveringWorld, interrupted } from "./delivering-world.ts";
+
+const second = 1000;
+const [top, bottom] = [`╭${"─".repeat(60)}╮`, `╰${"─".repeat(60)}╯`];
+const below = `? for help${" ".repeat(40)}GHOSTTY ᗣ`;
+const boxWith = (rows: readonly string[], ...after: readonly string[]) => [" Auto (Med) · allow reversible commands   Example model", top, ...rows.map((row) => `│ ${row.padEnd(58)} │`), bottom, ...after].join("\n");
+const empty = boxWith([">"], below);
+const modelMenu = [top, "│ > Example model".padEnd(61) + "│", bottom, "  Type search   ↑↓ focus list   Enter select   Tab switch   Esc cancel"].join("\n");
+const permission = ["  Execute echo example", "  > Yes, allow", "    No, cancel"].join("\n");
+const trust = ["Trust this folder?", "/work/ant", "> 1. Trust this folder", "  2. Exit without trusting"].join("\n");
+const login = ["Please login with your Factory account to continue.", "> Login", "  Exit"].join("\n");
+
+type World = Awaited<ReturnType<typeof deliveringWorld>>;
+
+async function droidWorld(context: TestContext, screen = empty): Promise<World> {
+  // The made-up terminals of the tests run "claude".
+  const world = await deliveringWorld(context, ["ant"], undefined, createDroidBot(["claude"]));
+  world.terminals.screens.set(world.terminalOf(1), screen);
+  return world;
+}
+
+const stateIn = (world: World) => world.sessions().stateOf(1, world.shown()[0] ?? null)?.kind;
+
+test("only the empty box of Droid at the end of the screen can receive a message", () => {
+  const hint = `> Try "Fix all lint warnings"`;
+  const free = [empty, boxWith([">"]), boxWith([">"], `[⏱ 1m 2s] ${below}`), boxWith([hint], below), boxWith([`> Try "Implement a REST`, `endpoint for user data"`], below), `${boxWith(["> an old draft"], below)}\n${empty}`];
+  const held = ["", permission, modelMenu, trust, login, ">", boxWith(["> draft"], below), boxWith([">", "second line"], below), boxWith([">", ""], below), boxWith([`> Try "Fix all lint errors"`], below), boxWith([`${hint} now`], below), boxWith(["> Enter to steer · Ctrl+Enter to queue"], below), boxWith(["!"], below), boxWith([">"], "  /account   Open the account"), `${empty}\n${permission}`];
+  assert.deepEqual([free.map(hasEmptyBox), held.map(hasEmptyBox)], [free.map(() => true), held.map(() => false)]);
+});
+
+test("a bot begins without an id, and goes on with the one that Droid made", () => {
+  const [bot, own] = [createDroidBot(["droid"]), createDroidBot(["droid", "--append-system-prompt-file", "/work/text"])];
+  assert.deepEqual([bot.takesText, bot.beginCommand("ours", null, "a text"), bot.resumeCommand("one", null, "a text")], [true, ["droid", "--append-system-prompt=a text"], ["droid", "--append-system-prompt=a text", "--resume", "one"]]);
+  assert.deepEqual([own.takesText, own.beginCommand("ours", null, "a text")], [false, ["droid", "--append-system-prompt-file", "/work/text"]]);
+  assert.ok(bot.beginCommand("ours").length > 1);
+});
+
+test("Droid is in a team and in a new task, and the look at its box is only of the team", () => {
+  assert.deepEqual(["droid", "claude", "agy", "devin"].map((kind) => [isTeamKind(kind), isOnlyOfTeam(kind)]), [[true, false], [true, true], [true, true], [false, false]]);
+  assert.equal(createDroid(["droid"]).hasOpenMenu, undefined);
+});
+
+test("a message goes once to an empty box, and the next one waits for the end of the turn", async (context) => {
+  const world = await droidWorld(context);
+  world.fromUser("one", 1);
+  world.fromUser("two", 1);
+  await world.look(1);
+  assert.deepEqual([world.terminals.sent.length, world.states()], [1, ["sending", "waiting"]]);
+  world.receives(1);
+  await world.look(1);
+  await world.advance(60 * second);
+  assert.equal(world.terminals.sent.length, 1);
+  world.tell(1, { kind: "reply", text: "Done" }, complete);
+  world.status(1, "done");
+  await world.look(1);
+  await world.advance(5 * second);
+  assert.deepEqual([world.terminals.sent.length, world.states()], [2, ["finished", "sending"]]);
+});
+
+for (const [name, screen] of [["a menu", modelMenu], ["a text in the box", boxWith(["> draft"], below)], ["a permission", permission]] as const) {
+  test(`with ${name}, nothing is typed also when hc says "done", and the page says why`, async (context) => {
+    const world = await droidWorld(context, screen);
+    world.status(1, "done");
+    world.fromUser("hello", 1);
+    await world.look(1);
+    await world.advance(60 * second);
+    assert.deepEqual([world.terminals.sent, world.states(), stateIn(world)], [[], ["waiting"], "asking"]);
+    assert.equal(world.queue().whyWaits(1).get("ant")?.kind, "boxMayHaveText");
+    world.terminals.screens.set(world.terminalOf(1), empty);
+    await world.advance(6 * second);
+    assert.deepEqual([world.terminals.sent.length, world.states()], [1, ["sending"]]);
+  });
+}
+
+test("a permission that hc knows holds the message too", async (context) => {
+  const world = await droidWorld(context);
+  world.status(1, "blocked");
+  world.fromUser("hello", 1);
+  await world.look(1);
+  await world.advance(60 * second);
+  assert.deepEqual([world.terminals.sent, world.queue().whyWaits(1).get("ant")?.kind], [[], "questionOpen"]);
+});
+
+test("after a Stop the next message waits, and it isn't joined to the text that came back to the box", async (context) => {
+  const world = await droidWorld(context);
+  world.fromUser("one", 1);
+  await world.look(1);
+  world.receives(1);
+  await world.look(1);
+  world.fromUser("two", 1);
+  world.boxes.of = () => ({ wasStopped: true, hasTypedText: false, uses: 1 });
+  world.terminals.screens.set(world.terminalOf(1), boxWith(["> came back"], below));
+  world.tell(1, interrupted);
+  world.status(1, "idle");
+  await world.look(1);
+  await world.advance(60 * second);
+  assert.deepEqual([world.terminals.sent.length, world.states()], [1, ["interrupted", "waiting"]]);
+  // The user says that the box is empty, and it isn't.
+  world.boxes.of = () => ({ wasStopped: false, hasTypedText: false, uses: 1 });
+  world.team().queue.emptyBox(1);
+  await world.look(1);
+  await world.advance(60 * second);
+  assert.equal(world.terminals.sent.length, 1);
+  world.terminals.screens.set(world.terminalOf(1), empty);
+  await world.advance(6 * second);
+  assert.deepEqual([world.terminals.sent.length, world.states()], [2, ["interrupted", "sending"]]);
+});
+
+test("a restart between the message and the id sends nothing twice, and the bot goes on in the conversation of Droid", async (context) => {
+  const world = await droidWorld(context);
+  const { find } = world.conversations;
+  world.conversations.find = async (...asked) => {
+    const found = await find(...asked);
+    return found && { ...found, conversation: "made by droid" };
+  };
+  world.fromUser("hello", 1);
+  await world.look(1);
+  await world.stop();
+  await world.start();
+  await world.advance(second);
+  world.receives(1);
+  await world.lookAtAll();
+  await world.advance(30 * second);
+  assert.deepEqual([world.terminals.sent.length, world.states()], [1, ["arrived"]]);
+  world.terminals.finish(world.terminalOf(1), { reason: "serverDied", exitCode: null });
+  await world.sessions().look(1);
+  assert.deepEqual(world.terminals.opened.map(({ command }) => command), [["claude", "--append-system-prompt=", "--resume", "made by droid"]]);
+});
+
+async function opening(context: TestContext, screen: string) {
+  const world = await droidWorld(context, screen);
+  const { startQuestion } = createDroidBot(["claude"]);
+  const program = { agent: createDroidBot(["claude"]), conversations: world.conversations };
+  const startQuestions = createStartQuestions();
+  const address = world.terminalOf(1);
+  world.terminals.change(address, { status: null, turn: 0 });
+  let changes = 0;
+  const follower = followStartQuestions({ startQuestions, sessions: world.team().sessions, programs: new Map([["claude", program]]), terminals: world.terminals, listed: () => world.terminals.live(), after: world.after, onChange: () => void (changes += 1), onError: () => assert.fail() });
+  context.after(follower.stop);
+  follower.start();
+  await world.settle();
+  const seen = () => world.sessions().stateOf(1, startQuestions.shownIn(world.terminals.live())[0] ?? null);
+  return { world, address, seen, startQuestion, changes: () => changes };
+}
+
+for (const [question, screen] of [["folderTrust", trust], ["login", login]] as const) {
+  test(`the bot waits for the user while Droid asks at the start: ${question}`, async (context) => {
+    const { world, address, seen, changes } = await opening(context, screen);
+    world.fromUser("hello", 1);
+    await world.look(1);
+    await world.advance(120 * second);
+    assert.deepEqual([seen(), changes(), world.terminals.sent], [{ kind: "asking", question }, 1, []]);
+    world.terminals.screens.set(address, empty);
+    world.status(1, "idle");
+    await world.look(1);
+    await world.advance(6 * second);
+    assert.deepEqual([seen(), world.terminals.sent.length], [{ kind: "ready" }, 1]);
+    const { screensRead } = world.terminals;
+    await world.advance(60 * second);
+    assert.equal(world.terminals.screensRead, screensRead);
+  });
+}
+
+test("a start without a question, or with a new terminal, says nothing of an old one", async (context) => {
+  const { world, address, seen } = await opening(context, "Example of a start");
+  assert.deepEqual(seen(), { kind: "starting" });
+  world.terminals.screens.set(address, trust);
+  await world.advance(5 * second);
+  assert.equal(seen()?.kind, "asking");
+  world.terminals.screens.set(address, "Example of a start");
+  await world.advance(5 * second);
+  assert.equal(seen()?.kind, "starting");
+});

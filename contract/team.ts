@@ -23,7 +23,9 @@ export type BotOrdersAnswer = { readonly orders: readonly { readonly id: number;
 export type BotState =
   // `stoppedBy` comes only with "stopped by a bot".
   | { readonly kind: "off"; readonly reason: "stopped by a bot" | "terminal closed" | "opened too often" | "not opened after a limit" | "conversation not opened" | "conversation not chosen" | null; readonly stoppedBy?: StoppedBy }
-  | { readonly kind: "removing" | "turningOff" | "waiting" | "opening" | "starting" | "notStarted" | "asking" | "ready" }
+  | { readonly kind: "removing" | "turningOff" | "waiting" | "opening" | "starting" | "notStarted" | "ready" }
+  // `question` is one that the agent asks before it begins.
+  | { readonly kind: "asking"; readonly question?: "folderTrust" | "login" }
   | { readonly kind: "stuck"; readonly problem: BotProblem };
 
 export type BackgroundWorkView = { readonly kind: "command" | "subagent"; readonly name: string | null; readonly startedAtMilliseconds: number };

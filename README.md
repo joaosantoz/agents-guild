@@ -76,6 +76,17 @@ A bot can also use the Antigravity CLI. Add its command to `agents`, such as `"a
 
 The page doesn't know the model, the tokens, the limits or the work in the background of this agent, and permissions are answered only in its terminal. A conversation that began outside the app can't be chosen.
 
+## Droid in a team
+
+A bot can use Droid with the same `"droid": ["droid"]` in `agents` that "New task" uses. Choose `droid` in the form of a new bot. The app was tested with Droid 1.41.0.
+
+- Droid asks for a login when it has none, and asks if you trust a folder that it doesn't know. The bot then shows "Needs you" and the question. Answer in its terminal, because the app never answers for you.
+- Droid makes the id of a conversation at the first message. If the bot turns off before the app sent it one, it begins a new conversation the next time, and what you typed in the terminal stays only in the old one.
+- Before each message, the app reads the screen and types only if the message box is empty. With an open menu, a permission, a text in the box or a screen that the app doesn't know, the message waits and the page says why. A new version of Droid can change that screen. If you type in the terminal between that look and the message, both texts can go out together.
+- After a Stop, the next message waits until you say that the box is empty. The app doesn't erase what is there.
+
+You answer permissions in the terminal. The page doesn't show the tokens, the limits or the work in the background of this agent, can't choose its model and can't send it images. A conversation that began outside the app can't be chosen.
+
 ## Bringing a team from a file
 
 A team that exists in another place can enter the app from one JSON file. [The architecture](docs/architecture.md#the-file-of-a-team) has the format. The app has no program that writes this file from another app.
@@ -417,7 +428,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `allowedOrigins` | addresses from which the page may be opened, without a path | `http://127.0.0.1:` and the port |
 | `hc` | command or path of `hc` | `hc` |
 | `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
-| `agents` | command that starts each agent. The app knows Claude Code, Antigravity, Devin and Droid, by the name `claude`, `antigravity`, `devin` or `droid`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code and Antigravity work only in a team, not in "New task" | required, with at least one |
+| `agents` | command that starts each agent. The app knows Claude Code, Antigravity, Devin and Droid, by the name `claude`, `antigravity`, `devin` or `droid`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code and Antigravity work only in a team, not in "New task", and Droid works in both | required, with at least one |
 | `repositories` | where each repository is on the computer that runs the task, the folder for its worktrees and the branch where a task starts | no repositories |
 | `team` | folder of the database of the team. The server creates it and makes [one copy a day](#going-back-to-a-copy-of-the-team) in it. It refuses a folder that other users can open, and one that they could exchange because they can write in a folder above it. The error has the command that corrects it. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
 

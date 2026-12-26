@@ -51,6 +51,7 @@ test("a question wins over everything, with its text and since when it waits", (
   assert.deepEqual(parts(row(turn, { lines: lines(asks) })), ["@zoe red or white?", "asks", "4 min", null]);
   assert.deepEqual(parts(row({ state: { kind: "asking" } }, { lines: lines(open), agent: agent("needsYou", { message: "May I run npm test?" }) })), ["May I run npm test?", "asks", "4 min", null]);
   assert.deepEqual(parts(row({ state: { kind: "asking" } }, { lines: lines(open) })), ["Answer in its terminal.", "asks", "4 min", null]);
+  assert.deepEqual(parts(row({ state: { kind: "asking", question: "folderTrust" } }, { lines: lines(open) })), ["It asks if you trust its folder. Answer in its terminal.", "asks", "4 min", null]);
   assert.deepEqual(parts(row({}, { agent: agent("needsYou") })), ["Answer in its terminal.", "asks", "12 min", null]);
   assert.equal(row({}, { lines: lines(asks) }).isStrong, true);
 });

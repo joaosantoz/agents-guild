@@ -38,7 +38,7 @@ flowchart LR
 | Address | `t4` | `example/t4` |
 | Terminal, messages and Stop | yes | yes, while `hc` is connected to it |
 | New task | yes, without a `coder` section | only in a workspace of Coder |
-| Can be a bot of the team | yes, with Claude Code or Antigravity | no |
+| Can be a bot of the team | yes, with Claude Code, Antigravity or Droid | no |
 
 Agents go on while the computer that they are on is awake. The queue, the rooms and the board stop when the computer of the server sleeps. On macOS, the server [keeps it awake](#keeping-the-computer-awake) while the team works.
 
@@ -110,7 +110,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Port | What the core asks of it | Adapter |
 | --- | --- | --- |
 | Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, close, how a terminal ended, attach, read the screen, type a message, interrupt, run a command on a machine | `hc` |
-| Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `claude` and `antigravity` for the team, `devin`, `droid` |
+| Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `claude`, `antigravity` and `droid` for the team, `devin`, `droid` |
 | Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `antigravity`, `devin`, `droid` |
 | Old conversations | the conversations that began in a folder, with their last message, and which program has one of them open. It is optional: a bot of an agent without it always begins a new one | `claude` |
 | Background | the end of a conversation before its session opens, which work began and ended since a position, and the conversations created after a time. It is optional: an agent without it is shown as not known | `claude` |
@@ -133,6 +133,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
 - **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. For these two, the folder of the bot tells where the files are. Another adapter can give a function for that. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The readings of the [work in the background](#work-in-the-background) and of the [tokens](#tokens-and-limits) go after both.
 - **`adapters/antigravity` learns the conversation from the first message.** Antigravity 1.6.4 refuses an id that it didn't make, so a new conversation opens without one. The files don't say the folder of the bot, but `history.jsonl` has the folder and the id of each message. The adapter reads the last 8 MB of it and searches the mark only in conversations of that folder. If two of them have the mark, it answers that none was found, and the delivery waits for the user.
+- **`adapters/droid` has one agent for tasks and one for the team.** Droid 1.41.0 also makes its own id, at the first message, and the mark of that message tells the app which conversation it is. Only the agent of the team looks at the message box.
 - **`adapters/devin` also uses `node:sqlite`,** because Devin keeps its conversations in a database. It opens the file only for reading, on each request, and closes it at the end.
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
@@ -462,7 +463,7 @@ A bot has at most one live terminal, because two agents in one folder would writ
 - **Only a proof ends a session**: `hc` says that the terminal finished or doesn't exist, or the address has another `created_ms`. An `hc` that doesn't answer proves nothing.
 - **A bot goes back only to its own conversation**, the one saved in its last session, and only if the file exists. Without the file it begins a new one, except after [a choice of the user](#an-old-conversation-of-a-bot). The server never takes the newest conversation of the folder. When a mark is found in another conversation of the bot, as after `/clear`, that one is saved only if its message is newer than the last one known. An old mark still proves that its message arrived.
 
-Devin and Droid weren't tested as bots, so only Claude Code and Antigravity can be one.
+Devin wasn't tested as a bot, so only Claude Code, Antigravity and Droid can be one.
 
 ### An old conversation of a bot
 
@@ -655,9 +656,17 @@ Before the first message of a session that opened an existing conversation, the 
 - **After Enter, a digit or Esc in the page, the next keys count as text of the box** until the screen is read again. An Esc also [holds the terminal](#when-a-terminal-is-held), as in any other question.
 - The hold is only in memory. After a restart of the server, the first message reads the screen again.
 
-An agent with `looksBeforeEachMessage` gets this look before every message. Antigravity 1.6.4 reports `idle` with `/model` open, and there the message was lost and its Enter chose a model. `hc send` also joined the message to a text left in the box. So its adapter accepts only a screen that ends with the empty box and lines that it knows, and any other one holds the message.
+An agent with `looksBeforeEachMessage` gets this look before every message. Antigravity 1.6.4 reports `idle` with `/model` open, and there the message was lost and its Enter chose a model. `hc send` also joined the message to a text left in the box. So its adapter accepts only a screen that ends with the empty box and lines that it knows, and any other one holds the message. Droid 1.41.0 has the same look, because `hc` says `idle` or `done` with `/model` open and with a text in the box. Before the first message its empty box shows one of 12 hints, and the adapter has their exact words.
 
 A menu that ends with other words isn't seen, and neither is one that opens between the reading and the send. If the server is killed during the reading, the message comes back in doubt, although nothing was typed. Without `looksBeforeEachMessage`, a new conversation, or a session that already received a message, doesn't have its screen read.
+
+### A question before the agent begins
+
+Droid 1.41.0 asks for a login, or if the user trusts the folder, before it says anything to `hc`. The terminal has no status, so the bot would look as if it were starting.
+
+While the terminal of a bot has no status, the server reads its screen every 5 s and asks the adapter if it knows the question. If it does, the bot needs the user, the page says which question it is, and nothing is typed. The reading stops when `hc` gives a status. An agent without `startQuestion` isn't read.
+
+The question is only in memory, and a restarted server reads it again. What Droid does after the user trusts a folder wasn't tested.
 
 ### When a message waits too long
 
@@ -2960,7 +2969,7 @@ Where only one line fits, as in the list, a message with images and no text says
 
 | Question | Changes |
 | --- | --- |
-| How Devin and Droid go back to an earlier conversation from the command line | recovery of a bot with its context |
+| How Devin goes back to an earlier conversation from the command line | recovery of a bot with its context |
 | If Droid asks for trust in each new worktree | start of a task |
 | If Devin stops with one Esc | Stop |
 | If Devin and Droid put a stopped message back in the box, start another conversation file, or write their last line after the status | when a turn ends and what holds a terminal |

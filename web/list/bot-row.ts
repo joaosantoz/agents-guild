@@ -7,7 +7,7 @@ import type { Face } from "../bots/motion.ts";
 import { type BotLimit, limitRowText } from "../limits/text.ts";
 import { askedText } from "../permissions/text.ts";
 import { stoppedByOf, turnedOffBy } from "../team/bot-orders.ts";
-import { botText } from "../team/text.ts";
+import { botText, startQuestionText } from "../team/text.ts";
 import { whenText } from "./time.ts";
 
 export type Mark = "asks" | "problem" | "new";
@@ -57,8 +57,10 @@ function rested({ lastMessage }: BotView, now: number): BotRow {
   return { ...calm, state: "Stopped", text: lastText(lastMessage), when: whenText(lastMessage.atMilliseconds, now) };
 }
 
-function questionOf({ permissions: { open } }: BotView, agent: AgentRow | null): string | null {
+function questionOf({ state, permissions: { open } }: BotView, agent: AgentRow | null): string | null {
   if (open) return askedText(open);
+  const atStart = startQuestionText(state);
+  if (atStart) return `${atStart} Answer in its terminal.`;
   return agent?.situation === "needsYou" ? agent.message : null;
 }
 

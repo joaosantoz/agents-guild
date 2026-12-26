@@ -5,7 +5,7 @@ import type { AgentRow } from "../agents/rows.ts";
 import { useTeamActions } from "../team/actions.ts";
 import { offText } from "../permissions/text.ts";
 import { stoppedByOf, turnedOffText } from "../team/bot-orders.ts";
-import { botText, isProblem } from "../team/text.ts";
+import { botText, isProblem, startQuestionText } from "../team/text.ts";
 
 // While the user has to choose a conversation, the choice turns the bot on and says what the server refused to it.
 const { bot, rows, areAgentsLive, isConnected, now, isChoosing } = defineProps<{ readonly bot: BotView; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly aboutLimit: string | null; readonly isConnected: boolean; readonly now: number; readonly isChoosing?: boolean }>();
@@ -21,8 +21,9 @@ const refusal = computed(() => {
   return ofBot ?? refusalOf(`old terminal ${bot.id}`);
 });
 const isQuestion = computed(() => refusal.value === null && !isProblem(shown.value));
-const question = computed(() => (own.value?.situation === "needsYou" ? own.value.message : null));
-const off = computed(() => (bot.state.kind === "asking" || own.value?.situation === "needsYou" ? offText(bot.permissions, bot.agent) : null));
+const atStart = computed(() => startQuestionText(bot.state));
+const question = computed(() => atStart.value ?? (own.value?.situation === "needsYou" ? own.value.message : null));
+const off = computed(() => (atStart.value === null && (bot.state.kind === "asking" || own.value?.situation === "needsYou") ? offText(bot.permissions, bot.agent) : null));
 const stoppedBy = computed(() => stoppedByOf(bot));
 const reason = computed(() => refusal.value?.message ?? shown.value.reason);
 const otherAddress = computed(() => refusal.value?.address ?? shown.value.address);
