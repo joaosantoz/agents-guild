@@ -4,9 +4,12 @@ import { type Fields, parsed } from "./fields.ts";
 import { findFirstLine, type Line, pointOf, pointOfTime, readFirstLine, readLines } from "./file.ts";
 import { createPages, type PageFormat, textFor, timeIn } from "./page.ts";
 import { type ConversationFile, createPlaces, type Places, type Placing, unlessMissing } from "./places.ts";
+import { readStep, type StepFormat } from "./step.ts";
 import { inTurn } from "./turns.ts";
 
 export type Format = PageFormat & {
+  // Left out, a step can't be opened.
+  readonly steps?: StepFormat;
   readonly isSubagent: (firstLine: Fields) => boolean;
   readonly worksOf?: (line: Fields, atMilliseconds: number) => readonly Entry[];
   readonly receiptsOf?: (line: Fields, atMilliseconds: number) => readonly Entry[];
@@ -35,7 +38,7 @@ async function newestFirst(files: readonly ConversationFile[], sinceMilliseconds
 
 export const createConversations = ({ root, folderName, ...format }: Placing & Format): Conversations => conversationsIn(createPlaces({ root, folderName }), format);
 
-export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, isSubagent, entriesOf, worksOf = () => [], receiptsOf, answersOf = () => [], timeOf = timeIn }: Format): Conversations {
+export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, isSubagent, entriesOf, worksOf = () => [], receiptsOf, answersOf = () => [], timeOf = timeIn, steps }: Format): Conversations {
   const foundAt = (conversation: string, { text, start }: Line): Found => {
     const arrivedAtMilliseconds = timeOf(parsed(text)) ?? 0;
     return { conversation, position: `${start}:${arrivedAtMilliseconds}`, arrivedAtMilliseconds };
@@ -100,6 +103,13 @@ export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, 
     find: (folder, mark, sinceMilliseconds, last) => inTurn("queue", () => search(folder, mark, sinceMilliseconds, last)),
     read: (folder, conversation, position) => inTurn("queue", () => readFrom(folder, conversation, position)),
     readPage: async (folder, conversation, position, direction, limits) => readPage(await fileOf(folder, conversation), position, direction, limits),
+    // One at a time, as every reading of these files.
+    ...(steps && {
+      readStep: async (folder, conversation, sought) => {
+        const path = await fileOf(folder, conversation);
+        return inTurn("page", () => readStep(path, sought, { ...steps, entriesOf, timeOf }));
+      },
+    }),
     positionOf: async (folder, conversation, sought) => positionOfPage(await fileOf(folder, conversation), sought),
   };
 }

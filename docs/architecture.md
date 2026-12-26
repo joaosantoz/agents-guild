@@ -1468,6 +1468,17 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, from the newest to the oldest, and gives the whole size beside a text that was cut.
 - **The parts read back are the entries that the queue reads forward.** A test compares them for each agent, also while the conversation grows.
 
+### Opening a step
+
+`GET /api/team/bots/ID/step?step=ID&at=MILLISECONDS` gives one step of the last conversation of a bot, with the `id` and the `atMilliseconds` of its entry. The answer has the command, or the fields of another tool, and the result. Each text has up to 20,000 characters and its whole size, without colors or control characters.
+
+- **The server searches for the time in the file by halves,** and reads up to 8 MB from there. If the step isn't there, it also reads the part right before. No other reading of a conversation runs at the same time.
+- **`failed` is the error mark of the result.** The words of the output don't count. `running` means that the file has no result yet, which is also true for a bot that was turned off in the middle of a step. If the turn ended without a result, the state is `noResult`.
+- **A line of more than 1 MB is never whole in the memory.** For such a result the answer still has the command, and says `tooLarge` for the result and `notKnown` for the state. If the step itself is in that line, the answer is an error.
+- **A step of a file that the app never opens is `closed`,** and its fields and result stay out of the answer. The server looks at the path as the agent wrote it and at the real one, so a link doesn't open `.env`. A reading or an edit without a path that the app understands is closed too. The app doesn't look for these files inside a command: the result of `cat .env` is shown.
+- **The text isn't changed to hide secrets,** as the line of the step is. It isn't saved, searched or written in a log.
+- **Antigravity shows only what it asked,** because the place where it writes the result isn't known. A step of Devin can't be opened.
+
 ### Work in the background
 
 Claude Code can end its turn and leave a command or a subagent running. The state of each bot says which of this work is open, with its kind, its name and when it began, or says that it isn't known. The page receives the 20 oldest and the total. It doesn't receive the time that passed, which would change the state every second.

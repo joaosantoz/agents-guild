@@ -4672,6 +4672,11 @@ button.cap {
   margin: 0 0 3px 16px;
 }
 
+.waitingOne .details.wayClosed {
+  font-size: 13px;
+  line-height: 18px;
+}
+
 .bubble {
   box-sizing: border-box;
   min-width: 0;
@@ -4783,6 +4788,9 @@ button.cap {
 
 .said.user > .state {
   margin-top: 5px;
+  max-width: none;
+  font-size: 12px;
+  line-height: 16px;
   text-align: right;
 }
 

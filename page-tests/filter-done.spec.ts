@@ -59,7 +59,8 @@ test("the filter finds the old cards of Done by key, title, bot, priority and ep
 
 test("each Show more brings more cards that match, also when more than 20 were on the page before the filter", async ({ page, team }) => {
   const project = await team.project("Orchard", "ORC");
-  team.doneCards(project, Array.from({ length: 100 }, (_, index) => `Água for tree ${index}`));
+  // The oldest cards don't match, so the button counts other numbers before and after the filter.
+  team.doneCards(project, Array.from({ length: 110 }, (_, index) => (index < 10 ? `Paint door ${index}` : `Água for tree ${index}`)));
   await team.open();
   await page.getByRole("button", { name: "Board", exact: true }).click();
   const done = page.getByRole("region", { name: "Done", exact: true });
