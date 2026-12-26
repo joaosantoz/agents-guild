@@ -95,3 +95,13 @@ test("with less movement only the new message fades", () => {
   run(200);
   assert.equal(added.style.opacity, "");
 });
+
+test("a box that closed lets the conversation down from where it was seen", () => {
+  const { riser, run, talk, down } = world();
+  riser.rise(talk, null, -80, { way: "moves", seconds: 0.35, fades: false }, () => {});
+  assert.equal(down(), -80);
+  run(200);
+  assert.equal(down(), 0);
+  riser.rise(talk, null, -4000, { way: "moves", seconds: 0.35, fades: false }, () => {});
+  assert.equal(down(), -longestWay);
+});

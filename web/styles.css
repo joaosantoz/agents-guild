@@ -4767,6 +4767,310 @@ button.cap {
   }
 }
 
+/* What a bot asks, whole: nothing here is cut, and nothing scrolls inside. */
+.questions {
+  display: grid;
+  flex: none;
+  width: 100%;
+  gap: 12px;
+}
+
+.questions:has(> :not(.hidden)) {
+  margin-top: 12px;
+}
+
+.questionBox {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+}
+
+.questionBox:not(.permission) {
+  padding: 16px 8px 12px;
+}
+
+.questionBox:not(.permission) > :not(.options, .answerList) {
+  margin-inline: 8px;
+}
+
+.questionBox .asked {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.questionBox h2 {
+  min-width: 0;
+  margin: 0;
+  outline-offset: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.questionBox .aside {
+  flex: none;
+  margin-top: 2px;
+  font-size: 13px;
+}
+
+.questionBox .quiet {
+  color: var(--quiet);
+}
+
+.askedText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.partNames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.partNames button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
+  color: var(--quiet);
+  background: none;
+  font-size: 13px;
+}
+
+.partNames button[aria-current] {
+  color: var(--text);
+  background: var(--control);
+}
+
+.partNames .icon,
+.optionKey .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.options,
+.answerList {
+  display: grid;
+  gap: 2px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 0 12px;
+  align-items: start;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px;
+  border-radius: 12px;
+  background: none;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22px;
+  text-align: left;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.option[aria-pressed="true"] {
+  background: none;
+  box-shadow: none;
+}
+
+.option small {
+  grid-column: 2;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.optionKey {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  margin-top: -1px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--on);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ofSeveral .optionKey {
+  border-radius: 6px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--quiet);
+}
+
+.option:is(.isChosen, .isWritten) .optionKey,
+.answeredBox .optionKey {
+  color: var(--on-bot);
+  background: var(--bot);
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .option:hover:not(:disabled),
+  .answerList button:hover:not(:disabled) {
+    background: var(--control);
+  }
+
+  .option.isOne:hover:not(:disabled) .optionKey {
+    color: var(--on-bot);
+    background: var(--bot);
+  }
+}
+
+.otherAnswer {
+  padding: 4px 8px 0 44px;
+}
+
+.otherAnswer textarea {
+  display: block;
+  width: 100%;
+  min-height: 62px;
+  max-height: 30vh;
+  resize: none;
+  field-sizing: content;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.answerList button {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  border-radius: 12px;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+
+.answerList small,
+.answerList .said {
+  display: block;
+}
+
+.answerList small {
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.answerList .said {
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.answeredBox {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+
+.entry.answeredBox {
+  margin-top: 12px;
+}
+
+.answeredBox .was {
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.answeredBox .was:not(:first-child) {
+  margin-top: 10px;
+}
+
+.answeredBox .is {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.answeredBox .by {
+  margin-top: 8px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+
+.unsent {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 8px;
+}
+
+.unsent > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.unsent .text {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* In the Inbox the question is a part of its row, and not a box in another one. */
+.row > .questions {
+  box-sizing: border-box;
+  flex: none;
+  width: calc(100% + 32px);
+  margin: -4px -16px 0;
+  padding: 12px 16px 0;
+  border-top: 1px solid var(--line);
+}
+
+.row .questionBox:not(.permission),
+.row .questionBox.permission {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.row .questionBox:not(.permission) > :not(.options, .answerList) {
+  margin-inline: 0;
+}
+
+.row .questionBox > :is(.options, .answerList) {
+  margin-inline: -8px;
+}
+
+.row .text.short {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+@container main (max-width: 560px) {
+  .questionBox .answers .main {
+    flex: 1 0 100%;
+    order: -1;
+  }
+}
+
 .waitingList {
   display: flex;
   flex-direction: column;
@@ -4845,7 +5149,7 @@ button.cap {
 }
 
 /* The box of a question or of a problem says enough. */
-.blank:has(~ .needs, ~ .permissions > .permission) {
+.blank:has(~ .needs, ~ .permissions > .permission, ~ .questions > :is(.questionBox, .answeredBox)) {
   display: none;
 }
 

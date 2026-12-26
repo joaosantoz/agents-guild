@@ -8,6 +8,7 @@ const names = ["", "Barnaby", "Juniper", "Odette", "Walter", "Humphrey", "Fern"]
 const nameOf = (bot: number) => names[bot] ?? "?";
 const calm: RowOf = () => null;
 const troubled: RowOf = (bot) => (bot === 1 ? { mark: "asks", text: "Which one?" } : { mark: bot === 2 ? "problem" : "new", text: "Its agent stopped with an error." });
+const asking: RowOf = () => ({ mark: "asks", text: "Which one?", hasQuestion: true });
 const answering = (bot: number, message = 1): RoomTurnView => ({ bot, message, kind: "answering", untilMilliseconds: null });
 const waits = (bot: number, message = 1): RoomTurnView => ({ bot, message, kind: "waits", for: null, untilMilliseconds: null });
 const passed = (bot: number, because: Extract<RoomTurnView, { readonly kind: "passed" }>["because"]): RoomTurnView => ({ bot, message: 1, kind: "passed", because });
@@ -82,4 +83,10 @@ test("the calls with a problem come after the others, each group in the order of
   assert.deepEqual(line?.calm.map(({ call }) => call.state), ["arrived", "waiting", "cancelled", null]);
   assert.deepEqual(line?.troubled.map(({ call }) => call.state), ["failed", "unconfirmed", "interrupted", null]);
   assert.deepEqual(line?.troubled.map(({ line: { action } }) => action), ["callAgain", null, null, "call"]);
+});
+
+test("a bot whose question is answered in its conversation says so, and leads there", () => {
+  assert.deepEqual(of([answering(1)], asking).needs, [{ mark: "asks", text: "Barnaby asks you something.", asker: 1 }]);
+  assert.deepEqual(of([passed(4, "questionOpen")], asking).needs, [{ mark: "asks", text: "Walter was passed over: it has a question open.", asker: 4 }]);
+  assert.equal(of([passed(4, "botOff")], asking).needs[0]?.asker, undefined);
 });

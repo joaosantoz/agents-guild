@@ -10,6 +10,7 @@ import { lineOf } from "../images/shown.ts";
 import QuotedMessage from "../QuotedMessage.vue";
 import type { Other } from "./between.ts";
 import BetweenMessage from "./BetweenMessage.vue";
+import AnsweredBox from "../questions/AnsweredBox.vue";
 import type { Line, Said } from "./text.ts";
 
 // Apart from the conversation, so that a change of the state of the bot doesn't draw every message again.
@@ -29,6 +30,7 @@ const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== nu
         <li v-for="step in entry.titles" :key="step.id" class="text">{{ step.title }}</li>
       </ul>
     </details>
+    <AnsweredBox v-else-if="entry.kind === 'answered'" class="entry" :past="entry.past" />
     <BetweenMessage v-else-if="entry.kind === 'between'" class="entry" :entry="entry" :bot="bot" :bots="bots" :is-found="entry.id === found" :can-reply="canWrite && entry.way === 'From'" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-quote="(quote) => emit('openQuote', quote)" @open-other="(other) => emit('openOther', other)" @reply="emit('reply', { message: entry.message, from: entry.others[0]?.name ?? '', text: entry.text })" />
     <article v-else :class="['entry', 'said', entry.by, { isSameWriter, found: entry.id === found, isNote: !entry.from }]">
       <p v-if="entry.from" :class="entry.by === 'other' ? 'details who' : 'hidden'">{{ entry.from }}</p>
