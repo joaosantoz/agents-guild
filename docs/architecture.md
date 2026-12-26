@@ -170,7 +170,7 @@ server/
     claude/  lines/  sqlite/            (team)
     files/  ps/  checks/  macos/        (team)
 development/ the command npm run dev
-scripts/     the commands npm run changed and npm run proof, and the run of the tests with the real hc and the real Claude Code on GitHub
+scripts/     the commands npm run changed and npm run proof, and the run by hand, on GitHub, of the tests with the real hc and the real Claude Code. They hold no pull request, and run before a version is used
 web/
   agents/  terminals/  tasks/  workspaces/  bots/
   team/  board/  conversation/  notes/  inbox/  rooms/  search/  projects/  (team)
