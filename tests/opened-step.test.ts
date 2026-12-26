@@ -133,6 +133,22 @@ test("the folder of a bot can be inside one with a dot", async () => {
   assert.deepEqual([await kindOf(folder), await kindOf("src/a.ts"), await kindOf("/work/.bots/pebble/a.ts"), await kindOf("./src/../../maple/./a.ts"), await kindOf("src/../../a.ts"), await kindOf("/../work/open.txt")], ["open", "open", "closed", "open", "closed", "open"]);
 });
 
+test("an opened step gives its file apart, and a closed one or a search gives none", async (context) => {
+  const { folder, write, open } = place(context, []);
+  const fileOf = async (name: string, input: object) => {
+    write("one", [asked(use(name, input)), given("x")]);
+    const answer = await open(1, { id: step, atMilliseconds: at });
+    return typeof answer === "object" ? [answer.kind, "file" in answer ? answer.file : null] : answer;
+  };
+  assert.deepEqual(await fileOf("Read", { file_path: `${folder}/src/a.ts` }), ["open", "src/a.ts"]);
+  assert.deepEqual(await fileOf("Edit", { file_path: "src/a\nb.ts" }), ["open", "src/a b.ts"]);
+  assert.deepEqual(await fileOf("Write", { file_path: "/elsewhere/a.ts" }), ["open", "/elsewhere/a.ts"]);
+  assert.deepEqual(await fileOf("Grep", { pattern: "x", path: "src" }), ["open", null]);
+  assert.deepEqual(await fileOf("Bash", { command: "cat a.ts" }), ["open", null]);
+  assert.deepEqual(await fileOf("Read", { file_path: ".env" }), ["closed", null]);
+  assert.deepEqual(await fileOf("Read", { file_path: `${"a/".repeat(600)}.env` }), ["closed", null]);
+});
+
 test("a path that can't be followed stays closed", async (context) => {
   const { folder, write, conversations } = world(context, claude);
   write("one", [asked(use("Read", { file_path: "a.txt" })), given("x")]);

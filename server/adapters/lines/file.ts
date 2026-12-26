@@ -8,8 +8,8 @@ const pageStep = step / 4;
 const proofLength = 4096;
 const searchStep = step / 16;
 
-// A long line with this content isn't read, unless it has the other one, which has only ASCII.
-export type Useless = { readonly content: string; readonly unless?: RegExp };
+// A long line with this content isn't read, unless it has the other one, which has only ASCII. `shorter` can give another line in its place, with what still matters.
+export type Useless = { readonly content: string; readonly unless?: RegExp; readonly shorter?: (line: Buffer) => string | null };
 
 export type Line = { readonly text: string; readonly start: number };
 
@@ -49,13 +49,20 @@ async function withFile<Result>(path: string, use: (file: FileHandle, size: numb
   }
 }
 
-const isUseless = (line: Buffer, uselessWhenLong: readonly Useless[]): boolean => line.length >= longLine && uselessWhenLong.some(({ content, unless }) => line.includes(content) && !unless?.test(line.toString("latin1")));
+const uselessIn = (line: Buffer, uselessWhenLong: readonly Useless[]): Useless | undefined => (line.length < longLine ? undefined : uselessWhenLong.find(({ content, unless }) => line.includes(content) && !unless?.test(line.toString("latin1"))));
+
+function textOfLine(line: Buffer, uselessWhenLong: readonly Useless[]): string | null {
+  const useless = uselessIn(line, uselessWhenLong);
+  if (!useless) return line.toString("utf8");
+  return useless.shorter?.(line) ?? null;
+}
 
 function* placedLines(bytes: Buffer, start: number, uselessWhenLong: readonly Useless[]): Iterable<Line> {
   let from = 0;
   for (let end = bytes.indexOf(lineBreak); end !== -1; end = bytes.indexOf(lineBreak, from)) {
     const line = bytes.subarray(from, end);
-    if (!isUseless(line, uselessWhenLong)) yield { text: line.toString("utf8"), start: start + from };
+    const text = textOfLine(line, uselessWhenLong);
+    if (text !== null) yield { text, start: start + from };
     from = end + 1;
   }
 }

@@ -2,10 +2,10 @@ import type { Did } from "../../core/ports/conversations.ts";
 import { type Fields, textOf } from "./fields.ts";
 
 // A command can have megabytes, and only its beginning is shown.
-const longest = 1000;
+export const longestWords = 1000;
 
 export function wordsOf(value: unknown): string | null {
-  const text = textOf(value)?.trimStart().slice(0, longest).trimEnd();
+  const text = textOf(value)?.trimStart().slice(0, longestWords).trimEnd();
   return text || null;
 }
 
