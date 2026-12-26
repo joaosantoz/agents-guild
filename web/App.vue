@@ -22,12 +22,13 @@ import FileNote from "./files/FileNote.vue";
 import { provideFiles } from "./files/provided.ts";
 import { provideImages } from "./images/provided.ts";
 import Icon from "./Icon.vue";
+import { crashNeed, crashesOf, withoutCuts } from "./inbox/crashes.ts";
 import InboxSection from "./inbox/InboxSection.vue";
 import { keyOf, type Place, shownLines } from "./inbox/lines.ts";
 import { destinationOf, isIn, isNextKey, type LastOpened, type Need, nextOf, steadyNeeds } from "./inbox/needs.ts";
 import NeedsLine from "./inbox/NeedsLine.vue";
 import SpokenItems from "./inbox/SpokenItems.vue";
-import { asksUser } from "./inbox/waits.ts";
+import { asksUser, waitsIn } from "./inbox/waits.ts";
 import { provideQuestions } from "./questions/models.ts";
 import { beginsToWrite, lastChoice } from "./last-choice.ts";
 import { createOpening, type Way } from "./motion/opening.ts";
@@ -62,7 +63,10 @@ import { savedText } from "./search/text.ts";
 import TaskForm from "./tasks/TaskForm.vue";
 import { focusChoice, provideOldModels } from "./old/models.ts";
 import { provideTeamActions } from "./team/actions.ts";
+import SetupPage from "./setup/SetupPage.vue";
 import BotForm from "./team/BotForm.vue";
+import { provideFolderChanges } from "./team/folder/asked.ts";
+import FolderDialog from "./team/folder/FolderDialog.vue";
 import BotProfile from "./team/BotProfile.vue";
 import ProjectForm from "./team/ProjectForm.vue";
 import { afterCommand, type CreatedBot, withCreated, withoutText } from "./team/command.ts";
@@ -148,8 +152,10 @@ const notices = computed(() => [
 ]);
 
 const questions = provideQuestions(ask, () => known.value?.id ?? null, () => bots.value);
+// A bot that a crash cut is in the line of the crash, and nowhere else.
+const seenInbox = computed(() => state.value?.inbox && withoutCuts(state.value.inbox));
 const inboxLines = computed<readonly Line[]>(() => {
-  const inbox = state.value?.inbox;
+  const inbox = seenInbox.value;
   if (!inbox || !known.value) return [];
   const shown = new Map(shownLines(inbox, { team: known.value, rooms: rooms.value, now: noon.value, askedBy: questions.textOf }).map((line) => [line.key, line]));
   return inbox.lines.flatMap((line) => {
@@ -160,11 +166,13 @@ const inboxLines = computed<readonly Line[]>(() => {
 const linesOfBots = computed(() => Map.groupBy(inboxLines.value, ({ line }) => line.bot));
 const callsAtLimit = computed((before?: ReadonlyMap<number, string>) => keepSame(before, known.value ? limitCalls(known.value, noon.value) : new Map()));
 const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, now: now.value, limit: known.value && limitOfBot(known.value.queue, bot.id), asked: questions.textOf(bot.id) })])));
-const waits = computed(() => state.value?.inbox?.lines.filter(asksUser).length ?? 0);
-const waitsOfBots = computed(() => new Map([...Map.groupBy((state.value?.inbox?.lines ?? []).filter(asksUser), ({ bot }) => bot)].map(([bot, lines]) => [bot, lines.length])));
-const marksOfProject = (id: number) => marksOf(id, state.value?.inbox ?? null, bots.value);
+const waits = computed(() => waitsIn(seenInbox.value ?? null));
+const waitsOfBots = computed(() => new Map([...Map.groupBy((seenInbox.value?.lines ?? []).filter(asksUser), ({ bot }) => bot)].map(([bot, lines]) => [bot, lines.length])));
+const marksOfProject = (id: number) => marksOf(id, seenInbox.value ?? null, bots.value);
 
 const teamActions = provideTeamActions({ ask, team: () => known.value, rows: () => rows.value, areAgentsLive: () => areAgentsLive.value });
+const folderChanges = provideFolderChanges();
+const folderBot = computed(() => bots.value.find(({ id }) => id === folderChanges.asked.value?.bot) ?? null);
 
 const oldModels = provideOldModels({ ask, team: () => known.value, rows: () => rows.value, areAgentsLive: () => areAgentsLive.value });
 
@@ -180,7 +188,7 @@ const openedBot = computed(() => (opened.value?.kind === "bot" ? (bots.value.fin
 const openedRoom = computed(() => (opened.value?.kind === "room" ? (rooms.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
 const openedThread = computed(() => (openedRoom.value && opened.value?.kind === "room" ? (opened.value.thread ?? null) : null));
 const readyTeam = computed(() => (state.value?.team?.kind === "ready" ? state.value.team : null));
-const needs = computed<readonly Need[]>(() => (readyTeam.value ? inboxLines.value.filter(({ line }) => asksUser(line)).map(({ line, shown }) => ({ key: shown.key, bot: line.bot, sinceMilliseconds: line.sinceMilliseconds, shown, isOff: line.kind === "off" && line.reason === "stopped by a bot" })) : []));
+const needs = computed<readonly Need[]>(() => (readyTeam.value ? [...crashesOf(seenInbox.value ?? null).map(crashNeed), ...inboxLines.value.filter(({ line }) => asksUser(line)).map(({ line, shown }) => ({ key: shown.key, bot: line.bot, sinceMilliseconds: line.sinceMilliseconds, shown, isOff: line.kind === "off" && line.reason === "stopped by a bot" }))] : []));
 const openedName = computed(() => openedBot.value?.name ?? openedRoom.value?.name ?? null);
 const ownTerminal = computed(() => rowAt(openedBot.value?.address ?? null));
 // The file covers the terminal or the profile that was open, which comes back when it closes.
@@ -508,9 +516,23 @@ async function showProfile(isShowing: boolean): Promise<void> {
   conversationSlide.go(way, isShowing ? profileOpens : profileCloses);
 }
 
+function openProfileOf(bot: number): void {
+  showBot(bot, null, null, { isToWrite: false });
+  void showProfile(true);
+}
+
 function toggleProfile(): void {
   void showProfile(shownSide.value !== "profile");
   files.closeText();
+}
+
+async function folderChanged(bot: number, text: string): Promise<void> {
+  teamActions.forgetFolder();
+  folderChanges.end(bot, text);
+  oldModels.of(bot).forget();
+  void oldModels.of(bot).read();
+  await nextTick();
+  if (openedBot.value?.id === bot) (document.getElementById("folder-of-bot") ?? document.querySelector<HTMLElement>(".conversation .write textarea"))?.focus();
 }
 
 async function closeFile(): Promise<void> {
@@ -781,10 +803,12 @@ onUnmounted(() => {
           <p class="title">Make your first bot</p>
           <p>A bot has a name, a job and a folder. It works in its own terminal and asks you when it needs something.</p>
           <button type="button" class="main" @click="openForm('bot')">New bot</button>
+          <button type="button" @click="openForm('setup')">Team from a file</button>
         </template>
         <template v-else>
           <p class="title">Create a project, and then its bots.</p>
           <button type="button" class="main" @click="openForm('project')">New project</button>
+          <button type="button" @click="openForm('setup')">Team from a file</button>
         </template>
       </div>
       <FileNote v-if="fileNote" :note="fileNote" @again="fileNote && files.open(fileNote.asked)" @hide="files.hideNote" @leave="files.forget" />
@@ -795,9 +819,10 @@ onUnmounted(() => {
         <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedOnBoard" :ask="ask" @open-card="openCard" />
         <NotesSection v-if="usedPages.has('notes') && state.team" v-show="isShown('notes')" class="narrowPage" :team="state.team" :project="project" :mark="state.notes" :is-shown="isShown('notes')" :now="now" :ask="ask" />
         <UsageSection v-if="usedPages.has('usage') && state.team" v-show="isShown('usage')" class="narrowPage" :project="project" :mark="state.usage" :is-shown="isShown('usage')" :ask="ask" />
-        <div v-for="one in forms" v-show="isFormShown(one)" :key="`${one.form} ${one.project}`" class="narrowPage form">
+        <div v-for="one in forms" v-show="isFormShown(one)" :key="`${one.form} ${one.project}`" class="narrowPage form" :class="{ isWide: one.form === 'setup' }">
           <TaskForm v-if="one.form === 'task'" :ask="ask" :workspaces="state.workspaces" :now="now" @close="closeForm(one)" />
           <ProjectForm v-else-if="one.form === 'project'" :ask="ask" @created="(id, isLast) => projectCreated(one, id, isLast)" @close="closeForm(one)" />
+          <SetupPage v-else-if="one.form === 'setup' && known" :team="known" :is-shown="isFormShown(one)" :is-connected="isConnected" :ask="ask" @open-profile="openProfileOf" />
           <template v-for="ofForm in projects.filter(({ id }) => id === one.project)" :key="ofForm.id">
             <BotForm v-if="one.form === 'bot' && known" :project="ofForm" :agents="known.agents" :next-number="Math.max(0, ...bots.map(({ id }) => id)) + 1" :ask="ask" @close="(notice, created) => closeBotForm(one, notice, created)" />
             <RoomForm v-else-if="one.form === 'room'" :project="ofForm" :bots="bots" :requests="requestsOfRooms" @created="(id, isLast) => roomCreated(one, id, isLast)" @close="closeForm(one)" />
@@ -815,11 +840,12 @@ onUnmounted(() => {
     <FilePane v-if="shownSide === 'file' && openedFile" :key="openedFile.id" :opened="openedFile" :bots="bots" @again="files.readAgain" @close="closeFile" />
     <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />
   </div>
-  <CardWindow v-if="known && wantedCard" :team="known" :mark="state?.board ?? null" :wanted="wantedCard" :is-connected="isConnected" :ask="ask" :board-behind="isShown('board') ? project : null" @show-in-board="showOnBoard" @cover="(isOpen) => (isCardOpen = isOpen)" />
-  <SpokenItems :inbox="state?.inbox ?? null" :team="readyTeam" />
+  <CardWindow v-if="known && wantedCard" :team="known" :rooms="rooms" :mark="state?.board ?? null" :wanted="wantedCard" :is-connected="isConnected" :ask="ask" :board-behind="isShown('board') ? project : null" @show-in-board="showOnBoard" @cover="(isOpen) => (isCardOpen = isOpen)" />
+  <SpokenItems :inbox="seenInbox ?? null" :team="readyTeam" />
   <LargeImage v-if="largeImage" :large="largeImage" :images="sentImages" @close="closeImage" @remove="removeImage" />
   <PictureDialog v-if="openedPicture" :key="openedPicture.id" :opened="openedPicture" :bots="bots" @close="closePicture" @turn="files.turn" />
   <CategoriesDialog v-if="openedCategories" :key="openedCategories.view.project" :view="openedCategories.view" :changes="known?.categoryChanges ?? []" :now="now" :project="projectNamed(openedCategories.view.project)?.name ?? ''" :bots="bots.filter((bot) => bot.project === openedCategories?.view.project)" :is-from-bot="openedCategories.isFromBot" :is-connected="isConnected" :ask="ask" @close="shownCategories = null" />
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
+  <FolderDialog v-if="known && folderBot" :key="folderBot.id" :bot="folderBot" :team="known" :was-missing="folderChanges.asked.value?.isMissing ?? false" :is-connected="isConnected" :ask="ask" @close="folderChanges.close" @changed="folderChanged" />
   <TeamQuestion v-if="known" :team="known" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
 </template>

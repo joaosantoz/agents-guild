@@ -3,6 +3,7 @@ import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Session, Terminal, Terminals } from "../ports/terminals.ts";
 import type { BackgroundFollower } from "./background.ts";
 import { afterEvent, type DeliveryEvent } from "./delivery.ts";
+import type { KeyHours } from "./key-hours.ts";
 import { chooseDelivery, type Seen } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
 import { seenIn, type SightOptions, terminalOf } from "./seen.ts";
@@ -18,12 +19,13 @@ const longestClose = 30_000;
 
 export type LimitQuestionsOptions = {
   readonly sight: SightOptions;
-  readonly queue: Pick<QueueStore, "atLimit" | "askToClose" | "change">;
+  readonly queue: Pick<QueueStore, "atLimit" | "laterMarks" | "askToClose" | "change">;
   readonly sessions: Pick<SessionStore, "bot" | "lastConversation">;
   readonly live: Pick<Sessions, "stateOf" | "look" | "closeOfChange" | "turnOffAtLimit">;
   readonly background: Pick<BackgroundFollower, "lookNow" | "viewOf">;
   readonly terminals: Pick<Terminals, "read" | "screen">;
   readonly listed: () => readonly Terminal[];
+  readonly lastKeyOf: KeyHours["lastOf"];
   readonly isConnected: () => boolean;
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
@@ -42,19 +44,20 @@ export type LimitQuestions = {
 type Checked = { readonly refusedAtMilliseconds: number; readonly willClose: boolean; readonly uses: number; readonly atMilliseconds: number };
 type Reading = { readonly seen: Seen; readonly uses: number };
 
-const wasTyped = ({ session }: SessionBot, { limit }: Delivery): boolean => (session?.usedAtMilliseconds ?? -Infinity) >= (limit?.refusedAtMilliseconds ?? -Infinity);
-
 // At a limit that ends in days, Claude Code opens a question, and nothing is typed while it is open.
 // After the hour, the app closes that terminal and the bot opens again in the same conversation.
-export function followLimitQuestions({ sight, queue, sessions, live, background, terminals, listed, isConnected, now, after, onChange, onSettled, onError }: LimitQuestionsOptions): LimitQuestions {
+export function followLimitQuestions({ sight, queue, sessions, live, background, terminals, listed, isConnected, lastKeyOf, now, after, onChange, onSettled, onError }: LimitQuestionsOptions): LimitQuestions {
   const checks = new Map<number, Checked>();
   const running = new Set<number>();
   const closing = new Map<number, { readonly session: number; readonly sinceMilliseconds: number }>();
   const told = new Map<number, boolean>();
-  const reader = createTurnReader(now);
+  const reader = createTurnReader(now, queue.laterMarks);
   let isStopped = false;
   let cancel: (() => void) | null = null;
 
+  // The memory has a key that isn't saved yet, and the database the ones of before a restart.
+  const wasTyped = ({ session }: SessionBot, { limit }: Delivery): boolean =>
+    Math.max(session?.usedAtMilliseconds ?? -Infinity, (session?.terminal && lastKeyOf(session.terminal)) ?? -Infinity) >= (limit?.refusedAtMilliseconds ?? -Infinity);
   const usesOf = (session: Session) => sight.boxOf(session).uses;
   const change = (delivery: Delivery, event: DeliveryEvent) => queue.change(delivery.id, (saved, time) => afterEvent(saved, event, time), now());
 

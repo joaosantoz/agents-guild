@@ -285,6 +285,138 @@ h3 {
   padding: 12px 16px;
 }
 
+.crash {
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+
+.crash + :is(.crash, .row) {
+  border-top: 1px solid var(--line);
+}
+
+.crash p {
+  margin: 0;
+}
+
+.crash .said {
+  outline: 0;
+}
+
+.crash .said:not(:empty) + .crashTop {
+  margin-top: 10px;
+}
+
+.crash :is(.said, .cutTitle, .cutName) {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.crash .cutTitle {
+  font-weight: 600;
+}
+
+.crash .cutText {
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.crash p.problem {
+  margin-top: 2px;
+  line-height: 18px;
+}
+
+.crashTop,
+.cuts > li,
+.cutEnd {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.cutFaces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.crash p.cutFaces {
+  margin-top: 8px;
+}
+
+.cutActions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cuts {
+  margin: 8px 0 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--line);
+  list-style: none;
+}
+
+.cuts > li {
+  padding: 10px 0;
+}
+
+.cuts > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.cutAbout {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.cutEnd {
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.cutEnd .cutText {
+  flex: 1;
+}
+
+.crash button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (max-width: 560px) {
+  .crashTop,
+  .cuts > li,
+  .cutEnd {
+    flex-wrap: wrap;
+  }
+
+  .crashTop > .what,
+  .cutEnd .cutText {
+    flex-basis: 100%;
+  }
+
+  .cuts .what {
+    flex-basis: calc(100% - 40px);
+  }
+
+  .cuts .cutActions {
+    flex: 1 1 calc(100% - 40px);
+    min-width: 0;
+    margin-left: 40px;
+  }
+
+  .crash :is(.cutActions, .cutEnd) button {
+    min-height: 44px;
+    border-radius: 22px;
+  }
+}
+
 .row + .row {
   border-top: 1px solid var(--line);
 }
@@ -1453,6 +1585,75 @@ dialog.opened {
 
   :scope > section[aria-label="Approval"] > label {
     margin-top: 14px;
+  }
+
+  :scope > section[aria-label="Approval"] > :is(.approvalActions, .waitingApproval) ~ label {
+    margin-top: 16px;
+  }
+
+  .recordedTalk {
+    margin-top: 8px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--control);
+  }
+
+  .recordedTalk p {
+    margin: 2px 0 0;
+  }
+
+  .recordedTalk > .who,
+  .recordedTalk .link,
+  .appChecks {
+    color: var(--quiet);
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .recordedTalk > .who {
+    margin-top: 10px;
+  }
+
+  .recordedTalk > .who:first-child {
+    margin-top: 0;
+  }
+
+  .appChecks {
+    margin: 6px 0 0;
+  }
+
+  .approvalActions {
+    margin-top: 10px;
+  }
+
+  .waitingApproval {
+    margin-top: 8px;
+  }
+
+  .waitingApproval.afterAnother {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+
+  .waitingApproval > :is(.situation, .why) {
+    margin: 0;
+  }
+
+  .waitingApproval > .situation {
+    font-weight: 600;
+  }
+
+  .waitingApproval > .why {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  @media (max-width: 560px) {
+    .approvalActions button {
+      width: 100%;
+      min-height: 44px;
+    }
   }
 
   label.check input {
@@ -5636,6 +5837,38 @@ button.cap {
   translate: -50%;
 }
 
+.goToEnd {
+  transition:
+    opacity 120ms ease-out,
+    display 120ms allow-discrete;
+}
+
+.goToEnd[hidden] {
+  display: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@starting-style {
+  .goToEnd {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goToEnd {
+    transition: none;
+  }
+}
+
+@media (hover: none) {
+  .goToEnd::after {
+    position: absolute;
+    inset: -4px;
+    content: "";
+  }
+}
+
 .stand {
   display: flex;
   gap: 12px;
@@ -5686,6 +5919,45 @@ button.cap {
   flex: none;
   color: var(--quiet);
   font-variant-numeric: tabular-nums;
+}
+
+/* The place of the button is there from the start of the turn, so nothing moves when it appears. */
+.stopTurn.isKept {
+  visibility: hidden;
+}
+
+.stopNote .link {
+  font-size: inherit;
+}
+
+.stopTurn[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.stopNote p {
+  margin: 0 0 8px;
+  padding: 0 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: none) {
+  .stopTurn {
+    position: relative;
+  }
+
+  .stopTurn::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+  }
+}
+
+@container main (max-width: 319px) {
+  .stand:has(.stopTurn) .time {
+    display: none;
+  }
 }
 
 .isLost :is(.stand, .roomQueue) {
@@ -6195,6 +6467,172 @@ button.cap {
   text-align: left;
 }
 
+.facts > .folderRow {
+  flex-wrap: wrap;
+}
+
+.facts > .folderRow dd:not(.folderNote) {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.facts .folderNote {
+  width: 100%;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: left;
+}
+
+.modelRow .folderNote:not(:empty) {
+  box-sizing: border-box;
+  padding: 0 14px 11px;
+}
+
+.folderDialog {
+  width: min(560px, calc(100vw - 32px));
+  overflow-wrap: anywhere;
+}
+
+.folderDialog h2 {
+  outline: 0;
+}
+
+.folderDialog :is(form > *, p.problem) {
+  margin-top: 12px;
+}
+
+.folderDialog form > h2 {
+  margin-top: 0;
+}
+
+.folderDialog .path {
+  color: var(--text);
+}
+
+.folderPaths {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--control);
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.folderPaths > div {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+
+.folderPaths dd {
+  margin: 0;
+}
+
+.folderPaths strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.folderPoints {
+  display: grid;
+  gap: 6px;
+  padding-left: 20px;
+}
+
+.folderPoints .isLost {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.otherFolders {
+  margin-top: 20px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.otherFolders .titleLine {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.otherFolders .titleLine button {
+  flex: none;
+}
+
+.otherFolders h3 {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.otherFolders ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.otherFolders li + li {
+  border-top: 1px solid var(--line);
+}
+
+.otherFolders label {
+  display: grid;
+  grid-template-columns: auto 28px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 0;
+  font-weight: 400;
+}
+
+.otherFolders label input {
+  margin: 4px 0 0;
+}
+
+.otherFolders label strong {
+  font-weight: 600;
+}
+
+.otherFolders .about,
+.otherFolders .path,
+.otherFolders .after {
+  display: block;
+}
+
+.otherFolders .after {
+  color: var(--quiet);
+  line-height: 18px;
+}
+
+.otherFolders .after.problem {
+  margin: 0;
+  color: var(--text);
+}
+
+.folderDialog .actions {
+  position: sticky;
+  bottom: -24px;
+  margin-bottom: -24px;
+  padding: 12px 0 24px;
+  background: var(--float);
+}
+
+.folderDialog .actions [aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (max-width: 560px) {
+  .folderDialog .actions button {
+    flex: 1;
+    min-height: 44px;
+  }
+}
+
 .boardPermissions {
   margin: 0;
   padding: 0;
@@ -6232,6 +6670,40 @@ button.cap {
 
 .boardPermissions > p {
   padding: 11px 14px;
+}
+
+.noteChanges summary {
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.noteChanges ol {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.noteChanges li {
+  position: relative;
+  padding: 0 0 12px 30px;
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.noteChanges li > .picture {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.noteChanges .label {
+  color: var(--quiet);
+}
+
+.noteChanges li .text {
+  margin-top: 2px;
+  font-size: 14px;
 }
 
 .changeLine,
@@ -6733,4 +7205,280 @@ button.cap {
     border-radius: inherit;
     content: "";
   }
+}
+
+/* The team that a file proposes. */
+.narrowPage.isWide {
+  max-width: 792px;
+}
+
+.page:has(.setupBar) {
+  scroll-padding: 76px 0 84px;
+}
+
+.setup {
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.setup .quiet {
+  color: var(--quiet);
+}
+
+.setup .setupFile {
+  color: var(--text);
+}
+
+.setup h2 {
+  margin-bottom: 4px;
+  outline: 0;
+  font-size: 20px;
+  line-height: 26px;
+}
+
+.setup h3 {
+  margin: 28px 0 8px;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.setup h3 .quiet {
+  font-weight: 400;
+}
+
+.setup h4 {
+  margin: 16px 0 4px;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.setupTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.setupCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(236px, 100%), 1fr));
+  gap: 12px;
+}
+
+.setupCard {
+  position: relative;
+  display: grid;
+  gap: 1px;
+  align-content: start;
+  justify-items: start;
+  padding: 10px 14px 14px;
+  border-radius: 18px;
+  background: var(--bubble);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 19px;
+  cursor: pointer;
+}
+
+.setupCard:not(.isStopped):hover {
+  box-shadow: inset 0 0 0 1px var(--quiet);
+}
+
+.setupCard.isOut {
+  background: none;
+}
+
+.setupCard.isStopped {
+  cursor: default;
+}
+
+.setupCard .picture {
+  margin: 0 0 4px -5px;
+}
+
+.setupCard.isOut .picture {
+  opacity: 0.45;
+}
+
+.setupCard input {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  margin: 0;
+}
+
+.setupCard strong,
+.setupMade strong,
+.setupLeft strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.setupCard p {
+  white-space: pre-wrap;
+}
+
+.setupCard dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1px 12px;
+  width: 100%;
+  margin: 6px 0 0;
+}
+
+.setupCard dt {
+  color: var(--quiet);
+}
+
+.setupCard dd {
+  margin: 0;
+}
+
+.setupNote {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.setupCard .setupNote {
+  margin-top: 6px;
+}
+
+.setupNote > i {
+  display: grid;
+  box-sizing: border-box;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.setupBox {
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--bubble);
+}
+
+.setupBox pre {
+  margin: 10px 0 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--control);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+.setupProblems,
+.setupMade,
+.setupLeft {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setupLeft strong {
+  margin-right: 8px;
+}
+
+.setupMade li {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: start;
+}
+
+.setupPart {
+  margin-top: 28px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.setupPart h3 {
+  margin: 0 0 2px;
+}
+
+.setupPart summary {
+  font-weight: 600;
+}
+
+.setupPart > p {
+  margin-top: 4px;
+}
+
+.setupDifference {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 4px 12px;
+  margin-top: 14px;
+}
+
+.setupDifference table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.setupDifference caption {
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.setupDifference :is(td, th) {
+  padding: 3px 12px 3px 0;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+
+.setupDifference th {
+  color: var(--quiet);
+}
+
+.setupDifference tbody th {
+  width: 90px;
+}
+
+.setupBar {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: flex;
+  box-sizing: border-box;
+  gap: 14px;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  margin: 24px auto 0;
+  padding: 8px 8px 8px 18px;
+  border-radius: 24px;
+  background: var(--float);
+  box-shadow: 0 0 0 1px var(--line), 0 12px 32px -8px var(--shadow);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.setupBar button {
+  flex: none;
+}
+
+.setupBar button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
 }

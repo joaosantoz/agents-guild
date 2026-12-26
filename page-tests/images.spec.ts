@@ -140,13 +140,14 @@ test("the images of a message are above its text, open large by the keyboard, an
   const [first, second] = [page.getByRole("button", { name: "Open image 1 of 2" }), page.getByRole("button", { name: "Open image 2 of 2" })];
   await expect(first).toBeVisible();
   await expect.poll(() => drawnIn(first)).toBe(true);
-  // The message moves from the queue to the conversation when it arrives.
-  await expect(conversationOf(page, "maple")).toContainText("Done");
-  await expect.poll(() => drawnIn(first)).toBe(true);
-  const [wide, small] = [await first.boundingBox(), await second.boundingBox()];
-  expect([wide?.width, wide?.height, small?.width, small?.height].map((size) => Math.round(size ?? 0))).toEqual([224, 126, 60, 40]);
-  const bubble = await page.locator(".bubble", { hasText: "Look at both" }).boundingBox();
-  expect((bubble?.y ?? 0) - ((wide?.y ?? 0) + (wide?.height ?? 0))).toBeGreaterThanOrEqual(4);
+  // The message moves from the queue to the conversation when it arrives, and the images are drawn again there.
+  await expect.poll(() => drawnIn(page.locator(".said").getByRole("button", { name: "Open image 1 of 2" }))).toBe(true);
+  // Each measure is asked again while the message still moves.
+  const sizes = () => Promise.all([first, second].map((image) => image.evaluate((element) => [element.getBoundingClientRect().width, element.getBoundingClientRect().height].map(Math.round))));
+  await expect.poll(sizes).toEqual([[224, 126], [60, 40]]);
+  // Both places are read at once, so the movement can't come between them.
+  const gap = () => page.locator(".said", { hasText: "Look at both" }).evaluate((said) => (said.querySelector(".bubble")?.getBoundingClientRect().top ?? 0) - (said.querySelector(".sentImages button")?.getBoundingClientRect().bottom ?? 0));
+  await expect.poll(gap).toBeGreaterThanOrEqual(4);
 
   await first.focus();
   await page.keyboard.press("Enter");

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { Action, Place, ShownLine } from "./lines.ts";
 
-defineProps<{ readonly line: ShownLine; readonly refusal: string | null; readonly isSending: boolean; readonly canOpen: boolean; readonly isAnswering?: boolean }>();
-const emit = defineEmits<{ act: [action: Action]; open: [place: Place]; answer: [bot: number] }>();
+defineProps<{ readonly line: ShownLine; readonly refusal: string | null; readonly isWithoutFolder: boolean; readonly isSending: boolean; readonly canOpen: boolean; readonly isAnswering?: boolean }>();
+const emit = defineEmits<{ act: [action: Action]; open: [place: Place]; answer: [bot: number]; changeFolder: [] }>();
 </script>
 
 <template>
@@ -12,7 +12,7 @@ const emit = defineEmits<{ act: [action: Action]; open: [place: Place]; answer: 
       <p class="details">{{ line.details }}</p>
       <p v-if="line.text && !isAnswering" class="text" :class="{ short: line.question !== undefined }">{{ line.text }}</p>
       <p v-for="note in line.notes" :key="note" class="details">{{ note }}</p>
-      <p v-if="refusal" class="problem" role="alert">{{ refusal }}</p>
+      <p v-if="refusal" class="problem" role="alert">{{ refusal }}<template v-if="isWithoutFolder">{{ " " }}<button type="button" class="link" @click="emit('changeFolder')">Change folder…</button></template></p>
     </div>
     <div class="state">
       <p class="situation" :class="line.tone">{{ line.state }}</p>

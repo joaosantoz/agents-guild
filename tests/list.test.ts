@@ -108,6 +108,8 @@ test("the line above the field has the state in words, with the time apart", () 
     return [text, time, isWork, canTurnOn];
   };
   assert.deepEqual(stand({ turn: running("command") }, { agent: agent("working") }), ["Running a command", "12 min", false, false]);
+  const isProblem = (around: Partial<Around>) => standOf(bot(), row({}, around), agent("stopped"), now).isProblem;
+  assert.deepEqual([isProblem({}), isProblem({ lines: lines(asks) }), isProblem({ agent: agent("error") })], [false, false, true]);
   assert.deepEqual(stand({}, { lines: lines(asks) }), ["maple needs you", "4 min", false, false]);
   assert.deepEqual(stand({ lastMessage: said() }), ["Stopped", "12 min ago", false, false]);
   assert.deepEqual(stand({ unseenAnswer: { entry: "a", atMilliseconds: now } }), ["Stopped", "12 min ago", false, false]);
@@ -164,7 +166,7 @@ const kinds = (...given: readonly [boolean, boolean]) => formChoices(...given).m
 
 test("a bot keeps its color, and the menu offers only what can be created", () => {
   assert.deepEqual([1, 7, 8, 12, 13].map(colorOfNumber), ["red", "pink", "orange", "stone", "red"]);
-  assert.deepEqual([kinds(true, true), kinds(true, false), kinds(false, false)], [["bot", "room", "category", "project", "task"], ["project", "task"], ["task"]]);
+  assert.deepEqual([kinds(true, true), kinds(true, false), kinds(false, false)], [["bot", "room", "category", "project", "setup", "task"], ["project", "setup", "task"], ["task"]]);
 });
 
 const nameOf = (id: number) => ["", "maple", "pebble"][id] ?? "";

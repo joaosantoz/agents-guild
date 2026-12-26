@@ -1,6 +1,6 @@
 import type { InboxLineView, InboxView } from "../../contract/inbox.ts";
 import type { BotView } from "../../contract/team.ts";
-import { asksUser } from "../inbox/waits.ts";
+import { waitsIn } from "../inbox/waits.ts";
 
 type Bots = readonly Pick<BotView, "id" | "project">[];
 
@@ -12,9 +12,10 @@ export function inboxOf(inbox: InboxView | null, bots: Bots, project: number | n
     if (line.kind === "waitEnded") return line.owner.project === project;
     return (line.kind === "limit" ? line.bots : [line.bot]).some((bot) => own.has(bot));
   };
-  return inbox && { ...inbox, lines: inbox.lines.filter(isOwn) };
+  const crashes = inbox?.crashes?.filter(({ turns }) => turns.some(({ bot }) => own.has(bot)));
+  return inbox && { ...inbox, lines: inbox.lines.filter(isOwn), ...(crashes && { crashes }) };
 }
 
 export function marksOf(project: number, inbox: InboxView | null, bots: readonly Pick<BotView, "id" | "project" | "unseenAnswer">[]): Marks {
-  return { waits: inboxOf(inbox, bots, project)?.lines.filter(asksUser).length ?? 0, hasNew: bots.some((bot) => bot.project === project && bot.unseenAnswer !== null) };
+  return { waits: waitsIn(inboxOf(inbox, bots, project)), hasNew: bots.some((bot) => bot.project === project && bot.unseenAnswer !== null) };
 }

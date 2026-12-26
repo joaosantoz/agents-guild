@@ -1,8 +1,7 @@
-import { spawn } from "node:child_process";
 import { formatAddress, parseAddress, type Address } from "../../core/ports/address.ts";
 import type { CommandResult, Following, NewTerminal, RemoteCommand, SendEnding, SendReport, Terminal, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
 import { attachTerminal } from "./attach.ts";
-import { HcError, type HcErrorKind, type HcOptions, jsonOf, runHc } from "./command.ts";
+import { HcError, type HcErrorKind, type HcOptions, jsonOf, runHc, startHc } from "./command.ts";
 import { createEventReader } from "./events.ts";
 import { fieldsOf, numberOf, textOf } from "./fields.ts";
 import { machinesOf, terminalOf } from "./records.ts";
@@ -22,12 +21,18 @@ const refusals = new Map<string, Extract<SendReport, { kind: "refused" }>["reaso
   ["status_mismatch", "notIdle"],
 ]);
 
-function follow({ command, environment }: HcOptions, onChange: (change: TerminalChange) => void): Following {
-  const child = spawn(command, ["events", "--json"], { env: environment, stdio: ["ignore", "pipe", "ignore"] });
+// The schema of hc 0.1.23 says that the events have a heartbeat every 15 s.
+const heartbeatInterval = 15_000;
+const mostSilentLooks = 3;
+
+function follow(options: HcOptions, onChange: (change: TerminalChange) => void): Following {
+  const { child, output } = startHc(options, ["events", "--json"], "ignore");
   const read = createEventReader();
   let isStopped = false;
   let pending = "";
-  child.stdout.setEncoding("utf8").on("data", (text: string) => {
+  let silentLooks = 0;
+  output.setEncoding("utf8").on("data", (text: string) => {
+    silentLooks = 0;
     const lines = (pending + text).split("\n");
     pending = lines.pop() ?? "";
     lines.forEach((line) => {
@@ -39,8 +44,17 @@ function follow({ command, environment }: HcOptions, onChange: (change: Terminal
     child.once("error", () => resolve());
     child.once("close", () => resolve());
   });
+  // Looks are counted, and not time, because a computer that sleeps counts as one look. One that is frozen ends only with SIGKILL.
+  const looking = setInterval(() => {
+    silentLooks += 1;
+    if (silentLooks < mostSilentLooks) return;
+    isStopped = true;
+    child.kill("SIGKILL");
+  }, heartbeatInterval);
+  void ended.then(() => clearInterval(looking));
   const stop = () => {
     isStopped = true;
+    clearInterval(looking);
     child.kill();
   };
   return { ended, stop };

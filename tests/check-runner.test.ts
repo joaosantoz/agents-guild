@@ -9,6 +9,7 @@ import { createCheckRunner, environmentOf } from "../server/adapters/checks/runn
 import { isAlive } from "./running.ts";
 import { until } from "./sessions.ts";
 import { temporaryFolder } from "./team-folders.ts";
+import { answerWithoutDescriptors } from "./without-descriptors.ts";
 
 const environmentIn = (home: string) => ({ HOME: home, PATH: process.env["PATH"], LANG: "C" });
 const numberIn = (path: string) => (existsSync(path) ? Number(readFileSync(path, "utf8")) : 0);
@@ -151,3 +152,9 @@ for (const isStoppedBefore of [false, true]) {
     await until(() => !isAlive(shell) && !isAlive(child));
   });
 }
+
+test("without a free descriptor the Check doesn't start, and the server goes on", () => {
+  const body = 'answer = await runner.run({ command: "true", folder: "/", folderIdentity: runner.identityOf("/") }, () => undefined).ended;';
+  const imports = 'import { createCheckRunner } from "SERVER/adapters/checks/runner.ts"; const runner = createCheckRunner({ environment: { PATH: "/usr/bin:/bin" } });';
+  assert.deepEqual(answerWithoutDescriptors(imports, body), { end: { kind: "notStarted" }, output: "", left: 0 });
+});

@@ -42,7 +42,7 @@ const realClock: Clock = {
   },
 };
 
-export function createTerminalSockets(viewOf: ReturnType<typeof viewsOf>, { now, after }: Clock = realClock): TerminalSockets {
+export function createTerminalSockets(viewOf: ReturnType<typeof viewsOf>, onError: (error: unknown) => void, { now, after }: Clock = realClock): TerminalSockets {
   const attachments = new Set<Viewed>();
 
   function serve(socket: WebSocket, view: View): void {
@@ -121,7 +121,7 @@ export function createTerminalSockets(viewOf: ReturnType<typeof viewsOf>, { now,
       });
     };
 
-    socket.on("message", (data, isBinary) => {
+    const receive = (data: RawData, isBinary: boolean) => {
       const input = inputOf(data, isBinary);
       if (input === null) return socket.close(1008);
       if (input.type === "seen") return void (isRefusing = false);
@@ -136,6 +136,16 @@ export function createTerminalSockets(viewOf: ReturnType<typeof viewsOf>, { now,
       size = { columns: input.columns, rows: input.rows };
       if (isFirst) return void start().catch(() => finish("lost"));
       attachment?.resize(size);
+    };
+
+    // An error that leaves an event of the socket would end the server.
+    socket.on("message", (data, isBinary) => {
+      try {
+        receive(data, isBinary);
+      } catch (error) {
+        onError(error);
+        socket.close(1011);
+      }
     });
     socket.once("close", () => {
       cancelBeat?.();

@@ -5,14 +5,19 @@ import { spaceMilliseconds } from "./usage-limits.ts";
 const mostFirstWords = 120;
 const authorOf = ({ author, bot }: CutMessage): string => ({ user: "the user", bot: `the bot ${bot ?? ""}`.trim(), app: "the app" })[author];
 
-// On one line and between quotes, because the message goes in the name of the user and these words may be of a bot.
-function firstWordsOf(text: string): string {
+export function firstWordsOf(text: string): string {
   const letters = [...text.replaceAll(/\s+/g, " ").trim()];
-  return letters.length === 0 ? "It has no text." : `It begins with ${JSON.stringify(`${letters.slice(0, mostFirstWords).join("")}${letters.length > mostFirstWords ? "…" : ""}`)}.`;
+  return `${letters.slice(0, mostFirstWords).join("")}${letters.length > mostFirstWords ? "…" : ""}`;
+}
+
+// On one line and between quotes, because the message goes in the name of the user and these words may be of a bot.
+function beginningOf(text: string): string {
+  const words = firstWordsOf(text);
+  return words === "" ? "It has no text." : `It begins with ${JSON.stringify(words)}.`;
 }
 
 export const goOnAfterCrashText = (message: CutMessage): string =>
-  `Your turn on one message was cut, because the computer or the program that holds your terminal stopped. The message is from ${authorOf(message)}, written at ${new Date(message.writtenAtMilliseconds).toISOString()}. ${firstWordsOf(message.text)}\nOther messages may have come after it. Look at what you already did for that message, and finish only what is missing. If all of it is done, say so.`;
+  `Your turn on one message was cut, because the computer or the program that holds your terminal stopped. The message is from ${authorOf(message)}, written at ${new Date(message.writtenAtMilliseconds).toISOString()}. ${beginningOf(message.text)}\nOther messages may have come after it. Look at what you already did for that message, and finish only what is missing. If all of it is done, say so.`;
 
 // Why a turn can't go on now.
 export type Stays = "botOff" | "cardChanged" | "checkNotConfirmed" | "cardRefused";

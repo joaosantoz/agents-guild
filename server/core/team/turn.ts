@@ -18,15 +18,20 @@ function worksLeftIn(entries: readonly Entry[]): readonly Work[] {
   return left?.works.toSorted((one, other) => one.startedAtMilliseconds - other.startedAtMilliseconds) ?? [];
 }
 
-export function turnOf(entries: readonly Entry[], mark: string, endsBeforeTypedText = false): Turn {
+// A header can also be a quote, in a text that the user typed. Only the mark of a message that began to be sent later is of another turn, and `isLater` tells which ones are.
+export function turnOf(entries: readonly Entry[], mark: string, endsBeforeTypedText = false, isLater: (other: string) => boolean = () => true): Turn {
   const start = entries.findIndex((entry) => marksOf(entry).includes(mark));
   if (start === -1) return { kind: "absent" };
   const firstEnd = entries.findIndex(({ kind }, index) => index > start && kind === "ended");
-  const isTyped = (entry: Entry) => endsBeforeTypedText && entry.kind === "received" && !marksOf(entry).length;
-  const beginsAnother = (entry: Entry, index: number) => firstEnd !== -1 && index > firstEnd && (entry.kind === "began" || isTyped(entry));
-  const next = entries.findIndex((entry, index) => index > start && (beginsAnother(entry, index) || marksOf(entry).some((other) => other !== mark)));
+  const isAfterAnswer = (index: number) => entries.slice(start, index).findLast((entry) => entry.kind === "ended")?.how === "complete";
+  // After a stop, the same mark is the message that went back to the box and was sent again.
+  const isTyped = (entry: Entry, index: number) => entry.kind === "received" && ((endsBeforeTypedText && !marksOf(entry).includes(mark)) || (marksOf(entry).length > 0 && isAfterAnswer(index)));
+  const beginsAnother = (entry: Entry, index: number) => firstEnd !== -1 && index > firstEnd && (entry.kind === "began" || isTyped(entry, index));
+  const next = entries.findIndex((entry, index) => index > start && (beginsAnother(entry, index) || marksOf(entry).some((other) => other !== mark && isLater(other))));
   return outcomeOf(entries.slice(start, next === -1 ? undefined : next));
 }
+
+export const otherMarksIn = (entries: readonly Entry[], mark: string): readonly string[] => [...new Set(entries.flatMap(marksOf))].filter((other) => other !== mark);
 
 // Who began the turn doesn't matter, because the result names its run. A message of ours before the end leaves it open: the end that comes later can be of that message, in an agent that was opened again.
 export function turnOfReceipt(entries: readonly Entry[], receipt: string): ReceiptTurn {

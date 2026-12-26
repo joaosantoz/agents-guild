@@ -28,7 +28,7 @@ const quietAfterKeys = 2000;
 
 export type DeliveringOptions = SightOptions & {
   readonly sessions: Pick<SessionStore, "bots" | "bot" | "isResumed" | "lastConversation">;
-  readonly queue: Pick<QueueStore, "openOf" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "busy" | "giveUpLostStarts" | "line" | "claim" | "change">;
+  readonly queue: Pick<QueueStore, "openOf" | "laterMarks" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "busy" | "giveUpLostStarts" | "line" | "claim" | "change">;
   readonly live: Pick<Sessions, "stateOf" | "followConversation">;
   readonly terminals: Pick<Terminals, "read" | "screen" | "send">;
   readonly menus: OpeningMenus;
@@ -73,7 +73,7 @@ const isStillAtLimit = ({ turn, entries }: ReadTurn, { state }: Delivery, mark: 
 
 export function createDelivering(options: DeliveringOptions): Delivering {
   const { sessions, queue, live, terminals, menus, folders, programs, boxOf, records, lookForRest, stopAskedFor, now, after, newMark, onError, onChange } = options;
-  const reader = createTurnReader(now);
+  const reader = createTurnReader(now, queue.laterMarks);
   const works = new Map<number, Work>();
   const readings = new Set<(error: Error) => void>();
   const toldProblems = new Map<number, number>();

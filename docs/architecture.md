@@ -265,6 +265,8 @@ sequenceDiagram
 ```
 
 - Every end of `hc events` is a loss, whatever its exit code. It ended with 0 when we killed the core of `hc`.
+- When the server has no free file descriptor, Node gives a program that it starts without its streams, and tells the failure in an event that stops the server if nobody hears it. `startHc` is the only place that starts `hc` outside a terminal, and it handles both. `hc events` that didn't start is one more loss, with the same pauses.
+- `hc events` sends a heartbeat every 15 s, says `hc schema` of version 0.1.23. The server looks every 15 s if anything arrived, and ends the process after three looks in a row without a line, so the silence lasts 30 to 45 s. Then it starts it again, as after any end. A computer that sleeps counts as one look.
 - The browser always receives the whole state, so a page that reconnects has nothing to catch up on. The team is a part of this state. If its database can't be read, only the team is marked as unavailable, and the rest still arrives.
 - `hc events` says nothing when the connection to another computer falls. It goes on with its heartbeats, and only sends `missed` when the connection returns. `hc machine ls` shows `unreachable` in the meantime, so the server asks it.
 - `hc ls` leaves out the terminals of a computer that isn't connected. Its agents stay on our list as "unreachable", and a missing line never means that an agent finished. An agent that a new snapshot leaves out goes away only if `hc machine ls`, asked right after, says that its computer is connected. If the computer leaves the list of machines, its agents are "unreachable" too.
@@ -326,6 +328,8 @@ Some keys still arrive late, are refused without a freeze or are lost without a 
 The terminal takes the size of the page that typed or got the focus last, so two pages of different sizes change it back and forth. The answers that xterm.js gives by itself about colors and the kind of terminal don't reach the program and don't change the size. A program that asked to know about the focus is told, as in any terminal. `Ctrl+\` detaches, and the page offers to connect again.
 
 On Linux, `node-pty` lets the other programs that the server starts inherit the PTYs, so a server that dies without closing them would leave its `attach` alive. There each `attach` starts through `setpriv --pdeathsig HUP`, which ends it with the server. On macOS `node-pty` closes them.
+
+The server writes to the PTY by itself, in `descriptor-writer.ts`. `node-pty` 1.1.0 keeps a text that waits after it closes the PTY, and writes it to whatever file got the same number. The server asks if the PTY is open right before each write, and drops what waits when it ends. While the program doesn't read, it tries again after a pause that grows to 20 ms.
 
 When the browser is slow and 4 MiB wait to go out, the server stops reading the PTY until they leave. Keys typed during that time are dropped, `Ctrl+C` too, because the screen they answer is behind. The page says which ones once it has caught up.
 
@@ -470,6 +474,8 @@ A bot of the team has its own Stop, for the turn that the page shows. It presses
 
 `turn_stop` keeps each Stop with the delivery of that turn and the run of its card, and is saved before the key. If it can't be saved, no key goes. When the turn ends without finishing up to 30 seconds after the Stop, that delivery is `stopped by the user`. A later end isn't explained by a Stop that the agent ignored, and an Esc typed in the terminal stays `stopped`. A turn that a work in the background began has no delivery. If a run waits for that work, the Stop ends the run too, and no reminder goes. The run of a card ends as `interrupted` by the user, so no bot starts it again alone. In the conversation, an interruption up to 30 seconds after a Stop has `stoppedByUser`, with the number of the card that stopped with it. The queue holds the session as after any [interrupted turn](#queue-of-the-team), and nothing is erased from the box.
 
+In the page, `web/conversation/stop.ts` decides what the line above the message field says, without the page. The button is a new one for each turn, so a click that began on a turn never ends on the next one. It appears after 1 second of a turn, in a place that is kept from the start. The focus goes to the message field when the button leaves, and an Enter that is still held doesn't send what is there. If the turn goes on 5 seconds after the answer, or if there is no answer in 15 seconds, the page says that it doesn't know if the bot stopped, and the button can be pressed again.
+
 ### When the agent is working
 
 A message with a control character other than a tab and a line break is refused before `hc send`, by the same rule as [the queue of the team](#how-a-bot-writes-to-another).
@@ -518,6 +524,7 @@ The user can change the folder of a bot that is off, for example after moving it
 - **The tokens stay with the bot that used them.** Before the change, the app saves which files of the old folder are of this bot, also the ones that it hasn't read yet. If the user then moves one of these files by hand, what is written in it later doesn't count, because its first folder is the old one.
 - **The other bots that lost their folders in the same place can change together.** The app takes away what is the same at the end of the old and of the new path, and what is left is the beginning that changed. When at least the name of the folder is the same, `others` in the look has each bot whose path starts with the old beginning and whose folder isn't there, in any project. Each one comes with its new path and its conversation, or with what refuses it. A bot whose folder can't be read isn't offered.
 - **All of them change, or none does.** `others` in the change has the bots that the user marked, 500 at most. One transaction checks each folder against how all the paths will be at the end, so two bots can trade folders. A refusal has the number of its bot in `bot`.
+- **The page reads again after a refusal or a lost answer,** with the same request to look. When it says that the bot already has this folder, the lost change was made.
 - **The permissions don't change,** and a Check is [compared with the new folder](#the-check-of-a-card).
 
 ### An old conversation of a bot
@@ -706,7 +713,7 @@ Right before the close, the server reads everything again, and it needs all of t
 - the terminal is the one that the app opened for this bot, and `hc` says `blocked`, without calling it a permission
 - the screen ends with the question about the limit, with the first answer still marked. The adapter of Claude Code knows its text, and any other text is a doubt
 - the last turn of the conversation is the refusal that the delivery saved
-- no key was typed in the page since that refusal. `session.used_ms` keeps the last one, so a restart doesn't forget it
+- no key was typed in the page since that refusal. The hour of the last one stays in memory, and goes to `session.used_ms` with the ones of the same half second and when the server stops, so a restart doesn't forget it. A server that is killed can lose the last half second
 - no work runs in the background, and the server knows that
 - the bot is the next one to go on: the team isn't paused, no change of model is running, and 20 s have passed since the last bot of that agent
 
@@ -1167,6 +1174,8 @@ The queue reads the end of a turn after the agent stops, which in `hc` is `idle`
 
 - The last end of the turn counts. After `max_tokens`, Claude Code went on by itself, three times.
 - When a command in the background ends, Claude Code can begin a turn by itself. After the end of our turn, this is another turn, and its text never replaces the answer. The Conversation shows both. A notice that arrives before the end of our turn doesn't cut it.
+- **Only a later message of the app ends the turn before it.** The user can type a text with the header of another message, copied from the screen. So the server asks the database which of the marks are of messages that began to be sent to this bot after the one of the turn. An unknown mark, an older one, one of another bot and the one of the turn itself are quotes, and a quote in the middle of a turn doesn't end it. A quote after a complete answer is another turn, and its answer doesn't replace the first one. When the order isn't known, the mark counts as later: the turn stays open, because a wrong `finished` would send the next message in the middle of a turn.
+- **The first text with the mark is the message.** A later one can be a quote, in the same conversation or in another one. If two files have the mark at the same time, one is a copy, and the agent goes on in the one that changed last.
 - A turn that ends without text, for example with only tools, is `finished` without an answer.
 - An error that the agent writes as an answer is `failed`, with the error as the reason.
 
@@ -1191,7 +1200,7 @@ The command therefore prints a receipt, `guild-receipt-` and 32 random hexadecim
 - **The first one decides.** A bot can print the same receipt again later, in a turn that says nothing about the result.
 - **All the conversations of the bot are searched,** because after a `/clear` the receipt can be in a file that the server doesn't know yet. Only a result that waits for its receipt needs this search. It reads back from the end of each file changed since the receipt was given, and stops at a line that is more than a minute older.
 - **A message of the app that arrives before the end leaves the turn open.** The end that comes later may be of that message, in an agent that was opened again. The result then doesn't count, and the server stops waiting for it when a later turn ends.
-- A line of the conversation over 64 KB with the output of a tool isn't read, except when it has a receipt.
+- A line of the conversation over 64 KB with the output of a tool isn't read, except when it has a receipt, the start or the stop of a work in the background, or an answer to a question of the agent.
 
 [probes/receipts-with-claude-code.mjs](probes/receipts-with-claude-code.mjs) runs the reader on the real Claude Code 2.1.358 with a made-up API:
 
@@ -1292,6 +1301,7 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **A conversation from before an import has the header of the other app,** `<hc from="..." message="N">`. The import gives the mark `imported-N` to a delivery that had arrived, so the same rule finds its author. Both the bot and the text have to be the same, after the escapes of that app are undone. Any other text with that header is shown as typed.
 - **What a bot sent comes from the database, not from the title of its command.** Each message to other bots is one entry, `sent`, at the time when it was saved, with the present name of each receiver and the state of its last delivery. The step of the command stays, because nothing in the file says which message it saved. Texts to a room and answers aren't entries of this kind.
 - **A position has two halves, `POSITION@N`,** one of the file and one of what the bot sent. Before a part, `N` is the time of its first entry, and the part before it brings what was sent until then. After a part, `N` is the last message that was saved, so one that was sent since then comes once, also when the file has nothing new. The server reads the file first and the database after it. What was sent before the conversation began isn't shown. A message sent while a session of the bot was open in another conversation isn't shown either. A session keeps only its last conversation, so after a `/clear` what came before it is shown in neither of the two. What was sent before an import, or while no session was open, has nothing that says its conversation. It is shown by its time, because hiding it would take history away.
+- **The state of a message that didn't end is read again with the last part, every 2 seconds.** A long turn can take the message out of that part. From then on the page reads the parts before, up to the one that has it, only when the queue of the bot changes in the state of the team.
 - **The page asks only for the states of what was sent and hasn't ended,** with `GET /api/team/bots/ID/sent?messages=1,2`, and up to 50 numbers in a request. It asks when the queue of a receiver changes in the state of the team, and not every 2 seconds. A message to a bot that is off can wait for days, and may have left the last part by then.
 - **The page draws only the last rows of a conversation,** 24 at the opening, and 24 more until there is one screen above the view. `web/conversation/drawn.ts` decides which ones. The rows before come when the user scrolls near them, and only then the page asks the server for an older part. The first new answer and a message opened from the search or from a quote are always drawn. A row that was drawn stays until the conversation is opened again. The search of the browser finds only what was drawn.
 - **The marks of a pasted text are taken out.** Claude Code 2.1.358 saved every text of ours with more than one line, and one of 900 characters in a single line, between `<pasted_content id="4cc9">` and `</pasted_content id="4cc9">`. Its reader removes the two lines when the number is the same and they have nothing else. If a message quotes these two lines with the number of the conversation itself, the page shows it as typed. In a message that names the mark, it also saves `<\pasted_content` in the place of `<pasted_content`. The page compares the two texts without this backslash, and shows the text that was sent.
@@ -1305,7 +1315,7 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **A state or a reading that says the same draws no message again.** Each one brings new objects, so the page compares what the messages read from them: the entries, the queue and the name of the bot. Without this, a long conversation is drawn again about once a second.
 - **To open at a message, the page reads back until the entry of that delivery appears,** up to ten parts. A question of a bot is at the last answer before the next text that the bot received. The search covers only the last conversation, so it finds nothing from before a `/clear`.
 - **A position has a digest of the 4 KB before it.** If the file was cut or replaced, the digest is different: the server sends the last part again and says that it started again. After `/clear`, the position belongs to another conversation, and the same happens. For Devin the position has the number and the time of a message.
-- **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, and gives the whole size beside a text that was cut.
+- **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, from the newest to the oldest, and gives the whole size beside a text that was cut.
 - **The parts read back are the entries that the queue reads forward.** A test compares them for each agent, also while the conversation grows.
 
 ### Work in the background
@@ -1434,9 +1444,10 @@ No message had more than one copy in the conversation. "Unconfirmed" had none, a
 
 After a crash, `hc` 0.1.23 says `stopped_by_restart` for each terminal that was live, and `exited` for a program that had ended alone before it. So a session is lost when `hc` says that it died or stopped. A program that ended alone, a terminal that somebody closed and one that `hc` doesn't know aren't a crash, and stay with "Send again". The sessions lost up to a minute after each other share one row in `crash`.
 
-`crashes`, in the Inbox, has the turns that each crash cut. The page sends the ones that it showed to `POST /api/team/inbox/crashes/ID/go-on`, and only the page can ask for it.
+`crashes`, in the Inbox, has the turns that each crash cut, with the title of the card, or the author and the first 120 letters of the message. The page sends the ones that it showed to `POST /api/team/inbox/crashes/ID/go-on`, and only the page can ask for it.
 
 - **Each cut goes on once.** One transaction reads the list again, takes the cuts that can go on and marks each one. A second click or another page finds them taken. The line stays while there are others, until the user closes it with `crashes/ID/done`.
+- **The page has one line for each crash.** What the crash has leaves the line of its bot, also in the counts and in the notices. A click sends only the turns that the page showed as possible. After a lost answer, the page looks at the list for up to two seconds before it says that nothing went on.
 - **A bot that is off stays in the list and isn't continued.** The user can turn it on and ask again.
 - **These are left out:** what the user stopped, closed or sent again, a message that isn't confirmed, a call of a room, a bot that is being removed, one that is in another conversation now, one to which the user wrote directly after the cut, and a card that has a newer run. They keep their own lines.
 - **The queue doesn't wait for the click.** What already waited goes when the bot opens again. A message of a bot, of the app or one that already waited doesn't take the turn out of the list.
@@ -1534,7 +1545,7 @@ The user ends the wait with `confirmApproval` in the page. Any newer decision ab
 - **The approval counts as the one of the user.** No bot replaces it or takes it back. The author in the history is the bot that recorded it, and that bot can't start the card.
 - **`user_approval` keeps the numbers of the message and of the question.** The text of a saved message never changes, so it isn't copied.
 - **`GET /api/board/PROJECT/cards/NUMBER` brings it** in `approval.recorded`, or in `waitingApproval` with the reasons in `waitsBecause`. The room, the thread or the bot in it say where the message is.
-- **Only the page gives the permission,** with `POST /api/board/bots/:id/recorder`. The page doesn't have the button, or the one of `confirmApproval`, yet. The permission isn't part of any other one. It leaves with the bot, and a restored copy opens without it.
+- **Only the page gives the permission,** with `POST /api/board/bots/:id/recorder`. The permission isn't part of any other one. It leaves with the bot, and a restored copy opens without it.
 
 The app checks who wrote the words and where. It doesn't check what they mean, so a "no" recorded as a yes is on the card with its question until the user takes it back. A program that writes in `team.db` by itself can also make up a record.
 
@@ -1682,7 +1693,7 @@ The user answers `needs user` with the number of the question, which is the vers
 
 When the turn of the last message of an open run ends well and no result waits, the server sends the bot one reminder with the commands of the result. If that turn also ends without a result, after the same waits, the run becomes `needs user`, and its line in the Inbox says that the bot ended twice without one. The run is still open, so a late result counts.
 
-`core/team/reminders.ts` looks every 5 s. It waits until the bot has been stopped for 20 s, because the end of a work can begin another turn. It also waits for the work in the background that started after the last message of the run was first sent. A server left running never ends, so this wait has a limit of one hour from the end of the turn. When the server doesn't know which works are running, only the 20 s count.
+`core/team/reminders.ts` looks every 5 s. It waits until the bot has been stopped for 20 s, because the end of a work can begin another turn. It also waits for the work in the background that started after the last message of the run was first sent. A server left running never ends, so this wait has a limit of one hour from the end of the turn. The hour begins again when the computer wakes or the server starts. When the server doesn't know which works are running, only the 20 s count.
 
 - If the card left Doing or was removed during the turn, nobody is reminded or asked. The run ends as `not finished`, with the app as its author. If the user takes the card out while the reminder is still in the queue, the run is cancelled with it, as with [any message that waits](#runs).
 - An ordinary message isn't a reminder, so the end of its turn doesn't ask the user.
@@ -1735,9 +1746,28 @@ The question that removes a bot lists its cards with an open run, at most five. 
 
 ### The order of the history
 
-The history of a card has lines of seven tables: `card_change`, `card_epic_change`, `card_check`, `card_wait_change`, `done_confirmation`, and the runs and the Checks that ended. The clock can go back, so the order doesn't use it. A line of any table but `card_change` keeps the number of the last `card_change` of its card in `after_change`, and in `step` its place among the lines that came after that same change. Both are read in the transaction that writes the line.
+The history of a card has lines of eight tables: `card_change`, `card_epic_change`, `card_check`, `card_wait_change`, `done_confirmation`, `pull_request_action`, and the runs and the Checks that ended. The clock can go back, so the order doesn't use it. A line of any table but `card_change` keeps the number of the last `card_change` of its card in `after_change`, and in `step` its place among the lines that came after that same change. Both are read in the transaction that writes the line.
 
 The lines about epics that are older than `step` have 0 in it, and stay in the order of their numbers. Lines of different tables can have the same number, so the page tells them apart by the table and the number.
+
+### The pull requests of a card
+
+Several bots can use the same account in the place where the pull requests are, so that place doesn't say which bot opened, reviewed or merged one. A bot says it on the card, with `guild card pr CARD opened|returned|approved|merged LINK`. The bot is the one of the terminal, never a name in the command, and any bot of the project can do it, because the reviewer is usually another one.
+
+**The app believes the bot.** It doesn't open the link or check what happened there. Whoever opens the link sees the truth.
+
+- Each action is a row of `pull_request_action`, which gives its line in the history. It doesn't move the card, start a bot, send a message or change the version of the card.
+- The link begins with `https://`, has at most 300 characters and can't have a user or a password. Only the address of the pull request is saved, without what comes after its number, so the link to its files is the same pull request.
+- The same action again, by the same bot and with the same reason and reviewer, makes no line when it was the last one of that pull request.
+- After `merged`, only `opened` is accepted. It takes back a merge that was told by mistake.
+
+The card also has the pull requests that aren't merged, with the last action of each one and what it waits for. This list is made from the history, and nothing else is saved:
+
+| Last action | It waits for |
+|---|---|
+| `opened` | the review of the bot in `--reviewer`. Without one, the reviewer of before, or nobody by name |
+| `returned` | the correction of the bot that opened it |
+| `approved` | the merge |
 
 ### How a bot uses the board
 
@@ -1974,6 +2004,30 @@ The page makes the notices of the system with the `Notification` of the browser,
 
 The 15 minutes come from the same clock that tells the author of a long wait, which looks once a minute and leaves rooms out. A wait can therefore take up to two minutes more to appear.
 
+### What happened while the user was away
+
+`GET /api/team/away` tells what the bots did in the last absence of the user. Every text comes from the database, and no model writes anything. The answer isn't in the state that each page receives.
+
+**The absence.** A page tells the server that the user acted, with `POST /api/team/presence`, at most once a minute. The request has no body, and the server uses its own clock. When 60 minutes or more passed since the last action, the new one ends an absence that began at the last one. The table `presence` has one row with the last action and the last absence, changed in one transaction, so two pages make one absence. The answer has the end of the last absence, and a page that sees it change reads the absence again. Before the first action after an hour, `GET` already gives the absence, with `endedAtMilliseconds: null`.
+
+**The hours.** `core/team/hours.ts` writes the table `work_piece`, with one row for each turn of a bot and rows of the server itself, without a bot. Each row has a beginning and the last moment that was seen. It looks when `hc` tells a change and once a minute, and reads no file and no terminal.
+
+- **Outside the pieces of the server nothing is known.** A look that comes two minutes or more after the one before begins new pieces, and so does a start of the server. So the sleep of the computer, a crash and the time without `hc` are gaps, and `known` has the rest.
+- A crash loses one minute at most. A normal stop saves the last moment.
+- A bot with only work in the background isn't in a turn.
+- Pieces that ended more than 30 days ago leave the database once a day.
+
+**The answer.** The bots that stopped come first, then the ones with a failure, and then the ones that ended more cards. A bot without a turn, a card or a stop in the absence is in `withoutWork`. Who waits for the user is in [the Inbox](#lines-of-the-inbox), so it isn't here.
+
+| Field | What it has |
+| --- | --- |
+| `pieces` | the turns, cut at the absence. Two with less than 5 minutes between them are one, if the server saw the pause |
+| `ended` | the cards whose run ended as done, each once, with the first sentence of the result in one line of up to 200 characters |
+| `failed` | the runs that failed, weren't finished or were interrupted by someone else than the user, and the cards that left Done. `endedLaterAtMilliseconds` tells that the card ended after it |
+| `stop` | `off`, when the app or a bot turned it off, `limit`, or `nothingToDo` |
+
+A bot has `nothingToDo` when its last turn ended an hour or more before the end of the absence, another bot worked at least an hour more than it, and no card or message was open for it. The hour is a guess. `off` and `limit` are the ones of now: a bot that stopped in the absence and already went on has none.
+
 ## Team notes
 
 A note is one line of up to 300 characters that every bot of a project can read, such as a decision or a fact about the work. Bots use `guild note list`, `guild note add`, `guild note edit`, `guild note remove` and `guild note restore`. The request takes [the same way as a message](#how-a-bot-writes-to-another), so the server finds the bot and its project from the terminal.
@@ -2095,7 +2149,7 @@ The page has routes of its own under `/api/notes`, and the server takes every re
 - **The user brings back any removed note,** also a decision, with `POST /api/notes/PROJECT/NOTE/restore`. The limit of notes of its author doesn't count. The answer is `restored`, also when the note was already active. If another active note has the same text, nothing changes, and the answer is `alreadyThere` with its number.
 - **Every request can be repeated after a lost answer.** To save an equal text answers with the note that exists. To remove a note that the user already removed, or to decide one that is already a decision, changes nothing.
 - `GET /api/notes/PROJECT` gives 50 notes in the order of the command and how many are left. `after` gives the ones that come next. A note has `editedBy` when its last edit isn't of its author.
-- `GET /api/notes/PROJECT/changes` gives the last 50 rows of `note_change`, the newest first, and how many are left. `before` gives the ones that come next.
+- `GET /api/notes/PROJECT/changes` gives the last 50 rows of `note_change`, the newest first, and how many are left. `before` gives the ones that come next. The page asks for them only while `What changed` is open.
 
 The state of the page has no text of a note. It carries a mark, made of the last number of `note`, how many notes are active and the last number of `note_change`. When the mark changes, the page reads the parts that it shows again, one after the other, because a new note moves the limits of each part.
 
@@ -2220,6 +2274,7 @@ erDiagram
     text class "chosen by the user, null without a choice"
     text color "chosen by the user, null without a choice"
     int look_version "changes with the class or the color"
+    int pinned_ms "null when the user didn't pin it"
   }
   SESSION {
     int id PK
@@ -2679,6 +2734,8 @@ The database refuses these errors itself: a message without an author, a message
 
 The class and the color of a bot only help the user to recognize it. The user chooses them when the bot is created or with `POST /api/team/bots/ID/look`, and a bot with the permission [chooses them too](#a-bot-that-organizes-the-team). Only `guild team` names them to a bot, and no message does. Both lists are in `contract/team.ts`, and the server refuses a name outside them. The database checks only the length, so a new class needs no migration. A saved name that this version doesn't know stays in the database, and the page receives null, the same as without a choice. Each request has the version of the look that the page showed. If it is an old one, the server refuses with `look_changed`, so a request that arrives late never replaces a newer choice.
 
+The user pins up to three bots of each project at the top of the list, with `POST /api/team/bots/ID/pin` and `.../unpin`. The state of a pinned bot has `pinnedAtMilliseconds`, and the page puts them in this order. The limit is read in the transaction that writes, so two tabs never pin a fourth: the second one gets `too_many_pinned`. The same request twice changes nothing. A bot that is removed loses its pin. No command of `guild` pins a bot or names the pinned ones.
+
 A category groups the bots of a project in the list, and does nothing else. It gives no permission, no message or room names it to a bot, and only `guild team` shows it. A bot with the permission [organizes them](#a-bot-that-organizes-the-team). The other requests are only of the page: `POST /api/team/projects/ID/categories` creates one, `.../categories/order` puts them in order, `POST /api/team/categories/ID/rename` and `.../remove` change one, and `POST /api/team/bots/ID/category` chooses the one of a bot, or none. A bot has at most one, always of its own project, and the database refuses another. Removing a category keeps its bots, without one. Two names of a project are the same if they differ only in capitals or in the spaces at the ends.
 
 All of these share one version for each project. A request has the version that the page showed, each change answers with the next one, and the server refuses an old one with `categories_changed`. So two changes made at the same time in two tabs never mix, even when they are about different bots: the second one is made again over the new list.
@@ -2825,7 +2882,7 @@ A class or a color of a bot that this version doesn't know is accepted, as in th
 
 ### The team that a file proposes
 
-`team.setup`, in the configuration, is the path of a JSON file with the projects, the categories and the bots that the user wants on each computer. It has no cards, messages or other data. `GET /api/team/setup` reads the file at each request, compares it with the team and changes nothing. [Another route](#creating-what-the-user-chose) creates what the user chose. The page doesn't ask for either of them yet.
+`team.setup`, in the configuration, is the path of a JSON file with the projects, the categories and the bots that the user wants on each computer. It has no cards, messages or other data. `GET /api/team/setup` reads the file at each request, compares it with the team and changes nothing. [Another route](#creating-what-the-user-chose) creates what the user chose. The page `Team from a file`, in `web/setup/`, asks for the first one each time it is opened, and marks the bots that are new.
 
 ```json
 {
@@ -2878,7 +2935,7 @@ Each bot begins off and without permissions, and only the user opens it for the 
 
 #### How the present team is written in this format
 
-`GET /api/team/setup/file` answers with the file in `text`, for a page to offer as a download. The page doesn't ask for it yet. The server saves nothing on the disk, because the folder of the configuration can be a repository. The route also works without `team.setup`.
+`GET /api/team/setup/file` answers with the file in `text`, which `Team from a file` offers as a download. The server saves nothing on the disk, because the folder of the configuration can be a repository. The route also works without `team.setup`.
 
 A folder inside the home of the user of the server is written with `~/`. The names, the descriptions and the other folders go as they are, so the user has to look at the file before publishing it.
 
@@ -2982,7 +3039,7 @@ Claude Code saves the last limits that it received in `~/.claude.json`, in the f
 The index is in `search.db`, apart from `team.db`. Triggers in `team.db` would run in the transaction that saves each message, so a damaged index would refuse the message. With one in place, saving failed with `constraint failed`, and `pragma quick_check` still answered `ok`. The daily copy counts the rows of each table to find lost data, and the internal tables of an index lose rows in normal use.
 
 - **Saving never waits for the index.** The search has its own connection, which opens `team.db` only for reading. It reads what came after the last message and the last change of a card that it knows, and saves how far it got in the same transaction as the index. Every change of the texts of a card is in `card_change`, so a card with a new title is indexed again.
-- **It works in parts of about 10 ms,** because `node:sqlite` stops the server while it works. It looks at the start and then each minute. A search first reads for up to 50 ms what is new. If that wasn't enough, `isComplete` is false and the rest follows.
+- **It works in parts of about 10 ms,** because `node:sqlite` stops the server while it works. It looks at the start and then each minute. A search first reads for up to 50 ms what is new. If that wasn't enough, `isComplete` is false and the rest follows. The page says so, and asks again 500 ms after each such answer, only while the search is open with the same text.
 - **`search.db` has the words and their positions, but not the texts.** Each result comes from `team.db` at that moment, so what was removed doesn't show.
 - **The piece of a result is where the most different words of the search are.** With the same number of words, it is where they are closest, and then the first place. One pass over the text finds it, so the time grows with the length of the text. The piece keeps the line breaks.
 - **It can always be made again.** The server deletes `search.db` and starts over when the file is damaged, is ahead of `team.db` or has the id of another team, as after a restored copy. It does this once at the start, and then only in a search, at most once a minute.
@@ -3148,7 +3205,7 @@ Where only one line fits, as in the list, a message with images and no text says
 | Failure | What the user sees | What the app does |
 | --- | --- | --- |
 | Connection to another computer frozen | the old state, until `hc` notices. The options of its SSH allow four checks of 15 s without an answer | a message sent then becomes "not confirmed" and holds the terminal |
-| `hc events` ends | last state, "reconnecting" | starts it again |
+| `hc events` ends, or is silent for 45 s | last state, "reconnecting" | starts it again |
 | Another computer not connected | its agents as "unreachable" | no tasks and no messages for them |
 | `coder` fails or points to another URL | notice with `coder login <url>` | the list of agents goes on |
 | Turning a workspace on or off fails, or takes more than 10 minutes | the reason and the command to run, on the workspace | doesn't try again by itself |

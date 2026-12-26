@@ -6,7 +6,7 @@ import type { ShownQuote } from "../contract/quotes.ts";
 import { createConversationModel, lastMessageAtOf, mostPartsBack, type Position, type Read } from "../web/conversation/model.ts";
 import { queuesIn } from "../web/conversation/queues.ts";
 import { conversationRequests, sentRequests } from "../web/conversation/requests.ts";
-import { moveAfter } from "../web/conversation/scroll.ts";
+import { goesToStart, moveAfter } from "../web/conversation/scroll.ts";
 import { entryOf } from "../web/conversation/target.ts";
 import { emptyText, shownOf } from "../web/conversation/text.ts";
 import { replyingTo } from "../web/quote.ts";
@@ -142,6 +142,14 @@ test("each entry says where its text came from, and who sent it", () => {
   assert.match(said({ kind: "typed", ...common, cutFrom: 90_000 })?.cut ?? "", /90,000 characters/);
   assert.equal(said({ kind: "ended", id: "3", atMilliseconds: 0, how: "complete", reason: null }), undefined);
   assert.equal(said({ kind: "ended", id: "3", atMilliseconds: 0, how: "failed", reason: "limit" })?.text, "The turn failed. limit");
+});
+
+const text = (entry: ConversationEntry) => shownOf([entry], "maple", 0, "ORC").flatMap((shown) => (shown.kind === "said" ? [shown.text] : []));
+
+test("a Stop on the page says who stopped, and which card stopped with it", () => {
+  const ended = { kind: "ended", id: "3", atMilliseconds: 0, how: "interrupted", reason: null } as const;
+  assert.deepEqual([text(ended), text({ ...ended, stoppedByUser: { card: null } })], [["The turn was interrupted."], ["You stopped maple."]]);
+  assert.deepEqual(text({ ...ended, stoppedByUser: { card: 1 } }), ["You stopped maple. ORC-1 stopped too, and only you start it again."]);
 });
 
 test("only an entry with the number of a message can be quoted", () => {
@@ -296,6 +304,71 @@ test("a state read again changes only the messages that weren't finished", async
   void model.poll();
   await last().answer(answered(reply("a", "other"), { ...message, state: "finished" }));
   assert.deepEqual(shown().entries, [reply("a"), { ...message, state: "finished" }]);
+});
+
+const withState = (state: "arrived" | "interrupted") => answered({ ...message, state });
+
+// A message that arrived, and then left the last part in a long turn.
+async function withLeftMessage() {
+  const seen = world();
+  const { model, calls, last, shown } = seen;
+  const polled = async (...reads: readonly Read[]) => {
+    const before = calls.length;
+    void model.poll();
+    await settle();
+    for (const read of reads) await last().answer(structuredClone(read));
+    assert.equal(calls.length - before, reads.length);
+    return calls.slice(before).map(({ position }) => position);
+  };
+  void model.show(1);
+  await last().answer(withState("arrived"));
+  const stateNow = () => shown().entries.flatMap((entry) => (entry.kind === "message" ? [entry.state] : []));
+  return { ...seen, polled, stateNow };
+}
+
+test("a message that left the last part gets its end from an older part, only when the queue of the bot changes", async () => {
+  const { queues, polled, stateNow } = await withLeftMessage();
+  // Its parts are read once when it leaves, and then only what is new.
+  await polled(part(["d"]), part(["d"]), withState("arrived"), part([]));
+  assert.deepEqual(await polled(part([])), [{ after: "c/n1" }]);
+  queues.text = "ended";
+  const positions = await polled(part(["e"], { older: "c/2" }), part(["d"], { older: "c/1" }), withState("interrupted"), part([]));
+  assert.deepEqual(positions.slice(0, 3), [null, { before: "c/2" }, { before: "c/1" }]);
+  assert.deepEqual(stateNow(), ["interrupted"]);
+  queues.text = "another";
+  await polled(part([]));
+});
+
+test("a failed read of an older part is tried again, and a message that no part has is looked for once", async () => {
+  const { queues, polled, stateNow } = await withLeftMessage();
+  await polled(part(["d"]), part(["d"]), { kind: "noAnswer" }, part([]));
+  await polled(part(["d"]), withState("arrived"), part([]));
+  queues.text = "changed";
+  await polled(part(["d"]), part(["c"], { older: null }), part([]));
+  queues.text = "again";
+  await polled(part([]));
+  assert.deepEqual(stateNow(), ["arrived"]);
+});
+
+test("a change of the queue during the look for an older part is seen in the next one, and another bot stops it", async () => {
+  const { model, last, queues, polled, stateNow } = await withLeftMessage();
+  void model.poll();
+  await last().answer(part(["d"]));
+  await last().answer(part(["d"]));
+  queues.text = "ended";
+  await last().answer(withState("arrived"));
+  await last().answer(part([]));
+  await polled(withState("interrupted"), part([]));
+  assert.deepEqual(stateNow(), ["interrupted"]);
+  const other = await withLeftMessage();
+  void other.model.poll();
+  await other.last().answer(part(["d"]));
+  const late = other.last();
+  void other.model.show(2);
+  await other.last().answer(part(["z"]));
+  const before = other.calls.length;
+  await late.answer(withState("interrupted"));
+  assert.deepEqual([other.ids(), other.calls.length - before], [["z"], 0]);
 });
 
 test("a late state of one bot never shows under another, and nothing more is read for it", async () => {
@@ -510,4 +583,11 @@ test("the states are asked in one address, and a refusal or no answer changes no
   assert.deepEqual(await read(() => new Response(JSON.stringify({ sent: [{ message: 7, to: done }] }))), [{ message: 7, to: done }]);
   assert.deepEqual([await read(() => new Response("{}", { status: 503 })), await read(() => assert.fail())], [null, null]);
   assert.equal(paths[0], "/api/team/bots/3/sent?messages=7,8");
+});
+
+test("only a plain Home, or the arrow with Command, goes to the beginning, and never from a field", () => {
+  const press = { key: "Home", shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, defaultPrevented: false, target: { closest: () => null } };
+  assert.deepEqual([press, { ...press, ctrlKey: true }, { ...press, key: "ArrowUp", metaKey: true }].map(goesToStart), [true, true, true]);
+  const others = [{ shiftKey: true }, { altKey: true }, { metaKey: true }, { defaultPrevented: true }, { key: "ArrowUp" }, { key: "End" }, { target: { closest: () => ({}) } }];
+  assert.deepEqual(others.map((change) => goesToStart({ ...press, ...change })), others.map(() => false));
 });
