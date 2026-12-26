@@ -118,7 +118,7 @@ test("the value of a secret is hidden in the line, and what comes around it stay
     [`echo ${made("AKIA", 16)}`, "echo •••"],
   ];
   for (const [line, expected] of cases) assert.equal(withoutSecrets(line), expected);
-  for (const line of ["Count the tokens of a turn", "git log --token", "cat secret.txt", "pip install sk-learn", "npm run task-5", "ssh maple@example.com:22", "Read src/password.ts"]) assert.equal(withoutSecrets(line), line);
+  for (const line of ["Count the tokens of a turn", "git log --token", "cat secret.txt", "pip install sk-learn", "npm run task-with-a-long-name", "ssh maple@example.com:22", "Read src/password.ts"]) assert.equal(withoutSecrets(line), line);
   assert.equal(stepText({ title: "Call with token=abc" }, folder), "Call with token=•••");
 });
 
