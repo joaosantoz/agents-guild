@@ -7,6 +7,7 @@ import { botMemoryRoute } from "../server/http/bot-memory.ts";
 import { memoryOfBot, memoryText } from "../web/team/memory.ts";
 import { temporaryFolder } from "./team-folders.ts";
 
+const textOf = (bytes: number) => memoryText({ files: [{ name: "MEMORY.md", kind: "sized", bytes }], isLarge: false });
 const secret = "a text that nobody may see";
 const sizesOf = (...sizes: number[]) => ({ size: async () => ({ kind: "sized" as const, bytes: sizes.shift() ?? 0 }) });
 
@@ -44,7 +45,6 @@ test("the line of the profile has each size, and a word when the memory is large
 });
 
 test("a size is rounded down, and a file with a few bytes isn't empty", () => {
-  const textOf = (bytes: number) => memoryText({ files: [{ name: "MEMORY.md", kind: "sized", bytes }], isLarge: false });
   assert.deepEqual([0, 1, 25_599, 25_600].map(textOf), ["MEMORY.md 0 KB", "MEMORY.md 1 KB", "MEMORY.md 24 KB", "MEMORY.md 25 KB"]);
 });
 
