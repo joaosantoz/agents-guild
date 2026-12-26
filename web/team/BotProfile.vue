@@ -16,6 +16,8 @@ import RemindersPart from "../reminders/RemindersPart.vue";
 import { useOldModels } from "../old/models.ts";
 import { needsChoice } from "../old/text.ts";
 import { useTeamActions } from "./actions.ts";
+import { canArchive } from "./archive.ts";
+import { useArchiving } from "./archiving.ts";
 import { shownWork } from "./background.ts";
 import { stoppedByOf, turnedOffAt } from "./bot-orders.ts";
 import BotOrders from "./BotOrders.vue";
@@ -41,6 +43,7 @@ const emit = defineEmits<{ choose: []; categories: [] }>();
 
 const { isSending, refusalOf, send, show, askToRemove } = useTeamActions();
 const folderChanges = useFolderChanges();
+const archiving = useArchiving();
 const looks = useLooks();
 const look = useLook(() => bot.id);
 const isEditing = ref(false);
@@ -88,6 +91,7 @@ async function turnOn(): Promise<void> {
     <button v-if="choose && !isChangingModel" type="button" class="small" @click="emit('choose')">{{ choose }}</button>
     <button v-if="canTurnOff(bot) && !isChangingModel" type="button" class="small" :disabled="isSending" :aria-label="`Turn off ${bot.name}`" @click="show({ kind: 'turnOff', bot })">Turn off…</button>
     <button v-if="bot.oldTerminal" type="button" class="small" :disabled="isSending" :aria-label="`Close the old terminal of ${bot.name}`" @click="show({ kind: 'closeOld', bot, terminal: bot.oldTerminal })">Close old terminal…</button>
+    <button v-if="canArchive(bot) && !isChangingModel" type="button" class="small" :disabled="isSending || !isConnected" :aria-label="`Archive ${bot.name}`" @click="archiving.ask(bot.id)">Archive…</button>
     <button v-if="canRemove(bot) && !isChangingModel" type="button" class="small" :disabled="isSending" :aria-label="`Remove ${bot.name}`" @click="askToRemove(bot)">Remove…</button>
   </div>
   <p v-if="refusal" class="problem" role="alert">{{ refusal.message }}<template v-if="saysMissing(bot, refusal)">{{ " " }}<button type="button" class="link" @click="folderChanges.ask(bot.id, true)">Change folder…</button></template></p>
