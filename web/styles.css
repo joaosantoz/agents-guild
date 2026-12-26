@@ -2714,11 +2714,11 @@ dialog.opened {
   display: block;
 }
 
-.entry.found,
-.waitingOne.found {
+/* Marks the message that was opened from another place, without its hour and its name. */
+:is(.entry, .waitingOne).found > .bubble,
+.entry.found > .beside > .bubble {
   outline: 2px solid var(--text);
-  outline-offset: 6px;
-  border-radius: 8px;
+  outline-offset: 2px;
 }
 
 .between.found {
@@ -2889,6 +2889,8 @@ kbd {
 
 .app[data-dragged] .entries .entry:not([data-read]) {
   content-visibility: auto;
+  /* What is outside a message is drawn too. */
+  overflow-clip-margin: 120px;
 }
 
 .app[data-holds] > :is(.terminals, .file) {
@@ -3804,6 +3806,7 @@ button.cap {
   overflow-anchor: none;
   scrollbar-width: thin;
   scrollbar-color: var(--on) transparent;
+  scrollbar-gutter: stable both-edges;
   mask: linear-gradient(transparent 10px, black 66px);
 }
 
@@ -3819,14 +3822,15 @@ button.cap {
 
 /* A short conversation sits just above the field. */
 .talk {
-  width: 100%;
+  /* The width of the field, also when a scroll bar takes space at the side. */
+  --wide: min(680px, 100cqi - 40px);
+  width: var(--wide);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-end;
-  max-width: 680px;
-  margin: 0 auto;
+  margin: 0 calc((100% - var(--wide)) / 2);
 }
 
 .talk > *,
@@ -3876,7 +3880,7 @@ button.cap {
 .beside {
   display: flex;
   gap: 10px;
-  align-items: center;
+  align-items: flex-end;
 }
 
 .said {
@@ -3890,7 +3894,7 @@ button.cap {
 .bubble {
   box-sizing: border-box;
   min-width: 0;
-  max-width: min(540px, 100%);
+  max-width: 100%;
   padding: 10px 16px;
   border-radius: 20px;
   background: var(--bubble);
@@ -3962,13 +3966,12 @@ button.cap {
 
 .inRoom:not(.user, .empty) {
   position: relative;
-  padding-left: 40px;
 }
 
 .inRoom > .picture {
   position: absolute;
   top: 27px;
-  left: 0;
+  left: -40px;
 }
 
 .inRoom > .name {
@@ -4180,13 +4183,21 @@ button.cap {
   min-width: 0;
 }
 
-@container main (max-width: 560px) {
-  .inRoom:not(.user, .empty) {
-    padding-left: 0;
+@container main (max-width: 919.9px) {
+  .beside,
+  .said.user .beside {
+    flex-direction: column;
+    gap: 4px;
+    align-items: flex-start;
+  }
+
+  .said.user .beside {
+    align-items: flex-end;
   }
 
   .inRoom > .picture {
     top: 0;
+    left: 0;
     scale: calc(22 / 30);
     transform-origin: 0 0;
   }
@@ -4196,7 +4207,9 @@ button.cap {
     margin: 0 0 4px 30px;
     line-height: 22px;
   }
+}
 
+@container main (max-width: 560px) {
   .roomQueue {
     padding-left: 4px;
   }
@@ -4219,13 +4232,32 @@ button.cap {
   font-size: 13px;
 }
 
+/* Outside the message, in 96 px, and beside its last line. While that line is below the view, it stays at the end of the view. */
 .hour {
+  position: sticky;
+  bottom: 0;
   display: flex;
   flex: none;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  align-items: center;
+  width: 96px;
+  margin: 0 -106px 9px 0;
   color: var(--quiet);
   font-size: 12px;
+  line-height: 24px;
   opacity: 0;
+}
+
+.said.user .hour {
+  justify-content: flex-end;
+  margin-right: 0;
+  margin-left: -106px;
+}
+
+/* Its two lines are higher than a message of one line, and don't make it higher. */
+.inRoom .hour {
+  margin-top: -15px;
 }
 
 .entry .link {
@@ -4247,10 +4279,31 @@ button.cap {
   }
 }
 
+/* Without space outside, one line below the message. It always has its place, and its buttons appear. */
+@container main (max-width: 919.9px) {
+  .hour,
+  .inRoom .hour,
+  .said.user .hour {
+    position: static;
+    flex-wrap: nowrap;
+    width: auto;
+    height: 20px;
+    margin: 0 16px;
+    line-height: 20px;
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .said:not(:hover, :focus-within) .hour .link {
+      opacity: 0;
+    }
+  }
+}
+
 /* Two or more in a row have one line around them. */
 .between {
   box-sizing: border-box;
-  width: min(540px, 100%);
+  width: 100%;
   padding: 9px 13px 10px;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -4350,7 +4403,7 @@ button.cap {
 }
 
 .entry.steps {
-  width: min(540px, 100%);
+  width: 100%;
   border-radius: 16px;
   color: var(--quiet);
   background: color-mix(in srgb, var(--bubble) 55%, transparent);
@@ -4395,7 +4448,7 @@ button.cap {
 
 .needs {
   box-sizing: border-box;
-  width: min(540px, 100%);
+  width: 100%;
   margin-top: 12px;
   padding: 14px 18px;
   border-radius: 20px;
@@ -4740,7 +4793,7 @@ button.cap {
 .waitingOne.isBetween {
   align-items: flex-start;
   align-self: flex-start;
-  width: min(540px, 100%);
+  width: 100%;
   max-width: 100%;
 }
 
@@ -5921,6 +5974,10 @@ button.cap {
     padding-left: 14px;
   }
 
+  .talk {
+    --wide: calc(100cqi - 24px);
+  }
+
   .foot {
     padding: 0 12px 12px;
   }
@@ -5928,22 +5985,6 @@ button.cap {
   .page {
     padding-right: 14px;
     padding-left: 14px;
-  }
-
-  .beside,
-  .said.user .beside {
-    flex-direction: column;
-    gap: 3px;
-    align-items: flex-start;
-  }
-
-  .said.user .beside {
-    align-items: flex-end;
-  }
-
-  .hour {
-    padding: 0 6px;
-    opacity: 1;
   }
 }
 

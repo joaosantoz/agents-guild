@@ -205,7 +205,8 @@ for (const { what, place, answer, texts, large, ...rest } of cases) {
       expect(await wentBy(page), `at ${part}, after the drag`).toBeLessThanOrEqual(oneLine);
       // The release holds the line of now, which can begin with another letter.
       const last = await markRead(area, texts);
-      await page.setViewportSize({ width: 1200, height: 700 });
+      // The hour goes from below the message to its side.
+      await page.setViewportSize({ width: 1400, height: 700 });
       await stays("wider window", last);
       await page.setViewportSize({ width: 860, height: 700 });
       await stays("narrower window", last);
@@ -266,4 +267,28 @@ test("while it is dragged, what is read stays in its place, and the terminal tak
   await page.mouse.up();
   await expect.poll(sizes).toBe(1);
   expect(Math.abs((await topOf()) - before)).toBeLessThanOrEqual(3);
+});
+
+test("the wheel in the middle of a drag chooses another line, and the drag goes on from it", async ({ page, team }) => {
+  await page.setViewportSize({ width: 860, height: 700 });
+  await team.bot(await team.project("website", "WEB"), "maple");
+  team.willAnswer("maple", around(words.repeat(60)));
+  await team.open();
+  await openRow(page, "maple");
+  await writeTo(page, "maple", "Tell me");
+  const area = conversationOf(page, "maple");
+  await expect(area).toContainText("Paragraph 23.");
+  await settle(area);
+  await area.evaluate((element) => (element.scrollTop = 600));
+  await page.waitForTimeout(80);
+  const drag = await take(page, 301);
+  await drag(321);
+  await area.evaluate((element) => (element.scrollTop += 400));
+  await page.waitForTimeout(80);
+  const text = await markRead(area, answers);
+  await drag(361);
+  expect(await wentBy(page), text).toBeLessThanOrEqual(oneLine);
+  await page.mouse.up();
+  await page.waitForTimeout(80);
+  expect(await wentBy(page), text).toBeLessThanOrEqual(oneLine);
 });
