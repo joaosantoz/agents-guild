@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from "vue";
 import type { CardLabel } from "../../contract/board.ts";
 import type { ShownQuote } from "../../contract/quotes.ts";
 import MentionText from "../board/MentionText.vue";
@@ -12,15 +11,14 @@ import QuotedMessage from "../QuotedMessage.vue";
 import type { Between, Other } from "./between.ts";
 import BetweenMessage from "./BetweenMessage.vue";
 import BetweenSign from "./BetweenSign.vue";
-import { type Row, rowsOf, signText } from "./signs.ts";
+import { type Row, signText } from "./signs.ts";
 import AnsweredBox from "../questions/AnsweredBox.vue";
-import type { Line, Said } from "./text.ts";
+import type { Said } from "./text.ts";
 
 // Apart from the conversation, so that a change of the state of the bot doesn't draw every message again.
-const { lines, found, openWaits } = defineProps<{ readonly bot: number; readonly botName: string; readonly bots: ReadonlySet<number>; readonly lines: readonly Line[]; readonly found: string | null; readonly openWaits: ReadonlySet<number>; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
+const { found, openWaits } = defineProps<{ readonly bot: number; readonly botName: string; readonly bots: ReadonlySet<number>; readonly rows: readonly Row[]; readonly found: string | null; readonly openWaits: ReadonlySet<number>; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: ShownQuote]; openOther: [other: Other]; reply: [entry: { readonly message: number | null; readonly from: string; readonly text: string }] }>();
 
-const rows = computed((before?: readonly Row[]) => rowsOf(lines, before));
 const opens = ({ id, way, others }: Between): boolean => id === found || (way === "From" && others.some(({ target }) => openWaits.has(target.delivery)));
 const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== null;
 </script>

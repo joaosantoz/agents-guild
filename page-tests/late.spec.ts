@@ -24,6 +24,16 @@ async function hold(page: Page, address: string | RegExp, method = "GET") {
   };
 }
 
+// A card that takes 300 ms opens its window with gray shapes, which covers the page. With the clock stopped, the user
+// chooses something else before that, on any computer. The time then passes, and the window stays closed.
+async function leavesBeforeTheWindow(page: Page, opens: () => Promise<void>, leaves: () => Promise<void>): Promise<void> {
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await opens();
+  await leaves();
+  await page.clock.runFor(400);
+  await page.clock.resume();
+}
+
 const letterTo = (page: Page, bot: string) => page.getByRole("form", { name: `Message to ${bot}` }).getByRole("textbox");
 
 async function twoBots(page: Page, team: Team): Promise<{ readonly project: number; readonly maple: number }> {
@@ -133,26 +143,30 @@ test("a project that is created late leaves the text and the conversation of a b
 });
 
 test("a card of the Inbox that arrives late leaves the text and the conversation of a bot", async ({ page, team }) => {
+  await page.clock.install();
   const { project, maple } = await twoBots(page, team);
   await team.failedCheck(project, maple, "Paint the button", "");
   await openInbox(page);
   const card = await hold(page, /\/api\/board\/\d+\/cards\/1$/);
-  await inbox(page).getByRole("button", { name: "Open WEB-1: maple" }).click();
-  await card.asked();
-  await openRow(page, "pebble");
+  await leavesBeforeTheWindow(page, async () => {
+    await inbox(page).getByRole("button", { name: "Open WEB-1: maple" }).click();
+    await card.asked();
+  }, () => openRow(page, "pebble"));
   await writesToPebble(page, team, card.arrives);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("a card of the board that arrives late leaves the text of the filter", async ({ page, team }) => {
+  await page.clock.install();
   await team.card(await team.project("website", "WEB"), "Paint the button");
   await team.open();
   await page.getByRole("button", { name: "Board" }).click();
   const card = await hold(page, /\/api\/board\/\d+\/cards\/1$/);
-  await page.getByRole("button", { name: /Paint the button/ }).click();
-  await card.asked();
   const filter = page.getByRole("searchbox", { name: "Filter by title or key" });
-  await filter.click();
+  await leavesBeforeTheWindow(page, async () => {
+    await page.getByRole("button", { name: /Paint the button/ }).click();
+    await card.asked();
+  }, () => filter.click());
   await page.keyboard.type("Pai");
   await card.arrives();
   await page.keyboard.type("nt");

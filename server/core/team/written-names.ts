@@ -4,8 +4,9 @@ export type WrittenName = { readonly name: string; readonly calls: boolean };
 export type PlacedName = WrittenName & { readonly line: number; readonly column: number };
 
 const linksAndAddresses = /\[[^[\]\n]*\](?:\([^()\n]*\)|\[[^[\]\n]*\]|:)|<[^<>\s]+>|\b(?:[a-z][a-z+.-]{0,20}:\/\/|www\.)\S+/gi;
-const startOfName = /(?<![\p{L}\p{N}\p{M}_./\\-])@@?(?=[^\s@])/gu;
-const restOfWord = /^(?:[\p{L}\p{N}\p{M}_@]|[-/]+[\p{L}\p{N}_])/u;
+// Up to three underscores beside a name are italics or bold, unless they join it to another word.
+const startOfName = /(?<![\p{L}\p{N}\p{M}./\\-]_{0,3}|_{4})@@?(?=[^\s@])/gu;
+const restOfWord = /^(?:_{4}|_{0,3}(?:[\p{L}\p{N}\p{M}@]|[-/]+[\p{L}\p{N}_]))/u;
 
 const hiddenBreak = "\v";
 const hidden = (text: string): string => text.replaceAll(/[^\n\v]/g, " ").replaceAll("\n", hiddenBreak);
