@@ -1,7 +1,7 @@
 import type { EmptyBoxRequest, ReleasePairRequest, SendAgainRequest } from "../../contract/queue.ts";
 import type { CancelReminderAnswer } from "../../contract/reminders.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
-import type { BotLeadAnswer, BotLeadRequest, BotLookAnswer, BotLookRequest, BotOrdersAnswer, CreatedAnswer, DescribeBotRequest, KeepOffRequest, LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest, StopTurnAnswer, StopTurnRequest, UndoChangeRequest } from "../../contract/team.ts";
+import type { BotLeadAnswer, BotLeadRequest, BotLookAnswer, BotLookRequest, BotOrdersAnswer, CreatedAnswer, DescribeBotRequest, KeepOffRequest, LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest, SendsDuringWorkRequest, StopTurnAnswer, StopTurnRequest, UndoChangeRequest } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 
 export type Refusal = { readonly code: string; readonly message: string; readonly address: string | null; readonly order?: number; readonly isOfKeepOff?: true };
@@ -24,6 +24,8 @@ const post = <Answer>(ask: Ask, path: string, body: object, read: (response: Res
 const nothing = async (): Promise<null> => null;
 
 export const createProject = (ask: Ask, project: NewProjectRequest): Promise<Sent<CreatedAnswer>> => post(ask, "projects", project, (response) => response.json() as Promise<CreatedAnswer>);
+
+export const setSendsDuringWork = (ask: Ask, project: number, isOn: boolean): Promise<Sent<null>> => post(ask, `projects/${project}/sends-during-work`, { isOn } satisfies SendsDuringWorkRequest, nothing);
 
 export const createBot = (ask: Ask, bot: NewBotRequest): Promise<Sent<NewBotAnswer>> => post(ask, "bots", bot, (response) => response.json() as Promise<NewBotAnswer>);
 
