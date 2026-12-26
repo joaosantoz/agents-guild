@@ -79,6 +79,7 @@ test("the keys change the width, and the edge isn't there in a narrow window", a
   await page.keyboard.press("End");
   await page.setViewportSize({ width: 780, height: 800 });
   await says(page, "380 pixels");
+  await expect(edgeOf(page)).toHaveAttribute("aria-valuemax", "380");
   await page.setViewportSize({ width: 1280, height: 800 });
   await says(page, "400 pixels");
   await page.setViewportSize({ width: 760, height: 800 });

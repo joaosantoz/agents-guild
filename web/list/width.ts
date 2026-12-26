@@ -5,7 +5,7 @@ export type ListSize = { readonly isSmall: boolean; readonly width: number };
 export const onlyPictures = 68;
 export const smallest = 220;
 export const usual = 300;
-export const longest = 400;
+const longest = 400;
 const middle = 400;
 const profile = 300;
 // The space between the two keeps the list from blinking when the hand stops there.

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, shallowRef, useTemplateRef } from "vue";
 import { holdPlace } from "../holding.ts";
-import { draggedTo, keyedTo, type ListSize, longest, onlyPictures, sizeText, usual } from "./width.ts";
+import { draggedTo, keyedTo, type ListSize, onlyPictures, sizeText, usual } from "./width.ts";
 
 const { size, most } = defineProps<{ readonly size: ListSize; readonly most: number }>();
 // `small` is for the middle of a drag, and isn't saved.
@@ -116,5 +116,5 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="edge" class="edge" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the list" :aria-valuemin="onlyPictures" :aria-valuemax="longest" :aria-valuenow="shown.isSmall ? onlyPictures : shown.width" :aria-valuetext="sizeText(shown)" @mousedown.prevent @pointerdown="take" @pointermove="move" @pointerup="release" @pointercancel="giveUp" @lostpointercapture="giveUp" @dblclick="emit('choose', { isSmall: false, width: Math.min(usual, most) })" @keydown="key"></div>
+  <div ref="edge" class="edge" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the list" :aria-valuemin="onlyPictures" :aria-valuemax="most" :aria-valuenow="shown.isSmall ? onlyPictures : shown.width" :aria-valuetext="sizeText(shown)" @mousedown.prevent @pointerdown="take" @pointermove="move" @pointerup="release" @pointercancel="giveUp" @lostpointercapture="giveUp" @dblclick="emit('choose', { isSmall: false, width: Math.min(usual, most) })" @keydown="key"></div>
 </template>
