@@ -36,3 +36,27 @@ test("Pause becomes Resume, and a double click only pauses", async ({ page, team
   await expect(bar.getByRole("button", { name: "Pause messages" })).toBeFocused();
   expect(sent).toEqual(["/api/team/pause", "/api/team/go-on"]);
 });
+
+for (const key of ["Enter", "Space"]) {
+  test(`${key} held on Pause or on Resume does one action`, async ({ page, team }) => {
+    await team.bot(await team.project("Orchard", "ORC"), "maple");
+    const sent: string[] = [];
+    page.on("request", (request) => request.method() === "POST" && sent.push(new URL(request.url()).pathname));
+    await team.open();
+    const button = (name: string) => page.locator(".dock").getByRole("button", { name });
+    const hold = async (): Promise<void> => {
+      for (let press = 0; press < 12; press += 1) {
+        await page.keyboard.down(key);
+        await page.waitForTimeout(60);
+      }
+      await page.keyboard.up(key);
+    };
+    await button("Pause messages").focus();
+    await hold();
+    await expect(button("Resume messages")).toBeFocused();
+    expect(sent).toEqual(["/api/team/pause"]);
+    await hold();
+    await expect(button("Pause messages")).toBeFocused();
+    expect(sent).toEqual(["/api/team/pause", "/api/team/go-on"]);
+  });
+}
