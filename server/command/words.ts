@@ -80,7 +80,7 @@ const characters = new Intl.Segmenter("en", { granularity: "grapheme" });
 
 const firstWords = (text: string) => {
   const line = text.trim().replaceAll(/\s+/g, " ");
-  const start = [...characters.segment(line)[Symbol.iterator]().take(60)].map(({ segment }) => segment).join("");
+  const start = [...characters.segment(line.slice(0, 2000))].slice(0, 60).map(({ segment }) => segment).join("");
   return start.length < line.length ? `${start}...` : line;
 };
 
