@@ -1307,7 +1307,7 @@ A wait ends without a text in these cases:
 - **While that message waits, the agent can still go on by itself.** Then its text enters, and the message is cancelled in the same transaction.
 - **A decision of the user ends the wait, and cancels a message that still waits:** a Stop after the limit, a bot that was turned off, or another conversation. So does another message that reached the conversation first.
 - **No message is made while the bot has another one open or a run of a card without a result.** The reminder of the run, or that other message, makes the bot go on.
-- **When the message ends without an answer,** because it failed or was cancelled, the wait ends without a text.
+- **When the message ends without an answer,** because it failed or was cancelled, the wait ends without a text. After a crash, the wait opens again only if the user [goes on with that turn](#going-on-after-a-crash). Then the new answer enters the room.
 
 The later text of a direct message is saved in the same way, as a message with its own number. The user can quote it, and its question goes to the Inbox. It has no limit of 10, because it is posted nowhere: the Conversation already shows it. If a bot sent the direct message, the text doesn't go back to that bot, just as the first answer doesn't, so that two bots can't answer each other without end. The instructions that a new bot receives tell it to send the result with the command. The answer to a run of a card has no wait, because the result of a run comes by its own command.
 

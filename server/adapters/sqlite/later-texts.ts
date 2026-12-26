@@ -26,13 +26,20 @@ export function saveLeftWorks(database: DatabaseSync, { message, delivery, works
 
 export const endAllWaits = (database: DatabaseSync, nowMilliseconds: number): void => void database.prepare("update left_work set done_ms = ? where delivery is not null and done_ms is null").run(nowMilliseconds);
 
+// A message to go on that reached the conversation, or one that the user asked for after a crash cut it. The agent doesn't go on by itself anymore, so only the end of this message ends its waits.
+const isPastWaiting = (delivery: string): string => `(${delivery}.state <> 'waiting' or ${delivery}.continues is not null)`;
+
+// The crash that cut the message to go on ended its waits, at the same moment. The one that goes on in its place opens them again.
+export const takeUpGoOn = (database: DatabaseSync, cut: number, next: number): void =>
+  void database.prepare("update left_work set goes_on = ?1, done_ms = null where goes_on = ?2 and done_ms = (select ended_ms from delivery where id = ?2)").run(next, cut);
+
 export function waitingLaterTexts(database: DatabaseSync): readonly LaterWait[] {
   return database
     .prepare(
       `select delivery.id, delivery.bot, bot.agent, bot.folder, delivery.session, session.ended_ms, session.conversation, delivery.mark, delivery.sending_ms,
           json_group_array(left_work.key) as works, json_group_array(left_work.key) filter (where left_work.done_ms is null) as open,
           json_group_array(left_work.key) filter (where left_work.done_ms is null and left_work.goes_on is not null) as asked,
-          json_group_array(left_work.key) filter (where left_work.done_ms is null and exists (select 1 from delivery as next where next.id = left_work.goes_on and next.state <> 'waiting')) as sent,
+          json_group_array(left_work.key) filter (where left_work.done_ms is null and exists (select 1 from delivery as next where next.id = left_work.goes_on and ${isPastWaiting("next")})) as sent,
           exists (select 1 from session as present where present.bot = bot.id and present.ended_ms is null and present.held = 'stopped') as is_held,
           (select max(asked_ms) from turn_stop where turn_stop.bot = bot.id) as last_stop,
           (select turn from later_answer where later_answer.delivery = delivery.id order by later_answer.id desc limit 1) as last_turn
@@ -109,7 +116,7 @@ export function createLaterTextStore(database: DatabaseSync, { rooms, userCalls,
 
   const sentIn = ({ delivery }: Settled): readonly string[] =>
     database
-      .prepare("select left_work.key from left_work join delivery on delivery.id = left_work.goes_on where left_work.delivery = ? and left_work.done_ms is null and delivery.state <> 'waiting'")
+      .prepare(`select left_work.key from left_work join delivery on delivery.id = left_work.goes_on where left_work.delivery = ? and left_work.done_ms is null and ${isPastWaiting("delivery")}`)
       .all(delivery)
       .map((row) => String(row["key"]));
 

@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Crash, CrashStore, CutMessage, CutTurn } from "../../core/ports/crashes.ts";
 import { reasonTexts } from "../../core/ports/deliveries.ts";
 import { checkOf } from "./card-checks.ts";
+import { takeUpGoOn } from "./later-texts.ts";
 import { inTransaction } from "./rows.ts";
 
 // The terminals of one crash are found one after the other.
@@ -51,7 +52,9 @@ export function createCrashStore(database: DatabaseSync): CrashStore {
     const text = textFor(cut);
     const message = database.prepare("insert into message (project, author, text, created_ms) select project, 'user', ?, ? from delivery where id = ?").run(text, nowMilliseconds, delivery).lastInsertRowid;
     database.prepare("update delivery set repeated_as = ?, inbox_done_ms = ? where id = ?").run(message, nowMilliseconds, delivery);
-    return Number(database.prepare("insert into delivery (message, project, bot) select ?, project, bot from delivery where id = ?").run(message, delivery).lastInsertRowid);
+    const next = Number(database.prepare("insert into delivery (message, project, bot) select ?, project, bot from delivery where id = ?").run(message, delivery).lastInsertRowid);
+    takeUpGoOn(database, delivery, next);
+    return next;
   }
 
   // A card that waits for others has no message yet.
