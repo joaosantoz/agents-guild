@@ -9,7 +9,7 @@ import { endLeftovers } from "./running.ts";
 import { until } from "./sessions.ts";
 import { temporaryFolder } from "./team-folders.ts";
 
-function follow(context: TestContext, onStop: string, longestStop = 10_000) {
+function follow(context: TestContext, onStop: string, longestStop = 10_000, more = "") {
   const ends: (() => Promise<void>)[] = [];
   context.after(() => Promise.all(ends.map((end) => end())));
   const folder = temporaryFolder(context);
@@ -22,16 +22,18 @@ function follow(context: TestContext, onStop: string, longestStop = 10_000) {
 appendFileSync(${JSON.stringify(pids)}, process.pid + "\\n");
 process.on("SIGTERM", () => { say("asked"); ${onStop} });
 process.once("disconnect", () => process.exit(0));
-process.once("message", (token) => { say("open " + token + " " + process.argv.slice(2).join()); process.send(4321); });`);
+process.once("message", (token) => { say("open " + token + " " + process.argv.slice(2).join()); process.send(4321); });
+${more}`);
   const told: string[] = [];
-  const child = followChild({ file, configuration: "config.json", environment: { PATH: process.env["PATH"] }, token: "secret", longestStop, tell: (text) => void told.push(text) });
+  const renewed: string[] = [];
+  const child = followChild({ file, configuration: "config.json", environment: { PATH: process.env["PATH"] }, token: "secret", onNewToken: (token) => void renewed.push(token), longestStop, tell: (text) => void told.push(text) });
   ends.push(async () => {
     const stopped = child.stop();
     await Promise.race([stopped, wait(2000, undefined, { ref: false })]);
     await endLeftovers(readFileSync(pids, "utf8").split("\n").filter(Boolean).map(Number), 0);
     await stopped;
   });
-  return { child, file, told, lines: () => readFileSync(log, "utf8").split("\n").filter(Boolean) };
+  return { child, file, told, renewed, lines: () => readFileSync(log, "utf8").split("\n").filter(Boolean) };
 }
 
 const slowly = `setTimeout(() => { say("ended"); process.exit(0); }, 300);`;
@@ -115,4 +117,13 @@ test("a change of the packages is told once and ends the restarts", async (conte
   write("server/core/one.ts", "third");
   await wait(600);
   assert.deepEqual(calls, ["packages"]);
+});
+
+test("a token that the server changed goes to the next one, also when it was changed while the server stopped", async (context) => {
+  const { child, renewed, lines } = follow(context, `process.send("later", () => process.exit(0));`, 10_000, `process.send("newer");`);
+  await child.restart();
+  await until(() => child.port() === 4321 && renewed.length === 1);
+  await child.restart();
+  await until(() => child.port() === 4321);
+  assert.deepEqual([lines().filter((line) => line.startsWith("open")), renewed.slice(0, 2)], [["open secret config.json", "open later config.json"], ["newer", "later"]]);
 });

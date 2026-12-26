@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { createClaudeConversations } from "../server/adapters/claude/conversations.ts";
-import { createDevinConversations } from "../server/adapters/devin/conversations.ts";
-import { createDroidConversations } from "../server/adapters/droid/conversations.ts";
+import { createDevinConversations } from "../server/adapters/harnesses/devin/conversations.ts";
+import { createDroidConversations } from "../server/adapters/harnesses/droid/conversations.ts";
 import type { Conversations, Entry } from "../server/core/ports/conversations.ts";
 import { openDevin } from "./fakes/devin-database.ts";
 
@@ -88,6 +88,7 @@ export const short = (entries: readonly Entry[]) => entries.map((entry) => {
   if (entry.kind === "began" || entry.kind === "notice") return entry.works ? `${entry.kind} ${entry.works.join("+")}` : entry.kind;
   if (entry.kind === "receipt") return `receipt ${entry.receipt}`;
   if (entry.kind === "answered") return `answered ${entry.parts.map(({ answer }) => answer).join("+")}`;
+  if (entry.kind === "stepFailed") return `failed ${entry.call}`;
   if (entry.kind === "work") return `work ${entry.change.kind}`;
   return entry.kind === "step" ? `step ${entry.title}` : `ended ${entry.how}`;
 });

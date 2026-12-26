@@ -8,8 +8,8 @@ const pageStep = step / 4;
 const proofLength = 4096;
 const searchStep = step / 16;
 
-// A long line with this content isn't read, unless it has the other one, which has only ASCII.
-export type Useless = { readonly content: string; readonly unless?: RegExp };
+// A long line with this content isn't read, unless it has the other one, which has only ASCII. `shorter` can give another line in its place, with what still matters.
+export type Useless = { readonly content: string; readonly unless?: RegExp; readonly shorter?: (line: Buffer) => string | null };
 
 export type Line = { readonly text: string; readonly start: number };
 
@@ -49,13 +49,20 @@ async function withFile<Result>(path: string, use: (file: FileHandle, size: numb
   }
 }
 
-const isUseless = (line: Buffer, uselessWhenLong: readonly Useless[]): boolean => line.length >= longLine && uselessWhenLong.some(({ content, unless }) => line.includes(content) && !unless?.test(line.toString("latin1")));
+const uselessIn = (line: Buffer, uselessWhenLong: readonly Useless[]): Useless | undefined => (line.length < longLine ? undefined : uselessWhenLong.find(({ content, unless }) => line.includes(content) && !unless?.test(line.toString("latin1"))));
+
+function textOfLine(line: Buffer, uselessWhenLong: readonly Useless[]): string | null {
+  const useless = uselessIn(line, uselessWhenLong);
+  if (!useless) return line.toString("utf8");
+  return useless.shorter?.(line) ?? null;
+}
 
 function* placedLines(bytes: Buffer, start: number, uselessWhenLong: readonly Useless[]): Iterable<Line> {
   let from = 0;
   for (let end = bytes.indexOf(lineBreak); end !== -1; end = bytes.indexOf(lineBreak, from)) {
     const line = bytes.subarray(from, end);
-    if (!isUseless(line, uselessWhenLong)) yield { text: line.toString("utf8"), start: start + from };
+    const text = textOfLine(line, uselessWhenLong);
+    if (text !== null) yield { text, start: start + from };
     from = end + 1;
   }
 }
@@ -177,6 +184,48 @@ async function* shortLines(file: FileHandle, after: number, limit: number): Asyn
     isLong ||= kept.length + bytes.length - from > pageStep;
     kept = isLong ? Buffer.alloc(0) : Buffer.concat([kept, bytes.subarray(from)]);
     read += bytes.length;
+  }
+}
+
+export type LongLine = { readonly kind: "long"; readonly head: string; readonly tail: string };
+// "end" is the end of the file, and without it the limit came first.
+export type Seen = { readonly kind: "line"; readonly text: string } | LongLine | { readonly kind: "end" };
+
+const long = (head: Buffer, tail: Buffer): LongLine => ({ kind: "long", head: head.toString("latin1"), tail: tail.toString("latin1") });
+
+// A long line is never whole in the memory: only its beginning and its end, which can say what it is.
+export async function* linesFrom(path: string, offset: number, limit: number): AsyncGenerator<Seen, void> {
+  const file = await open(path, "r");
+  try {
+    let read = 0;
+    let kept: readonly Buffer[] = [];
+    let length = 0;
+    let head: Buffer | null = null;
+    while (read < limit) {
+      const bytes = await bytesAt(file, offset + read, pageStep);
+      if (bytes.length === 0) return yield { kind: "end" };
+      let from = 0;
+      for (let end = bytes.indexOf(lineBreak); end !== -1; end = bytes.indexOf(lineBreak, from)) {
+        const line = Buffer.concat([...kept, bytes.subarray(from, end)]);
+        yield head ? long(head, line.subarray(-proofLength)) : { kind: "line", text: line.toString("utf8") };
+        kept = [];
+        length = 0;
+        head = null;
+        from = end + 1;
+      }
+      const rest = bytes.subarray(from);
+      kept = [...kept, rest];
+      length += rest.length;
+      if (length > step) {
+        const whole = Buffer.concat(kept);
+        head ??= Buffer.from(whole.subarray(0, proofLength));
+        kept = [Buffer.from(whole.subarray(-proofLength))];
+      }
+      read += bytes.length;
+    }
+    if (head) yield long(head, Buffer.alloc(0));
+  } finally {
+    await file.close();
   }
 }
 

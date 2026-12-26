@@ -42,7 +42,7 @@ const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== nu
       </article>
     </BetweenSign>
     <div v-else-if="entry.kind === 'started'" :tabindex="entry.id === found ? -1 : undefined" class="entry started" :class="{ found: entry.id === found, ofBot: entry.card.startedBy.kind === 'bot' }">
-      <StartedCard :card="entry.card" :prefix="prefix" :time="timeOf(entry.id, entry.atMilliseconds)" :text="entry.text" :cut="entry.cut" :opens="entry.id === found || openWaits.has(entry.delivery)" @open-card="(card) => emit('openCard', card)" />
+      <StartedCard :card="entry.card" :run="entry.states.length ? null : entry.card.run" :prefix="prefix" :time="timeOf(entry.id, entry.atMilliseconds)" :text="entry.text" :cut="entry.cut" :opens="entry.id === found || openWaits.has(entry.delivery)" @open-card="(card) => emit('openCard', card)" />
       <p v-for="state in entry.states" :key="state" class="details">{{ state }}</p>
     </div>
     <details v-else-if="entry.kind === 'steps'" class="entry steps" :class="{ isSameWriter }">

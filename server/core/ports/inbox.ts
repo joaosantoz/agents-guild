@@ -1,3 +1,4 @@
+import type { WrittenAfter } from "./works.ts";
 import type { WaitingFor } from "./bot-orders.ts";
 import type { OffReason } from "./sessions.ts";
 import type { CardMessage } from "./works.ts";
@@ -17,7 +18,7 @@ export type UserCall = {
   readonly createdAtMilliseconds: number;
 };
 
-export type RunQuestion = { readonly project: number; readonly number: number; readonly run: number; readonly question: number; readonly bot: number; readonly text: string | null; readonly sinceMilliseconds: number };
+export type RunQuestion = { readonly project: number; readonly number: number; readonly run: number; readonly question: number; readonly bot: number; readonly text: string | null; readonly sinceMilliseconds: number; readonly written?: WrittenAfter };
 
 export type PendingCheck = { readonly kind: "checkFailed" | "checkNeedsUser"; readonly bot: number; readonly card: { readonly number: number; readonly title: string }; readonly sinceMilliseconds: number };
 

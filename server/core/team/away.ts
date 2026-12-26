@@ -102,7 +102,7 @@ export function createAway({ store, off, limits, now }: AwayOptions): Away {
       const known = (saved.get(null) ?? []).map((piece) => within(piece, from, to));
       const pieces = new Map([...saved].map(([bot, its]) => [bot, bot === null ? known : joinedPieces(its.map((piece) => within(piece, from, to)), known)]));
       const runs = Map.groupBy(store.runs(from, to), ({ bot }) => bot);
-      const [isOff, limited, present] = [off(), limits(), store.bots(to)];
+      const [isOff, limited, present, archived] = [off(), limits(), store.bots(to), store.archived()];
       const bots = present.map((bot): Bot => {
         const own = runs.get(bot) ?? [];
         return {
@@ -110,10 +110,10 @@ export function createAway({ store, off, limits, now }: AwayOptions): Away {
           pieces: pieces.get(bot) ?? [],
           ended: lastOfEach(own.filter(({ kind }) => kind === "done")).map(cardOf),
           failed: own.flatMap((run) => (run.kind === "done" ? [] : [{ ...cardOf(run), kind: run.kind, endedLaterAtMilliseconds: run.endedLaterAtMilliseconds }])),
-          stop: stopOf(bot, from, to, pieces, isOff, limited),
+          stop: archived.has(bot) ? null : stopOf(bot, from, to, pieces, isOff, limited),
         };
       });
-      return { absence, known, bots: bots.filter(hasWork).toSorted(inOrder), withoutWork: bots.filter((bot) => !hasWork(bot)).map(({ bot }) => bot) };
+      return { absence, known, bots: bots.filter(hasWork).toSorted(inOrder), withoutWork: bots.filter((bot) => !hasWork(bot) && !archived.has(bot.bot)).map(({ bot }) => bot) };
     },
   };
 }

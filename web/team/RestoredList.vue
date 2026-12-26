@@ -3,6 +3,7 @@ import { onMounted, shallowRef, watch } from "vue";
 import type { RestoredLineView, RestoreView } from "../../contract/restores.ts";
 import type { Ask } from "../connection.ts";
 import { createRestoredList, emptyList, restoredText, type RestoredList } from "./restored.ts";
+import { unlessRefused } from "../refused.ts";
 
 const { restore, ask, teamState } = defineProps<{ readonly restore: RestoreView; readonly now: number; readonly ask: Ask; readonly teamState: string }>();
 const emit = defineEmits<{ send: [line: RestoredLineView] }>();
@@ -29,6 +30,6 @@ watch(() => teamState, actions.refresh);
       </li>
     </ul>
   </div>
-  <p v-if="list.problem" class="problem" role="alert">{{ list.problem }}</p>
+  <p v-if="unlessRefused(list.problem)" class="problem" role="alert">{{ list.problem }}</p>
   <button v-if="list.hasMore" type="button" @click="actions.more">{{ list.problem ? "Try again" : "Show more" }}</button>
 </template>

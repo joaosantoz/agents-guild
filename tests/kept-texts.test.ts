@@ -6,7 +6,7 @@ import type { AnsweredQuestion, QuestionContent } from "../contract/question.ts"
 import { createBoardModel } from "../web/board/model.ts";
 import { removedTexts } from "../web/board/removed-texts.ts";
 import type { BoardRequests } from "../web/board/requests.ts";
-import { cardName, cardTextIn, createKeptTexts, formTextIn, formTextOf, newCardIn, noteTextIn, questionTextIn, type CardText, type NewCardText, type QuestionText } from "../web/kept-texts.ts";
+import { cardName, cardTextIn, createKeptTexts, formTextIn, formTextOf, newCardIn, noteTextIn, questionName, questionTextIn, type CardText, type NewCardText, type QuestionText } from "../web/kept-texts.ts";
 import { draftOf, written as writtenIn } from "../web/board/draft.ts";
 import { partsOf, textsOfCard, withoutField } from "../web/other-texts.ts";
 import { withField, written } from "../web/questions/choices.ts";
@@ -202,7 +202,7 @@ test("a browser that keeps nothing stops nothing, and a broken text is none", ()
   const texts = createKeptTexts({ storage: () => assert.fail("no storage"), now: () => 1, tab: "one", after: () => () => {} });
   texts.keep("t", "note.1", { text: "a", writtenAt: 1 });
   texts.flush();
-  texts.dropOld("t");
+  texts.dropOld({ team: "t", bots: [] });
   assert.deepEqual([texts.read("t", "note.1"), texts.names("t", "note.")], [null, []]);
   assert.equal(tab({ "agents-guild.text.t.note.1": "{" }).texts.read("t", "note.1"), null);
   assert.deepEqual([cardTextIn({ comment: "a" }), noteTextIn({ text: 1 }), questionTextIn({ at: 0, choices: [{}] })], [null, null, null]);
@@ -214,11 +214,41 @@ test("the texts of the team stay, and the ones of another team leave after a mon
   for (const team of ["t", "gone"]) texts.keep(team, "note.1", { text: "a", writtenAt: 1 });
   texts.flush();
   clock.now += 29 * 24 * 60 * 60 * 1000;
-  texts.dropOld("t");
+  texts.dropOld({ team: "t", bots: [] });
   assert.equal(Object.keys(saved).length, 2);
   clock.now += 2 * 24 * 60 * 60 * 1000;
-  texts.dropOld("t");
+  texts.dropOld({ team: "t", bots: [] });
   assert.deepEqual(Object.keys(saved), ["agents-guild.text.t.note.1"]);
+});
+
+const answerWith = (text: string) => ({ at: 0, parts: "[]", choices: [{ options: [], text }], writtenAt: 1, wasTried: false });
+
+test("the answers to a removed bot leave, in every tab and before the pause, and all the others stay", () => {
+  const saved: Browser = {};
+  const [one, other] = [tab(saved), tab(saved)];
+  for (const name of [questionName(1, "r"), questionName(12, "r"), cardName(1, 1), "new-bot.1"]) one.texts.keep("t", name, answerWith("a"));
+  one.texts.keep("gone", questionName(1, "r"), answerWith("a"));
+  one.texts.flush();
+  other.texts.keep("t", questionName(1, "r"), answerWith("b"));
+  other.texts.flush();
+  one.texts.keep("t", questionName(1, "late"), answerWith("c"));
+  assert.equal(Object.keys(saved).filter((key) => key.includes("question.1.")).length, 3);
+  one.texts.dropOld({ team: "t", bots: [12] });
+  one.texts.flush();
+  assert.deepEqual(one.texts.names("t", ""), [questionName(12, "r"), cardName(1, 1), "new-bot.1"]);
+  assert.deepEqual(one.texts.names("gone", ""), [questionName(1, "r")]);
+});
+
+test("no answer leaves while the page has no list of bots, or while its bot is in the list", () => {
+  const saved: Browser = {};
+  const { texts } = tab(saved);
+  texts.keep("t", questionName(1, "r"), { writtenAt: 1 });
+  texts.flush();
+  texts.keep("t", questionName(1, "late"), { writtenAt: 1 });
+  texts.dropOld(null);
+  texts.dropOld({ team: "t", bots: [1] });
+  texts.flush();
+  assert.deepEqual(texts.names("t", ""), [questionName(1, "r"), questionName(1, "late")]);
 });
 
 const card = (changes: Partial<CardDetailsView> = {}): CardDetailsView => ({ project: 1, number: 1, title: "door", details: "old", doneWhen: "", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, epic: null, version: 1, approval: null, ...changes });

@@ -33,8 +33,10 @@ const lastPart = (line: string) => (line.startsWith("file:///") ? decoded(line) 
 
 // A program that copies files can bring their names or paths as text too. Then the files count.
 export function isOnlyNames(text: string, names: readonly string[]): boolean {
+  // One program writes an accent as one character, and another as two.
+  const known = names.map((name) => name.normalize("NFC"));
   const lines = text.split(/[\r\n]+/).map((line) => line.trim()).filter(Boolean);
-  return lines.length > 0 && lines.length <= names.length && lines.every((line) => names.includes(lastPart(line) ?? ""));
+  return lines.length > 0 && lines.length <= known.length && lines.every((line) => known.includes((lastPart(line) ?? "").normalize("NFC")));
 }
 
 function decoded(line: string): string {

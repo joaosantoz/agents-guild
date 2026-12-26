@@ -7,7 +7,8 @@
 
 /* The build settles these colors where they are declared, so a part with its own color-scheme declares them again. */
 :root,
-.terminal {
+.terminal,
+.atCorner {
   --page: light-dark(#fafafa, #1a1a1c);
   --panel: light-dark(#ffffff, #252528);
   --float: light-dark(#ffffff, #252528);
@@ -903,6 +904,7 @@ button[aria-pressed="true"] {
 }
 
 .terminal {
+  position: relative;
   container: terminal / inline-size;
   color-scheme: dark;
   min-width: 0;
@@ -947,6 +949,13 @@ button[aria-pressed="true"] {
 /* The library of the terminal gives its own element the class "terminal" too. */
 .screen .terminal {
   display: block;
+}
+
+.terminalMark {
+  position: absolute;
+  height: 2px;
+  background: var(--text);
+  pointer-events: none;
 }
 
 .terminal .xterm-helper-textarea {
@@ -3406,6 +3415,7 @@ kbd {
 }
 
 .dock > button {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -3418,6 +3428,14 @@ kbd {
   color: var(--quiet);
   font-size: 12px;
   line-height: 16px;
+}
+
+/* The names of the five buttons fit in the narrowest list. */
+@container side (max-width: 249px) {
+  .dock {
+    gap: 0;
+    padding-inline: 4px;
+  }
 }
 
 .dock > button:active:not(:disabled) {
@@ -3802,23 +3820,10 @@ button.listRow.last {
   font-variant-numeric: tabular-nums;
 }
 
-.endedCards {
-  flex: none;
-  color: var(--quiet);
-  font-size: 12px;
-}
-
-.newRooms {
-  flex: none;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-/* Only the pictures: the number is in the tip, and to a screen reader. */
-.isSmall .newRooms {
+.newDot {
   position: absolute;
-  top: 8px;
-  right: 12px;
+  top: 6px;
+  left: calc(50% + 9px);
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -4062,6 +4067,70 @@ button.listRow.last {
   padding-bottom: 12px;
 }
 
+.pausedTeam {
+  flex: none;
+  margin: 8px 12px 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--text);
+  color: var(--page);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.pausedTeam button {
+  margin-top: 8px;
+  background: var(--page);
+  color: var(--text);
+}
+
+.pausedTeam.isClosed {
+  margin: 8px auto 0;
+  padding: 0;
+  border-radius: 18px;
+  background: none;
+}
+
+.pausedTeam.isClosed button {
+  margin: 0;
+  background: var(--text);
+  color: var(--page);
+}
+
+.pauseLine,
+.pauseQuestion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pauseLine {
+  max-width: 680px;
+  margin: 0 auto 24px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.pauseLine button {
+  color: var(--text);
+}
+
+.pauseQuestion {
+  flex: 1;
+}
+
+.pauseQuestion > span {
+  display: flex;
+  gap: 6px;
+}
+
+.pauseLine > .problem {
+  flex-basis: 100%;
+}
+
 .failedCopy p + p {
   margin-top: 4px;
 }
@@ -4108,6 +4177,10 @@ button.listRow.last {
   display: none;
 }
 
+.isSmall .dock .newDot {
+  display: block;
+}
+
 .isSmall .dock {
   grid-auto-flow: row;
   grid-auto-columns: 44px;
@@ -4152,12 +4225,6 @@ button.listRow.last {
   height: 1px;
   margin: 8px auto;
   background: var(--on);
-}
-
-.isSmall .short .pill {
-  position: absolute;
-  top: 2px;
-  right: 4px;
 }
 
 .isSmall .top .menu {
@@ -4216,8 +4283,41 @@ main {
 }
 
 .head > .atEnd {
+  display: flex;
+  gap: 6px;
   grid-column: 3;
   justify-self: end;
+}
+
+button.inboxButton {
+  position: relative;
+}
+
+button.inboxButton[aria-pressed="true"] {
+  background: var(--on);
+}
+
+.inboxButton .newDot {
+  top: 0;
+  right: 0;
+  left: auto;
+}
+
+.waitingNumber {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--text);
+  color: var(--page);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
 }
 
 .cap,
@@ -4581,6 +4681,11 @@ button.cap {
   margin: 0 0 3px 16px;
 }
 
+.waitingOne .details.wayClosed {
+  font-size: 13px;
+  line-height: 18px;
+}
+
 .bubble {
   box-sizing: border-box;
   min-width: 0;
@@ -4692,6 +4797,9 @@ button.cap {
 
 .said.user > .state {
   margin-top: 5px;
+  max-width: none;
+  font-size: 12px;
+  line-height: 16px;
   text-align: right;
 }
 
@@ -5210,6 +5318,22 @@ button.cap {
   border-radius: 16px;
   background: var(--inside);
   overflow-wrap: anywhere;
+}
+
+.startedFirst {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  justify-content: space-between;
+}
+
+.startedState {
+  margin-left: auto;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: right;
 }
 
 .startedKey {
@@ -6188,6 +6312,95 @@ button.cap {
 .blank button {
   margin-top: 16px;
   color: var(--text);
+}
+
+/* The field for the new address, when the server refuses this one. */
+.pasteAddress {
+  box-sizing: border-box;
+  container: paste-address / inline-size;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.pasteAddress.first {
+  width: min(440px, 100% - 40px);
+  max-width: none;
+}
+
+.pasteAddress.notice {
+  flex: none;
+  width: min(680px, 100% - 40px);
+  margin: 64px auto 0;
+}
+
+.pasteAddress .title {
+  white-space: normal;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pasteAddress.notice > .about {
+  color: var(--quiet);
+}
+
+.pasteAddress form {
+  margin-top: 12px;
+  color: var(--text);
+  text-align: left;
+}
+
+.pasteAddress form > div {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.pasteAddress input {
+  flex: 1;
+  min-width: 0;
+}
+
+.pasteAddress.notice input {
+  background: var(--page);
+}
+
+/* The two texts are in the same place, so the button keeps its width. */
+.pasteAddress button {
+  display: grid;
+  flex: none;
+  align-items: center;
+  margin: 0;
+  justify-items: center;
+}
+
+.pasteAddress button > span {
+  grid-area: 1 / 1;
+}
+
+.pasteAddress .unseen {
+  visibility: hidden;
+}
+
+.pasteAddress > .problem {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+}
+
+@container paste-address (max-width: 359px) {
+  .pasteAddress form > div {
+    flex-direction: column;
+  }
+}
+
+/* The box has the space below the name of the page. */
+.hasPasteAddress :is(.page, .entries) {
+  padding-top: 16px;
+}
+
+.hasPasteAddress .entries {
+  mask: none;
 }
 
 .olds {
@@ -7749,6 +7962,7 @@ button.filePiece {
 }
 
 .terminals {
+  position: relative;
   flex: 1;
   min-width: 0;
   margin: 0;
@@ -7766,6 +7980,27 @@ button.filePiece {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.atCorner {
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  right: 6px;
+  color-scheme: dark;
+  color: var(--text);
+}
+
+/* As the other buttons of that line, so it covers nothing of the terminal. */
+.atCorner > button.round {
+  width: 28px;
+  min-height: 28px;
+  border-radius: 14px;
+}
+
+/* The terminal at the top right leaves room for the Inbox in its line. */
+.terminals:has(.inboxButton) :is(.of-1 > :nth-child(1), .of-2 > :nth-child(2), .of-4 > :nth-child(2)) header {
+  padding-right: 38px;
+}
+
 .grid.of-4 {
   grid-template-rows: repeat(2, minmax(0, 1fr));
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -7779,6 +8014,17 @@ button.filePiece {
 
 .screen ~ * {
   flex: none;
+}
+
+/* The name of the open bot is cut before the number of who waits goes over the buttons. */
+@container main (max-width: 279px) {
+  .names > :not(.needsPlace) {
+    min-width: 0;
+  }
+
+  .names > .needsPlace {
+    min-width: 54px;
+  }
 }
 
 @container main (max-width: 560px) {
@@ -7885,6 +8131,14 @@ button.filePiece {
   .grid.of-2 {
     grid-template-rows: repeat(2, minmax(0, 1fr));
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .terminals:has(.inboxButton) .of-2 > :nth-child(1) header {
+    padding-right: 38px;
+  }
+
+  .terminals:has(.inboxButton) .of-2 > :nth-child(2) header {
+    padding-right: 0;
   }
 }
 

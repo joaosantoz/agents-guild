@@ -19,6 +19,10 @@ test("when everything passes, the answer has at most 5 lines, with every number"
   assert.equal(answerOf([part("types")], tests, all, "whole.txt").split("\n").length, 3);
 });
 
+test("a change that needs no test says it below the numbers of the rules", () => {
+  assert.match(answerOf([part("types")], tests, { ...all, hasNoTestToRun: true }, "whole.txt"), /^passed: types, tests\n12 tests passed[^\n]+\nNo test of tests\/ was chosen for this change\./);
+});
+
 test("the failures of every part appear, and a list that was cut says how many are missing", () => {
   const types = part("types", 2, Array.from({ length: 12 }, (_, index) => `server/${index}.ts(1,1): error`));
   const answer = answerOf([types, part("lint", 1, ["web/a.ts:1:2: wrong"])], tests, all, "whole.txt");

@@ -61,7 +61,7 @@ starts.forEach(({ name, skip, start }) => {
     const listed = () => team().bots[0];
     await until(() => listed()?.address === address);
     const { state, ...view } = listed() ?? assert.fail();
-    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", descriptionVersion: 1, duringWork: { isClosed: false }, descriptionChange: null, lookChange: null, lead: { version: 1, bot: null, removed: null }, leadChange: null, look: { version: 1, class: "druid", color: "chalk" }, images: "seen", address: "t1", background: { kind: "known", total: 0, works: [], keys: [] }, model: view.model, turn: view.turn, lastMessage: null, unseenAnswer: null, permissions: noPermissions, questions: noQuestions, canChooseConversation: true, command: { kind: "inInstructions" }, oldTerminal: null });
+    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", descriptionVersion: 1, duringWork: { isClosed: false }, descriptionChange: null, lookChange: null, lead: { version: 1, bot: null, removed: null }, leadChange: null, look: { version: 1, class: "druid", color: "chalk" }, images: "seen", files: "seen", address: "t1", background: { kind: "known", total: 0, works: [], keys: [] }, model: view.model, turn: view.turn, lastMessage: null, unseenAnswer: null, permissions: noPermissions, questions: noQuestions, canChooseConversation: true, command: { kind: "inInstructions" }, oldTerminal: null });
     assert.deepEqual({ ...view.model, case: noModel.case }, noModel);
     assert.ok(["starting", "ready"].includes(state.kind));
     assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(0, 4), [`${folder}/bin/claude`, "--model", "small", "--session-id"]);
@@ -97,7 +97,7 @@ test("real hc: a new bot has the command of the team in its AGENTS.md, and the c
 test("the conversation of a bot comes from its file, by the number of the bot, and stays out of the log", async (context) => {
   const { session, folder, get, post, bot, log } = await teamServer(context, fakeSession(context));
   await post("bots", bot("ant"));
-  assert.deepEqual(await get("/api/team/bots/1/conversation"), { entries: [], older: null, newer: null, hasNewer: false, startsAgain: false });
+  assert.deepEqual(await get("/api/team/bots/1/conversation"), { entries: [], failedCalls: [], older: null, newer: null, hasNewer: false, startsAgain: false });
   await post("bots/1/start");
   const { argv } = JSON.parse(session.run("get", "--json", "t1"));
   const conversation = argv[argv.indexOf("--session-id") + 1];
@@ -264,6 +264,7 @@ test("a bot of Droid receives a PNG, and a WebP is refused with the types and th
   };
   await post("bots", bot("ant", { agent: "droid", folder: `${folder}/ant` }));
   await until(() => team().bots[0]?.images === "seen");
+  assert.equal(team().bots[0]?.files, "agentCannot");
   const [good, other] = [await save(png(6, 4)), await save(webp.lossy(6, 4))];
   const send = (images: readonly string[]) => post("messages", { request: randomUUID(), project: 1, to: [1], text: "look", images });
   const { status, code, answer } = await send([good, other]);

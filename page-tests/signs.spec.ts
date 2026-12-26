@@ -247,6 +247,30 @@ test("the text that asks for a result and the failed Check are one line, its key
   await expect(area.locator(".between")).toHaveCount(0);
 });
 
+test("a small card says the state of its own start, changes it with the board, and never says two states, at 320 px too", async ({ page, team }) => {
+  await withLabels(page);
+  const started = Date.now() - 4 * 60_000 - 5000;
+  let first: object = { run: 1, work: { kind: "working", sinceMilliseconds: started } };
+  const asked: string[] = [];
+  await page.route(/\/api\/team\/bots\/\d+\/runs\?/, (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get("runs") ?? "");
+    return route.fulfill({ json: { nowMilliseconds: Date.now(), runs: [first, { run: 2, work: { kind: "waiting", sinceMilliseconds: started, result: "the server" } }] } });
+  });
+  const { area } = await withEntries(page, team, [reply(1), ofCard(2, cardMessage(1)), ofCard(3, cardMessage(2)), ofCard(4, cardMessage(3), "failed"), ofCard(5, cardMessage(4, { isRemoved: true }))]);
+  const card = (number: number) => area.getByRole("article", { name: new RegExp(`^Card WEB-${number},`) });
+  await expect(card(1).locator(".startedState")).toHaveText("Working · 4 min");
+  await expect(card(2).locator(".startedState")).toHaveText(/^Waiting · since \d\d:\d\d$/);
+  await expect(area.locator(".startedState")).toHaveCount(2);
+  expect(new Set(asked)).toEqual(new Set(["1,2"]));
+  await expect(card(1)).toHaveAccessibleName(/^Card WEB-1, started by you at \d\d:\d\d$/);
+  first = { run: 1, work: { kind: "done", result: "The button is blue" }, endedAtMilliseconds: Date.now() };
+  await team.card(1, "Paint the button");
+  await expect(card(1).locator(".startedState")).toHaveText(/^✓ Done · \d\d:\d\d$/);
+  await expect(card(1)).not.toContainText("The button is blue");
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await area.evaluate((element) => [element.scrollWidth - element.clientWidth, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0]);
+});
+
 test("a card that waits is the same small card with its buttons, and its open text stays open when it arrives, at 320 px", async ({ page, team }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await withLabels(page);

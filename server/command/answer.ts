@@ -44,6 +44,7 @@ const kinds: Readonly<Record<CommandAnswer["kind"], true>> = {
   notes: true,
   ownRooms: true,
   pullRequestTold: true,
+  questionClosed: true,
   refused: true,
   reminderAdded: true,
   reminderAlreadyThere: true,

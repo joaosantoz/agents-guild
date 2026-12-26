@@ -29,6 +29,7 @@ export type AwayStore = {
   readonly pieces: (from: number, to: number) => readonly (Piece & { readonly bot: PieceOwner })[];
   readonly runs: (from: number, to: number) => readonly EndedRun[];
   readonly bots: (to: number) => readonly number[];
+  readonly archived: () => ReadonlySet<number>;
   // A card or a message that was open at that moment.
   readonly hadWork: (bot: number, milliseconds: number) => boolean;
 };

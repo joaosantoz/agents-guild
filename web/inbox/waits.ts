@@ -13,3 +13,7 @@ export function waitsText(count: number): string | null {
   if (count === 0) return null;
   return count === 1 ? "1 waits for you" : `${count} wait for you`;
 }
+
+export const inboxNumber = (count: number): string => (count > 99 ? "99+" : String(count));
+
+export const inboxName = (waits: number, ended: number): string => ["Inbox", waitsText(waits), ended ? `${ended} ended` : null].filter(Boolean).join(", ");

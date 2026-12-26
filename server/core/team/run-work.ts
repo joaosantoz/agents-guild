@@ -12,15 +12,15 @@ export type TurnSight = { readonly isInTurn: (bot: number) => boolean; readonly 
 
 type SentWork = SavedWork & { readonly last: LastMessage };
 
-function openStateOf({ bot, state, canCancel, question, receivedAtMilliseconds, last }: SentWork, viewOf: ViewOfBackground) {
+function openStateOf({ bot, state, canCancel, question, startedAtMilliseconds, receivedAtMilliseconds, last }: SentWork, viewOf: ViewOfBackground) {
   const { part } = last;
-  if (state === "needs user") return { kind: "needsUser", sinceMilliseconds: question.askedAtMilliseconds, question: question.number, text: question.text, hasNewerResult: question.hasNewerResult } as const;
+  if (state === "needs user") return { kind: "needsUser", sinceMilliseconds: question.askedAtMilliseconds, question: question.number, text: question.text, hasNewerResult: question.hasNewerResult, ...(question.written && { written: question.written }) } as const;
   if (last.state === "waiting" && part === "card") return { kind: "waitsForBot", canCancel } as const;
   if (last.state === "waiting" && part === "answer") return { kind: "answerWaits" } as const;
   if (last.state === "waiting" && part === "check") return { kind: "waitsForBot", canCancel: false } as const;
   if (last.state === "waiting") return { kind: "reminderWaits" } as const;
   if (last.state === "unconfirmed") return { kind: "notConfirmed", message: part } as const;
-  const works = last.state === "finished" ? worksOfRun(last, viewOf(bot.id, last.session)) : [];
+  const works = last.state === "finished" ? worksOfRun({ startedAtMilliseconds }, viewOf(bot.id, last.session)) : [];
   if (works.length) return { kind: "inBackground", works, untilMilliseconds: last.endedAtMilliseconds + longestWorkWait } as const;
   return { kind: "working", sinceMilliseconds: receivedAtMilliseconds } as const;
 }
@@ -85,6 +85,7 @@ export function workOf(saved: SavedWork, viewOf: ViewOfBackground, sight: CheckS
 export type CardWork = ReturnType<typeof workOf>;
 
 function lineOfBot(state: ReturnType<typeof stateOfBot>) {
+  if (state.kind === "needsUser") return { kind: state.kind, ...(state.written && { written: state.written.state }) };
   if (state.kind !== "working" && state.kind !== "inBackground") return { kind: state.kind };
   const comesBack = state.comesBackAtMilliseconds === undefined ? {} : { comesBackAtMilliseconds: state.comesBackAtMilliseconds };
   if (state.kind === "working") return { kind: state.kind, sinceMilliseconds: state.sinceMilliseconds, ...comesBack };
@@ -92,7 +93,7 @@ function lineOfBot(state: ReturnType<typeof stateOfBot>) {
 }
 
 export function lineOfWork(work: CardWork) {
-  if (work.kind === "working" || work.kind === "inBackground") return lineOfBot(work);
+  if (work.kind === "working" || work.kind === "inBackground" || work.kind === "needsUser") return lineOfBot(work);
   if (work.kind === "afterFailedCheck") return { kind: work.kind, now: lineOfBot(work.now) };
   if (work.kind === "checking") return { kind: work.kind, startedAtMilliseconds: work.check.startedAtMilliseconds };
   if (work.kind === "donePassed") return { kind: work.kind, result: work.result };

@@ -63,7 +63,8 @@ export type SilentRun = {
   readonly bot: number;
   readonly session: number;
   readonly delivery: number;
-  readonly sentAtMilliseconds: number;
+  // When the run began to work: the hour of its first message.
+  readonly startedAtMilliseconds: number;
   readonly endedAtMilliseconds: number;
   // The user stopped a later turn of this wait, which no message began.
   readonly stopAskedAtMilliseconds: number | null;
@@ -71,12 +72,28 @@ export type SilentRun = {
   readonly allowsWorktree: boolean;
 };
 
+// What the server knows when a bot says that the user answered its question in the conversation.
+// `turn` is the delivery that goes on with the run. It is null while no message of the user reached the bot after the question.
+export type QuestionView = {
+  readonly bot: number;
+  readonly run: AskedRun | null;
+  readonly asks: "question" | "check" | null;
+  readonly turn: number | null;
+  readonly hasNewResult: boolean;
+  readonly wasAnsweredInThisTurn: boolean;
+};
+
+export type AnsweredToClose = { readonly kind: "close"; readonly turn: number };
+
+export type AnsweredRun = { readonly session: number; readonly card: number; readonly run: number };
+
 export type SilenceEffect = { readonly kind: "end"; readonly end: RunEnd } | { readonly kind: "ask" } | { readonly kind: "remind"; readonly text: string };
 
 export interface ResultStore {
   silentRuns(): readonly SilentRun[];
   endSilence(run: SilentRun, decide: (run: SilentRun, card: CardView | null) => SilenceEffect, nowMilliseconds: number): void;
   giveResult<Refusal extends Refused>(result: NewResult, decide: (view: ResultView) => ResultToSave | Refusal, nowMilliseconds: number): { readonly kind: "saved" } | { readonly kind: "sessionEnded" } | Refusal;
+  closeAnswered<Refusal extends Refused>(asked: AnsweredRun, decide: (view: QuestionView) => AnsweredToClose | Refusal, nowMilliseconds: number): { readonly kind: "closed" } | { readonly kind: "sessionEnded" } | Refusal;
   waitingResults(): readonly ResultWait[];
   // Of these marks, the ones of messages that may have reached the bot after it gave this result.
   marksAfterResult(result: number, marks: readonly string[]): readonly string[];

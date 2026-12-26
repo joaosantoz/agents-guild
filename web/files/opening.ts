@@ -39,7 +39,7 @@ export function createFiles<Anchor>({ read, outside, after, now, folderOf, box, 
   const picture = box<PictureFrom<Anchor> | null>(null);
   const note = box<NoteFrom<Anchor> | null>(null);
   const sentText = box<SentTextFrom<Anchor> | null>(null);
-  let opening: object | null = null;
+  let opening: { readonly anchor: Anchor } | null = null;
   let openings = 0;
   let stopTimer = nothing;
 
@@ -80,7 +80,7 @@ export function createFiles<Anchor>({ read, outside, after, now, folderOf, box, 
   async function openSent(file: SentFile, anchor: Anchor, readSent: (id: string) => Promise<string | null>): Promise<void> {
     choices.choose();
     forget();
-    const asked = { file };
+    const asked = { anchor };
     opening = asked;
     openings += 1;
     stopTimer = after(millisecondsWithoutNote, () => (note.value = { sent: { anchor, text: null, canDelete: null } }));
@@ -142,6 +142,8 @@ export function createFiles<Anchor>({ read, outside, after, now, folderOf, box, 
     sentText,
     picture,
     note,
+    // Says if the last file that was asked, or its box, came from this place.
+    isFor: (anchor: Anchor): boolean => (note.value ? anchorOf(note.value) : opening?.anchor) === anchor,
     open,
     openSent,
     tell,

@@ -3,8 +3,8 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, re
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { createDevinConversations } from "../server/adapters/devin/conversations.ts";
-import { readDatabase } from "../server/adapters/devin/database.ts";
+import { createDevinConversations } from "../server/adapters/harnesses/devin/conversations.ts";
+import { readDatabase } from "../server/adapters/harnesses/devin/database.ts";
 import { turnOf } from "../server/core/team/turn.ts";
 import { short } from "./conversation-kinds.ts";
 import { type DevinNode, devinPath, openDevin } from "./fakes/devin-database.ts";

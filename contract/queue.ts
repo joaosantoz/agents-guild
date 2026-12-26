@@ -11,7 +11,9 @@ export type WaitReason =
   // The hour of the limit, or null when only the turn to go on is missing.
   | { readonly kind: "limit"; readonly untilMilliseconds: number | null; readonly nextAtMilliseconds: number }
   | { readonly kind: "pairHeld"; readonly sinceMilliseconds: number }
-  | { readonly kind: "waitsTurn"; readonly for: number; readonly untilMilliseconds: number | null };
+  | { readonly kind: "waitsTurn"; readonly for: number; readonly untilMilliseconds: number | null }
+  // The hour when the queue goes on without the change, or null after its first step.
+  | { readonly kind: "modelChange"; readonly untilMilliseconds: number | null };
 
 export type BoxHeld = "stopped" | "typed text" | "unconfirmed message";
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDevin } from "../server/adapters/devin/agent.ts";
-import { createDroid } from "../server/adapters/droid/agent.ts";
+import { createDevin } from "../server/adapters/harnesses/devin/agent.ts";
+import { createDroid } from "../server/adapters/harnesses/droid/agent.ts";
 import { TerminalsError, type NewTerminal } from "../server/core/ports/terminals.ts";
 import type { Creation, Worktrees } from "../server/core/ports/worktrees.ts";
 import { createTasks, type TaskRequest, type TaskResult } from "../server/core/tasks/tasks.ts";

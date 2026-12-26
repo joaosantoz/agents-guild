@@ -1,6 +1,6 @@
 import { type Conversations, type Entry, type PageLimits, pageLimits } from "../ports/conversations.ts";
 import type { QueueStore, SavedPlace, Target } from "../ports/deliveries.ts";
-import { type ConversationOptions, type ConversationPart, createConversation, createConversationReading, numberOf, type PageEntry, textOf } from "./conversation.ts";
+import { type ConversationOptions, type ConversationPart, createConversation, createConversationReading, failedCallsIn, numberOf, type PageEntry, textOf } from "./conversation.ts";
 
 export type PartAround = ConversationPart & { readonly found: string | null };
 
@@ -64,6 +64,7 @@ export function createConversationAround(options: Options): ReadAround {
       around,
       part: {
         entries: around.shown,
+        failedCalls: failedCallsIn(entries),
         older: back.older && textOf({ conversation, position: back.older, sent: begins }),
         newer: textOf({ conversation, position: on.newer, sent: lastSent }),
         hasNewer,

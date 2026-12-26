@@ -1,8 +1,9 @@
 import { join } from "node:path";
-import type { Conversations, Entry } from "../../core/ports/conversations.ts";
-import { createConversations } from "../lines/conversations.ts";
-import { opened, ran, searched, searchedWeb, type Tool, withFile, wordsOf } from "../lines/did.ts";
-import { type Block, blocksOf, type Fields, fieldsOf, textIn, textOf } from "../lines/fields.ts";
+import type { Conversations, Entry } from "../../../core/ports/conversations.ts";
+import { createConversations } from "../../lines/conversations.ts";
+import { opened, ran, searched, searchedWeb, type Tool, withFile, wordsOf } from "../../lines/did.ts";
+import { blockSteps, callIdOf } from "../../lines/step.ts";
+import { type Block, blocksOf, type Fields, fieldsOf, textIn, textOf } from "../../lines/fields.ts";
 
 const complete = ["completed", "spec_handoff"];
 // "permission_rejected" is a Stop while Droid asked for a permission.
@@ -28,12 +29,13 @@ const tools: ReadonlyMap<string, Tool> = new Map([
 ]);
 
 // Droid writes its own words in "summary", and those of a subagent in "description".
-function stepOf({ name, input }: Fields) {
+function stepOf({ name, input, id: toolUse }: Fields) {
   const [tool, given] = [textOf(name) ?? "", fieldsOf(input)];
   const description = wordsOf(given.summary) ?? wordsOf(given.description);
   const known = tools.get(tool);
   const did = description === null ? known?.didOf(given) : null;
-  return { title: description ?? tool, doing: known?.doing ?? "tool", ...(did && { did }) } as const;
+  const call = callIdOf(toolUse);
+  return { title: description ?? tool, doing: known?.doing ?? "tool", ...(did && { did }), ...(call !== null && { call }) } as const;
 }
 
 function partOf({ type, text, fields }: Block, id: string, atMilliseconds: number): readonly Entry[] {
@@ -72,5 +74,6 @@ export function createDroidConversations(home: string): Conversations {
     uselessWhenLong: [{ content: `"type":"tool_result"` }],
     isSubagent: ({ callingSessionId }) => Boolean(callingSessionId),
     entriesOf,
+    steps: blockSteps(tools),
   });
 }
