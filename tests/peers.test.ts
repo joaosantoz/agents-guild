@@ -83,6 +83,14 @@ test("the system is asked once for each connection, by a few programs at the sam
   assert.deepEqual([marks.length, Math.max(...counts)], [24, 3]);
 });
 
+test("a connection that closed before its turn asks nothing", async (context) => {
+  const { path, next } = await connectionsTo(context);
+  connect(path);
+  const [socket] = await next();
+  socket?.destroy();
+  await assert.rejects(createPeers().lineOf(socket ?? assert.fail()), { message: "The connection closed" });
+});
+
 test("without an answer in time there is no caller, also for the connections that wait", async (context) => {
   const { path, next } = await connectionsTo(context);
   const log = join(temporaryFolder(context), "log");
@@ -102,7 +110,7 @@ for (const [name, options] of [["isn't there", { perl: "/nothing/perl" }], ["doe
     const told: string[] = [];
     const perl = perlThat(context, name === "doesn't answer" ? "exec /bin/sleep 30" : "exit 0");
     const settings: PeersOptions = { perl, ...options };
-    const socket = await openCommandSocket({ folder, client, peers: createPeers(settings), callerOf: async () => assert.fail("nobody is known"), command: () => assert.fail("a command arrived"), log: (line) => void told.push(line), onClosed: () => void told.push("closed") });
+    const socket = await openCommandSocket({ folder, client, peers: createPeers(settings), callerOf: async () => assert.fail("nobody is known"), command: () => assert.fail("a command arrived"), log: (line) => void told.push(line), onClosed: () => void told.push("closed"), betweenChecksMilliseconds: 10 });
     await until(() => told.length > 0);
     assert.deepEqual(told, ["guild: closed, because the system didn't say who opened a connection", "closed"]);
     assert.equal(existsSync(socketPathOf(folder)), false);
@@ -111,13 +119,31 @@ for (const [name, options] of [["isn't there", { perl: "/nothing/perl" }], ["doe
   });
 }
 
+test("a client that doesn't read a long answer doesn't stop the server", async (context) => {
+  const folder = temporaryFolder(context);
+  const answered = Promise.withResolvers<void>();
+  const command = async () => {
+    answered.resolve();
+    return { kind: "refused", reason: "x".repeat(4_000_000) } as const;
+  };
+  const socket = await openCommandSocket({ ...nobody, folder, client, command, log: () => undefined });
+  context.after(socket.close);
+  const script = `const body = '{"action":{"kind":"bots"}}'; const s = require("node:net").connect(process.argv[1]); s.write("POST /command HTTP/1.1\\r\\nHost: a\\r\\nContent-Length: " + body.length + "\\r\\n\\r\\n" + body); s.pause(); setTimeout(() => process.exit(), 2000);`;
+  const silent = spawn(process.execPath, ["-e", script, socketPathOf(folder)], { stdio: "ignore" });
+  await answered.promise;
+  const began = performance.now();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok(performance.now() - began < 1000, "the server stopped with the write");
+  silent.kill("SIGKILL");
+});
+
 test("a socket that finds itself stays open, and one that another process answers for closes", async (context) => {
   const closed: string[] = [];
   const open = async (name: string, lineOf: () => Promise<readonly number[]>) => {
     const folder = temporaryFolder(context);
     const asked: number[] = [];
     const counted = async () => (asked.push(1), lineOf());
-    const socket = await openCommandSocket({ ...nobody, folder, client, peers: { lineOf: counted }, command: () => assert.fail(), log: () => undefined, onClosed: () => void closed.push(name) });
+    const socket = await openCommandSocket({ ...nobody, folder, client, peers: { lineOf: counted }, command: () => assert.fail(), log: () => undefined, onClosed: () => void closed.push(name), betweenChecksMilliseconds: 10 });
     context.after(socket.close);
     return asked;
   };

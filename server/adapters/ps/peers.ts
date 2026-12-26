@@ -12,7 +12,7 @@ export type PeersOptions = {
 
 type Process = { readonly parent: number; readonly startedAtMilliseconds: number };
 
-// LOCAL_PEERPID of macOS, and SO_PEERCRED of Linux, which begins with the number of the process.
+// LOCAL_PEERPID of macOS, which is the last process that used that side, and SO_PEERCRED of Linux, which begins with the number of the process.
 const optionOf = (platform: NodeJS.Platform) => (platform === "darwin" ? ["0", "2"] : ["1", "17"]);
 
 // perl becomes ps, so the number and the list come together, and the list has the start of this same process.
@@ -56,10 +56,13 @@ export function createPeers({ perl = "/usr/bin/perl", timeLimitMilliseconds = 50
   let running = 0;
 
   async function ask(connection: Socket, arrivedAt: number): Promise<readonly number[]> {
+    if (connection.destroyed) throw new Error("The connection closed");
     const waited = performance.now() - arrivedAt;
     if (waited >= timeLimitMilliseconds) throw new Error("Too many connections wait");
     const child = spawn(perl, ["-e", script, ...optionOf(platform)], { env: {}, stdio: [connection, "pipe", "ignore"], timeout: Math.ceil(timeLimitMilliseconds - waited), killSignal: "SIGKILL" });
-    // Node stops reading a connection that it gives to another program.
+    // Node stops reading a connection that it gives to another program, and makes the server wait for whoever is slow to read it. No public function of Node undoes the second.
+    const { _handle: handle } = connection as unknown as { readonly _handle: { readonly setBlocking: (isBlocking: boolean) => void } };
+    handle.setBlocking(false);
     connection.resume();
     const [output] = await Promise.all([text(child.stdout), new Promise<void>((resolve, reject) => child.once("error", reject).once("close", (code) => (code === 0 ? resolve() : reject(new Error("The system didn't answer")))))]);
     return lineIn(output, child.pid ?? 0, waited);

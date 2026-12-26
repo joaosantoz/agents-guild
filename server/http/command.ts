@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, request as ask, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { dirname, join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
 import { type CommandAction, type CommandAnswer, commandPath, type CommandRequest } from "../../contract/command.ts";
 import { boardActionOf } from "./board-command.ts";
 import { resultActionOf } from "./result-command.ts";
@@ -30,6 +31,7 @@ export type CommandSocketOptions = {
   readonly log: (text: string) => void;
   // The server didn't find itself on the other side of its own socket, which closed.
   readonly onClosed?: () => void;
+  readonly betweenChecksMilliseconds?: number;
 };
 
 export type CommandSocket = {
@@ -40,6 +42,7 @@ const longestPath = 103;
 const longestRequest = longestHookRequest;
 const mostConnections = 200;
 const mostChecks = 3;
+const betweenChecks = 5000;
 const oldClient = { kind: "refused", reason: "This guild is older than the server of the team. Nothing was saved. Run the same line again." } as const;
 
 export function socketPathOf(folder: string): string {
@@ -144,7 +147,7 @@ function write(response: ServerResponse, status: number, answer?: CommandAnswer 
   response.end(answer && JSON.stringify(answer));
 }
 
-export async function openCommandSocket({ folder, client, peers, callerOf, command, permissions = null, log, onClosed }: CommandSocketOptions): Promise<CommandSocket> {
+export async function openCommandSocket({ folder, client, peers, callerOf, command, permissions = null, log, onClosed, betweenChecksMilliseconds = betweenChecks }: CommandSocketOptions): Promise<CommandSocket> {
   const path = socketPathOf(folder);
   removeOldSocket(path);
   writeCommandFile(folder, client);
@@ -219,7 +222,11 @@ export async function openCommandSocket({ folder, client, peers, callerOf, comma
     });
 
   async function check(): Promise<void> {
-    for (let tries = 0; tries < mostChecks; tries += 1) if (closing || (await findsItself())) return;
+    // A computer that is busy for a moment isn't a reason to close.
+    for (let tries = 0; tries < mostChecks; tries += 1) {
+      if (tries > 0) await pause(betweenChecksMilliseconds, undefined, { ref: false });
+      if (closing || (await findsItself())) return;
+    }
     if (closing) return;
     await close();
     log("guild: closed, because the system didn't say who opened a connection");
