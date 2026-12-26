@@ -8,7 +8,7 @@ import type { Pinned } from "../server/core/ports/store.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import type { Answer } from "../server/http/routes.ts";
 import { teamRoutes } from "../server/http/team.ts";
-import { temporaryFolder, writeIn } from "./team-folders.ts";
+import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
 async function place(context: TestContext) {
   const root = temporaryFolder(context);
@@ -70,6 +70,7 @@ test("a removed bot loses its pin and leaves its place to another, and one that 
   const { store, path, pinned } = await place(context);
   [1, 2, 3].forEach((bot) => store.pinBot(bot, bot));
   assert.equal(store.removeBot(2, 9), "removed");
+  assert.deepEqual(rowsIn(path, "select pinned_ms from bot where id = 2"), [[null]]);
   assert.deepEqual([store.pinBot(2, 10), store.unpinBot(2), store.pinBot(9, 10), store.unpinBot(9)], ["notFound", "notFound", "notFound", "notFound"]);
   writeIn(path, "update bot set removing_ms = 1 where id = 4");
   assert.equal(store.pinBot(4, 10), "beingRemoved");
