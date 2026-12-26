@@ -8,6 +8,9 @@ export type CardPlace = (typeof cardPlaces)[number];
 export type CardPriority = (typeof cardPriorities)[number];
 export type CardType = (typeof cardTypes)[number];
 
+export const pullRequestActions = ["opened", "returned", "approved", "merged"] as const;
+export type PullRequestAction = (typeof pullRequestActions)[number];
+
 type Changing = { readonly card: string; readonly version: number };
 
 export type BoardAction =
@@ -22,6 +25,7 @@ export type BoardAction =
   | (Changing & { readonly kind: "unapproveCard"; readonly reason: string })
   | (Changing & { readonly kind: "recordApproval"; readonly message: number })
   | { readonly kind: "commentCard"; readonly card: string; readonly text: string }
+  | { readonly kind: "tellPullRequest"; readonly card: string; readonly action: PullRequestAction; readonly link: string; readonly reviewer: string | null; readonly reason: string | null }
   | { readonly kind: "listEpics" }
   | { readonly kind: "createEpic"; readonly name: string }
   | { readonly kind: "renameEpic"; readonly epic: string; readonly name: string }
@@ -50,6 +54,14 @@ export type CommandCardChange = {
   readonly reason: string | null;
   readonly createdAtMilliseconds: number;
   readonly startedBy?: string;
+  readonly reviewer?: string;
+};
+
+export type CommandPullRequest = {
+  readonly link: string;
+  readonly number: number | null;
+  readonly last: { readonly action: Exclude<PullRequestAction, "merged">; readonly bot: string };
+  readonly waitsFor: { readonly step: "review" | "correction"; readonly bot: string | null } | { readonly step: "merge" };
 };
 
 export type CommandRecordedApproval = { readonly recordedBy: string; readonly message: number; readonly writtenAtMilliseconds: number; readonly words: string; readonly question: { readonly author: string; readonly text: string } | null };
@@ -63,6 +75,7 @@ export type CommandCard = Omit<CommandCardLine, "approval"> & {
   readonly ideaOf: string;
   readonly approval: { readonly author: string; readonly createdAtMilliseconds: number; readonly changedSince: readonly CommandCardChange[]; readonly recorded?: CommandRecordedApproval } | null;
   readonly waitingApproval?: CommandRecordedApproval;
+  readonly pullRequests?: readonly CommandPullRequest[];
   readonly history: readonly CommandCardChange[];
 };
 
@@ -72,13 +85,14 @@ export type BoardAnswer =
   | { readonly kind: "cardSaved"; readonly change: "created" | "changed" | "unchanged"; readonly key: string; readonly version: number }
   | { readonly kind: "approvalRecorded"; readonly key: string; readonly version: number; readonly waitsBecause: readonly ("cardChanged" | "noKey")[] }
   | { readonly kind: "commented"; readonly key: string }
+  | { readonly kind: "pullRequestTold"; readonly key: string; readonly action: PullRequestAction; readonly link: string; readonly isChanged: boolean }
   | { readonly kind: "epics"; readonly epics: readonly CommandEpic[] }
   | { readonly kind: "epicSaved"; readonly change: "created" | "renamed" | "removed" | "unchanged"; readonly name: string }
   | { readonly kind: "cardInEpic"; readonly key: string; readonly epic: string | null; readonly isChanged: boolean }
   | { readonly kind: "stale"; readonly card: CommandCard };
 
-export type CardField = "created" | "title" | "details" | "done_when" | "place" | "order" | "fixed" | "priority" | "kind" | "bot" | "approval" | "comment" | "removed" | "epic" | "epic_removed" | "run" | "check" | "check_run" | "wait" | "done_confirmation";
-export type CardChangeSource = "change" | "epic" | "run" | "check" | "check_run" | "wait" | "done_confirmation";
+export type CardField = "created" | "title" | "details" | "done_when" | "place" | "order" | "fixed" | "priority" | "kind" | "bot" | "approval" | "comment" | "removed" | "epic" | "epic_removed" | "run" | "check" | "check_run" | "wait" | "done_confirmation" | "pull_request";
+export type CardChangeSource = "change" | "epic" | "run" | "check" | "check_run" | "wait" | "done_confirmation" | "pull_request";
 
 export const closedQuestion = "question closed by the user";
 export const startedAgain = "started again by the user";
@@ -99,6 +113,18 @@ export type CardChangeView = {
   readonly createdAtMilliseconds: number;
   readonly runBot?: number;
   readonly startedBy?: number;
+  // Only for a pull request: `value` is what was done, `previous` is the link and `reason` is why.
+  readonly reviewer?: number;
+};
+
+// It comes from what the bots said. The app doesn't open the link. Without a bot in `waitsFor`, nobody said who it is.
+export type OpenPullRequestView = {
+  readonly link: string;
+  readonly number: number | null;
+  readonly openedBy: number | null;
+  readonly reviewer: number | null;
+  readonly last: { readonly action: Exclude<PullRequestAction, "merged">; readonly bot: number; readonly createdAtMilliseconds: number };
+  readonly waitsFor: { readonly step: "review" | "correction"; readonly bot: number | null } | { readonly step: "merge" };
 };
 
 type CardShared = {
@@ -154,6 +180,8 @@ export type RemovedBot = { readonly id: number; readonly name: string };
 export type CardAnswer = {
   readonly card: CardDetailsView;
   readonly history: readonly CardChangeView[];
+  // Only when there is one that isn't merged.
+  readonly pullRequests?: readonly OpenPullRequestView[];
   readonly work: CardWork | null;
   readonly waitsFor: readonly WaitedCardView[];
   // How many started cards wait for this one.

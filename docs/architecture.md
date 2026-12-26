@@ -1738,9 +1738,28 @@ The question that removes a bot lists its cards with an open run, at most five. 
 
 ### The order of the history
 
-The history of a card has lines of seven tables: `card_change`, `card_epic_change`, `card_check`, `card_wait_change`, `done_confirmation`, and the runs and the Checks that ended. The clock can go back, so the order doesn't use it. A line of any table but `card_change` keeps the number of the last `card_change` of its card in `after_change`, and in `step` its place among the lines that came after that same change. Both are read in the transaction that writes the line.
+The history of a card has lines of eight tables: `card_change`, `card_epic_change`, `card_check`, `card_wait_change`, `done_confirmation`, `pull_request_action`, and the runs and the Checks that ended. The clock can go back, so the order doesn't use it. A line of any table but `card_change` keeps the number of the last `card_change` of its card in `after_change`, and in `step` its place among the lines that came after that same change. Both are read in the transaction that writes the line.
 
 The lines about epics that are older than `step` have 0 in it, and stay in the order of their numbers. Lines of different tables can have the same number, so the page tells them apart by the table and the number.
+
+### The pull requests of a card
+
+Several bots can use the same account in the place where the pull requests are, so that place doesn't say which bot opened, reviewed or merged one. A bot says it on the card, with `guild card pr CARD opened|returned|approved|merged LINK`. The bot is the one of the terminal, never a name in the command, and any bot of the project can do it, because the reviewer is usually another one.
+
+**The app believes the bot.** It doesn't open the link or check what happened there. Whoever opens the link sees the truth.
+
+- Each action is a row of `pull_request_action`, which gives its line in the history. It doesn't move the card, start a bot, send a message or change the version of the card.
+- The link begins with `https://`, has at most 300 characters and can't have a user or a password. Only the address of the pull request is saved, without what comes after its number, so the link to its files is the same pull request.
+- The same action again, by the same bot and with the same reason and reviewer, makes no line when it was the last one of that pull request.
+- After `merged`, only `opened` is accepted. It takes back a merge that was told by mistake.
+
+The card also has the pull requests that aren't merged, with the last action of each one and what it waits for. This list is made from the history, and nothing else is saved:
+
+| Last action | It waits for |
+|---|---|
+| `opened` | the review of the bot in `--reviewer`. Without one, the reviewer of before, or nobody by name |
+| `returned` | the correction of the bot that opened it |
+| `approved` | the merge |
 
 ### How a bot uses the board
 

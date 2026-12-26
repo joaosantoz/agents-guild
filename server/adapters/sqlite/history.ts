@@ -2,7 +2,7 @@ const lastChangeOf = (card: string) => `(select max(id) from card_change where c
 
 const highestStep = (table: string, card: string) => `coalesce((select max(other.step) from ${table} as other where other.card = ${card} and other.after_change = ${lastChangeOf(card)}), 0)`;
 
-export const placeInHistory = (card: string) => ({ afterChange: lastChangeOf(card), step: `1 + max(${highestStep("card_epic_change", card)}, ${highestStep("card_run", card)}, ${highestStep("card_check", card)}, ${highestStep("check_run", card)}, ${highestStep("card_wait_change", card)}, ${highestStep("done_confirmation", card)})` });
+export const placeInHistory = (card: string) => ({ afterChange: lastChangeOf(card), step: `1 + max(${highestStep("card_epic_change", card)}, ${highestStep("card_run", card)}, ${highestStep("card_check", card)}, ${highestStep("check_run", card)}, ${highestStep("card_wait_change", card)}, ${highestStep("done_confirmation", card)}, ${highestStep("pull_request_action", card)})` });
 
 const waitedKey = "project.card_prefix || '-' || card.number";
 
@@ -18,6 +18,7 @@ const historySources = [
   `select 'wait', card_wait_change.id, after_change, step, case when card_wait_change.author_bot is null then 'user' else 'bot' end, card_wait_change.author_bot, 'wait', case is_removal when 1 then ${waitedKey} end, case is_removal when 0 then ${waitedKey} end, null, created_ms, null, null
     from card_wait_change join card on card.id = card_wait_change.waits_for join project on project.id = card.project where card_wait_change.card = ?1`,
   "select 'done_confirmation', id, after_change, step, 'user', null, 'done_confirmation', null, null, null, created_ms, null, null from done_confirmation where card = ?1",
+  "select 'pull_request', id, after_change, step, 'bot', bot, 'pull_request', link, action, reason, created_ms, null, null from pull_request_action where card = ?1",
 ];
 
-export const joinedHistory = `select * from (${historySources.join(" union all ")}) order by after_change, source <> 'change', step, source, id`;
+export const joinedHistory = `select *, case source when 'pull_request' then (select reviewer from pull_request_action where id = line.id) end as reviewer from (${historySources.join(" union all ")}) as line order by after_change, source <> 'change', step, source, id`;
