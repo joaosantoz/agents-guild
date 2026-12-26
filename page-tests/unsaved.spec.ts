@@ -140,10 +140,9 @@ test("a description and a command that were saved without an answer have nothing
   const { edit, dialog, text, line } = await editOf(page);
   await edit.click();
   await text.fill("Paints the pages");
-  await page.route("**/api/team/bots/**", lose);
+  await page.route("**/describe", lose, { times: 1 });
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
-  await page.unroute("**/api/team/bots/**", lose);
   await expect(page.getByRole("complementary", { name: "Profile of maple" })).toContainText("Paints the pages");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -156,10 +155,9 @@ test("a description and a command that were saved without an answer have nothing
   const check = await checkOf(page);
   await check.open.click();
   await check.command.fill("npm test");
-  await page.route("**/check/save", lose);
+  await page.route("**/check/save", lose, { times: 1 });
   await check.dialog.getByRole("button", { name: "Save Check" }).click();
   await expect(check.dialog.getByRole("alert")).toBeVisible();
-  await page.unroute("**/check/save", lose);
   await page.keyboard.press("Escape");
   await expect(check.dialog).toBeHidden();
   await expect(page.getByRole("region", { name: "Check", exact: true })).toContainText("npm test");
