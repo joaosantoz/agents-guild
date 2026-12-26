@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { createDroidBot } from "../server/adapters/droid/agent.ts";
-import { answerIn, createDroidModels, createModelFiles, type ModelLimits } from "../server/adapters/droid/models.ts";
+import { createDroidBot } from "../server/adapters/harnesses/droid/agent.ts";
+import { answerIn, createDroidModels, createModelFiles, type ModelLimits } from "../server/adapters/harnesses/droid/models.ts";
 import type { ChosenModel, ModelAndEffort } from "../server/core/ports/models.ts";
 import { temporaryFolder } from "./team-folders.ts";
 import { answerWithoutDescriptors } from "./without-descriptors.ts";
@@ -203,5 +203,5 @@ test("a Droid that doesn't exist, or a server without a free descriptor, is a fa
   const answers = async (models: typeof droid) => [(await models.readOptions?.())?.kind, await models.changeIn?.("/", "one", opus), await models.ask(opus)];
   const expected = ["notRead", { kind: "failed", reason: "noAnswer", words: null }, { kind: "failed", reason: "agentError", words: null }];
   assert.deepEqual(await answers(droid), expected);
-  assert.deepEqual(answerWithoutDescriptors('import { withProtocol } from "SERVER/adapters/droid/protocol.ts";', 'answer = [await withProtocol({ program: "/bin/cat", folder: "/", environment: {}, timeLimit: 5000 }, async () => "used")];'), [null]);
+  assert.deepEqual(answerWithoutDescriptors('import { withProtocol } from "SERVER/adapters/harnesses/droid/protocol.ts";', 'answer = [await withProtocol({ program: "/bin/cat", folder: "/", environment: {}, timeLimit: 5000 }, async () => "used")];'), [null]);
 });

@@ -132,7 +132,7 @@ function repository(context: TestContext) {
     writeFileSync(join(folder, path), text);
   };
   const git = (...words: readonly string[]) => execFileSync("git", [...withoutMaintenance, "-c", "user.name=maple", "-c", "user.email=maple@example.com", "-c", "commit.gpgsign=false", ...words], { cwd: folder, stdio: "ignore" });
-  ["scripts/proof.ts", "scripts/proof", "package.json"].forEach((path) => cpSync(join(root, path), join(folder, path), { recursive: true }));
+  ["scripts/proof.ts", "scripts/proof", "scripts/wait.ts", "package.json"].forEach((path) => cpSync(join(root, path), join(folder, path), { recursive: true }));
   symlinkSync(join(root, "node_modules"), join(folder, "node_modules"));
   write(".gitignore", "node_modules\n");
   write("server/value.ts", "export const value = 1;\nexport const other = 5;\n");

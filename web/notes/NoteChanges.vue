@@ -6,6 +6,7 @@ import { timeText } from "../team/queue-text.ts";
 import { createChangeList, type PartList } from "./list.ts";
 import type { NoteRequests } from "./requests.ts";
 import { alreadyText, changeTitle, removalsToUndo } from "./text.ts";
+import { unlessRefused } from "../refused.ts";
 
 const { requests, version, isShown } = defineProps<{ readonly requests: NoteRequests; readonly version: string; readonly isShown: boolean; readonly now: number; readonly botOf: (author: NoteAuthor) => number | null }>();
 const emit = defineEmits<{ restored: [] }>();
@@ -60,10 +61,10 @@ watch(() => [version, isShown, isOpen.value] as const, () => {
       </li>
     </ol>
     <p v-else-if="list.isRead" class="empty">No changes are saved yet.</p>
-    <p v-if="list.problem" class="problem" role="alert">{{ list.problem }}</p>
+    <p v-if="unlessRefused(list.problem)" class="problem" role="alert">{{ list.problem }}</p>
     <div class="actions">
-      <button v-if="list.problem" type="button" @click="actions.refresh">Try again</button>
-      <button v-else-if="list.left" type="button" @click="actions.more">Show more ({{ list.left }})</button>
+      <button v-if="unlessRefused(list.problem)" type="button" @click="actions.refresh">Try again</button>
+      <button v-else-if="!list.problem && list.left" type="button" @click="actions.more">Show more ({{ list.left }})</button>
     </div>
   </details>
 </template>

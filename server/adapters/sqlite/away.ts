@@ -60,6 +60,7 @@ export function createAwayStore(database: DatabaseSync): AwayStore {
         }];
       }),
     bots: (to) => all("select id from bot where removed_ms is null and removing_ms is null and created_ms <= ? order by id", to).map((row) => Number(row["id"])),
+    archived: () => new Set(all("select id from bot where archived_ms is not null").map(({ id }) => Number(id))),
     hadWork: (bot, milliseconds) =>
       one(
         `select 1 where exists (select 1 from card_run where bot = ?1 and started_ms <= ?2 and ended_ms is null)

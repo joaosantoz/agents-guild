@@ -5,10 +5,12 @@ export type Choice = {
   readonly leftToGitHub: number;
   readonly unreached: readonly string[];
   readonly hasNoTestToRun?: boolean;
+  readonly isUntested?: boolean;
 };
 
 const most = 15;
-const readsEveryModule = "tests/imports.test.ts";
+const always = ["tests/imports.test.ts", "tests/schema.test.ts", "tests/terminal-colors.test.ts"];
+const ofTheCommand = "tests/command-name.test.ts";
 const inModules = /^(?:contract|development|server|web)\//;
 const code = /\.(?:ts|vue)$/;
 // Documents and the tests of the page have no test in tests/, unless one reads them.
@@ -40,17 +42,24 @@ function reachedFrom(path: string, users: ReadonlyMap<string, readonly string[]>
   return reached;
 }
 
+// The tests of the rules of the repository. They run beside the chosen ones, so they count neither in the limit nor in what is left to GitHub.
+export const rulesFor = (changed: readonly string[]): readonly string[] => [...always, ...(changed.some((path) => path.startsWith("server/command/")) ? [ofTheCommand] : [])];
+
 export function choose(changed: readonly string[], texts: ReadonlyMap<string, string>): Choice {
   const users = usersOf(texts, new Set([...texts.keys(), ...changed]));
   const testsIn = (paths: Iterable<string>) => [...paths].filter((path) => isTest(path) && texts.has(path));
   const reached = new Map(changed.map((path) => [path, testsIn(reachedFrom(path, users))]));
-  const own = [...testsIn(changed), ...(changed.some((path) => inModules.test(path) && code.test(path)) ? testsIn([readsEveryModule]) : [])];
-  const all = new Set([...own, ...[...reached.values()].flat()]);
-  const direct = new Set([...own, ...changed.flatMap((path) => testsIn(users.get(path) ?? []))]);
+  const rules = rulesFor(changed);
+  const withoutRules = (paths: readonly string[]) => new Set(paths.filter((path) => !rules.includes(path)));
+  const all = withoutRules([...reached.values()].flat());
+  const direct = withoutRules([...testsIn(changed), ...changed.flatMap((path) => testsIn(users.get(path) ?? []))]);
   const tests = all.size > most ? direct : all;
-  const hasNoTestToRun = tests.size === 0 && changed.length > 0 && changed.every((path) => needsNoTest.test(path));
+  const isReached = [...reached.values()].some((found) => found.length > 0);
+  const hasNoTestToRun = !isReached && changed.length > 0 && changed.every((path) => needsNoTest.test(path));
+  const isUntested = !isReached && !hasNoTestToRun && !changed.some((path) => inModules.test(path) && code.test(path));
   return {
     ...(hasNoTestToRun && { hasNoTestToRun }),
+    ...(isUntested && { isUntested }),
     tests: [...tests].toSorted(),
     leftToGitHub: all.size - tests.size,
     unreached: hasNoTestToRun ? [] : changed.filter((path) => code.test(path) && !isTest(path) && reached.get(path)?.length === 0),

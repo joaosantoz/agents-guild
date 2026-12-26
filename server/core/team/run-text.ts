@@ -60,7 +60,9 @@ ${command} waiting "Why it waits" --card KEY
 ${command} not-finished "What is missing, and why"
 ${command} needs-user "Your question to the user"${allowsWorktree ? howToSayWorktree(command) : ""}
 Use waiting when nothing failed and you can't go on now, for example because of a queue or a review, or when a part that the card asks for first, such as a study, is ready. The card stays in Doing until somebody starts it again. With --card, the app starts it again by itself when that other card of the board is done. Use not-finished when you tried and couldn't finish, and needs-user only for a question that the user has to answer.
-A long text can come from a file, with < FILE in the place of the text. The result counts when your turn ends, and the last one of the turn is the one that counts.`;
+A long text can come from a file, with < FILE in the place of the text. The result counts when your turn ends, and the last one of the turn is the one that counts.
+If you asked the user and the answer comes in this conversation, run this first, and then go on with the card:
+${team} card answered ${key} --run ${run}`;
 };
 
 export const reminderText = ({ team, key, run, allowsWorktree }: { readonly team: string; readonly key: string; readonly run: number; readonly allowsWorktree: boolean }): string =>
