@@ -640,3 +640,46 @@ test("a name that GitHub gives can't name a file for the agent or hide signs", a
 test("the page can't open the file of the token, also in the folder of a bot", () => {
   assert.deepEqual(["token", "other"].map((name) => closedFileOf("/bots/maple", `/bots/maple/${name}`, ["/bots/maple/token"])), ["fileOfApp", null]);
 });
+
+test("an end of one pull request doesn't lose the message of another that waits", async (context) => {
+  const { github, tell, begin, inQueue } = await offWorld(context);
+  tell("opened", linkOf(8));
+  github.put(7, { runs: [failed] });
+  github.put(8, { runs: [failed] });
+  const { watch, looked, look } = begin();
+  watch.start();
+  await looked();
+  const commit = "b".repeat(40);
+  github.put(7, { commit, runs: [{ ...running, id: 2 }] });
+  await look();
+  github.put(8, { commit, runs: [{ ...running, id: 3 }] });
+  await look();
+  assert.deepEqual(inQueue(), []);
+  watch.stop();
+});
+
+test("a pull request of a removed card says nothing", async (context) => {
+  const { github, tell, begin, messages, path } = await world(context);
+  tell("opened");
+  github.put(7, { runs: [failed] });
+  writeIn(path, "update card set removed_ms = 5");
+  const { watch, looked } = begin();
+  watch.start();
+  await looked();
+  assert.deepEqual(messages(), []);
+  watch.stop();
+});
+
+for (const [name, column] of [["was removed", "removed_ms"], ["is being removed", "removing_ms"]] as const) {
+  test(`an author that ${name} gets no message`, async (context) => {
+    const { github, tell, begin, messages, path } = await world(context);
+    tell("opened");
+    github.put(7, { runs: [failed] });
+    writeIn(path, `update bot set ${column} = 5, is_on = 0 where id = 1`);
+    const { watch, looked } = begin();
+    watch.start();
+    await looked();
+    assert.deepEqual(messages(), []);
+    watch.stop();
+  });
+}
