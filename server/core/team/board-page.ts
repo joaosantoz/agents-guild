@@ -2,7 +2,7 @@ import type { ResultStore } from "../ports/results.ts";
 import type { BoardStore, Caller, Card, CardChange, CardKey, CardLine, LineKey } from "../ports/board.ts";
 import type { OperatorChange } from "../ports/bot-orders.ts";
 import type { StarterChange } from "../ports/bot-starts.ts";
-import type { BoardPageStore } from "../ports/board-page.ts";
+import type { BoardPageStore, DoneCard } from "../ports/board-page.ts";
 import type { CheckRunner } from "../ports/checks.ts";
 import type { SavedWork, WorkStore } from "../ports/works.ts";
 import { startLimitsOf } from "./bot-starts.ts";
@@ -102,6 +102,19 @@ export function createBoardPage({ store, team, works, waits, viewOf, onMessage, 
       return `${work.run} ${work.kind} ${state.kind}${state.kind === "inBackground" ? JSON.stringify(state.works) : ""}`;
     });
 
+  // In the order of the numbers. A card that isn't in Done anymore is left out.
+  function doneLines(project: number, numbers: readonly number[]): readonly CardLine[] {
+    const inDone = new Map(store.cards(project, { place: "done", numbers }).map((line) => [line.number, line]));
+    return numbers.flatMap((number) => inDone.get(number) ?? []);
+  }
+
+  function withWork(project: number, lines: readonly CardLine[]) {
+    const ofCard = new Map(works.works({ project, cards: lines.map(({ number }) => number) }).map((saved) => [saved.card, lineOfWork(workNow(saved))]));
+    const withCheck = new Set(works.doneWithCheck(project));
+    const lineOf = (number: number) => ofCard.get(number) ?? (withCheck.has(number) ? ({ kind: "doneWithoutCheck" } as const) : null);
+    return lines.map((line) => ({ ...line, work: lineOf(line.number) }));
+  }
+
   return {
     revision: (): string | null => {
       try {
@@ -114,13 +127,18 @@ export function createBoardPage({ store, team, works, waits, viewOf, onMessage, 
     list: (project: number, doneShown: number) => {
       if (!projects().some(({ id }) => id === project)) return null;
       const newest = pageStore.doneNewest(project, doneShown);
-      const inDone = new Map(store.cards(project, { place: "done", numbers: newest.numbers }).map((line) => [line.number, line]));
-      const lines = [...store.cards(project, { isDone: false }), ...newest.numbers.flatMap((number) => inDone.get(number) ?? [])];
-      const ofCard = new Map(works.works({ project, cards: lines.map(({ number }) => number) }).map((saved) => [saved.card, lineOfWork(workNow(saved))]));
-      const withCheck = new Set(works.doneWithCheck(project));
-      const lineOf = (number: number) => ofCard.get(number) ?? (withCheck.has(number) ? ({ kind: "doneWithoutCheck" } as const) : null);
-      const shown = lines.map((line) => ({ ...line, work: lineOf(line.number) }));
-      return { nowMilliseconds: now(), epics: store.epics(project), lines: shown, doneCount: newest.count, managers: store.managers(project) };
+      const lines = [...store.cards(project, { isDone: false }), ...doneLines(project, newest.numbers)];
+      return { nowMilliseconds: now(), epics: store.epics(project), lines: withWork(project, lines), doneCount: newest.count, managers: store.managers(project) };
+    },
+
+    // "matchesOf" gives the rule of the filter for the prefix of the project.
+    filterDone: (project: number, shown: number, matchesOf: (prefix: string) => (card: DoneCard) => boolean) => {
+      const known = projects().find(({ id }) => id === project);
+      if (!known) return null;
+      const cards = pageStore.doneCards(project);
+      const matching = cards.filter(matchesOf(known.cardPrefix));
+      const lines = withWork(project, doneLines(project, matching.slice(0, shown).map(({ number }) => number)));
+      return { nowMilliseconds: now(), lines, matchCount: matching.length, doneCount: cards.length };
     },
 
     open: (key: CardKey) => {

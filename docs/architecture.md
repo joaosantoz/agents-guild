@@ -1560,6 +1560,11 @@ The order of a column is a whole number for each card. A move writes again only 
 
 In a server with a team, the page reads and changes the board through routes under `/api/board`. The server takes every request to them as the user's, so it asks for the token and the origin of the page. The command of the bots has neither. Any program that has the token can call these routes, even to give `manage the board`. A card or a comment sent twice with the same identifier is written once. The server keeps the last 1,000 identifiers, and a restart of the server forgets them.
 
+`GET /api/board/PROJECT/done` answers a filter in the whole column of Done, also in the cards that the page hasn't loaded. It takes `text`, `bot`, `priority` and `epic`, and `shown`, which is 20 without it. `bot` and `epic` are a number, `any` or `none`. The answer has the newest cards that match in `lines`, how many match in `matchCount`, and how many cards are in Done in `doneCount`.
+
+- **The rule of the filter is `cardFilter`, in `contract/board-filter.ts`,** for the page and the server, so a word, an accent or a key finds the same cards in every column.
+- **The filter reads the number, title, bot, priority and epic** of the cards in Done, and never their long texts. Only the cards in the answer are read as the list reads them.
+
 The state of the page carries a mark of the board, made of a number that grows with every change of a card or an epic, and the list of permissions. When the mark changes, the page reads again what it shows. The server reads the database for the mark only while a page is open, and reads it once for many writes close together.
 
 ### An approval that a bot records
