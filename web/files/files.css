@@ -222,7 +222,13 @@ dialog.largePicture[open] {
 }
 
 .pictureTop [aria-disabled="true"] {
-  opacity: 0.4;
+  opacity: 0.6;
+}
+
+@media (prefers-color-scheme: dark) {
+  .pictureTop [aria-disabled="true"] {
+    opacity: 0.65;
+  }
 }
 
 /* Without a picture it takes no place, and it stays in the page to know when it comes near the view. */

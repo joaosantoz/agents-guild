@@ -2,6 +2,7 @@ import type { SavedImage } from "../../contract/images.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Ask } from "../connection.ts";
 import { refusedFor, type SaveImage } from "./attached.ts";
+import { type ReadImage, type RemoveImage, unseenFor } from "./shown.ts";
 
 const pathOf = (id: string) => `/api/team/images/${id}`;
 
@@ -29,4 +30,26 @@ export function imageRequests(ask: Ask) {
       }
     },
   };
+}
+
+// The images that a message already has.
+export function sentImageRequests(ask: Ask) {
+  const read = async (id: string): Promise<ReadImage<Blob>> => {
+    try {
+      const response = await ask(pathOf(id));
+      if (response.ok) return { kind: "read", bytes: await response.blob() };
+      return { kind: unseenFor(((await response.json()) as ErrorAnswer).error.code) };
+    } catch {
+      return { kind: "unreadable" };
+    }
+  };
+  const remove: RemoveImage = async (id) => {
+    try {
+      const response = await ask(`${pathOf(id)}/delete`, {});
+      return response.ok ? null : ((await response.json()) as ErrorAnswer).error.message;
+    } catch {
+      return "The server didn't answer. It is safe to try again.";
+    }
+  };
+  return { read, remove };
 }
