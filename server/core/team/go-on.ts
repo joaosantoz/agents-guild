@@ -14,6 +14,8 @@ function problemWithStart({ start: { card, presenceOf }, asBot, bot, nowMillisec
   if (card.bot !== bot) return "the card was given to another bot";
   if (presenceOf(bot) !== "present") return "the bot is being removed";
   if (!card.approval) return "the card has no approval";
+  // The new run receives the texts of now, also when the user started the first one.
+  if (card.approval.changedSince.length) return "the card changed after its approval";
   return asBot && problemToLetGo({ view: asBot, startChange: Number.MAX_SAFE_INTEGER, nowMilliseconds });
 }
 

@@ -222,10 +222,10 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
     const row = rowOfRun(id);
     if (!row) return;
     const view = viewOf(row, { kind: "user" });
-    const saved = one("select bot, started_by, start_change from card_run where id = ?", id);
+    const saved = one("select bot, started_by, start_change, continues from card_run where id = ?", id);
     const starter = numberOrNull(saved?.["started_by"]);
     const start = starter === null ? null : { view: botStartViewOf(row, starter, id), startChange: Number(saved?.["start_change"]), nowMilliseconds };
-    const decision = rules.letGo({ card: view, bot: Number(saved?.["bot"]), waitsFor: waitedCardsOf(waitingCard), start });
+    const decision = rules.letGo({ card: view, bot: Number(saved?.["bot"]), goesOn: typeof saved?.["continues"] === "number", waitsFor: waitedCardsOf(waitingCard), start });
     if (decision.kind === "wait") return;
     if (decision.kind === "end") return endRun(id, decision.end, nowMilliseconds);
     run("update card_run set left_place = ?, left_position = ?, was_fixed = ?, version = version + 1 where id = ?", String(row["place"]), Number(row["position"]), Number(row["is_fixed"]), id);

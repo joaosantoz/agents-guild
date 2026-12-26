@@ -1612,7 +1612,8 @@ The command is refused at once if the other card is this one, isn't on the board
 
 - **`continues` points from the new run to the one that waited.** The new run keeps who started the first one, and counts in the starts of the day and in the open cards of that bot. When the user started the first one, the new run isn't a new start of the user, so it doesn't begin the counts of failures and waits again.
 - **The fifth wait in a row makes no new run.** Neither does one whose card left Doing.
-- **A wait that can't begin ends the new run as `interrupted`, with the reason.** This happens if a rule of the list fails at the end of the turn, if the card has no approval or another bot, or if the bot that started it could no longer start it. Nothing starts, and the Inbox has a line.
+- **A wait that can't begin ends the new run as `interrupted`, with the reason.** This happens if a rule of the list fails at the end of the turn, if the card has no approval, changed after it or has another bot, or if the bot that started it could no longer start it. Nothing starts, and the Inbox has a line.
+- **The new run receives the texts of the end of the turn.** A change of the card during the wait goes only with another start, as in any wait. A card that the user fixed in Doing stays fixed.
 - **The line of the list isn't a change of the card after its approval,** and the confirmation of the Check stays.
 
 ### When a Check runs

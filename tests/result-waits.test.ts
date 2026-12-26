@@ -100,6 +100,7 @@ test("a wait that can't begin says why on the card and starts nothing", async (c
     ["it isn't on the board anymore", false, ({ ask }) => ask({ kind: "remove" }, 2)],
     ["it waits for this card", false, ({ team }) => assert.equal(team().waits.change(key(2), 1, () => ({ kind: "add" }), 1), "changed")],
     ["the card has no approval", false, ({ ask }) => ask({ kind: "unapprove" })],
+    ["the card changed after its approval", false, ({ ask }) => ask({ kind: "edit", details: "Nobody approved this" })],
     ["the bot is being removed", false, ({ write }) => write(`update bot set removing_ms = 1 where id = ${maple}`)],
     ["the bot lost the permission", true, ({ write }) => write("delete from permission")],
   ];
@@ -148,6 +149,14 @@ test("the new line of the list isn't a change after the approval, and keeps the 
   assert.equal(its.sentTo(maple).length, 1, "the other one is missing");
   its.ask(toDone, 3);
   assert.equal(its.sentTo(maple).length, 2);
+});
+
+test("a card that the user fixed in Doing stays fixed when it goes on", async (context) => {
+  const its = await world(context);
+  await its.waits();
+  its.ask({ kind: "fix", isFixed: true });
+  its.ask(toDone, 2);
+  assert.deepEqual([its.read(1).isFixed, its.place(), its.sentTo(maple).length], [true, "doing", 2]);
 });
 
 test("a wait for a card that is already in the list adds no line", async (context) => {

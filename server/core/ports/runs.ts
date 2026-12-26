@@ -32,7 +32,8 @@ export const runCancelledByUser: RunEnd = { state: "cancelled", reason: runReaso
 
 // A run that waits for other cards. With nothing missing it goes, or it ends if it can't start anymore.
 // A run that a bot started has `start` too, without itself in the numbers.
-export type LetGoView = { readonly card: CardView; readonly bot: number; readonly waitsFor: readonly WaitedCard[]; readonly start: StartToLetGo | null };
+// `goesOn` is a run after a wait that its bot asked for, so no new start of the user lets a fixed card move.
+export type LetGoView = { readonly card: CardView; readonly bot: number; readonly goesOn: boolean; readonly waitsFor: readonly WaitedCard[]; readonly start: StartToLetGo | null };
 export type StartToLetGo = { readonly view: BotStartView; readonly startChange: number; readonly nowMilliseconds: number };
 export type LetGo = { readonly kind: "wait" } | { readonly kind: "go"; readonly write: CardWrite } | { readonly kind: "end"; readonly end: RunEnd };
 
