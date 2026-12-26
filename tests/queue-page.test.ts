@@ -4,7 +4,7 @@ import test from "node:test";
 import type { OpenDelivery, QueueView, WaitReason } from "../contract/queue.ts";
 import { keptDraft } from "../web/drafts.ts";
 import { createLetter, type Letter, letterText } from "../web/team/letter.ts";
-import { boxText, cancelText, deliveryText, emptyText, giveUpText, goOnText, heldPairOf, hiddenText, pauseText, sendAgainText, timeText, waitText } from "../web/team/queue-text.ts";
+import { boxText, cancelText, deliveryText, emptyText, giveUpText, goOnText, heldDelivery, heldPairOf, heldText, hiddenText, pauseText, sendAgainText, timeText, waitText } from "../web/team/queue-text.ts";
 import { cancelDelivery, changePause, changeTry, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning } from "../web/team/requests.ts";
 import { memory } from "./memory-storage.ts";
 import { run } from "./running.ts";
@@ -101,6 +101,19 @@ test("the held box says what may be in it, and what to do first", () => {
   assert.match(emptyText("t2"), /terminal t2: erase any text in its message box, and close any open menu/);
 });
 
+test("the message that the box holds says what to look at, and what goes after the button", () => {
+  assert.deepEqual(heldText("unconfirmed message", "Walter"), {
+    first: "Not sent yet. Look at the terminal of Walter first.",
+    next: 'Its message box may still have the message that wasn\'t confirmed. Erase it and close any open menu, then press "The box is empty", and this message goes.',
+    care: "Text that stays there goes out together with this message.",
+  });
+  assert.match(heldText("stopped", "Walter").next, /^Its message box may still have the stopped message\. Erase it/);
+  assert.match(heldText("typed text", "Walter").next, /^Its message box may still have text\. Erase it/);
+  const held: OpenDelivery = { ...waiting, id: 2, waitsBecause: { kind: "boxMayHaveText", because: "stopped" } };
+  assert.equal(heldDelivery([waiting, { ...held, id: 5, state: "unconfirmed" }, held, { ...held, id: 3 }])?.id, 2);
+  assert.equal(heldDelivery([waiting]), null);
+});
+
 test("the cancel says what is lost, and that the next messages wait only in the same terminal", () => {
   assert.equal(cancelText(waiting), "The bot won't receive it.");
   const unconfirmed: OpenDelivery = { ...waiting, state: "unconfirmed" };
@@ -117,7 +130,7 @@ test("the cancel stops promising when the message goes out or leaves the list", 
 test("sending again warns that the message can arrive twice, and stops when it isn't in doubt", () => {
   const doubt: OpenDelivery = { ...waiting, state: "unconfirmed", waysOut: ["cancel", "sendAgain"] };
   assert.match(sendAgainText(doubt), /receives it twice\.$/);
-  assert.match(sendAgainText({ ...doubt, waysOut: ["cancel", "sendAgain", "newTerminal"] }), /twice\. The new one waits until you say that the message box is empty/);
+  assert.match(sendAgainText({ ...doubt, waysOut: ["cancel", "sendAgain", "newTerminal"] }), /twice\. The new one waits until you look at the terminal and say that its message box is empty/);
   assert.match(sendAgainText({ ...doubt, state: "arrived", waysOut: [] }), /isn't in doubt anymore/);
   assert.match(sendAgainText(null), /isn't in the list anymore/);
 });
