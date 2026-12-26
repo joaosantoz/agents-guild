@@ -395,8 +395,10 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       },
     },
     botRoute("remove", async (id) => {
-      const result = await team.remove(id);
+      const result = await team.remove(id).catch(() => null);
+      if (!result) return terminalsUnavailable;
       if (result === "modelChanging") return modelChanging;
+      if (typeof result === "object") return withDetails(openingRefusals[result.kind], { address: result.address });
       return result === "notFound" ? botNotFound : { status: 202, body: { isRemoved: result === "removed" } satisfies RemovalAnswer };
     }),
     botRoute("box-is-empty", (id, body) => {
