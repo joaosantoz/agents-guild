@@ -21,7 +21,7 @@ function fixture(changes: Partial<Worktrees> = {}, open: () => Promise<{ machine
   const worktrees: Worktrees = {
     findBase: async () => (calls.push("base"), { commit: "abc", committedAtMilliseconds: 1 }),
     checkBranch: async () => (calls.push("branch"), { kind: "free" }),
-    findFolder: async (_machine, root, name) => (calls.push("folder"), { path: `/real${root}/${name}`, isTaken: false }),
+    findFolder: async (_repository, root, name) => (calls.push("folder"), { path: `/real${root}/${name}`, use: "free" }),
     create: async ({ branch, baseCommit, path }) => (calls.push(`create ${branch} ${baseCommit} ${path}`), { kind: "created" }),
     changesSince: async () => assert.fail("a task reads no changes"),
     ...changes,
@@ -83,11 +83,13 @@ test("nothing is created when the base is missing, or when the branch or the fol
     [{ findBase: async () => null }, /origin\/main isn't in the repository/, null],
     [{ findBase: () => Promise.reject(new Error("example")) }, /couldn't be checked\. Nothing was created/, null],
     [{ checkBranch: async () => ({ kind: "invalid" }) }, /doesn't accept this name/, null],
-    [{ checkBranch: async () => ({ kind: "taken", branch: "fix/a", worktreePath: "/trees/old" }) }, /already exists, in the worktree below\. Use another name\.$/, "/trees/old"],
-    [{ checkBranch: async () => ({ kind: "taken", branch: "Fix/a", worktreePath: "/trees/old" }) }, /^The branch Fix\/a already exists, in the worktree below\. In this repository, fix\/a is the same name, because upper and lower case don't count\. Use another name\.$/, "/trees/old"],
-    [{ checkBranch: async () => ({ kind: "taken", branch: "Fix/a", worktreePath: null }) }, /^The branch Fix\/a already exists, without a worktree\. In this repository, fix\/a is the same name, because upper and lower case don't count\. Use another name\.$/, null],
-    [{ checkBranch: async () => ({ kind: "taken", branch: "fix/a", worktreePath: null }) }, /without a worktree\. A creation that failed can leave it/, null],
-    [{ findFolder: async () => ({ path: "/trees/fix-a", isTaken: true }) }, /already exists: \/trees\/fix-a\. Names that differ only in \/ and -/, null],
+    [{ checkBranch: async () => ({ kind: "taken", branch: "fix/a", worktreePath: "/trees/old", isMissing: false }) }, /already exists, in the worktree below\. Use another name\.$/, "/trees/old"],
+    [{ checkBranch: async () => ({ kind: "taken", branch: "Fix/a", worktreePath: "/trees/old", isMissing: false }) }, /^The branch Fix\/a already exists, in the worktree below\. In this repository, fix\/a is the same name, because upper and lower case don't count\. Use another name\.$/, "/trees/old"],
+    [{ checkBranch: async () => ({ kind: "taken", branch: "Fix/a", worktreePath: null, isMissing: false }) }, /^The branch Fix\/a already exists, without a worktree\. In this repository, fix\/a is the same name, because upper and lower case don't count\. Use another name\.$/, null],
+    [{ checkBranch: async () => ({ kind: "taken", branch: "fix/a", worktreePath: null, isMissing: false }) }, /without a worktree\. A creation that failed can leave it/, null],
+    [{ checkBranch: async () => ({ kind: "taken", branch: "fix/a", worktreePath: "/trees/old", isMissing: true }) }, /^The branch fix\/a already exists\. The folder \/trees\/old is missing, .*Its disk may not be connected\..* Use another name\.$/, null],
+    [{ findFolder: async () => ({ path: "/trees/fix-a", use: "missing" }) }, /^The folder \/trees\/fix-a is missing, but Git still has it as a worktree\..* Nothing was created\./, null],
+    [{ findFolder: async () => ({ path: "/trees/fix-a", use: "taken" }) }, /already exists: \/trees\/fix-a\. Names that differ only in \/ and -/, null],
   ];
   for (const [changes, message, path] of cases) {
     const { tasks, calls } = fixture(changes);
