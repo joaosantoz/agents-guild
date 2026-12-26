@@ -108,6 +108,8 @@ export type BotView = {
   readonly lead: BotLead;
   // The newest change that a bot made and the user can undo. A choice of the user, the undo, or the removal of a lead that it has ends it.
   readonly leadChange: BotLeadChange | null;
+  // Only of a pinned bot. The first one that was pinned has the lowest, and a project has up to 3.
+  readonly pinnedAtMilliseconds?: number;
   readonly state: BotState;
   readonly address: string | null;
   // The user can still choose the conversation of the bot, on or off. False when a message begins to go to it.

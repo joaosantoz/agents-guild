@@ -22,6 +22,8 @@ export type Bot = {
   readonly descriptionVersion: number;
   readonly look: SavedLook;
   readonly lead: Lead;
+  // Null when the user didn't pin it. The first one that was pinned has the lowest.
+  readonly pinnedAtMilliseconds: number | null;
   readonly isOn: boolean;
   readonly createdAtMilliseconds: number;
 };
@@ -38,6 +40,10 @@ export type NewBot = {
 } & ChosenLook;
 
 export const longestDescription = 300;
+
+export const mostPinned = 3;
+
+export type Pinned = "pinned" | "tooManyPinned" | "beingRemoved" | "notFound";
 
 export type NewMessage = {
   readonly session: number;
@@ -78,6 +84,8 @@ export interface Store extends CategoryStore, TeamChangeStore, LeadStore {
   ): { readonly kind: "created"; readonly id: number } | { readonly kind: "projectNotFound" | "invalidName" | "nameOfUser" | "nameTaken" | "descriptionTooLong" | "folderNotFound" | "folderOfTeam" | "folderTaken" | "folderOverlapsBot" | "folderOfRemovedBot" };
   renameBot(id: number, name: string): "renamed" | "invalidName" | "nameOfUser" | "nameTaken" | "notFound";
   chooseLook(id: number, version: number, look: ChosenLook): { readonly kind: "chosen"; readonly version: number } | { readonly kind: "lookChanged" | "notFound" };
+  pinBot(id: number, nowMilliseconds: number): Pinned;
+  unpinBot(id: number): "unpinned" | "notFound";
   removedBots(project: number): readonly Pick<Bot, "name" | "folder">[];
   // Also of a removed bot, because its messages stay in the rooms.
   folderOf(bot: number): string | null;

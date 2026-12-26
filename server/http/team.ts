@@ -37,6 +37,7 @@ const undoAnswers = {
   categoryInUse: failure(409, "category_in_use", "This category has bots now, so its creation can't be undone. Remove it, or move them first."),
   leadCircle: failure(409, "lead_circle", "This bot now leads the lead of before, directly or through others, so the change can't be undone."),
 } as const satisfies Readonly<Record<string, Answer>>;
+const tooManyPinned = failure(409, "too_many_pinned", "3 bots are pinned. Unpin one first.");
 const beingRemoved = failure(409, "being_removed", "This bot is being removed.");
 const leadRefusals: Refusals<Exclude<ReturnType<LiveTeam["chooseLead"]>["kind"], "chosen">> = {
   notFound: botNotFound,
@@ -358,6 +359,8 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       const result = team.chooseLead(id, request.version, request.lead);
       return result.kind === "chosen" ? { status: 200, body: { version: result.version } satisfies BotLeadAnswer } : leadRefusals[result.kind];
     }),
+    botRoute("pin", (id) => ({ pinned: done, tooManyPinned, beingRemoved, notFound: botNotFound })[team.pin(id)]),
+    botRoute("unpin", (id) => ({ unpinned: done, notFound: botNotFound })[team.unpin(id)]),
     ...categoryRoutes(team),
     botRoute("seen", (id, body) => {
       const seen = seenIn(body);
