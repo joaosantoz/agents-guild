@@ -563,13 +563,13 @@ To see your changes in the open page, run `npm run dev` in the place of `npm sta
 - After a `git pull`, the new code can change the database of your team. The server makes a copy before that. To only test, use another configuration, with another `team.folder` and another port.
 - If `package-lock.json` changed, stop the command, run `npm ci` and start it again.
 
-GitHub runs the same checks on Linux for each pull request, with the tests in 4 parts and the ones of the page in 2, all at the same time, and on Linux and macOS after the merge. The check `all` passes only if every other one of the pull request did. If you change how the app deals with processes, terminals or files, run the checks on macOS before the merge too, with the name of your branch: `gh workflow run macos.yml --ref BRANCH`. The check `all` has no `hc` and no Claude Code, so it skips the tests that need them.
+GitHub runs the same checks on Linux for each pull request, with the tests in 4 parts and the ones of the page in 2, all at the same time, and on Linux and macOS after the merge, where macOS has them in 2 parts. The check `all` passes only if every other one of the pull request did. If you change how the app deals with processes, terminals or files, run the checks on macOS before the merge too, with the name of your branch: `gh workflow run macos.yml --ref BRANCH`. The check `all` has no `hc` and no Claude Code, so it skips the tests that need them.
 
-The check `real hc` runs the tests with the real `hc` on Linux for each pull request. It also passes, without them, if only the documents, the tools or `page-tests/` changed. The same tests run on macOS after the merge. If you change how the app deals with processes, terminals or files, run them on macOS before it, and look at the result, because it doesn't hold the merge: `gh workflow run real-hc.yml --ref BRANCH --field system=macos`.
+The tests with the real `hc` and with the real Claude Code hold no pull request. They run on GitHub only by hand, before a version is used: `gh workflow run real-hc.yml --ref BRANCH --field system=linux`. On Linux, two jobs run side by side. The one with Claude Code uses a made-up service, without an account or a network. With `system=macos`, only the tests with the real `hc` run.
 
-The tests with the real Claude Code don't run on GitHub. Before you open a pull request, run them on a computer with `hc` and Claude Code: `node --test --test-name-pattern='^real Claude Code' $(grep -l 'real Claude Code' tests/*.test.ts)`.
+One test with Claude Code needs the sandbox of macOS and is left out on GitHub. To run it on a Mac with `hc` and Claude Code: `node --test --test-name-pattern='^real Claude Code' tests/claude-sandbox.test.ts`.
 
-The tests with the real Antigravity don't run on GitHub either. They need macOS, `hc` and `agy`, and use a made-up service, without your account: `node --test --test-name-pattern='^real Antigravity' tests/antigravity-server.test.ts`.
+The tests with the real Antigravity don't run on GitHub. They need macOS, `hc` and `agy`, and use a made-up service, without your account: `node --test --test-name-pattern='^real Antigravity' tests/antigravity-server.test.ts`.
 
 ### Proving a test on GitHub
 
