@@ -7,6 +7,7 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { WebSocket } from "ws";
 import type { ApplicationState } from "../contract/state.ts";
+import { endAll, isAlive } from "./processes.ts";
 import { commandsOf, processesOf, type Session, until } from "./sessions.ts";
 
 export const root = fileURLToPath(new URL("../", import.meta.url));
@@ -41,14 +42,6 @@ export async function outputWith(child: ChildProcess, part: string): Promise<str
   return output;
 }
 
-export function isAlive(pid: number): boolean {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-}
-
 const endsWithin = 4000;
 
 export async function endChild(child: ChildProcess, limit = endsWithin): Promise<void> {
@@ -65,7 +58,7 @@ export async function endLeftovers(pids: Iterable<number>, limit = endsWithin): 
   const all = [...pids];
   const last = Date.now() + limit;
   while (all.some(isAlive) && Date.now() < last) await new Promise((resolve) => setTimeout(resolve, 20));
-  all.filter(isAlive).forEach((pid) => process.kill(pid, "SIGKILL"));
+  endAll(all);
 }
 
 export function configure(session: Session, configuration: object): string {

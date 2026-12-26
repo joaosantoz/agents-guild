@@ -15,6 +15,7 @@ import { openCommandSocket, socketPathOf } from "../server/http/command.ts";
 import { permissionRoutes } from "../server/http/permissions.ts";
 import { parametersOf } from "../server/http/routes.ts";
 import { client, start } from "./command-team.ts";
+import { endProcess } from "./processes.ts";
 import { until } from "./sessions.ts";
 import { temporaryFolder } from "./team-folders.ts";
 
@@ -108,7 +109,7 @@ test("the server knows when a hook ends before its answer", async (context) => {
   const { folder, waits } = await socketIn(context);
   start(folder, ["permission"], input);
   const one = await waits();
-  process.kill(one.process, "SIGTERM");
+  endProcess(one.process);
   await until(() => one.hasEnded);
 });
 
