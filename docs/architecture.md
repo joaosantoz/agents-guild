@@ -1873,6 +1873,7 @@ A fine-grained token [can't call the Checks API](https://docs.github.com/en/auth
 - What happens while no bot of the team called the pull request `opened` is told when one says so.
 - What the bots said is read again after each answer of GitHub, so a merge or another author said meanwhile counts.
 - A conflict is told when it begins. While `mergeable` is null, GitHub is still finding it out, and the answer of before stays.
+- A message that still waits in the queue leaves it when it isn't true anymore: the one about the checks at a new commit or a new end, and the one about a conflict when the conflict ends. `pull_request_look` has the last message of each kind for this. One that was sent, or may have been, stays.
 - One that was merged or closed isn't looked at again until a bot says `opened`.
 
 **The token never leaves the request.**

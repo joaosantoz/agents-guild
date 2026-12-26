@@ -34,6 +34,7 @@ export const deliveryRules: TeamRules = {
   sendDoubted: (delivery, now) => afterEvent(delivery, { kind: "sendDoubted" }, now),
   waitEnded: (delivery, now) => afterEvent(delivery, { kind: "waitEnded" }, now),
   notNeeded: (delivery, now) => afterEvent(delivery, { kind: "notNeeded" }, now),
+  pullRequestChanged: (delivery, now) => afterEvent(delivery, { kind: "pullRequestChanged" }, now),
   textOfNotice,
   textOfOff,
   textOfStop,

@@ -1,12 +1,25 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { PullRequestLook, PullRequestLookStore } from "../../core/ports/pull-request-looks.ts";
+import type { NoticeKind, PullRequestLook, PullRequestLookStore } from "../../core/ports/pull-request-looks.ts";
 import { inTransaction } from "./rows.ts";
 
-type Rules = { readonly tellBots: (bots: readonly number[], text: string, nowMilliseconds: number) => void };
+type Rules = {
+  // It gives the delivery.
+  readonly tell: (bot: number, text: string, nowMilliseconds: number) => number;
+  readonly takeBack: (delivery: number, nowMilliseconds: number) => void;
+};
+
+const columnOf = { checks: "checks_notice", conflict: "conflict_notice" } as const satisfies Record<NoticeKind, string>;
 
 const lookOf = (value: unknown): PullRequestLook | null => (typeof value === "string" ? JSON.parse(value) : null);
 
-export function createPullRequestLookStore(database: DatabaseSync, { tellBots }: Rules): PullRequestLookStore {
+export function createPullRequestLookStore(database: DatabaseSync, { tell, takeBack }: Rules): PullRequestLookStore {
+  function endNotice(link: string, kind: NoticeKind, nowMilliseconds: number): void {
+    const delivery = database.prepare(`select ${columnOf[kind]} as delivery from pull_request_look where link = ?`).get(link)?.["delivery"];
+    if (typeof delivery !== "number") return;
+    takeBack(delivery, nowMilliseconds);
+    database.prepare(`update pull_request_look set ${columnOf[kind]} = null where link = ?`).run(link);
+  }
+
   return {
     open: () =>
       database
@@ -25,7 +38,7 @@ export function createPullRequestLookStore(database: DatabaseSync, { tellBots }:
         .all()
         .map((row) => ({ link: String(row["link"]), author: typeof row["author"] === "number" ? row["author"] : null, lastAction: Number(row["last"]), look: lookOf(row["look"]) })),
 
-    save: (link, look, notices, nowMilliseconds) =>
+    save: (link, look, { outdated, notices }, nowMilliseconds) =>
       inTransaction(database, () => {
         database
           .prepare(
@@ -33,7 +46,8 @@ export function createPullRequestLookStore(database: DatabaseSync, { tellBots }:
               on conflict (link) do update set version = version + (look is not excluded.look or closed_after is not null), look = excluded.look, read_ms = excluded.read_ms, closed_after = null`,
           )
           .run(link, JSON.stringify(look), nowMilliseconds);
-        notices?.texts.forEach((text) => tellBots([notices.bot], text, nowMilliseconds));
+        outdated.forEach((kind) => endNotice(link, kind, nowMilliseconds));
+        notices.forEach(({ bot, kind, text }) => database.prepare(`update pull_request_look set ${columnOf[kind]} = ? where link = ?`).run(tell(bot, text, nowMilliseconds), link));
       }),
 
     close: (link, lastAction) =>

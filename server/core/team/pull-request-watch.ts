@@ -85,10 +85,10 @@ export function watchPullRequests({ store, reader, now, after, onTold, onChange,
     const open = store.open().find((each) => each.link === link);
     if (!open) return true;
     const { author, look: before } = open;
-    const { look, news } = lookAfter(before, reading.now, author !== null);
-    const told = news.map((each) => textOfNews(each, link, look));
-    store.save(link, look, author !== null && told.length ? { bot: author, texts: told } : null, now());
-    if (told.length) onTold();
+    const { look, news, outdated } = lookAfter(before, reading.now, author !== null);
+    const notices = author === null ? [] : news.map((each) => ({ bot: author, kind: each === "conflict" ? each : ("checks" as const), text: textOfNews(each, link, look) }));
+    store.save(link, look, { outdated, notices }, now());
+    if (notices.length) onTold();
     if (JSON.stringify(look) !== JSON.stringify(before)) onChange();
     return true;
   }
