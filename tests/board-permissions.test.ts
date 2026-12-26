@@ -1,23 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { BotPermissionsAnswer } from "../contract/board.ts";
-import { removalNote, startedByText, starterPoints, startsLines, takenBackText, takenBackUnseenText } from "../web/board/permissions.ts";
+import { removalNote, startedByText, starterPoints, startsLine, takenBackText, takenBackUnseenText } from "../web/board/permissions.ts";
 import { changeText } from "../web/board/text.ts";
 
-const now = new Date(2026, 4, 6, 13, 30).getTime();
-const starts = (changes: Partial<BotPermissionsAnswer["starts"]> = {}): BotPermissionsAnswer["starts"] => ({ open: 2, mostOpen: 8, inADay: 5, mostInADay: 40, nextStartAtMilliseconds: null, waiting: 0, running: 0, ...changes });
-const lines = (changes: Partial<BotPermissionsAnswer["starts"]>) => startsLines(starts(changes), now).map(({ text, isFull }) => [text.replaceAll("\u00a0", " "), isFull]);
+const starts = (changes: Partial<BotPermissionsAnswer["starts"]> = {}): BotPermissionsAnswer["starts"] => ({ open: 2, mostOpen: 8, waiting: 0, running: 0, ...changes });
 const names = (id: number) => ["", "ant", "bay"][id] ?? "a removed bot";
 const note = (isStarter: boolean, waiting: number) => removalNote({ kind: "done", answer: { isManager: false, isStarter, isOperator: false, isOrganizer: false, isModelChanger: false, isRecorder: false, lastOrder: null, starts: starts({ waiting }) } });
 
-test("the profile says how much of each limit is used, and when the bot can start again", () => {
-  const next = new Date(2026, 4, 6, 15, 40).getTime();
-  assert.deepEqual(lines({}), [["2 of 8 open cards, and 5 of 40 starts in 24 hours.", false]]);
-  assert.deepEqual(lines({ open: 8 }), [["8 of 8 open cards. It can start another when one of them ends.", true]]);
-  assert.deepEqual(lines({ inADay: 40, nextStartAtMilliseconds: next }), [["40 of 40 starts in 24 hours. It can start another at 15:40.", true]]);
-  assert.deepEqual(lines({ inADay: 40, nextStartAtMilliseconds: next + 86_400_000 }), [["40 of 40 starts in 24 hours. It can start another at 15:40 on May 7.", true]]);
-  assert.deepEqual(lines({ open: 8, inADay: 40, nextStartAtMilliseconds: next }).map(([, isFull]) => isFull), [true, true]);
-  assert.equal(starterPoints(starts({ mostOpen: 3, mostInADay: 4 }))[1], "Up to 3 open cards at the same time, and 4 starts in 24 hours.");
+test("the profile and the question say only how many cards can be open", () => {
+  assert.deepEqual(startsLine(starts()), { text: "2 of 8 open cards.", isFull: false });
+  assert.deepEqual(startsLine(starts({ open: 8 })), { text: "8 of 8 open cards. It can start another when one of them ends.", isFull: true });
+  assert.deepEqual(starterPoints(starts({ mostOpen: 3 })), ["The approval can be yours, or of another bot that manages the board.", "Up to 3 open cards at the same time."]);
 });
 
 test("taking the permission back says what was cancelled and what goes on", () => {
