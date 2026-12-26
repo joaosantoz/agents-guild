@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
-import { conversationOf, expect, openRow, test, type Team, writeTo } from "./team.ts";
+import { png } from "./png.ts";
+import { conversationOf, expect, openRow, settle, test, type Team, writeTo } from "./team.ts";
 
 const edgeOf = (page: Page) => page.getByRole("separator", { name: "Width of the list" });
 const listOf = (page: Page) => page.getByRole("complementary", { name: "Bots and rooms" });
@@ -118,16 +119,6 @@ const wentBy = (page: Page) =>
     range.setEnd(node, letter + 1);
     return Math.abs(range.getBoundingClientRect().top - before);
   });
-
-// What the bot was doing leaves the page after its answer, and changes the height of what is above.
-async function settle(area: Locator): Promise<void> {
-  let height = -1;
-  await expect.poll(async () => {
-    const before = height;
-    height = await area.evaluate((element) => element.scrollHeight);
-    return height === before;
-  }, { intervals: [500] }).toBe(true);
-}
 
 const words = "The boat goes out in the morning and comes back at night. ";
 const paragraphs = (from: number) => Array.from({ length: 12 }, (_, index) => `Paragraph ${from + index}. ${words.repeat(6)}`).join("\n\n");
@@ -267,3 +258,62 @@ test("while it is dragged, what is read stays in its place, and the terminal tak
   await expect.poll(sizes).toBe(1);
   expect(Math.abs((await topOf()) - before)).toBeLessThanOrEqual(3);
 });
+
+test("the wheel in the middle of a drag chooses another line, and the drag goes on from it", async ({ page, team }) => {
+  await page.setViewportSize({ width: 860, height: 700 });
+  await team.bot(await team.project("website", "WEB"), "maple");
+  team.willAnswer("maple", around(words.repeat(60)));
+  await team.open();
+  await openRow(page, "maple");
+  await writeTo(page, "maple", "Tell me");
+  const area = conversationOf(page, "maple");
+  await expect(area).toContainText("Paragraph 23.");
+  await settle(area);
+  await area.evaluate((element) => (element.scrollTop = 600));
+  await page.waitForTimeout(80);
+  const drag = await take(page, 301);
+  await drag(321);
+  await area.evaluate((element) => (element.scrollTop += 400));
+  await page.waitForTimeout(80);
+  const text = await markRead(area, answers);
+  await drag(361);
+  expect(await wentBy(page), text).toBeLessThanOrEqual(oneLine);
+  await page.mouse.up();
+  await page.waitForTimeout(80);
+  expect(await wentBy(page), text).toBeLessThanOrEqual(oneLine);
+});
+
+for (const { what, count, text } of [{ what: "an image without text", count: 1, text: "" }, { what: "the first of four images above a text", count: 4, text: "Look at them" }]) {
+  test(`${what} keeps its place when the width of the window changes`, async ({ page, team }) => {
+    await page.setViewportSize({ width: 860, height: 500 });
+    await team.bot(await team.project("website", "WEB"), "maple");
+    team.willAnswer("maple", "Done", words.repeat(200));
+    await team.open();
+    await openRow(page, "maple");
+    await writeTo(page, "maple", "Wait for the images");
+    const area = conversationOf(page, "maple");
+    await expect(area).toContainText("Done");
+    await page.locator(".imageChooser").setInputFiles(Array.from({ length: count }, (_, index) => ({ name: `${index}.png`, mimeType: "image/png", buffer: png(160 + index, 120) })));
+    if (text) await page.getByRole("textbox", { name: "Message to maple" }).fill(text);
+    await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(area).toContainText(words);
+    const images = area.locator(".said .sentImage");
+    await expect(images).toHaveCount(count);
+    await settle(area);
+    const topOf = () => images.first().evaluate((image) => image.getBoundingClientRect().top - (image.closest(".entries")?.getBoundingClientRect().top ?? 0));
+    // A change of the last answer can still take who was at the end back there.
+    await expect(async () => {
+      const top = await topOf();
+      await area.evaluate((element, by) => (element.scrollTop += by), top - 20);
+      await page.waitForTimeout(100);
+      expect(Math.abs((await topOf()) - 20)).toBeLessThanOrEqual(1);
+    }).toPass();
+    const before = await topOf();
+    for (const width of [1400, 860]) {
+      await page.setViewportSize({ width, height: 500 });
+      await page.waitForTimeout(100);
+      expect(Math.abs((await topOf()) - before), `at ${width}`).toBeLessThanOrEqual(1);
+    }
+  });
+}
