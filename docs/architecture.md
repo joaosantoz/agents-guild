@@ -2041,6 +2041,8 @@ The 15 minutes come from the same clock that tells the author of a long wait, wh
 
 **The absence.** A page tells the server that the user acted, with `POST /api/team/presence`, at most once a minute. The request has no body, and the server uses its own clock. When 60 minutes or more passed since the last action, the new one ends an absence that began at the last one. The table `presence` has one row with the last action and the last absence, changed in one transaction, so two pages make one absence. The answer has the end of the last absence, and a page that sees it change reads the absence again. Before the first action after an hour, `GET` already gives the absence, with `endedAtMilliseconds: null`.
 
+**In the page,** `web/away` has the rules without the page in `night.ts`. An action is a press, a key, the wheel or a touch that moves. The event of scroll doesn't count, because the page also scrolls a conversation to its end by itself. The page reads the absence when it opens, when the Inbox opens and when the end of the absence changes. The rows keep their order while the Inbox is open.
+
 **The hours.** `core/team/hours.ts` writes the table `work_piece`, with one row for each turn of a bot and rows of the server itself, without a bot. Each row has a beginning and the last moment that was seen. It looks when `hc` tells a change and once a minute, and reads no file and no terminal.
 
 - **Outside the pieces of the server nothing is known.** A look that comes two minutes or more after the one before begins new pieces, and so does a start of the server. So the sleep of the computer, a crash and the time without `hc` are gaps, and `known` has the rest.

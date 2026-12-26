@@ -24,6 +24,8 @@ import { provideFiles } from "./files/provided.ts";
 import { provideImages } from "./images/provided.ts";
 import Icon from "./Icon.vue";
 import { crashNeed, crashesOf, withoutCuts } from "./inbox/crashes.ts";
+import { endedIn } from "./away/model.ts";
+import { useAway } from "./away/page.ts";
 import InboxSection from "./inbox/InboxSection.vue";
 import { keyOf, type Place, shownLines } from "./inbox/lines.ts";
 import { destinationOf, isIn, isNextKey, type LastOpened, type Need, nextOf, steadyNeeds } from "./inbox/needs.ts";
@@ -152,6 +154,7 @@ const notices = computed(() => [
   ...(state.value?.team?.kind === "unavailable" ? [`The app can't read the team now. ${known.value ? "The page shows the last known state." : "The rest of the page still works."}`] : []),
 ]);
 
+const { away, refresh: readAway } = useAway(ask, () => known.value?.id ?? null);
 const questions = provideQuestions(ask, () => known.value?.id ?? null, () => bots.value);
 // A bot that a crash cut is in the line of the crash, and nowhere else.
 const seenInbox = computed(() => state.value?.inbox && withoutCuts(state.value.inbox));
@@ -212,6 +215,7 @@ const isSmall = computed(() => (isNarrow(width.value) ? !isListOver.value : isLi
 const longestList = computed(() => longestIn(width.value, isWithoutMiddle.value ? null : shownSide.value));
 const listSize = computed<ListSize>(() => ({ isSmall: isSmall.value, width: Math.min(chosenWidth.value, longestList.value) }));
 const hasEdge = computed(() => !closesByItself(width.value, shownSide.value));
+watch(() => isShown("inbox"), (isHere) => isHere && readAway());
 const shownPage = computed(() => (middle.value.kind === "conversation" || middle.value.kind === "form" ? null : middle.value.kind));
 const isShown = (page: PageKind) => middle.value.kind === page;
 const projectNamed = (id: number | null) => projects.value.find((one) => one.id === id);
@@ -770,7 +774,7 @@ onUnmounted(() => {
         <button type="button" class="seek" :disabled="!projects.length" aria-label="Search" :title="shortcutText(onApple)" @click="openSearch"><Icon name="search" /><span>Search</span><kbd>{{ shortcutName(onApple) }}</kbd></button>
         <MenuButton v-if="state" button-class="round" label="New" :items="newForms" :chosen="null" @choose="(chosen) => openNew(chosen as FormKind | 'category')"><Icon name="plus" /></MenuButton>
       </div>
-      <BotList v-if="state" :projects="projects" :categories="categories" :waits-of="waitsOfBots" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :new-rooms="newRooms.length" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :waits="waits" :others="attentionText(otherRows)" :is-closed="isSmall" :has-team="state.team !== null" @open="openFromList" @page="openPage" />
+      <BotList v-if="state" :projects="projects" :categories="categories" :waits-of="waitsOfBots" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :new-rooms="newRooms.length" :ended="endedIn(away)" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :waits="waits" :others="attentionText(otherRows)" :is-closed="isSmall" :has-team="state.team !== null" @open="openFromList" @page="openPage" />
       <div v-else class="rows bonesOfRows">
         <p class="hidden" role="status">{{ connection === "connecting" ? "Reading the bots…" : "" }}</p>
         <template v-if="connection !== 'refused'"><span v-for="row in 5" :key="row" /></template>
@@ -819,7 +823,7 @@ onUnmounted(() => {
       </div>
       <FileNote v-if="fileNote" :note="fileNote" @again="fileNote && files.open(fileNote.asked)" @hide="files.hideNote" @leave="files.forget" />
       <div v-if="state" v-show="middle.kind !== 'conversation'" class="page">
-        <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :is-connected="isConnected" :is-shown="isShown('inbox')" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" />
+        <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :is-connected="isConnected" :is-shown="isShown('inbox')" :inbox="state.inbox" :away="away" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" @read-night="readAway" />
         <OthersSection v-if="usedPages.has('others')" v-show="isShown('others')" :state="state" :team="known" :rows="otherRows" :are-agents-live="areAgentsLive" :now="now" :wanted-restore="wantedRestore" :ask="ask" @open="openTerminal" />
         <RoomsSection v-if="usedPages.has('rooms') && state.team" v-show="isShown('rooms')" class="narrowPage" :rooms="rooms" :bots="bots" :project="project" :new-rooms="newRoomIds" :now="noon" @open="(room) => showRoom(room, null, true)" @create="openForm('room')" />
         <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedOnBoard" :ask="ask" @open-card="openCard" />

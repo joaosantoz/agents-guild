@@ -13,7 +13,7 @@ import type { PageKind } from "./places.ts";
 import { newText } from "./room-row.ts";
 import { steady } from "./steady.ts";
 
-const { projects, categories, bots, rowOf, waitsOf, chosen, page, isCovered, newRooms, isClosed, hasTeam } = defineProps<{
+const { projects, categories, bots, rowOf, waitsOf, chosen, page, isCovered, newRooms, ended, isClosed, hasTeam } = defineProps<{
   readonly projects: readonly { readonly id: number; readonly name: string }[];
   readonly categories: readonly ProjectCategoriesView[];
   readonly bots: readonly BotView[];
@@ -21,6 +21,8 @@ const { projects, categories, bots, rowOf, waitsOf, chosen, page, isCovered, new
   readonly waitsOf: ReadonlyMap<number, number>;
   readonly marksOf: (project: number) => Marks;
   readonly newRooms: number;
+  // The cards that ended while the user was away.
+  readonly ended: number;
   readonly chosen: { readonly kind: "bot" | "room"; readonly id: number } | null;
   readonly page: PageKind | null;
   readonly isCovered: boolean;
@@ -161,7 +163,7 @@ onUnmounted(() => {
 <template>
   <nav ref="list" class="rows" aria-label="Conversations" @keydown="press" @focusin="focusIn" @focusout="hideBox" @pointerover="({ target, pointerType }) => pointerType === 'mouse' && showBox(target, millisecondsBeforeTheBox)" @pointerleave="hideBox" @scroll.passive="hideBox">
     <button v-if="hasTeam" type="button" class="listRow short" data-key="inbox" :tabindex="tabindexOf('inbox')" :aria-current="page === 'inbox' ? 'true' : undefined" @click="emit('page', 'inbox')">
-      <Icon name="inbox" /><span class="name" :class="{ hidden: isClosed }">Inbox</span><span v-if="waits" class="pill"><span aria-hidden="true">{{ waits }}</span><span class="hidden">, {{ waitsText(waits) }}</span></span>
+      <Icon name="inbox" /><span class="name" :class="{ hidden: isClosed }">Inbox</span><span v-if="ended" class="endedCards"><span class="hidden">, </span><span :class="{ hidden: isClosed }">{{ ended }} ended</span></span><span v-if="waits" class="pill"><span aria-hidden="true">{{ waits }}</span><span class="hidden">, {{ waitsText(waits) }}</span></span>
     </button>
     <button v-if="hasTeam" type="button" class="listRow short" data-key="rooms" :tabindex="tabindexOf('rooms')" :aria-current="isAtRooms ? 'true' : undefined" @click="emit('page', 'rooms')">
       <Icon name="rooms" /><span class="name" :class="{ hidden: isClosed }">Rooms</span><span v-if="newRooms" class="newRooms"><span class="hidden">, </span><span :class="{ hidden: isClosed }">{{ newText(newRooms) }}</span></span>

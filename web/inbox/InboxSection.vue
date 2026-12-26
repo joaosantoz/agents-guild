@@ -10,6 +10,8 @@ import { useFolderChanges } from "../team/folder/asked.ts";
 import { missingCode } from "../team/folder/text.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { openOrders, openTerminals, stillRefused, type Refused } from "../team/refused.ts";
+import type { Away } from "../away/model.ts";
+import NightPart from "../away/NightPart.vue";
 import { interruptionText } from "../team/text.ts";
 import QuestionBox from "../questions/QuestionBox.vue";
 import { useQuestions } from "../questions/models.ts";
@@ -23,8 +25,8 @@ import { createNotices, type Notice } from "./new-items.ts";
 import { inboxNotices, nothingWaits, pageTitle, partsOf, shownLines, unseenText, type Action, type Place } from "./lines.ts";
 import { waitsIn } from "./waits.ts";
 
-const { inbox, team, rooms, rows, areAgentsLive, isShown, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isShown: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
-const emit = defineEmits<{ open: [place: Place]; look: [] }>();
+const { inbox, away, team, rooms, rows, areAgentsLive, isShown, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly away: Away; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isShown: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
+const emit = defineEmits<{ open: [place: Place]; look: []; readNight: [] }>();
 
 const questions = useQuestions();
 const answering = ref<number | null>(null);
@@ -191,6 +193,7 @@ onUnmounted(() => (document.title = pageTitle(0)));
       <p v-if="known && part.isWaiting && !count" class="empty">{{ nothingWaits }}</p>
     </template>
     <p v-if="known" class="empty">{{ unseenText }}</p>
+    <NightPart v-if="known && inbox" :away="away" :inbox="inbox" :lines="lines" :team="known.about.team" :is-shown="isShown" :now="now" :can-open="canOpen" @open="(place) => emit('open', place)" @retry="emit('readNight')" />
     <ConfirmDialog
       v-if="question?.action.question"
       :key="question.action.label"
