@@ -50,7 +50,12 @@ function idsOf(line: InboxLineView): readonly string[] {
   return [keyOf(line)];
 }
 
-const whatOf = (line: InboxLineView): string => (line.kind === "off" && line.reason === "stopped by a bot" ? "Was turned off by another bot" : texts[line.kind]);
+function whatOf(line: InboxLineView): string {
+  if (line.kind === "off" && line.reason === "stopped by a bot") return "Was turned off by another bot";
+  // Without a text, the bot asked nothing.
+  if (line.kind === "needsUser" && line.text === null) return "Ended without a result";
+  return texts[line.kind];
+}
 
 function itemsOf({ inbox, nameOf }: Seen): Items {
   const crashes = crashesOf(inbox).map((crash) => [keyOfCrash(crash.crash), { line: keyOfCrash(crash.crash), bot: crashTitle(crash), what: crashNotice(crash) }] as const);

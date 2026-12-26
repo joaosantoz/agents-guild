@@ -269,3 +269,15 @@ test("a bot that begins to work in silence is told once, and a limit isn't", () 
   wait();
   assert.deepEqual(shown.map(({ title, body, line }) => [title, body, line]), [["maple", "Has nothing new for 20 minutes", "silent 1"]]);
 });
+
+const ended = (asked: number, text: string | null): InboxLineView => ({ ...common, kind: "needsUser", number: 5, run: 9, question: asked, text });
+
+test("a card that ended without a result says so, and one with a question of the bot says that it asks", () => {
+  const { see, wait, shown } = tab();
+  see([]);
+  see([ended(1, null)]);
+  wait();
+  see([ended(2, "Red or white?")]);
+  wait();
+  assert.deepEqual(shown.map(({ body }) => body), ["Ended without a result", "Asks you"]);
+});
