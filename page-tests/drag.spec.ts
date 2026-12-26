@@ -275,6 +275,8 @@ test("in a long board the names stay at the top, and a card dragged far down sho
   await page.locator(`[data-card="${first}"]`).focus();
   for (let step = 1; step <= 12; step++) {
     await page.keyboard.press("ArrowUp");
+    // The heights that change after the key can take some frames.
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
     expect(await page.evaluate(() => document.activeElement?.getBoundingClientRect().top), `after ${step} steps`).toBeGreaterThanOrEqual(94);
   }
 
