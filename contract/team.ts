@@ -68,6 +68,9 @@ export type BotCommand = { readonly kind: "given" | "ownOption"; readonly text: 
 // "before" is the description that the undo brings back. The name is the one of now, or the last one of a removed bot.
 export type BotDescriptionChange = { readonly id: number; readonly author: { readonly bot: number; readonly name: string }; readonly before: string; readonly atMilliseconds: number };
 
+// "before" is what the undo brings back, both at once. The undo sends the version of the look.
+export type BotLookChange = Omit<BotDescriptionChange, "before"> & { readonly before: Omit<BotLook, "version"> };
+
 // Without a version, the text replaces any other. With an old one, it is refused with "description_changed".
 export type DescribeBotRequest = { readonly description: string; readonly version?: number };
 export type UndoChangeRequest = { readonly version: number };
@@ -83,6 +86,8 @@ export type BotView = {
   // The newest change that a bot made and the user can undo. A text of the user, or the undo, ends it.
   readonly descriptionChange: BotDescriptionChange | null;
   readonly look: BotLook;
+  // The newest change that a bot made and the user can undo. A choice of the user, or the undo, ends it.
+  readonly lookChange: BotLookChange | null;
   readonly state: BotState;
   readonly address: string | null;
   // The user can still choose the conversation of the bot, on or off. False when a message begins to go to it.
