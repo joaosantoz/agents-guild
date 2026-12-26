@@ -1,9 +1,10 @@
 import type { ApplicationState } from "../contract/state.ts";
 import type { Connection } from "./connection.ts";
+import { refusedText } from "./refused.ts";
 
-export function noticesOf(connection: Connection, state: ApplicationState | null): readonly string[] {
+export function noticesOf(connection: Connection, state: ApplicationState | null, hasText = false): readonly string[] {
   const lastKnown = state ? " The page shows the last known state." : "";
-  if (connection === "refused") return [`This address isn't valid. Open the one that the server showed when it started.${lastKnown}`];
+  if (connection === "refused") return [state ? refusedText(hasText) : "This address isn't valid. Open the one that the server showed when it started."];
   if (connection === "reconnecting") return [`The server isn't answering. Reconnecting.${lastKnown}`];
   if (!state) return [];
   return [

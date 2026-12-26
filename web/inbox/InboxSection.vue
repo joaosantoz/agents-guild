@@ -5,11 +5,14 @@ import type { RoomView } from "../../contract/rooms.ts";
 import type { TeamState } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
+import { waitsInTitle } from "../page-title.ts";
 import { needsChoice } from "../old/text.ts";
 import { useFolderChanges } from "../team/folder/asked.ts";
 import { missingCode } from "../team/folder/text.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { openOrders, openTerminals, stillRefused, type Refused } from "../team/refused.ts";
+import type { Away } from "../away/model.ts";
+import NightPart from "../away/NightPart.vue";
 import { interruptionText } from "../team/text.ts";
 import QuestionBox from "../questions/QuestionBox.vue";
 import { useQuestions } from "../questions/models.ts";
@@ -20,11 +23,11 @@ import { crashesOf, cutRows, withoutCuts } from "./crashes.ts";
 import CrashLine from "./CrashLine.vue";
 import InboxLine from "./InboxLine.vue";
 import { createNotices, type Notice } from "./new-items.ts";
-import { inboxNotices, nothingWaits, pageTitle, partsOf, shownLines, unseenText, type Action, type Place } from "./lines.ts";
+import { inboxNotices, nothingWaits, partsOf, shownLines, unseenText, type Action, type Place } from "./lines.ts";
 import { waitsIn } from "./waits.ts";
 
-const { inbox, team, rooms, rows, areAgentsLive, isShown, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isShown: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
-const emit = defineEmits<{ open: [place: Place]; look: [] }>();
+const { inbox, away, team, rooms, rows, areAgentsLive, isShown, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly away: Away; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isShown: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
+const emit = defineEmits<{ open: [place: Place]; look: []; readNight: [] }>();
 
 const questions = useQuestions();
 const answering = ref<number | null>(null);
@@ -167,8 +170,8 @@ const look = createNotices({
 });
 watch(known, (seen) => seen && look({ team: seen.about.team.id, inbox: seen.inbox, nameOf: (bot) => seen.about.team.bots.find(({ id }) => id === bot)?.name ?? null }), { immediate: true });
 defineExpose({ goTo });
-watchEffect(() => (document.title = pageTitle(count.value)));
-onUnmounted(() => (document.title = pageTitle(0)));
+watchEffect(() => (waitsInTitle.value = count.value));
+onUnmounted(() => (waitsInTitle.value = 0));
 </script>
 
 <template>
@@ -191,6 +194,7 @@ onUnmounted(() => (document.title = pageTitle(0)));
       <p v-if="known && part.isWaiting && !count" class="empty">{{ nothingWaits }}</p>
     </template>
     <p v-if="known" class="empty">{{ unseenText }}</p>
+    <NightPart v-if="known && inbox" :away="away" :inbox="inbox" :lines="lines" :team="known.about.team" :is-shown="isShown" :now="now" :can-open="canOpen" @open="(place) => emit('open', place)" @retry="emit('readNight')" />
     <ConfirmDialog
       v-if="question?.action.question"
       :key="question.action.label"

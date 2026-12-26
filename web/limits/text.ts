@@ -4,7 +4,7 @@ import { atText, momentText } from "../list/time.ts";
 import type { Refusal } from "../team/requests.ts";
 import { agentName } from "../usage/names.ts";
 
-export type BotLimit = LimitOfDelivery & { readonly delivery: number; readonly nextTryAtMilliseconds: number | null };
+export type BotLimit = LimitOfDelivery & { readonly nextTryAtMilliseconds: number | null };
 
 // While the team is paused or the bot is off, the bot doesn't go on by itself, whatever the hour is.
 export type Hold = { readonly isPaused: boolean; readonly isOff: boolean };
@@ -18,8 +18,10 @@ const onlyAfter = ({ isPaused, isOff }: Hold, turnOn = "turn it on"): string => 
 
 // A pause of the team wins, because then nobody goes on by itself.
 export function limitOfBot({ pause, bots }: QueueView, bot: number): BotLimit | null {
-  const held = pause ? undefined : bots.find((queue) => queue.bot === bot)?.deliveries.find(({ limit }) => limit);
-  return held?.limit ? { ...held.limit, delivery: held.id, nextTryAtMilliseconds: held.nextTryAtMilliseconds } : null;
+  const queue = pause ? undefined : bots.find((one) => one.bot === bot);
+  const held = queue?.deliveries.find(({ limit }) => limit);
+  if (held?.limit) return { ...held.limit, nextTryAtMilliseconds: held.nextTryAtMilliseconds };
+  return queue?.laterLimit ? { ...queue.laterLimit, nextTryAtMilliseconds: null } : null;
 }
 
 const triesText = (next: number | null, now: number): string => (next === null ? "" : ` The app tries again ${atText(next, now)}.`);
@@ -94,7 +96,7 @@ const goOn = (count: number): string => (count === 1 ? "1 bot goes on" : `${coun
 export function limitCalls({ queue, bots }: TeamView, now: number): ReadonlyMap<number, string> {
   return new Map(queue.bots.flatMap(({ bot, deliveries }) => {
     const view = bots.find(({ id }) => id === bot);
-    return deliveries.flatMap(({ id, limit, nextTryAtMilliseconds }) => (limit && view ? [[id, limitCallText({ ...limit, delivery: id, nextTryAtMilliseconds }, view.name, now, holdOf(queue.pause !== null, view))] as const] : []));
+    return deliveries.flatMap(({ id, limit, nextTryAtMilliseconds }) => (limit && view ? [[id, limitCallText({ ...limit, nextTryAtMilliseconds }, view.name, now, holdOf(queue.pause !== null, view))] as const] : []));
   }));
 }
 

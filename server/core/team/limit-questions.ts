@@ -2,14 +2,15 @@ import { type AtLimit, type Delivery, isWaitingAtLimit, type QueueStore } from "
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Session, Terminal, Terminals } from "../ports/terminals.ts";
 import type { BackgroundFollower } from "./background.ts";
-import { afterEvent, type DeliveryEvent } from "./delivery.ts";
+import { afterEvent } from "./delivery.ts";
 import type { KeyHours } from "./key-hours.ts";
 import { chooseDelivery, type Seen } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
 import { seenIn, type SightOptions, terminalOf } from "./seen.ts";
 import type { Sessions } from "./sessions.ts";
+import { laterTurnsOf } from "./later-turns.ts";
 import { isLastTurn } from "./turn.ts";
-import { createTurnReader } from "./turn-reader.ts";
+import { createTurnReader, type ReadTurn } from "./turn-reader.ts";
 import { graceMilliseconds } from "./usage-limits.ts";
 
 const lookInterval = 5000;
@@ -19,7 +20,7 @@ const longestClose = 30_000;
 
 export type LimitQuestionsOptions = {
   readonly sight: SightOptions;
-  readonly queue: Pick<QueueStore, "atLimit" | "laterMarks" | "askToClose" | "change">;
+  readonly queue: Pick<QueueStore, "atLimit" | "laterMarks" | "askToClose" | "change" | "changeLater">;
   readonly sessions: Pick<SessionStore, "bot" | "lastConversation">;
   readonly live: Pick<Sessions, "stateOf" | "look" | "closeOfChange" | "turnOffAtLimit">;
   readonly background: Pick<BackgroundFollower, "lookNow" | "viewOf">;
@@ -42,6 +43,15 @@ export type LimitQuestions = {
 };
 
 type Checked = { readonly refusedAtMilliseconds: number; readonly willClose: boolean; readonly uses: number; readonly atMilliseconds: number };
+// Says if the refusal that was saved is the last thing in the conversation.
+function endsWithTheLimit({ turn, entries }: ReadTurn, mark: string, { delivery, later }: AtLimit): boolean {
+  const last = later && laterTurnsOf(entries, later.works).at(-1);
+  if (later && !(last?.isLast && last.isAtLimit)) return false;
+  const ended = last ? last.turn : turn;
+  if (ended.kind !== "failed" || ended.limit === undefined || ended.hasGoneOn) return false;
+  return ended.atMilliseconds === delivery.limit?.refusedAtMilliseconds && (later !== undefined || isLastTurn(entries, mark));
+}
+
 type Reading = { readonly seen: Seen; readonly uses: number };
 
 // At a limit that ends in days, Claude Code opens a question, and nothing is typed while it is open.
@@ -59,7 +69,10 @@ export function followLimitQuestions({ sight, queue, sessions, live, background,
   const wasTyped = ({ session }: SessionBot, { limit }: Delivery): boolean =>
     Math.max(session?.usedAtMilliseconds ?? -Infinity, (session?.terminal && lastKeyOf(session.terminal)) ?? -Infinity) >= (limit?.refusedAtMilliseconds ?? -Infinity);
   const usesOf = (session: Session) => sight.boxOf(session).uses;
-  const change = (delivery: Delivery, event: DeliveryEvent) => queue.change(delivery.id, (saved, time) => afterEvent(saved, event, time), now());
+  const leave = ({ bot, delivery: { id }, later }: AtLimit): void => {
+    if (later) return queue.changeLater(bot, (saved) => afterEvent(saved, { kind: "questionLeft" }, now())?.delivery ?? null);
+    queue.change(id, (saved, time) => afterEvent(saved, { kind: "questionLeft" }, time), now());
+  };
 
   // A click of "Try now" and the answer of another bot don't bring the close forward.
   const isAfterTheHour = ({ limit }: Delivery) => {
@@ -67,21 +80,20 @@ export function followLimitQuestions({ sight, queue, sessions, live, background,
     return until !== null && now() >= Math.max(until, sight.awakeSince?.() ?? -Infinity) + graceMilliseconds;
   };
 
-  async function isStillTheLimit(bot: SessionBot, delivery: Delivery): Promise<boolean> {
+  async function isStillTheLimit(bot: SessionBot, one: AtLimit): Promise<boolean> {
     const conversations = sight.programs.get(bot.agent)?.conversations;
+    const { delivery, later } = one;
     const { text: mark = "", sendingAtMilliseconds = 0 } = delivery.marks.at(-1) ?? {};
     if (!conversations) return false;
-    const read = await reader.read({ bot: bot.id, delivery: delivery.id, mark, folder: bot.folder, conversations, find: () => conversations.find(bot.folder, mark, sendingAtMilliseconds, sessions.lastConversation(bot.id)) });
-    if (read?.conversation !== bot.session?.conversation || read?.turn.kind !== "failed") return false;
-    const { limit, hasGoneOn, atMilliseconds } = read.turn;
-    return limit !== undefined && !hasGoneOn && atMilliseconds === delivery.limit?.refusedAtMilliseconds && isLastTurn(read.entries, mark);
+    const read = await reader.read({ bot: bot.id, delivery: delivery.id, mark, folder: bot.folder, conversations, isOfRoom: later !== undefined, find: () => conversations.find(bot.folder, mark, sendingAtMilliseconds, sessions.lastConversation(bot.id)) });
+    return read !== null && read.conversation === bot.session?.conversation && endsWithTheLimit(read, mark, one);
   }
 
   // Everything is read again here. What can't be known is a doubt, and in doubt the question stays.
-  async function readQuestion(bot: SessionBot, known: Session, delivery: Delivery): Promise<Reading | null> {
+  async function readQuestion(bot: SessionBot, known: Session, one: AtLimit): Promise<Reading | null> {
     const agent = sight.programs.get(bot.agent)?.agent;
     const uses = usesOf(known);
-    if (!agent?.isLimitQuestion || wasTyped(bot, delivery) || !(await isStillTheLimit(bot, delivery))) return null;
+    if (!agent?.isLimitQuestion || wasTyped(bot, one.delivery) || !(await isStillTheLimit(bot, one))) return null;
     await background.lookNow(bot.id);
     const works = background.viewOf(bot.id, bot.session?.id ?? null);
     if (works.kind !== "known" || works.total > 0) return null;
@@ -116,15 +128,19 @@ export function followLimitQuestions({ sight, queue, sessions, live, background,
   };
 
   // The server stopped after it saved that it would close, or hc didn't close. It is one try, so the question stays.
-  async function followClosing(bot: SessionBot, delivery: Delivery): Promise<void> {
+  async function followClosing(bot: SessionBot, one: AtLimit): Promise<void> {
+    const { delivery, later } = one;
     const session = bot.session;
     if (isClosing(bot.id, session?.id ?? null)) return;
     if (session?.id !== delivery.session) {
-      if (live.stateOf(bot.id, terminalOf(bot, listed()))?.kind === "notStarted") await live.turnOffAtLimit(bot.id);
+      const state = live.stateOf(bot.id, terminalOf(bot, listed()))?.kind;
+      if (state === "notStarted") await live.turnOffAtLimit(bot.id);
+      // The queue moves a delivery to the new session, and nobody else moves the turn that the bot began by itself.
+      if (later && session && (state === "ready" || state === "asking")) queue.changeLater(bot.id, (saved) => ({ ...saved, session: session.id }));
       return;
     }
     const terminal = session?.terminal ? await terminals.read(session.terminal.address) : null;
-    if (session?.terminal && isSameTerminal(terminal, session.terminal) && terminal.isLive) change(delivery, { kind: "questionLeft" });
+    if (session?.terminal && isSameTerminal(terminal, session.terminal) && terminal.isLive) leave(one);
   }
 
   function isChecked(bot: number, { limit }: Delivery, uses: number, isTime: boolean): boolean {
@@ -133,18 +149,19 @@ export function followLimitQuestions({ sight, queue, sessions, live, background,
     return now() - last.atMilliseconds < checkAgain && !(isTime && last.willClose);
   }
 
-  async function look({ bot: id, delivery, isHeld }: AtLimit): Promise<void> {
+  async function look(one: AtLimit): Promise<void> {
+    const { bot: id, delivery, isHeld } = one;
     const bot = sessions.bot(id);
     const { limit } = delivery;
     if (!bot?.isOn || !limit || !isWaitingAtLimit(delivery)) return;
-    if (limit.question?.state === "closing") return followClosing(bot, delivery);
+    if (limit.question?.state === "closing") return followClosing(bot, one);
     const known = bot.session?.terminal;
     if (!known || bot.session?.id !== delivery.session || terminalOf(bot, listed())?.status?.state !== "blocked") return void checks.delete(id);
     const uses = usesOf(known);
     const isTime = isAfterTheHour(delivery);
     if (isChecked(id, delivery, uses, isTime)) return;
     const save = (willClose: boolean) => checks.set(id, { refusedAtMilliseconds: limit.refusedAtMilliseconds, willClose, uses, atMilliseconds: now() });
-    const reading = isHeld || limit.untilMilliseconds === null || limit.question ? null : await readQuestion(bot, known, delivery).catch((error: unknown) => {
+    const reading = isHeld || limit.untilMilliseconds === null || limit.question ? null : await readQuestion(bot, known, one).catch((error: unknown) => {
       save(false);
       throw error;
     });
