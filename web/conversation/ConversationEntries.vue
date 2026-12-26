@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import type { CardLabel } from "../../contract/board.ts";
 import type { ShownQuote } from "../../contract/quotes.ts";
 import MentionText from "../board/MentionText.vue";
@@ -8,30 +9,36 @@ import { hourText, longText } from "../list/time.ts";
 import MessageImages from "../images/MessageImages.vue";
 import { lineOf } from "../images/shown.ts";
 import QuotedMessage from "../QuotedMessage.vue";
-import type { Other } from "./between.ts";
+import type { Between, Other } from "./between.ts";
 import BetweenMessage from "./BetweenMessage.vue";
+import BetweenSign from "./BetweenSign.vue";
+import { type Row, rowsOf, signText } from "./signs.ts";
 import AnsweredBox from "../questions/AnsweredBox.vue";
 import type { Line, Said } from "./text.ts";
 
 // Apart from the conversation, so that a change of the state of the bot doesn't draw every message again.
-defineProps<{ readonly bot: number; readonly botName: string; readonly bots: ReadonlySet<number>; readonly lines: readonly Line[]; readonly found: string | null; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
+const { lines, found, openWaits } = defineProps<{ readonly bot: number; readonly botName: string; readonly bots: ReadonlySet<number>; readonly lines: readonly Line[]; readonly found: string | null; readonly openWaits: ReadonlySet<number>; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: ShownQuote]; openOther: [other: Other]; reply: [entry: { readonly message: number | null; readonly from: string; readonly text: string }] }>();
 
+const rows = computed((before?: readonly Row[]) => rowsOf(lines, before));
+const opens = ({ id, way, others }: Between): boolean => id === found || (way === "From" && others.some(({ target }) => openWaits.has(target.delivery)));
 const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== null;
 </script>
 
 <template>
-  <template v-for="{ entry, day, isFirstNew, isSameWriter } in lines" :key="entry.id">
+  <template v-for="{ entry, day, isFirstNew, isSameWriter } in rows" :key="entry.id">
     <p v-if="day" class="day">{{ day }}</p>
     <p v-if="isFirstNew" class="newLine">New</p>
-    <details v-if="entry.kind === 'steps'" class="entry steps" :class="{ isSameWriter }">
+    <BetweenSign v-if="entry.kind === 'sign'" :text="signText(entry.messages)" :opens="entry.messages.some(opens)">
+      <BetweenMessage v-for="one in entry.messages" :key="one.id" class="entry" :entry="one" :bot="bot" :bots="bots" :is-alone="entry.messages.length === 1" :is-found="one.id === found" :can-reply="canWrite && one.way === 'From'" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-quote="(quote) => emit('openQuote', quote)" @open-other="(other) => emit('openOther', other)" @reply="emit('reply', { message: one.message, from: one.others[0]?.name ?? '', text: one.text })" />
+    </BetweenSign>
+    <details v-else-if="entry.kind === 'steps'" class="entry steps" :class="{ isSameWriter }">
       <summary><Icon name="terminal" /><span>{{ entry.titles.length === 1 ? "1 step" : `${entry.titles.length} steps` }}</span><Icon name="forward" /></summary>
       <ul>
         <li v-for="step in entry.titles" :key="step.id" class="text">{{ step.title }}</li>
       </ul>
     </details>
     <AnsweredBox v-else-if="entry.kind === 'answered'" class="entry" :past="entry.past" />
-    <BetweenMessage v-else-if="entry.kind === 'between'" class="entry" :entry="entry" :bot="bot" :bots="bots" :is-found="entry.id === found" :can-reply="canWrite && entry.way === 'From'" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-quote="(quote) => emit('openQuote', quote)" @open-other="(other) => emit('openOther', other)" @reply="emit('reply', { message: entry.message, from: entry.others[0]?.name ?? '', text: entry.text })" />
     <article v-else :class="['entry', 'said', entry.by, { isSameWriter, found: entry.id === found, isNote: !entry.from }]">
       <p v-if="entry.from" :class="entry.by === 'other' ? 'details who' : 'hidden'">{{ entry.from }}</p>
       <MessageImages v-if="entry.images.length && hasWords(entry)" :images="entry.images" :at-milliseconds="entry.atMilliseconds" :whose="botName" />

@@ -52,7 +52,7 @@ export type UnseenAnswer = { readonly entry: string; readonly atMilliseconds: nu
 export type SeenAnswerRequest = { readonly atMilliseconds: number };
 
 // The class and the color only help the user to recognize a bot. A new one needs only its name here.
-export const botClasses = ["mage", "warrior", "hunter", "master", "smith", "bard", "druid", "rogue", "apprentice"] as const;
+export const botClasses = ["mage", "warrior", "hunter", "master", "smith", "bard", "druid", "rogue", "healer", "apprentice"] as const;
 export const botColors = ["red", "orange", "yellow", "lime", "green", "teal", "blue", "violet", "pink", "brown", "chalk", "stone"] as const;
 export type BotClass = (typeof botClasses)[number];
 export type BotColor = (typeof botColors)[number];

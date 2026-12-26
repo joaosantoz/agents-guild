@@ -1,4 +1,4 @@
-import { conversationOf, expect, openRow, test, writeTo } from "./team.ts";
+import { conversationOf, expect, openRow, openSign, test, writeTo } from "./team.ts";
 
 test("a message of another bot enters the open conversation by itself, once, also when it was written in the middle of a turn", async ({ page, team }) => {
   const project = await team.project("website", "WEB");
@@ -12,6 +12,7 @@ test("a message of another bot enters the open conversation by itself, once, als
   await page.evaluate(() => Object.assign(window, { isSamePage: true }));
   const conversation = conversationOf(page, "biscuit");
   const from = (text: string) => conversation.getByRole("article").filter({ hasText: text });
+  await openSign(conversation, /^Message from maple/);
   await expect(from("The door is open")).toHaveCount(1);
   await expect(from("The door is open")).toContainText("maple");
   // A message that waits is shown too, and one of the user goes before it in the queue. So the user writes after biscuit answered it.
@@ -22,11 +23,15 @@ test("a message of another bot enters the open conversation by itself, once, als
   await expect(from("a long work")).toHaveCount(1);
   await expect.poll(() => team.received("biscuit").length).toBe(2);
   await team.writeToBot(project, 1, "tell biscuit again");
-  const waiting = page.getByRole("list", { name: "Messages to biscuit" });
+  const waiting = page.getByRole("list", { name: "Messages of bots to biscuit" });
+  const waits = conversation.getByRole("button", { name: "Message from maple, Waiting" });
+  await waits.click();
   await expect(waiting).toContainText("The door is closed");
   await expect(from("The door is closed")).toHaveCount(1);
   team.goOn("go");
+  await expect(waits).toHaveCount(0);
   await expect(waiting).toHaveCount(0);
+  // It was open while it waited.
   await expect(from("The door is closed")).toHaveCount(1);
   await expect(from("I saw it again")).toHaveCount(1);
   const texts = await conversation.getByRole("article").allInnerTexts();

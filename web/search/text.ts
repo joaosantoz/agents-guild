@@ -40,8 +40,8 @@ function placeText({ kind, place }: SearchResult): string {
 }
 
 export function whereText(result: SearchResult, now: number): string {
-  const { author, atMilliseconds } = result;
-  return [placeText(result), ...(author ? [authorName(author), stampText(atMilliseconds, now)] : [])].join(" · ");
+  const { author, atMilliseconds, project } = result;
+  return [placeText(result), ...(project ? [`Project ${project.name}`] : []), ...(author ? [authorName(author), stampText(atMilliseconds, now)] : [])].join(" · ");
 }
 
 export function savedText(sent: Sent<SavedMessageAnswer>, piece: SearchResult["piece"], from: "search" | "quote" = "search"): { readonly text: string; readonly note: string } {

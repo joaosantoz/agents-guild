@@ -128,6 +128,7 @@ test("each result says where it is and who wrote it", () => {
     [result(1), "Room garden · You · "],
     [result(1, { place: { kind: "conversation", bot: 1, name: "maple" }, author: { ...bot, isRemoved: false } }), "Conversation of maple · pebble · "],
     [result(1, { kind: "card", place: card }), "ONE-1 cross it · You · "],
+    [result(1, { kind: "card", place: card, project: { id: 2, name: "two" } }), "ONE-1 cross it · Project two · You · "],
     [result(1, { kind: "comment", place: card, author: bot }), "Comment on ONE-1 cross it · pebble (removed) · "],
   ] as const;
   starts.forEach(([shown, start]) => assert.ok(whereText(shown, 0).startsWith(start), whereText(shown, 0)));
