@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue, StatementSync } from "node:sqlite";
 import type { AcceptedWorks, BeforeClosing, ChangeEnd, ChangeStep, ChosenModel, FailureReason, ModelAndEffort, ModelState, ModelStore, NewModelChange, SavedModelChange } from "../../core/ports/models.ts";
-import { cancelWithoutPermission, createBotModelChanges, lastChoice, undoneUntil } from "./bot-model-changes.ts";
+import { cancelIfUserChanged, cancelWithoutPermission, createBotModelChanges, lastChoice, undoneUntil } from "./bot-model-changes.ts";
 import { inTransaction } from "./rows.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -138,7 +138,7 @@ export function createModelStore(database: DatabaseSync): ModelStore {
     step: (id, from, to, canGo, nowMilliseconds) =>
       inTransaction(database, () => {
         const row = one("select bot from model_change where id = ? and state = ?", id, from);
-        if (!row) return false;
+        if (!row || (to !== "waiting" && cancelIfUserChanged(database, id, nowMilliseconds))) return false;
         const seen = before(Number(row["bot"]));
         if (!canGo(seen)) return false;
         const isTaken = change("update model_change set step_ms = case when state = ?1 then step_ms else ?2 end, state = ?1, closes = case when ?1 = 'closing' then ?3 else closes end where id = ?4", to, nowMilliseconds, seen.session, id) > 0;

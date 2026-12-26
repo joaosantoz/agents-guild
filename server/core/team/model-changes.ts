@@ -333,7 +333,8 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     if (!known) return { kind: "notSupported" };
     if (!optionOf(known.options, asked.to)) return { kind: "optionNotFound", options: known.options };
     if (refusalOf(bot)) return { kind: "botCantChange" };
-    if (usesAlready(bot, state, asked.to)) return { kind: "alreadyUses" };
+    // With one of its own waiting, going back to the present model is how the bot takes it back.
+    if (!state.open && usesAlready(bot, state, asked.to)) return { kind: "alreadyUses" };
     const saved = models.beginAsBot(asked, presentOf(nowOf(state, bot.session !== null)), now());
     if (saved.kind !== "saved") return saved;
     lookAtAll();

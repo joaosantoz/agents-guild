@@ -146,6 +146,39 @@ test("of two bots at once one change stays, and a bot replaces only its own that
   assert.deepEqual([place.view().change?.kind, place.byBot(sonnet).kind], ["changing", "modelChanging"]);
 });
 
+test("a model that the user chooses in the terminal cancels the change of a bot that waits, and not one of the user", async (context) => {
+  const place = await changing(context);
+  place.status("working");
+  place.byBot();
+  await place.pass(1000);
+  place.uses(haiku);
+  place.status("idle");
+  await place.done();
+  assert.deepEqual([place.states(), place.asked, place.terminals.closed], [[[bay, "cancelled"]], [], []]);
+  const answer = Promise.withResolvers<QuestionAnswer>();
+  place.answers.of = () => answer.promise;
+  place.byBot();
+  await place.pass(1000);
+  place.uses(opus);
+  answer.resolve({ kind: "accepted" });
+  await place.done();
+  assert.deepEqual([place.states(), place.terminals.closed], [[[bay, "cancelled"], [bay, "cancelled"]], []]);
+  place.status("working");
+  place.ask(sonnet);
+  place.uses(haiku);
+  place.status("idle");
+  await place.done();
+  assert.equal(place.view().change?.kind, "done");
+});
+
+test("a bot takes its waiting change back by asking for the model of now", async (context) => {
+  const place = await changing(context);
+  place.status("working");
+  place.byBot();
+  assert.equal(place.byBot(opus).kind, "saved");
+  assert.deepEqual([place.states(), place.view().change?.to], [[[bay, "cancelled"], [bay, "waiting"]], opus]);
+});
+
 test("a change of the user that waits is never replaced by a bot, and the user replaces the one of a bot", async (context) => {
   const place = await changing(context);
   place.status("working");

@@ -865,7 +865,9 @@ One transaction reads the session of the author, the permission, the project, th
 | The last choice is an undo of the user | 24 hours after the undo, for every bot, also with `--replaces-user` |
 | Bots asked for 2 changes of the same bot in 1 hour, or this bot asked for 10 in 1 hour | the hour in the refusal |
 
-- **A new change of the same author replaces its own that still waits.** One of the user replaces any that waits.
+- **A new change of the same author replaces its own that still waits,** also with the model that the bot uses now. One of the user replaces any that waits.
+- **If the user changes the model in the terminal while the change of a bot waits,** that change is cancelled after the bot answers with the new model.
+- **The app can't always see a choice made in the terminal.** It compares the last answer with the choice that it knows. When nobody chose a model in the app, it can't tell the choice of the user from the default of the agent, and a bot can replace it without the option.
 - **A choice of the user counts also when it failed or was refused,** but not when it was cancelled. A change of a bot counts as the last choice only when it was done.
 - **The limits count the saved rows,** also the refused and the cancelled ones, because each can spend a question to the model. The user has no limit, and the changes of the user don't count.
 - **When the permission is taken back,** the changes of that bot in `waiting` and `asking` are cancelled. One that is closing the terminal goes on, and is cancelled if it would wait again.

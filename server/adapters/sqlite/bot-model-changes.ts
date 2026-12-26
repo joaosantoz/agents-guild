@@ -12,6 +12,14 @@ export function cancelWithoutPermission(database: DatabaseSync, nowMilliseconds:
     .run(nowMilliseconds, changeModels);
 }
 
+// The user can change the model in the terminal after a bot asked for a change, and that choice is newer.
+export function cancelIfUserChanged(database: DatabaseSync, id: number, nowMilliseconds: number): boolean {
+  const { changes } = database
+    .prepare("update model_change set state = 'cancelled', ended_ms = ? where id = ? and state in ('waiting', 'asking') and author is not null and exists (select 1 from session where session.bot = model_change.bot and session.ended_ms is null and (used_model <> from_model or used_effort <> from_effort))")
+    .run(nowMilliseconds, id);
+  return Number(changes) > 0;
+}
+
 // The last choice that counts: one that was done, or one of the user that didn't work, but not one that was cancelled.
 export const lastChoice = "select author, undoes, ended_ms from model_change where bot = ? and ended_ms is not null and (state = 'done' or (author is null and state <> 'cancelled')) order by id desc limit 1";
 
