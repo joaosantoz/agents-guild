@@ -1,6 +1,6 @@
 import type { FolderState } from "./folders.ts";
 
-export type SetupBytes = { readonly kind: "read"; readonly bytes: Uint8Array } | { readonly kind: "missing" | "brokenLink" | "notAFile" | "tooLarge" } | { readonly kind: "unreadable"; readonly code: string };
+export type SetupBytes = { readonly kind: "read"; readonly bytes: Uint8Array; readonly digest: string } | { readonly kind: "missing" | "brokenLink" | "notAFile" | "tooLarge" } | { readonly kind: "unreadable"; readonly code: string };
 export type FolderHere = FolderState | { readonly realPath: string; readonly kind: "unreadable" };
 
 export interface SetupFiles {
