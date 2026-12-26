@@ -633,9 +633,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       change: (delivery, decide, nowMilliseconds, decideEarly) =>
         inTransaction(database, () => {
           const isJoined = decideEarly !== undefined && earlyTries.openOf(botOf(delivery))?.joined === delivery;
-          if (isJoined) changeEarly(botOf(delivery), decideEarly, nowMilliseconds);
           const change = changeAll("delivery.id = ?", delivery, decide, nowMilliseconds)[0] ?? null;
-          // The end of the turn can free the place that a message which began the next one needs.
+          // Only now, because a message that began the next turn needs the place of this one.
           if (isJoined) changeEarly(botOf(delivery), decideEarly, nowMilliseconds);
           return change;
         }),
@@ -647,7 +646,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           const session = choice?.joined.session ?? null;
           if (!choice || session === null || earlyTries.isClosed(session) || !earlyTries.canEnter(choice.delivery.id)) return null;
           const { delivery, joined } = choice;
-          earlyTries.open(delivery.id, bot, { mark, session, joined: joined.id, sendingAtMilliseconds: nowMilliseconds, enteredAtMilliseconds: null });
+          earlyTries.open(delivery.id, bot, { mark, session, joined: joined.id, sendingAtMilliseconds: nowMilliseconds, enteredAtMilliseconds: null, isInConversation: true });
           write("update delivery set reason = null, reason_detail = null, next_ms = null where id = ?", delivery.id);
           return letterOf({ ...delivery, session, marks: [{ text: mark, kind: "message", sendingAtMilliseconds: nowMilliseconds, arrivedAtMilliseconds: null }] }, instructions);
         }),

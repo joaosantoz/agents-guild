@@ -5,8 +5,9 @@ import { join } from "node:path";
 import test, { after, before, type TestContext } from "node:test";
 import { readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
+import type { EarlyPlace } from "../server/core/ports/conversations.ts";
 import type { Delivery } from "../server/core/ports/deliveries.ts";
-import type { EarlyPlace, EarlyReading } from "../server/core/ports/early-tries.ts";
+import type { EarlyReading } from "../server/core/ports/early-tries.ts";
 import { afterEvent, type DeliveryEvent } from "../server/core/team/delivery.ts";
 import { afterEarlyReading, afterEarlySend, chooseEarly } from "../server/core/team/early-tries.ts";
 import { chooseDelivery, deliveryRules, type Seen } from "../server/core/team/queue.ts";
@@ -128,7 +129,7 @@ each("a refused send leaves the message in the queue, and it goes later with ano
   assert.equal(refuse("two")?.outcome, "refused");
   assert.deepEqual([states()[1], tries()], [["waiting", "the agent wasn't idle"], [["two", null, "refused", 11]]]);
   assert.equal(await send("three", 5010), null, "the same wait of any refused send");
-  await endFirst(finished, at("notFound"), 5011);
+  await endFirst(finished, at("notKnown"), 5011);
   assert.equal((await claim("four", 5012))?.delivery.id, 2);
   assert.deepEqual(rows("select text, refused_ms from mark where delivery = 2 order by sending_ms"), [["two", 11], ["four", null]]);
 });
@@ -155,11 +156,11 @@ each("without a line in the conversation, the message is in doubt 20 seconds aft
   const { fromUser, send, read, endFirst, states, tries, team, claim, change, rows } = await world(context, restarts);
   fromUser("second");
   await send();
-  assert.equal(await read(at("notFound"), 1_000_000), null, "the turn is still open");
-  await endFirst(finished, at("notFound"), 1_000_000);
-  assert.equal(await read(at("notFound"), 1_019_999), null);
+  assert.equal(await read(at("notKnown"), 1_000_000), null, "the turn is still open");
+  await endFirst(finished, at("notKnown"), 1_000_000);
+  assert.equal(await read(at("notKnown"), 1_019_999), null);
   assert.equal(team().queue.isEarlyClosed(1), false);
-  await read(at("notFound"), 1_020_000);
+  await read(at("notKnown"), 1_020_000);
   assert.deepEqual([states()[1], tries()[0]?.[2], team().queue.isEarlyClosed(1)], [["unconfirmed", "no proof that it arrived"], "not known", true]);
   fromUser("third");
   assert.equal(await claim("three", 2_000_000), null, "never sent again by itself, and nothing passes");
@@ -187,8 +188,51 @@ test("a terminal that ended without any line leaves the message in doubt at once
   const { fromUser, send, change, states, tries } = await world(context);
   fromUser("second");
   await send();
-  await change(1, { kind: "terminalEnded", mark: "one", turn: finished }, 20, at("notFound", ended));
+  await change(1, { kind: "terminalEnded", mark: "one", turn: finished }, 20, at("notKnown", ended));
   assert.deepEqual([states(), tries()[0]?.[2]], [[["finished", null], ["unconfirmed", "the terminal ended"]], "not known"]);
+});
+
+each("a message in the line of an agent that changed to another conversation is in doubt when the terminal ends", async (context, restarts) => {
+  for (const [place, state] of [["waitsInAgent", "unconfirmed"], ["enteredTurn", "interrupted"]] as const) {
+    const { fromUser, send, change, states, path } = await world(context, restarts);
+    fromUser("second");
+    await send();
+    writeIn(path, "update session set conversation = 'another' where id = 1");
+    await change(1, { kind: "terminalEnded", mark: "one", turn: { kind: "open" } }, 20, at(place, ended));
+    assert.deepEqual(states()[1], [state, "the terminal ended"]);
+  }
+});
+
+test("a crash offers to go on only with the turn, and not with the message that entered it", async (context) => {
+  const { fromUser, send, read, change, team, path } = await world(context);
+  fromUser("second");
+  await send();
+  await read(at("enteredTurn"), 12);
+  team().sessions.end(1, 15, null);
+  await change(1, { kind: "terminalEnded", mark: "one", turn: { kind: "open" } }, 20, at("enteredTurn", ended));
+  writeIn(path, "insert into crash (seen_ms, last_ms) values (15, 15); update session set crash = 1 where id = 1");
+  assert.deepEqual(team().crashes.open().flatMap(({ turns }) => turns.map(({ delivery }) => delivery)), [1]);
+});
+
+test("a message that passes ahead of the others waits for the open try too", async (context) => {
+  const { fromUser, send, endFirst, claim, path } = await world(context);
+  fromUser("second");
+  await send();
+  await endFirst(finished, at("waitsInAgent"));
+  fromUser("third");
+  writeIn(path, "update delivery set continues = 1 where id = 3");
+  assert.equal(await claim("three", 21), null);
+});
+
+test("a removed bot says that the agent received the message also when its turn ends after it", async (context) => {
+  const { fromUser, send, read, team } = await world(context);
+  fromUser("second");
+  await send();
+  await read(at("enteredTurn"), 12);
+  const [early] = team().queue.line(1, 13).waiting;
+  assert.ok(early);
+  const removed = afterEvent(early, { kind: "botRemoved" }, 20)?.delivery;
+  assert.deepEqual([removed?.state, removed?.reason?.kind], ["interrupted", "receivedInTurn"]);
 });
 
 each("the next try of the turn goes while the message that entered waits, and both end together", async (context, restarts) => {
@@ -232,7 +276,7 @@ each("when the user gives up the turn, the message that entered says that the ag
 
 each("a bot that is turned off or removed leaves no try open, and never says that the message wasn't sent", async (context, restarts) => {
   const received = "the agent received it in the turn of another message, which ended without an answer";
-  for (const [place, expected] of [["enteredTurn", ["interrupted", received]], ["notFound", ["cancelled", "bot removed, the message may have arrived"]]] as const) {
+  for (const [place, expected] of [["enteredTurn", ["interrupted", received]], ["notKnown", ["cancelled", "bot removed, the message may have arrived"]]] as const) {
     const { fromUser, send, read, states, tries, team } = await world(context, restarts);
     fromUser("second");
     await send();
@@ -240,7 +284,7 @@ each("a bot that is turned off or removed leaves no try open, and never says tha
     assert.equal(team().store.removeBot(1, 20), "removed");
     assert.deepEqual([states(), tries()[0]?.[2]], [[["interrupted", "bot removed"], expected], place === "enteredTurn" ? "entered" : "bot removed"]);
   }
-  for (const [place, state] of [["enteredTurn", "interrupted"], ["waitsInAgent", "waiting"], ["notFound", "unconfirmed"], ["beganTurn", "arrived"]] as const) {
+  for (const [place, state] of [["enteredTurn", "interrupted"], ["waitsInAgent", "waiting"], ["notKnown", "unconfirmed"], ["beganTurn", "arrived"]] as const) {
     const { fromUser, send, change, states, tries, team } = await world(context, restarts);
     fromUser("second");
     await send();

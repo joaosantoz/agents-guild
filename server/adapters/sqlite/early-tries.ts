@@ -17,12 +17,15 @@ export type EarlyTries = {
   readonly end: (mark: string, outcome: EarlyOutcome, nowMilliseconds: number) => void;
 };
 
+const sameConversation = "(session.conversation is null or early_try.conversation is null or session.conversation = early_try.conversation)";
+
 const tryOf = (row: Row): EarlyTry => ({
   mark: String(row["mark"]),
   session: Number(row["session"]),
   joined: Number(row["joined"]),
   sendingAtMilliseconds: Number(row["sending_ms"]),
   enteredAtMilliseconds: row["entered_ms"] === null ? null : Number(row["entered_ms"]),
+  isInConversation: row["is_same"] === 1,
 });
 
 export function createEarlyTries(database: DatabaseSync): EarlyTries {
@@ -31,7 +34,7 @@ export function createEarlyTries(database: DatabaseSync): EarlyTries {
 
   return {
     of: (delivery) => {
-      const row = one("select * from early_try where delivery = ? and ended_ms is null", delivery);
+      const row = one(`select early_try.*, ${sameConversation} as is_same from early_try join session on session.id = early_try.session where early_try.delivery = ? and early_try.ended_ms is null`, delivery);
       return row ? tryOf(row) : null;
     },
 
@@ -42,7 +45,7 @@ export function createEarlyTries(database: DatabaseSync): EarlyTries {
 
     enteredWith: (joined) => {
       const row = one(
-        `select early_try.delivery, session.conversation is null or early_try.conversation is null or session.conversation = early_try.conversation as is_same
+        `select early_try.delivery, ${sameConversation} as is_same
           from delivery as joined join early_try on early_try.bot = joined.bot and early_try.ended_ms is null and early_try.joined = joined.id left join session on session.id = joined.session
           where joined.id = ? and early_try.entered_ms is not null`,
         joined,

@@ -1,3 +1,5 @@
+import type { EarlyPlace } from "./conversations.ts";
+
 // A message of the user that was sent while the bot worked on another delivery, `joined`. Its delivery waits until the conversation says what happened to it.
 export type EarlyTry = {
   readonly mark: string;
@@ -6,14 +8,13 @@ export type EarlyTry = {
   readonly sendingAtMilliseconds: number;
   // The agent received it in the turn of `joined`, so both end together.
   readonly enteredAtMilliseconds: number | null;
+  // The session still has the conversation in which it was sent.
+  readonly isInConversation: boolean;
 };
 
-// What the whole conversation says about the mark. A conversation that can't be read to its end is an error, and never one of these.
-export type EarlyPlace = { readonly kind: "enteredTurn" } | { readonly kind: "beganTurn" } | { readonly kind: "waitsInAgent" } | { readonly kind: "notFound" };
-
-// "ended" only with proof. A terminal that `hc` doesn't find is "unknown".
+// `place` is what the conversation of the try says. When the session has another one now, it is what either of them says. "ended" only with proof. A terminal that `hc` doesn't find is "unknown".
 export type EarlyReading = {
-  readonly place: EarlyPlace;
+  readonly place: { readonly kind: EarlyPlace["kind"] };
   readonly terminal: { readonly kind: "ended" | "working" | "unknown" } | { readonly kind: "idle"; readonly sinceMilliseconds: number };
 };
 

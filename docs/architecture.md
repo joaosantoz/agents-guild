@@ -719,7 +719,7 @@ While the try is open, the queue sends nothing else to that bot, except the next
 | --- | --- |
 | it entered the turn of `joined` | ends with `joined`, with the same state and reason and no answer |
 | it began the next turn | becomes `arrived` when `joined` has ended, and has its own turn and end |
-| it is still in the line of the agent, and the terminal surely ended | waits in the queue again. Claude Code doesn't read that line when the conversation opens again |
+| it is still in the line of the agent, the terminal surely ended, and the session has the same conversation | waits in the queue again. Claude Code doesn't read that line when the conversation opens again |
 | it is still in the line of the agent | stays as it is. It becomes `unconfirmed` after 20 seconds with the agent idle |
 | no line with the mark | becomes `unconfirmed` 20 seconds after the end of `joined`, or at once if the terminal ended |
 
@@ -727,6 +727,8 @@ A send that `hc` refuses puts the message back in the queue too. One reading dec
 
 - **After a message without any line, the way is closed for that session.** A new version of Claude Code that writes other lines then costs one message in doubt. A bot that is turned on again has a new session.
 - **The next try of `joined` can go to another conversation.** That agent never saw the message, so it waits again, right behind `joined`.
+- **Claude Code can change to another conversation while the message is in its line.** The mark is then looked for in both. With no answer in either, the message is in doubt, also after the terminal ended.
+- **After a crash, only `joined` is offered to go on.** A message that had entered its turn is in the same conversation.
 - **`joined` can end without its turn**, when the user gives it up or the bot is removed. A message that had entered it is then `interrupted`, with a reason that says that the agent received it.
 - **In a restored copy, an open try is in doubt.** If `joined` is still open in that session, the message is `cancelled` with the reason that it may have been sent, because a session has one open delivery at most.
 

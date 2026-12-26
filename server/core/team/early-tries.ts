@@ -55,16 +55,16 @@ export function afterEarlyReading(delivery: Delivery, joined: Delivery, { place,
     if (joined.endedAtMilliseconds !== null) return endedWith(entered, joined, now);
     return isKnown ? null : { delivery: entered, outcome: null };
   }
-  // An agent that ended never gives what was still in its line to the model, also when its conversation opens again.
-  if (place.kind === "waitsInAgent" && terminal.kind === "ended") return { delivery: backInLine(delivery), outcome: "never entered" };
+  // An agent that ended never gives what was still in its line to the model, also when its conversation opens again. In a changed conversation, nobody knows if the line went along.
+  if (place.kind === "waitsInAgent" && terminal.kind === "ended" && early.isInConversation) return { delivery: backInLine(delivery), outcome: "never entered" };
   // A session has one open delivery at most.
   if (joined.endedAtMilliseconds === null && joined.session === early.session) return null;
   if (place.kind === "beganTurn") {
     const { marks, ...arrived } = sent(delivery);
     return { delivery: { ...arrived, state: "arrived", reason: null, marks: marks.map((mark) => ({ ...mark, arrivedAtMilliseconds: now })), arrivedAtMilliseconds: now }, outcome: "began a turn" };
   }
-  if (place.kind === "waitsInAgent" && terminal.kind !== "idle") return null;
   const hasEnded = terminal.kind === "ended";
+  if (place.kind === "waitsInAgent" && !hasEnded && terminal.kind !== "idle") return null;
   const quietSince = Math.max(joined.endedAtMilliseconds ?? 0, early.sendingAtMilliseconds, place.kind === "waitsInAgent" && terminal.kind === "idle" ? terminal.sinceMilliseconds : 0);
   if (!hasEnded && now - quietSince < proofMilliseconds) return null;
   return { delivery: { ...sent(delivery), state: "unconfirmed", reason: { kind: hasEnded ? "terminalEnded" : "noProof", detail: null } }, outcome: "not known" };
