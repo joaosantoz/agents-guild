@@ -22,12 +22,13 @@ import FileNote from "./files/FileNote.vue";
 import { provideFiles } from "./files/provided.ts";
 import { provideImages } from "./images/provided.ts";
 import Icon from "./Icon.vue";
+import { crashNeed, crashesOf, withoutCuts } from "./inbox/crashes.ts";
 import InboxSection from "./inbox/InboxSection.vue";
 import { keyOf, type Place, shownLines } from "./inbox/lines.ts";
 import { destinationOf, isIn, isNextKey, type LastOpened, type Need, nextOf, steadyNeeds } from "./inbox/needs.ts";
 import NeedsLine from "./inbox/NeedsLine.vue";
 import SpokenItems from "./inbox/SpokenItems.vue";
-import { asksUser } from "./inbox/waits.ts";
+import { asksUser, waitsIn } from "./inbox/waits.ts";
 import { provideQuestions } from "./questions/models.ts";
 import { beginsToWrite, lastChoice } from "./last-choice.ts";
 import { createOpening, type Way } from "./motion/opening.ts";
@@ -148,8 +149,10 @@ const notices = computed(() => [
 ]);
 
 const questions = provideQuestions(ask, () => known.value?.id ?? null, () => bots.value);
+// A bot that a crash cut is in the line of the crash, and nowhere else.
+const seenInbox = computed(() => state.value?.inbox && withoutCuts(state.value.inbox));
 const inboxLines = computed<readonly Line[]>(() => {
-  const inbox = state.value?.inbox;
+  const inbox = seenInbox.value;
   if (!inbox || !known.value) return [];
   const shown = new Map(shownLines(inbox, { team: known.value, rooms: rooms.value, now: noon.value, askedBy: questions.textOf }).map((line) => [line.key, line]));
   return inbox.lines.flatMap((line) => {
@@ -160,10 +163,10 @@ const inboxLines = computed<readonly Line[]>(() => {
 const linesOfBots = computed(() => Map.groupBy(inboxLines.value, ({ line }) => line.bot));
 const callsAtLimit = computed((before?: ReadonlyMap<number, string>) => keepSame(before, known.value ? limitCalls(known.value, noon.value) : new Map()));
 const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, now: now.value, limit: known.value && limitOfBot(known.value.queue, bot.id), asked: questions.textOf(bot.id) })])));
-const waits = computed(() => state.value?.inbox?.lines.filter(asksUser).length ?? 0);
-const waitsOfBots = computed(() => new Map([...Map.groupBy((state.value?.inbox?.lines ?? []).filter(asksUser), ({ bot }) => bot)].map(([bot, lines]) => [bot, lines.length])));
+const waits = computed(() => waitsIn(seenInbox.value ?? null));
+const waitsOfBots = computed(() => new Map([...Map.groupBy((seenInbox.value?.lines ?? []).filter(asksUser), ({ bot }) => bot)].map(([bot, lines]) => [bot, lines.length])));
 const marksOfProject = (id: number) => {
-  const marks = marksOf(id, state.value?.inbox ?? null, bots.value, newRooms.value);
+  const marks = marksOf(id, seenInbox.value ?? null, bots.value, newRooms.value);
   return { ...marks, hasNew: marks.hasNew || bots.value.some((bot) => bot.project === id && bot.unseenAnswer !== null) };
 };
 
@@ -185,7 +188,7 @@ const openedBot = computed(() => (opened.value?.kind === "bot" ? (bots.value.fin
 const openedRoom = computed(() => (opened.value?.kind === "room" ? (rooms.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
 const openedThread = computed(() => (openedRoom.value && opened.value?.kind === "room" ? (opened.value.thread ?? null) : null));
 const readyTeam = computed(() => (state.value?.team?.kind === "ready" ? state.value.team : null));
-const needs = computed<readonly Need[]>(() => (readyTeam.value ? inboxLines.value.filter(({ line }) => asksUser(line)).map(({ line, shown }) => ({ key: shown.key, bot: line.bot, sinceMilliseconds: line.sinceMilliseconds, shown, isOff: line.kind === "off" && line.reason === "stopped by a bot" })) : []));
+const needs = computed<readonly Need[]>(() => (readyTeam.value ? [...crashesOf(seenInbox.value ?? null).map(crashNeed), ...inboxLines.value.filter(({ line }) => asksUser(line)).map(({ line, shown }) => ({ key: shown.key, bot: line.bot, sinceMilliseconds: line.sinceMilliseconds, shown, isOff: line.kind === "off" && line.reason === "stopped by a bot" }))] : []));
 const openedName = computed(() => openedBot.value?.name ?? openedRoom.value?.name ?? null);
 const ownTerminal = computed(() => rowAt(openedBot.value?.address ?? null));
 // The file covers the terminal or the profile that was open, which comes back when it closes.
@@ -837,7 +840,7 @@ onUnmounted(() => {
     <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />
   </div>
   <CardWindow v-if="known && wantedCard" :team="known" :rooms="rooms" :mark="state?.board ?? null" :wanted="wantedCard" :is-connected="isConnected" :ask="ask" :board-behind="isShown('board') ? project : null" @show-in-board="showOnBoard" @cover="(isOpen) => (isCardOpen = isOpen)" />
-  <SpokenItems :inbox="state?.inbox ?? null" :team="readyTeam" />
+  <SpokenItems :inbox="seenInbox ?? null" :team="readyTeam" />
   <LargeImage v-if="largeImage" :large="largeImage" :images="sentImages" @close="closeImage" @remove="removeImage" />
   <PictureDialog v-if="openedPicture" :key="openedPicture.id" :opened="openedPicture" :bots="bots" @close="closePicture" @turn="files.turn" />
   <CategoriesDialog v-if="openedCategories" :key="openedCategories.view.project" :view="openedCategories.view" :changes="known?.categoryChanges ?? []" :now="now" :project="projectNamed(openedCategories.view.project)?.name ?? ''" :bots="bots.filter((bot) => bot.project === openedCategories?.view.project)" :is-from-bot="openedCategories.isFromBot" :is-connected="isConnected" :ask="ask" @close="shownCategories = null" />

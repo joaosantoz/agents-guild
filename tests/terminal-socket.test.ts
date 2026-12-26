@@ -63,6 +63,9 @@ function attachmentFor(address: Address, options: AttachOptions) {
 }
 
 const keysTold: string[] = [];
+const problems: unknown[] = [];
+const writtenWhenTold: number[] = [];
+let writes = () => 0;
 
 function served(read: () => Promise<Terminal | null> = () => Promise.resolve(running), createdAt = "5000", links: Parameters<typeof viewsOf>[2] = { type: (_address, send) => send() }, use?: Parameters<typeof viewsOf>[3]) {
   const time = clocked();
@@ -74,7 +77,10 @@ function served(read: () => Promise<Terminal | null> = () => Promise.resolve(run
       attached.push(opened);
       return opened.attachment;
     },
-  }, (_session, keys) => void keysTold.push(keys), links, use), time.sockets);
+  }, (_session, keys) => {
+    keysTold.push(keys);
+    writtenWhenTold.push(writes());
+  }, links, use), (error) => void problems.push(error), time.sockets);
   const connect = async (parameters = { address: "vm/t1", createdAt }) => {
     const browser = new Browser();
     await sockets.route.accept(browser as unknown as WebSocket, parameters);
@@ -162,6 +168,33 @@ test("keys that arrive before the screen are dropped, never kept for later", asy
   browser.says({ type: "input", data: "y\r", beat: 1 });
   assert.deepEqual(first.calls, [["write", "y\r"]]);
   assert.deepEqual(keysTold, ["y\r"]);
+});
+
+test("a key goes to the terminal before anything notes it", async () => {
+  const { attached, connect } = served();
+  const browser = await connect();
+  browser.says(size);
+  await settle();
+  attached[0]?.options.onOutput(Buffer.from("ready"));
+  browser.says({ type: "ping" });
+  writtenWhenTold.length = 0;
+  writes = () => attached[0]?.calls.filter((call) => Array.isArray(call) && call[0] === "write").length ?? 0;
+  browser.says({ type: "input", data: "x", beat: 1 });
+  assert.deepEqual(writtenWhenTold, [1]);
+});
+
+test("an error in a message closes only its own connection, and is told once", async () => {
+  const failing = served(undefined, undefined, { type: () => { throw new Error("no write"); } });
+  const [one, other] = [await failing.connect(), await failing.connect()];
+  for (const browser of [one, other]) {
+    browser.says(size);
+    await settle();
+    failing.attached.at(-1)?.options.onOutput(Buffer.from("ready"));
+    browser.says({ type: "ping" });
+  }
+  problems.length = 0;
+  one.says({ type: "input", data: "x", beat: 1 });
+  assert.deepEqual([one.closedWith, other.closedWith, problems.map(String)], [1011, null, ["Error: no write"]]);
 });
 
 test("a message that isn't input or a size closes the connection", async () => {
