@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Key proof</title>
+<script type="module">
+const { challenge } = await (await fetch("/challenge")).json();
+const asked = new URLSearchParams(location.search);
+const step = asked.get("step") === "make" && sessionStorage.getItem("made") ? "reload" : asked.get("step");
+const report = { who: asked.get("who"), step, origin: location.origin, agent: navigator.userAgent, isSecureContext, subtle: typeof crypto.subtle };
+const base64 = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)));
+const attempt = async (name, action) => {
+  try {
+    return (report[name] = await action());
+  } catch (error) {
+    report[name] = `ERROR ${error?.name}: ${error?.message}`;
+    return undefined;
+  }
+};
+const waited = (request) => new Promise((resolve, reject) => {
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error);
+});
+const opened = () => {
+  const request = indexedDB.open("proof", 1);
+  request.onupgradeneeded = () => request.result.createObjectStore("keys");
+  return waited(request);
+};
+const algorithm = { name: "ECDSA", namedCurve: "P-256" };
+let pair;
+if (step === "make") {
+  await attempt("made", async () => {
+    pair = await crypto.subtle.generateKey(algorithm, false, ["sign", "verify"]);
+    return "yes";
+  });
+  if (pair) {
+    await attempt("publicKey", async () => base64(await crypto.subtle.exportKey("spki", pair.publicKey)));
+    await attempt("saved", async () => {
+      const database = await opened();
+      const change = database.transaction("keys", "readwrite");
+      change.objectStore("keys").put(pair.privateKey, "private");
+      await new Promise((resolve, reject) => {
+        change.oncomplete = resolve;
+        change.onabort = change.onerror = () => reject(change.error);
+      });
+      return "yes";
+    });
+  }
+}
+await attempt("found", async () => {
+  const kept = await waited((await opened()).transaction("keys").objectStore("keys").get("private"));
+  if (kept === undefined) return "no key";
+  if (kept === null) return "null in the place of the key";
+  await attempt("extractable", async () => kept.extractable);
+  await attempt("exportPkcs8", async () => (await crypto.subtle.exportKey("pkcs8", kept), "EXPORTED"));
+  await attempt("exportJwk", async () => (await crypto.subtle.exportKey("jwk", kept), "EXPORTED"));
+  await attempt("signature", async () => base64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, kept, new TextEncoder().encode(challenge))));
+  return "key";
+});
+await fetch("/report", { method: "POST", body: JSON.stringify({ ...report, challenge }) });
+document.body.textContent = `${step} is done`;
+if (step === "make") {
+  sessionStorage.setItem("made", "yes");
+  location.reload();
+}
+</script>
+<body></body>
