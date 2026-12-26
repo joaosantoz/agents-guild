@@ -33,7 +33,7 @@ function smallOnes(ask: Ask): SmallOnes {
   };
 }
 
-export function provideFiles(ask: Ask): Files {
+export function provideFiles(ask: Ask, folderOf: (bot: number) => string | null): Files {
   const opening = createFiles<HTMLElement>({
     read: fileReader(ask),
     after: (milliseconds, work) => {
@@ -41,6 +41,7 @@ export function provideFiles(ask: Ask): Files {
       return () => clearTimeout(timer);
     },
     now: Date.now,
+    folderOf,
     box: shallowRef,
     choices: lastChoice,
   });
