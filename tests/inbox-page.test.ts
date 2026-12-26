@@ -198,6 +198,13 @@ test("a long wait says how many messages and why", () => {
   assert.deepEqual(show({ ...base, kind: "waits", messages: 1, why: "it is starting" }).notes, ["1 message to this bot can't go out: it is starting."]);
 });
 
+test("a bot that works in silence has its last step, and nothing to press", () => {
+  const { state, notes, actions } = show({ ...base, kind: "silent", doing: "command" });
+  assert.deepEqual([state, actions], ["Works in silence", []]);
+  assert.match(notes[0] ?? "", /nothing new for 20 minutes or more\. .* it ran a command\. .* stops nothing/);
+  assert.doesNotMatch(show({ ...base, kind: "silent", doing: null }).notes[0] ?? "", /last thing/);
+});
+
 test("a line of a bot that left the page's list isn't shown", () => {
   assert.deepEqual(shownLines(view({ ...asks, bot: 9 }), knownWith()), []);
 });

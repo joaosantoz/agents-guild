@@ -8,7 +8,8 @@ export type Base = {
   readonly committedAtMilliseconds: number;
 };
 
-export type BranchUse = { readonly kind: "free" } | { readonly kind: "invalid" } | { readonly kind: "taken"; readonly worktreePath: string | null };
+// `branch` is the name of the one that exists. It can differ from the asked one in upper and lower case.
+export type BranchUse = { readonly kind: "free" } | { readonly kind: "invalid" } | { readonly kind: "taken"; readonly branch: string; readonly worktreePath: string | null };
 
 export type Folder = {
   readonly path: string;

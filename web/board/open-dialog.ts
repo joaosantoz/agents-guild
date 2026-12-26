@@ -1,3 +1,5 @@
+import { closeAtOnce } from "../team/close-at-once.ts";
+
 export function focusWork(isToConfirm: boolean): void {
   const confirmation = isToConfirm ? document.querySelector<HTMLElement>(".work .confirmDone") : null;
   (document.getElementById("work-answer") ?? confirmation ?? document.getElementById("work-title"))?.focus();
@@ -15,6 +17,15 @@ export async function closeOpenCard(): Promise<boolean> {
   const closed = new Promise((resolve) => dialog.addEventListener("close", resolve, { once: true }));
   dialog.close();
   await closed;
+  return true;
+}
+
+// The same for Back, which can't wait. False when the page has to stay: another dialog waits for the user, or the card would lose a text.
+export function uncoverPage(): boolean {
+  const [dialog, ...others] = document.querySelectorAll<HTMLDialogElement>("dialog[open]");
+  if (!dialog) return true;
+  if (others.length || dialog.dataset["card"] === undefined || dialog.dataset["loses"] === "true") return false;
+  closeAtOnce(dialog);
   return true;
 }
 

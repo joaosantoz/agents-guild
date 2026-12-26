@@ -63,7 +63,7 @@ export interface SessionStore {
   // Null, with nothing saved, when a message began to go to the bot before this.
   beginUnused(bot: number, conversation: string, nowMilliseconds: number, instructions: string, isChosen: boolean, opening: OpeningSaved): number | null;
   locate(session: number, terminal: Session): void;
-  end(session: number, nowMilliseconds: number, offReason: AppOffReason | null): void;
+  end(session: number, nowMilliseconds: number, offReason: AppOffReason | null, isLost?: boolean): void;
   turnOff(bot: number, reason: AppOffReason | null, nowMilliseconds: number): void;
   // Null when the bot of this session may turn the other one on.
   startRefusal(start: BotStart, nowMilliseconds: number): BotStartRefusal | null;

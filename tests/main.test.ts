@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { once } from "node:events";
 import test, { type TestContext } from "node:test";
@@ -220,6 +220,19 @@ test("the start says which files it read, and warns once of a shared file that o
   await endChild(child);
   writeFileSync(local, JSON.stringify({ agents: { other: ["other"] } }));
   assert.ok(failure(session, shared).includes(`${local}: agents.other: isn't an agent`));
+});
+
+test("a start gives a bot its own copy of an image that an earlier version shared with it", async (context) => {
+  const session = fakeSession(context);
+  const [saved, ofBot] = ["saved", "bots/1"].map((name) => `${session.folder}/team/images/${name}`) as [string, string];
+  [saved, ofBot].forEach((folder) => mkdirSync(folder, { recursive: true, mode: 0o700 }));
+  const id = "00000000-0000-4000-8000-000000000001";
+  writeFileSync(`${saved}/${id}`, "image");
+  linkSync(`${saved}/${id}`, `${ofBot}/${id}.png`);
+  chmodSync(`${session.folder}/team`, 0o700);
+  await run(context, session, { team: { folder: `${session.folder}/team` } });
+  await until(() => statSync(`${saved}/${id}`).nlink === 1);
+  assert.equal(readFileSync(`${ofBot}/${id}.png`, "utf8"), "image");
 });
 
 test("the server of a team owns its database, makes the copy of the day and closes it at the end", async (context) => {

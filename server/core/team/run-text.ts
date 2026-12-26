@@ -16,6 +16,7 @@ export type RunTextSource = {
   readonly allowsWorktree?: boolean;
   readonly start?: BotStart | null;
   readonly waitedFor?: string | null;
+  readonly wasCut?: boolean;
   readonly failures?: number | null;
 };
 
@@ -31,6 +32,8 @@ function introductionOf(start: BotStart | null, nameOf: (bot: number) => string)
 }
 
 const helpText = (failures: number): string => `\nThis card failed ${failures} times in a row. Before you try again, ask another bot for help, with what you tried and what you ruled out. Then change something: don't repeat the same try.`;
+
+const cutText = "Your last turn on this card was cut, because the computer or the program that holds your terminal stopped. Look at what you already did, and go on from there. Don't repeat what is ready.\n";
 
 const overText = (waited: string): string => `You stopped this card to wait for ${waited}. The wait is over: ${waited} is done, or the user took it out of the list.\n`;
 
@@ -94,14 +97,14 @@ export type AnswerTextSource = { readonly team: string; readonly key: string; re
 export const answerText = ({ team, key, run, question, answer, allowsWorktree }: AnswerTextSource): string =>
   `${question === null ? `You ended twice without a result for ${key}, and the user answered.` : `The user answered your question about ${key}.\n<card-question>\n${inPart(question)}\n</card-question>`}\n<card-answer from="user">\n${inPart(answer)}\n</card-answer>${howToGiveResult(team, key, run, allowsWorktree)}`;
 
-export function runText({ team, key, run, card, history, nameOf, needsLastComment = false, lastCheck = null, allowsWorktree = false, start: botStart = null, waitedFor = null, failures = null }: RunTextSource): string | null {
+export function runText({ team, key, run, card, history, nameOf, needsLastComment = false, lastCheck = null, allowsWorktree = false, start: botStart = null, waitedFor = null, failures = null, wasCut = false }: RunTextSource): string | null {
   const nameIn = (author: Author) => (author.kind === "bot" ? `bot="${inPart(nameOf(author.bot)).replaceAll('"', "&quot;")}"` : `from="${author.kind}"`);
   const part = (name: string, author: Author, text: string, more = "") => `<card-${name} ${nameIn(author)}${more}>\n${inPart(text)}\n</card-${name}>\n`;
   const optional = (name: string, field: CardChange["field"], text: string) => (text.trim() === "" ? "" : part(name, lastAuthorOf(history, field), text));
 
   const result = history.findLast(isResult);
   const start = [
-    `${waitedFor === null ? "" : overText(waitedFor)}${introductionOf(botStart, nameOf)}${failures === null ? "" : helpText(failures)}\n<card key="${key}">\n`,
+    `${wasCut ? cutText : ""}${waitedFor === null ? "" : overText(waitedFor)}${introductionOf(botStart, nameOf)}${failures === null ? "" : helpText(failures)}\n<card key="${key}">\n`,
     part("title", lastAuthorOf(history, "title"), card.title),
     optional("details", "details", card.details),
     optional("done-when", "done_when", card.doneWhen),

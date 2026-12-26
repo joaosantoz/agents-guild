@@ -1,4 +1,5 @@
 import type { HeldBox } from "./queue.ts";
+import type { BotDoing } from "./team.ts";
 import type { EndedWaitReason } from "./work.ts";
 
 export type RepeatMessageRequest = { readonly mayRepeatWork: true };
@@ -26,11 +27,21 @@ export type InboxLineView =
   | (LineOfBot & { readonly kind: "failed"; readonly failures: readonly EndedMessage[]; readonly lastFailureAtMilliseconds: number | null })
   | (LineOfBot & { readonly kind: "pair"; readonly other: number })
   | (LineOfBot & { readonly kind: "waits"; readonly messages: number; readonly why: string })
+  // Its turn runs, and its conversation has nothing new for 20 minutes. `doing` is the last step that the app saw.
+  | (LineOfBot & { readonly kind: "silent"; readonly doing: BotDoing | null })
   // One for each agent, with the first of the bots that wait.
   | (LineOfBot & { readonly kind: "limit"; readonly agent: string; readonly bots: readonly number[]; readonly nextTryAtMilliseconds: number | null });
+
+export type CutTurnStays = "botOff" | "cardChanged" | "checkNotConfirmed" | "cardRefused";
+
+// The page sends the cuts that it showed, by their deliveries. The answer has the ones that go on now, without those that another request took.
+export type GoOnAfterCrashRequest = { readonly cuts: readonly number[] };
+export type GoOnAfterCrashAnswer = { readonly goesOn: readonly number[] };
 
 export type InboxView = {
   readonly lines: readonly InboxLineView[];
   readonly areQuestionsKnown: boolean;
   readonly botsWithNameOfUser: readonly number[];
+  // The turns that a crash cut and that one request continues. `stays` says why one can't go on now. Absent without any. Their bots also have their own lines.
+  readonly crashes?: readonly { readonly crash: number; readonly sinceMilliseconds: number; readonly turns: readonly { readonly bot: number; readonly delivery: number; readonly card: number | null; readonly stays: CutTurnStays | null }[] }[];
 };
