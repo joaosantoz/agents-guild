@@ -14,6 +14,7 @@ test("a glob gives each of its parts, without the ones that it leaves out", () =
 test("a line with a number gives its file, with every place where the path can end", () => {
   assert.deepEqual(files("src/a.ts:3:KEY\nsrc/b.ts-4-more: 1\n--\n\nsrc/a.ts:9:KEY\r\n"), ["src/a.ts", "src/b.ts"]);
   assert.deepEqual(files("v-1-2/a:b/.env:3:KEY"), ["v", "v-1-2/a:b/.env"]);
+  assert.deepEqual(files("data-1-2-KEY", { hasContext: true }), ["data", "data-1"]);
   assert.deepEqual(files("server-1-2.key-3-KEY", { hasContext: true }), ["server", "server-1-2.key"]);
 });
 
