@@ -18,6 +18,8 @@ import { stepped } from "./moves.ts";
 import NamedCards from "./NamedCards.vue";
 import { appChecks, approvedText, notWaitingAnymore, placeOf, waitTexts } from "./recorded.ts";
 import RecordedTalk from "./RecordedTalk.vue";
+import { isBeingSaved } from "../saving.ts";
+import SavingLine from "../SavingLine.vue";
 import { stampText } from "../list/time.ts";
 import { changeAnchor, changeText, fieldNames, type Names, namesWith, placeNames, reasonOf } from "./text.ts";
 import { waitedByText } from "./wait-list.ts";
@@ -39,6 +41,8 @@ const isRemoving = ref(false);
 const whyBotStays = computed(() => changeBotText(card.work));
 const key = computed(() => `${prefix}-${card.number}`);
 const isLocked = computed(() => card.isSending || card.isGone);
+const isCommenting = computed(() => isBeingSaved(card.commentStep) && !card.isGone);
+const commentField = useTemplateRef("commentField");
 const labels = computed(() => model.labels.value);
 const lines = computed(() => model.list.value?.lines ?? []);
 const up = computed(() => stepped(lines.value, lines.value, card.number, "up"));
@@ -299,9 +303,10 @@ function remove(): void {
     <form aria-label="New comment" @submit.prevent="model.comment()">
       <label>
         Comment
-        <textarea class="short" :value="card.comment" :disabled="isLocked" rows="2" required @input="model.writeComment(valueIn($event))"></textarea>
+        <textarea ref="commentField" class="short" :value="card.comment" :readonly="isCommenting" :disabled="isLocked && !isCommenting" rows="2" required @input="model.writeComment(valueIn($event))"></textarea>
       </label>
-      <CameBack v-if="cameBackAt('comment') !== null" :at="cameBackAt('comment') ?? 0" :now="card.nowMilliseconds" can-discard @discard="model.writeComment('')" />
+      <SavingLine :step="card.commentStep" :can-try="!isLocked && card.comment.trim() !== ''" @again="model.comment()" @to-field="commentField?.focus()" />
+      <CameBack v-if="cameBackAt('comment') !== null && !isCommenting" :at="cameBackAt('comment') ?? 0" :now="card.nowMilliseconds" can-discard @discard="model.writeComment('')" />
       <div class="actions">
         <button type="submit" :disabled="isLocked">Add comment</button>
         <button type="button" :disabled="isLocked" @click="isRemoving = true">Remove card…</button>

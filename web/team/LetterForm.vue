@@ -31,7 +31,6 @@ const actions = createLetter(ask, bot, kept, () => crypto.randomUUID(), (next) =
 const quote = shallowRef<Quoted | null>(actions.quoted());
 const letter = shallowRef<Letter>(actions.first);
 const isFixed = computed(() => letter.value.kind === "sending" || letter.value.kind === "unknown");
-const isProblem = computed(() => letter.value.kind === "refused" || letter.value.kind === "unknown");
 const images = useImages({
   ask,
   first: kept.first.images ?? [],
@@ -90,21 +89,29 @@ function send(): void {
   images.name();
   void actions.send(draft.value);
 }
+
+// The button leaves when it is pressed, so who is on it with the keyboard goes to the field.
+function again(event: MouseEvent): void {
+  const isOfKeyboard = (event.currentTarget as HTMLElement).matches(":focus-visible");
+  send();
+  if (isOfKeyboard) focus();
+}
 </script>
 
 <template>
   <form class="letter" :aria-label="`Message to ${bot.name}`" @submit.prevent="canSend && send()">
     <QuoteLine v-if="quote" :quote="quote" :is-fixed="isFixed" @remove="reply(null)" />
-    <div class="letterState">
-      <p role="status" :class="isProblem ? 'problem' : 'details'"><template v-if="letter.kind === 'refused'">Not sent. </template>{{ letter.kind === "saved" ? "" : letterText(letter) }}</p>
-      <template v-if="letter.kind === 'unknown'">
-        <button type="submit" class="small" :disabled="!canSend">Try again</button>
-        <button type="button" class="small" @click="actions.writeAnother">Edit as a new message</button>
-      </template>
-    </div>
     <p v-if="!isKept" role="status" class="details">{{ notKeptText }}</p>
     <p v-if="images.problem.value" role="alert" class="problem">{{ images.problem.value }}</p>
     <p v-if="images.note.value" role="status" class="details">{{ images.note.value }}</p>
     <WriteField ref="field" :value="draft" :project="project" :ask="ask" :name="`Message to ${bot.name}`" :placeholder="isConnected ? `Message ${bot.name}` : 'Nothing is sent until the connection is back'" :can-send="canSend" :is-fixed="isFixed" :images="images" @write="write" @send="send" />
+    <div class="letterState">
+      <p role="status" :class="letter.kind === 'refused' ? 'problem' : 'details'"><template v-if="letter.kind === 'refused'">Not sent. </template>{{ letter.kind === "saved" || letter.kind === "unknown" ? "" : letterText(letter) }}</p>
+      <template v-if="letter.kind === 'unknown'">
+        <p role="alert" class="problem">{{ letterText(letter) }}</p>
+        <button type="button" class="small" :disabled="!canSend" @click="again">Try again</button>
+        <button type="button" class="small" @click="actions.writeAnother">Edit as a new message</button>
+      </template>
+    </div>
   </form>
 </template>
