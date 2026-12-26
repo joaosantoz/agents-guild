@@ -635,3 +635,61 @@ test("a stop while the model is asked for the start of a bot is done after it op
   await place.pass(20_000);
   assert.deepEqual([(await stopped).kind, place.rows("select is_on from bot where id = 1")], ["stopped", [[0]]]);
 });
+
+const notYet = { kind: "notKnown", whenStopped: true } as const;
+
+test("an agent that doesn't tell its works never closes before it stops, and the change says why it waits", async (context) => {
+  const place = await working(context);
+  place.status("working");
+  place.seen.background = notYet;
+  assert.equal(place.ask(sonnet, { kind: "stopNotKnown" }).kind, "saved");
+  await place.pass(5000);
+  const waitsFor = () => {
+    const { change } = place.view();
+    return change?.kind === "waiting" ? change.waitsFor : change?.kind;
+  };
+  assert.equal(waitsFor(), "turnOrBackground");
+  place.status("done");
+  await place.pass(5000);
+  assert.deepEqual([waitsFor(), place.terminals.closed.length], ["backgroundNotKnown", 0]);
+  place.seen.background = nothing;
+  await place.pass(5000);
+  assert.equal(place.terminals.closed.length, 1);
+});
+
+test("the undo of such an agent is refused while it works", async (context) => {
+  const place = await working(context);
+  place.ask(sonnet);
+  await place.pass(3000);
+  await place.ready();
+  place.status("working");
+  place.seen.background = notYet;
+  assert.deepEqual(place.current().undo(1, randomUUID()), { kind: "wouldStopWork" });
+});
+
+test("after a restart the undo is there before the list was asked for, and a change needs the list", async (context) => {
+  const place = await working(context);
+  place.ask(sonnet);
+  await place.pass(3000);
+  await place.ready();
+  place.list.options = null;
+  await place.restart();
+  assert.deepEqual(place.view().before, { ...opus, change: 1 });
+  assert.deepEqual(place.ask(haiku), { kind: "optionNotFound" });
+  assert.equal(place.current().undo(1, randomUUID()).kind, "saved");
+  await place.pass(3000);
+  assert.deepEqual(place.asked.at(-1), opus, "the agent is asked before the undo closes the terminal");
+});
+
+test("a list that can't be read says why, and one that was read is there for the next question", async (context) => {
+  const place = await working(context);
+  place.list.options = null;
+  place.list.readOptions = async () => ({ kind: "notRead", words: "log in" });
+  assert.deepEqual(await place.current().readOptions(1), { kind: "notRead", words: "log in" });
+  place.list.readOptions = async () => {
+    place.list.options = [{ model: opus.model, efforts: ["high"], defaultEffort: null }];
+    return { kind: "read" };
+  };
+  assert.deepEqual(await place.current().readOptions(1), { kind: "read" });
+  assert.deepEqual(place.current().optionsOf(1), { kind: "options", options: place.list.options, present: 0 });
+});

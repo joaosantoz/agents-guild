@@ -27,6 +27,7 @@ const refusals: Readonly<Record<Exclude<Refused["reason"], "nameTaken">, Answer>
   categoryNameTaken: categoryRefusals.nameTaken,
   invalidCategoryName: categoryRefusals.invalidName,
   folderChanged: failure(409, "folder_changed", "The folder of this bot isn't the one that the page showed. It became a link, or a link to it changed."),
+  modelsNotRead: failure(503, "models_not_read", "The agent of this bot didn't give its list of models. Try again."),
   leadCircle: failure(409, "lead_circle", "The lead of this bot would make it lead itself, directly or through others."),
   modelNotOffered: failure(409, "model_not_offered", "The agent of this bot doesn't offer this model with this effort."),
 };

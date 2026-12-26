@@ -4,7 +4,8 @@ export type ModelAndEffort = { readonly model: string; readonly effort: string |
 // "answered" is what the last answer of the bot says. "willUse" is what was chosen, while no answer says it yet.
 export type ModelNow = { readonly kind: "notKnown" } | ({ readonly kind: "answered" | "willUse" } & ModelAndEffort);
 
-export type TurnWait = "question" | "permission" | "messageInDoubt" | "textInBox" | "turn" | "notKnownIfWorking" | "background" | "backgroundNotKnown";
+// "turnOrBackground" is of an agent that doesn't tell its works, so the app can't tell one from its turn.
+export type TurnWait = "question" | "permission" | "messageInDoubt" | "textInBox" | "turn" | "turnOrBackground" | "notKnownIfWorking" | "background" | "backgroundNotKnown";
 
 type EndedChange =
   | { readonly kind: "done"; readonly confirmation: "nextAnswer" | "confirmed" }

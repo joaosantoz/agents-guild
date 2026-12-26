@@ -10,7 +10,8 @@ const saveInterval = 30_000;
 const mostShown = 20;
 const quietMilliseconds = 2000;
 
-export type BackgroundView = { readonly kind: "notKnown" } | { readonly kind: "known"; readonly total: number; readonly works: readonly Omit<Work, "key">[]; readonly keys: readonly string[] };
+// With "whenStopped", the agent doesn't tell its works, and the app knows that there is none when the agent stops.
+export type BackgroundView = { readonly kind: "notKnown"; readonly whenStopped?: true } | { readonly kind: "known"; readonly total: number; readonly works: readonly Omit<Work, "key">[]; readonly keys: readonly string[] };
 
 export type BackgroundOptions = {
   readonly store: BackgroundStore;
@@ -18,6 +19,8 @@ export type BackgroundOptions = {
   readonly said?: SaidByBots;
   // The sessions whose agent works, as hc says.
   readonly working?: () => ReadonlySet<number>;
+  // Since when hc says that the agent of the session is stopped. Null in any other state.
+  readonly stoppedSince?: (session: number) => number | null;
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly onChange: () => void;
@@ -27,7 +30,7 @@ export type BackgroundOptions = {
 
 export type BackgroundFollower = {
   readonly prepare: (bot: { readonly id: number; readonly agent: string; readonly folder: string }, conversation: string) => Promise<(session: number) => void>;
-  readonly viewOf: (bot: number, session: number | null) => BackgroundView;
+  readonly viewOf: (bot: number, session: number | null, stoppedSince?: number | null) => BackgroundView;
   readonly stepOf: (bot: number, session: number | null) => Step;
   // Changes with each new line of the conversation. Null when it can't be followed.
   readonly progressOf: (bot: number) => string | null;
@@ -44,9 +47,10 @@ export type BackgroundFollower = {
 };
 
 type Resting = { readonly position: string | null; readonly sinceMilliseconds: number | null };
-type Followed = { readonly rest: Resting | null; readonly session: number; readonly reading: BackgroundReading | null; readonly saved: BackgroundReading | null; readonly savedAtMilliseconds: number; readonly view: BackgroundView; readonly isFailing: boolean };
+type Followed = { readonly rest: Resting | null; readonly session: number; readonly reading: BackgroundReading | null; readonly saved: BackgroundReading | null; readonly savedAtMilliseconds: number; readonly view: BackgroundView; readonly isFailing: boolean; readonly isSilent: boolean };
 
 const notKnown: BackgroundView = { kind: "notKnown" };
+const notKnownYet: BackgroundView = { kind: "notKnown", whenStopped: true };
 const nothing: BackgroundView = { kind: "known", total: 0, works: [], keys: [] };
 const isSame = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other);
 
@@ -93,8 +97,9 @@ async function readSession(files: Background, session: OpenSession, from: Backgr
   return readAll(files, folder, { ...reading, conversation, position: null, provenAtMilliseconds, turn: null }, isWanted);
 }
 
-export function followBackground({ store, programs, said, working = () => new Set(), now, after, onChange, onRest, onError }: BackgroundOptions): BackgroundFollower {
+export function followBackground({ store, programs, said, working = () => new Set(), stoppedSince = () => null, now, after, onChange, onRest, onError }: BackgroundOptions): BackgroundFollower {
   const followed = new Map<number, Followed>();
+  const told = new Map<number, BackgroundView>();
   const quickUntil = new Map<number, number>();
   const looking = new Set<Promise<Followed | null>>();
   let worked: ReadonlySet<number> = new Set();
@@ -104,9 +109,18 @@ export function followBackground({ store, programs, said, working = () => new Se
   let isStopped = false;
   const isWanted = () => !isStopped;
 
-  function firstOf({ id }: OpenSession): Followed {
+  const isSilentOf = (agent: string): boolean => programs.get(agent)?.background?.tellsWorks === false;
+
+  // An agent that doesn't tell its works has none when hc says that it is stopped, for long enough that no other turn begins by itself.
+  function seenView({ isSilent, view, session }: Followed, since?: number | null): BackgroundView {
+    if (!isSilent || view.kind === "notKnown") return view;
+    const stopped = since === undefined ? stoppedSince(session) : since;
+    return stopped !== null && now() - stopped >= quietMilliseconds ? view : notKnownYet;
+  }
+
+  function firstOf({ id, agent }: OpenSession): Followed {
     const saved = store.saved(id);
-    return { session: id, reading: saved, saved, savedAtMilliseconds: now(), view: notKnown, isFailing: false, rest: null };
+    return { session: id, reading: saved, saved, savedAtMilliseconds: now(), view: notKnown, isFailing: false, rest: null, isSilent: isSilentOf(agent) };
   }
 
   function keep(bot: number, next: Followed): void {
@@ -114,7 +128,10 @@ export function followBackground({ store, programs, said, working = () => new Se
     if (before && before.session > next.session) return;
     followed.set(bot, next);
     const stepBefore = before?.reading ? stepIn(before.reading) : null;
-    if (!isSame(stepBefore, next.reading ? stepIn(next.reading) : null) || !isSame(before?.view ?? notKnown, next.view) || !isSame(before?.saved?.used ?? null, next.saved?.used ?? null)) onChange();
+    const shown = seenView(next);
+    const shownBefore = told.get(bot) ?? notKnown;
+    told.set(bot, shown);
+    if (!isSame(stepBefore, next.reading ? stepIn(next.reading) : null) || !isSame(shownBefore, shown) || !isSame(before?.saved?.used ?? null, next.saved?.used ?? null)) onChange();
   }
 
   function saveWhenNeeded(bot: number, known: Followed): Followed {
@@ -183,6 +200,7 @@ export function followBackground({ store, programs, said, working = () => new Se
       const open = store.openSessions();
       [...followed.keys()].filter((bot) => !open.some((session) => session.bot === bot)).forEach((bot) => {
         followed.delete(bot);
+        told.delete(bot);
         said?.save(bot);
       });
       await Promise.all(open.map(async (session) => {
@@ -240,16 +258,16 @@ export function followBackground({ store, programs, said, working = () => new Se
         const reading: BackgroundReading = { conversation, position, provenAtMilliseconds: now(), calls: [], works: [] };
         try {
           store.save(session, reading);
-          keep(id, { session, reading, saved: reading, savedAtMilliseconds: now(), view: nothing, isFailing: false, rest: null });
+          keep(id, { session, reading, saved: reading, savedAtMilliseconds: now(), view: nothing, isFailing: false, rest: null, isSilent: isSilentOf(agent) });
         } catch (error) {
           onError(id, error);
         }
       };
     },
-    viewOf: (bot, session) => {
+    viewOf: (bot, session, since) => {
       if (session === null) return nothing;
       const known = followed.get(bot);
-      return known?.session === session ? known.view : notKnown;
+      return known?.session === session ? seenView(known, since) : notKnown;
     },
     isAtRest: (bot, session) => followed.get(bot)?.session === session && isResting(followed.get(bot)),
     lookForRest: async (bot) => {

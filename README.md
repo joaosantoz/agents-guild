@@ -74,7 +74,9 @@ A bot can also use the Antigravity CLI. Add its command to `agents`, such as `"a
 - After an error 400 or 500 of the service, the message shows as interrupted, and the reason is only in the terminal.
 - A command in the background holds the next messages until it ends or you stop it.
 
-The page doesn't know the model, the tokens, the limits or the work in the background of this agent, and permissions are answered only in its terminal. A conversation that began outside the app can't be chosen.
+You can [change its model](#model-of-a-bot). The app asks `agy` for the list when you open the choice, so the first time takes a few seconds, and it keeps the list until the server restarts. If `agy` doesn't give one, the page says why and offers no change. The question to the new model leaves a small conversation in the data of Antigravity, outside the ones of the bot.
+
+The page doesn't know the tokens or the limits of this agent. It can't list its work in the background, and knows only that there is none when the bot has been stopped for 2 seconds. Permissions are answered only in its terminal. A conversation that began outside the app can't be chosen.
 
 ## Droid in a team
 
@@ -183,11 +185,11 @@ When other bots lost their folders in the same place, as after you rename a fold
 
 In the profile of a bot, `Model` says which model and effort it used in its last answer. Press it to choose others. The bot goes on in the same conversation, and only you can make this change, unless you let a bot [change the model of the others](#what-a-bot-can-do).
 
-Before it closes the terminal of the bot, the app asks the new model for one word, which spends a little of your plan. If the model is refused, the bot keeps the one that it had, and the line below `Model` says why. Claude Code only tells its model in an answer, so after a change the line says that the next answer confirms it. That answer can cost more when the model is another one, because it reads the whole conversation again.
+Before it closes the terminal of the bot, the app asks the new model for one word, which spends a little of your plan. If the model is refused, the bot keeps the one that it had, and the line below `Model` says why. The agent only tells its model in an answer, so after a change the line says that the next answer confirms it. That answer can cost more when the model is another one, because it reads the whole conversation again.
 
 A change never stops a turn. While the bot works, has a question or a permission request open, has text in its message box or has a message that isn't confirmed, the change waits, and you can press `Cancel` in the profile or at the end of the conversation. A bot that is off changes when you turn it on.
 
-Work in the background ends with the terminal. The page lists it before the change, and you choose between stopping it and waiting for it. If the app can't tell whether there is any, the page says so.
+Work in the background ends with the terminal. The page lists it before the change, and you choose between stopping it and waiting for it. If the app can't tell whether there is any, the page says so. With Antigravity the app can't tell this work from a turn, so a change waits until both end. A command that never ends, such as a server, holds it.
 
 `Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. Devin and Droid don't tell their model, so the page can't change it.
 
