@@ -133,7 +133,7 @@ export function createTeamCommand({ store, board, notes, rooms, results, starts,
     const states = new Map(live?.bots().map(({ id, state }) => [id, state]));
     return {
       kind: "bots",
-      bots: store.botsBeside(session).map(({ id, name, agent, description, isOn }) => {
+      bots: store.botsBeside(session).filter(({ archivedAtMilliseconds }) => archivedAtMilliseconds === null).map(({ id, name, agent, description, isOn }) => {
         const note = noteOfState(states.get(id));
         return { name, agent, description, isOn, ...(note && { note }) };
       }),

@@ -97,7 +97,7 @@ export function createRoomsPageStore(database: DatabaseSync, mostLaterTexts: num
       const threads = Map.groupBy(all("select id, parent, first_message from room where parent is not null and id in (select value from json_each(?)) order by id", JSON.stringify([...open.keys()])), ({ parent }) => Number(parent));
       return all(
         `select room.id, room.project, room.name as room_name, last.id as last_message, last.author, last.author_bot, bot.name, last.created_ms,
-          (select json_group_array(bot order by position) from member where room = room.id) as members,
+          (select json_group_array(member.bot order by member.position) from member join bot as inside on inside.id = member.bot where member.room = room.id and inside.archived_ms is null) as members,
           (select coalesce(max((select max(id) from message where message.room = thread.id)), 0) from room as thread where thread.parent = room.id) as last_thread_message,
           (select coalesce(max((select max(id) from delivery where delivery.room = member.room and delivery.bot = member.bot)), 0) from member where member.room = room.id) as last_call
           from room left join message as last on last.id = (select max(id) from message where message.room = room.id) left join bot on bot.id = last.author_bot
