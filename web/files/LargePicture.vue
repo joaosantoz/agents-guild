@@ -2,8 +2,8 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import Icon from "../Icon.vue";
 
-// `isFirst` and `isLast` are null when there is only one picture.
-const { picture, alt } = defineProps<{ readonly picture: { readonly blob: Blob; readonly width: number; readonly height: number } | null; readonly alt: string; readonly hasProblem: boolean; readonly isFirst: boolean | null; readonly isLast: boolean | null }>();
+// `known` is the size, when the page has it before the picture. `isFirst` and `isLast` are null when there is only one picture.
+const { picture, known = null, alt } = defineProps<{ readonly known?: { readonly width: number; readonly height: number } | null; readonly picture: { readonly blob: Blob; readonly width: number; readonly height: number } | null; readonly alt: string; readonly hasProblem: boolean; readonly isFirst: boolean | null; readonly isLast: boolean | null }>();
 const emit = defineEmits<{ close: []; turn: [step: 1 | -1]; damaged: [] }>();
 
 // The dialog, its margins and its first line.
@@ -14,7 +14,7 @@ const closing = useTemplateRef("closing");
 const isReal = ref(false);
 const url = ref("");
 // The next picture takes the place of this one, so the dialog doesn't close and open its size while it is read.
-const last = shallowRef({ width: 1, height: 1 });
+const last = shallowRef(known ?? { width: 1, height: 1 });
 const view = ref({ width: window.innerWidth, height: window.innerHeight });
 // The size is the one of the server, because the browser can read another one in the picture.
 const scale = computed(() => Math.min(1, Math.max(1, view.value.width - besideWidth) / last.value.width, Math.max(1, view.value.height - besideHeight) / last.value.height));
@@ -29,7 +29,10 @@ watch(() => picture, (shown) => {
   url.value = shown ? URL.createObjectURL(shown.blob) : "";
   if (shown) last.value = shown;
 }, { immediate: true });
-watch(() => alt, () => (isReal.value = false));
+watch(() => alt, () => {
+  isReal.value = false;
+  if (known) last.value = known;
+});
 
 const measure = () => (view.value = { width: window.innerWidth, height: window.innerHeight });
 
@@ -65,7 +68,7 @@ onUnmounted(() => {
         <button type="button" class="small" :aria-disabled="isFirst" @click="emit('turn', -1)">Previous</button>
         <button type="button" class="small" :aria-disabled="isLast" @click="emit('turn', 1)">Next</button>
       </template>
-      <button v-if="scale < 1 && picture && !hasProblem" type="button" class="small" :aria-pressed="isReal" @click="isReal = !isReal">Real size</button>
+      <button v-if="scale < 1 && !hasProblem" type="button" class="small" :aria-pressed="isReal" :aria-disabled="!picture" @click="picture && (isReal = !isReal)">Real size</button>
       <slot name="actions" />
       <button ref="closing" type="button" class="round" aria-label="Close the picture" title="Close the picture" @click="dialog?.close()"><Icon name="close" /></button>
     </div>

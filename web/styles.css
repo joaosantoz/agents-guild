@@ -5237,6 +5237,13 @@ button.cap {
   background: none;
 }
 
+/* The text of an empty field never makes it taller. */
+.write textarea:placeholder-shown {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .write .addImages:not([aria-disabled="true"]):hover {
   color: var(--text);
   background: var(--hover);

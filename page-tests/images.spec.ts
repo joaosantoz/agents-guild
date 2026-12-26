@@ -142,6 +142,7 @@ test("an image that another tab sent stays with its message when it is taken out
   }
 });
 
+const height = (locator: Locator) => locator.evaluate((element) => element.getBoundingClientRect().height);
 const sent = (page: Page) => page.locator(".said .sentImages, .waitingOne .sentImages");
 const drawnIn = (image: Locator) => image.locator("canvas").evaluate((canvas: HTMLCanvasElement) => canvas.width > 1 && (canvas.getContext("2d")?.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3] ?? 0) === 255);
 
@@ -172,14 +173,26 @@ test("the images of a message are above its text, open large by the keyboard, an
   const large = page.locator(".largePicture");
   await expect(large.getByRole("heading", { name: /^Image 1 of 2 · / })).toBeVisible();
   await expect(large.getByRole("button", { name: "Close the picture" })).toBeFocused();
-  await expect(large.getByRole("button", { name: "Real size" })).toBeVisible();
+  await expect(large.getByRole("button", { name: "Real size" })).toHaveAttribute("aria-disabled", "false");
   await page.keyboard.press("ArrowRight");
   await expect(large.getByRole("img", { name: "Image 2 of 2" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(large).toHaveCount(0);
   await expect(first).toBeFocused();
 
+  // Before the image is read, the window has the size that it keeps, and all the buttons.
+  const { promise: isHeld, resolve: letGo } = Promise.withResolvers<void>();
+  await page.route(/\/api\/team\/images\/[^/]+$/, async (route) => {
+    await isHeld;
+    await route.fallback();
+  });
   await page.keyboard.press("Enter");
+  const real = large.getByRole("button", { name: "Real size" });
+  await expect(real).toHaveAttribute("aria-disabled", "true");
+  const whileRead = await large.boundingBox();
+  letGo();
+  await expect(real).toHaveAttribute("aria-disabled", "false");
+  expect(await large.boundingBox()).toEqual(whileRead);
   await large.getByRole("button", { name: "Delete…" }).click();
   const question = page.getByRole("dialog", { name: "Delete this image?" });
   await expect(question).toContainText("It is deleted from this computer, and maple can't open it anymore. The message stays.");
@@ -205,6 +218,11 @@ test("in a room, an image without text has its place before it arrives, and one 
   await team.open();
   await openRow(page, "Harvest");
   await page.locator(".imageChooser").setInputFiles({ name: "wide.png", mimeType: "image/png", buffer: png(1600, 800) });
+  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+  const empty = await height(field(page, "Message to the room"));
+  await field(page, "Message to the room").fill("a");
+  expect(empty).toBe(await height(field(page, "Message to the room")));
+  await field(page, "Message to the room").fill("");
   await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
   let isHeld = true;
   await page.route(/\/api\/team\/images\/[^/]+$/, (route) => (isHeld && route.request().method() === "GET" ? undefined : route.fallback()));

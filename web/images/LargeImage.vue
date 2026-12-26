@@ -20,7 +20,7 @@ const unseen = computed(() => (large.answer && large.answer.kind !== "read" ? la
 </script>
 
 <template>
-  <LargePicture :picture="picture" :alt="name" :has-problem="unseen !== null" :is-first="ends.isFirst" :is-last="ends.isLast" @close="emit('close')" @turn="turn" @damaged="cannotDraw">
+  <LargePicture :picture="picture" :known="large.image" :alt="name" :has-problem="unseen !== null" :is-first="ends.isFirst" :is-last="ends.isLast" @close="emit('close')" @turn="turn" @damaged="cannotDraw">
     <template #name>
       <h2 id="name-of-picture" class="pictureName" aria-live="polite">{{ count > 1 ? `${name} · ${hour}` : hour }}</h2>
     </template>
