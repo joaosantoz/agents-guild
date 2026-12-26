@@ -6856,6 +6856,10 @@ button.cap {
   list-style: none;
 }
 
+.setupLeft strong {
+  margin-right: 8px;
+}
+
 .setupMade li {
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr) auto;

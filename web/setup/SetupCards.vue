@@ -12,7 +12,7 @@ const emit = defineEmits<{ mark: [key: string, isMarked: boolean] }>();
   <section v-for="project in projects" :key="project.name">
     <h3>{{ project.name }}<span v-if="project.newPrefix" class="quiet"> new project, its cards are {{ project.newPrefix }}-1, {{ project.newPrefix }}-2…</span></h3>
     <template v-for="{ category, isNew, cards } in project.groups" :key="category ?? ''">
-      <h4 v-if="category !== null">{{ category }}{{ isNew ? " · new category" : "" }}</h4>
+      <h4 v-if="category !== null || project.groups.length > 1">{{ category ?? "No category" }}{{ isNew ? " · new category" : "" }}</h4>
       <div class="setupCards">
         <label v-for="{ key, values, stop, wasRemoved } in cards" :key="key" class="setupCard" :class="{ isStopped: stop, isOut: !marked.has(key) }">
           <input type="checkbox" :checked="marked.has(key)" :disabled="isLocked || stop !== null" :aria-label="`Create ${values.name}`" @change="emit('mark', key, ($event.target as HTMLInputElement).checked)" />

@@ -120,7 +120,7 @@ async function create(): Promise<void> {
       <p class="quiet">All of them are off, and none has a permission. Open a profile to give one, and to turn the bot on.</p>
       <ul class="setupMade">
         <li v-for="bot in created.bots" :key="bot.id">
-          <BotPicture :bot="bot.id" :size="38" />
+          <BotPicture :bot="bot.id" :size="38" face="off" />
           <div><strong>{{ bot.name }}</strong><p class="quiet">{{ instructionsText(bot.instructions, bot.folder) }}</p></div>
           <button type="button" class="small" :aria-label="`Open the profile of ${bot.name}`" @click="emit('openProfile', bot.id)">Open profile</button>
         </li>
