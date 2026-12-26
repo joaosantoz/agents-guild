@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { LastWords } from "../contract/work.ts";
 import type { InboxLineView } from "../contract/inbox.ts";
 import type { BotQueue, OpenDelivery } from "../contract/queue.ts";
 import type { RoomView } from "../contract/rooms.ts";
@@ -54,8 +55,14 @@ test("a call on a card opens the card, and one in a room opens the room", () => 
   assert.deepEqual([card.state, card.place], ["Asks you on ONE-5", { kind: "card", project: 1, number: 5 }]);
   const run = show({ ...base, kind: "needsUser", number: 5, run: 2, question: 3, text: "Which one?" });
   assert.deepEqual([run.state, run.text, run.place, run.actions], [card.state, "Which one?", { ...card.place, isToAnswer: true }, []]);
-  const silent = show({ ...base, kind: "needsUser", number: 5, run: 2, question: 3, text: null });
-  assert.deepEqual([run.notes, silent.text, silent.notes], [[], null, ["maple ended twice without giving a result."]]);
+  const silent = (lastWords?: LastWords) => {
+    const { state, text, notes, areLastWords } = show({ ...base, kind: "needsUser", number: 5, run: 2, question: 3, text: null, ...(lastWords && { lastWords }) });
+    return [state, text, notes, areLastWords];
+  };
+  const on = "Ended without a result on ONE-5";
+  assert.deepEqual([run.notes, run.areLastWords], [[], undefined]);
+  assert.deepEqual(silent({ kind: "said", text: "The **tests** passed,\nand I wait.", atMilliseconds: 1, isCut: false }), [on, "Its last words: The tests passed, and I wait.", [], true]);
+  assert.deepEqual([silent({ kind: "nothing" }), silent({ kind: "notKnown" }), silent()].map(([, text]) => text), ["It wrote nothing before it ended.", "Its last words can't be read now.", "Its last words can't be read now."]);
   const inRoom = show({ ...asks, place: { kind: "room", room: 7, delivery: 1, message: 41 } });
   assert.deepEqual([inRoom.state, inRoom.place, inRoom.notes], ["Asks you in plans", { kind: "room", room: 7, message: 41 }, []]);
   assert.equal(inRoom.placeText, "Open plans");

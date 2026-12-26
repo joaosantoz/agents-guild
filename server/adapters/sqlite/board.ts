@@ -103,8 +103,8 @@ type Freed = { readonly waited: number } | { readonly waiting: number };
 export function createBoardStore(database: DatabaseSync, { userCalls, endRun, tellStarters }: Pick<Deliveries, "userCalls" | "endRun" | "tellStarters">, rules: Pick<RunRules, "letGo" | "goBack" | "endNotStarted">): BoardStore & ResultStore & CheckRunStore & { readonly letGo: (of: Freed, nowMilliseconds: number) => void; readonly takeStartsBack: (bot: number, nowMilliseconds: number) => void; readonly giveUpLostStarts: (nowMilliseconds: number) => boolean } {
   const waitedCardsOf = waitedCardReader(database);
   const records = createUserApprovals(database);
-  const askUser = (id: number, result: number | null, nowMilliseconds: number) => {
-    saveQuestion(database, id, result, nowMilliseconds);
+  const askUser = (id: number, result: number | null, nowMilliseconds: number, silentIn: number | null = null) => {
+    saveQuestion(database, id, result, nowMilliseconds, silentIn);
     tellStarters(nowMilliseconds);
   };
   const one = (sql: string, ...values: readonly Value[]) => database.prepare(sql).get(...values);
@@ -591,12 +591,17 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
     endSilence: ({ run: id, delivery }, decide, nowMilliseconds) =>
       inTransaction(database, () => {
         const silent = silentRuns(database).find((other) => other.run === id && other.delivery === delivery);
-        if (!silent) return;
+        if (!silent || silent.asksUser) return;
         const row = rowOfRun(id);
         const effect = decide(silent, row ? viewOf(row, { kind: "user" }) : null);
         if (effect.kind === "end") endRun(id, effect.end, nowMilliseconds);
-        if (effect.kind === "ask") askUser(id, null, nowMilliseconds);
+        if (effect.kind === "ask") askUser(id, null, nowMilliseconds, delivery);
         if (effect.kind === "remind") saveRunMessage(database, { run: id, part: "reminder", text: effect.text }, nowMilliseconds);
+      }),
+
+    takeBackQuestion: ({ run: id, delivery }) =>
+      inTransaction(database, () => {
+        if (silentRuns(database).some((other) => other.run === id && other.delivery === delivery && other.asksUser)) endQuestion(database, id);
       }),
 
     answerRun: (key, id, request, decide, nowMilliseconds) =>

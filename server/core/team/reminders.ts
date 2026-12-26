@@ -27,13 +27,23 @@ export function isTimeToRemind(run: Pick<SilentRun, "startedAtMilliseconds" | "e
   return !mayStillWork(run, view) && isTurnOver({ kind: "open" }, still, now);
 }
 
+// A turn of a second doesn't take the line of the user away and bring it back.
+export const surelyWorks = 10_000;
+
+// The bot works again, or a work of the run goes on. Here the hour doesn't begin again when the computer wakes, or a server that was left running would take the question away at each start.
+export function goesOnAlone(run: Pick<SilentRun, "startedAtMilliseconds" | "endedAtMilliseconds">, { isSameSession, still, view, now }: Omit<Seen, "awakeSince">): boolean {
+  if (!isSameSession) return false;
+  const works = still.status === "working" && now - still.statusChangedAtMilliseconds >= surelyWorks;
+  return works || (worksOfRun(run, view).length > 0 && now - run.endedAtMilliseconds < longestWorkWait);
+}
+
 export function effectOfSilence({ run, key, wasReminded, allowsWorktree }: Pick<SilentRun, "run" | "key" | "wasReminded" | "allowsWorktree">, view: CardView | null, team: string): SilenceEffect {
   if (view?.card.place !== "doing") return { kind: "end", end: { state: "not finished", reason: runReasons.withoutResult, by: "app" } };
   return wasReminded ? { kind: "ask" } : { kind: "remind", text: reminderText({ team, key, run, allowsWorktree }) };
 }
 
 export type RemindersOptions = Omit<StillnessOptions, "background"> & {
-  readonly store: Pick<ResultStore, "silentRuns" | "endSilence">;
+  readonly store: Pick<ResultStore, "silentRuns" | "endSilence" | "takeBackQuestion">;
   readonly background: Pick<BackgroundFollower, "isAtRest" | "viewOf">;
   readonly team: string;
   readonly awakeSince: () => number;
@@ -50,13 +60,19 @@ export function followReminders({ store, team, awakeSince, after, onSettled, onE
   async function look(run: SilentRun): Promise<boolean> {
     const { bot, session, endedAtMilliseconds, stopAskedAtMilliseconds } = run;
     const still = stillnessOf(run, endedAtMilliseconds);
+    const seen = { isSameSession: sessions.bot(bot)?.session?.id === session, still, view: background.viewOf(bot, session), awakeSince: awakeSince(), now: now() };
+    if (run.asksUser) {
+      if (!goesOnAlone(run, seen)) return false;
+      store.takeBackQuestion(run);
+      onSettled();
+      return false;
+    }
     const hasStopWorked = isEndOfStop(stopAskedAtMilliseconds, [still.statusChangedAtMilliseconds]) || (stopAskedAtMilliseconds !== null && background.isAtRest(bot, session));
     if (hasStopWorked && isTurnOver({ kind: "open" }, still, now())) {
       store.endSilence(run, () => ({ kind: "end", end: runStoppedByUser }), now());
       onSettled();
       return false;
     }
-    const seen = { isSameSession: sessions.bot(bot)?.session?.id === session, still, view: background.viewOf(bot, session), awakeSince: awakeSince(), now: now() };
     if (!isTimeToRemind(run, seen)) return false;
     store.endSilence(run, (silent, view) => effectOfSilence(silent, view, team), now());
     onSettled();

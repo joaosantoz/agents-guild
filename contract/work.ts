@@ -23,6 +23,12 @@ export type RunWorkView = { readonly kind: "command" | "subagent"; readonly name
 // The hour of the first reminder that holds the run. Absent in a turn of the bot, and when no reminder holds the run.
 type ComesBack = { readonly comesBackAtMilliseconds?: number };
 
+// The last words of a bot that ended twice without a result, in the turn that ended last. The text is its beginning.
+export type LastWords =
+  | { readonly kind: "said"; readonly text: string; readonly atMilliseconds: number; readonly isCut: boolean }
+  | { readonly kind: "nothing" }
+  | { readonly kind: "notKnown" };
+
 export type WrittenState = "waits" | "inTurn" | "notTheAnswer" | "cut";
 
 // What the user wrote to the bot after its question: the last message, or the one that the bot still has to read. In a room, only one that called the bot. The text is its beginning.
@@ -36,7 +42,7 @@ export type BotState =
   | ({ readonly kind: "working"; readonly sinceMilliseconds: number } & ComesBack)
   | ({ readonly kind: "inBackground"; readonly works: readonly RunWorkView[]; readonly untilMilliseconds: number } & ComesBack)
   // An answer carries the number of the question. While a newer result waits, the server refuses it. Without a text, the bot ended twice without a result.
-  | { readonly kind: "needsUser"; readonly sinceMilliseconds: number; readonly question: number; readonly text: string | null; readonly hasNewerResult: boolean; readonly written?: WrittenAfter };
+  | { readonly kind: "needsUser"; readonly sinceMilliseconds: number; readonly question: number; readonly text: string | null; readonly hasNewerResult: boolean; readonly written?: WrittenAfter; readonly lastWords?: LastWords };
 
 export type EndState = { readonly endedAtMilliseconds: number } & (
   | { readonly kind: "done" | "notFinished"; readonly result: string | null }

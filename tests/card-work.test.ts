@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { LastWords } from "../contract/work.ts";
 import type { CardAnswer, CardChangeView, CardDetailsView } from "../contract/board.ts";
 import type { BotView } from "../contract/team.ts";
 import type { CheckAnswer, CheckView } from "../contract/checks.ts";
@@ -54,7 +55,16 @@ test("the section says who works, since when, what the bot wrote and what happen
   assert.deepEqual(shown({ ...by, kind: "reminderWaits" }), ["Waits for the result", null, null, "The app asks maple for it when the bot is free."]);
   assert.deepEqual(shown({ ...by, kind: "notConfirmed", message: "answer" }).at(-1), "maple may not have received your answer. Solve it in the Inbox.");
   assert.deepEqual(shown(asks), ["maple needs you", "since 14:32", "Red?"]);
-  assert.match(String(shown({ ...asks, text: null })[2]), /^maple ended its turn twice without saying the result/);
+  const whatToDo = "The app already asked for the result, and it didn't come. Tell maple what to do.";
+  const silent = (lastWords?: LastWords) => {
+    const { text, time, lead, said, isFromBot, notes } = statusOf({ ...asks, text: null, ...(lastWords && { lastWords }) }, null, now);
+    return [text, time, lead, said, isFromBot, notes];
+  };
+  const words = { kind: "said", text: "The tests **passed**", atMilliseconds: now, isCut: false } as const;
+  assert.deepEqual(silent(words), ["maple ended without a result", "since 14:32", "Its last words, at 14:32:", "The tests **passed**", true, [whatToDo]]);
+  assert.deepEqual(silent({ ...words, isCut: true }).at(-1), ["The start of what it said. The rest is in the conversation.", whatToDo]);
+  assert.deepEqual(silent({ kind: "nothing" }).slice(2), ["It wrote nothing before it ended.", null, false, [whatToDo]]);
+  assert.deepEqual([silent({ kind: "notKnown" })[2], silent()[2]], ["Its last words can't be read now.", "Its last words can't be read now."]);
   assert.deepEqual([shown(finished), shown({ ...finished, kind: "notFinished" }), shown(failed), shown(removed)], [["Done by maple", "14:32", "It works"], ["maple didn't finish", "14:32", "It works"], ["Failed", "14:32", "the agent ended"], ["Interrupted", "14:32", null]]);
   assert.deepEqual(shown({ ...by, kind: "waiting", result: "the review of the study", ...ended }), ["maple waits", "since 14:32", "the review of the study"]);
   assert.deepEqual([shown({ ...by, kind: "cancelledByCopy", ...ended }), shown({ ...by, kind: "closedByMove", text: "Red?", ...ended })], [["Cancelled by a restored copy", "14:32", null], ["You moved this card, so this run ended.", null, "Red?"]]);
