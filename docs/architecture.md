@@ -605,6 +605,8 @@ While the bot is archived, whoever writes to it, starts it, gives it a card, add
 
 The bots that it leads answer to the user meanwhile. `bot.lead` doesn't change, and the server gives no lead while that bot is archived, so it is their lead again when it comes back. If the user chose another one, that choice stays.
 
+It isn't in the lists that the commands give to a bot, in the members of a room, in the chart, or where the page offers bots to choose. It stays a member of its rooms in the database. Its old messages, cards and tokens still show it, and the search finds it.
+
 ### Model of a bot
 
 The user chooses the model and the effort of one bot, and the server closes its Claude Code and opens it again in the same conversation with `--model` and `--effort`. Nothing is typed in the terminal, because `/model` changes the default model of the whole computer. No settings file is written. The two options go after the command of the configuration, and with Claude Code 2.1.358 the last one wins. After a choice, every opening of the bot has both, because Claude Code doesn't always keep the model of a conversation and never keeps the effort. Without a choice, the app adds nothing.

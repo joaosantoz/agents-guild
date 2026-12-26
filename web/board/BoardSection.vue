@@ -13,6 +13,7 @@ import { type RemovedText, removedTexts } from "./removed-texts.ts";
 import EpicsDialog from "./EpicsDialog.vue";
 import { createBoardModel, type NewCardTexts } from "./model.ts";
 import NewCardDialog from "./NewCardDialog.vue";
+import { notArchivedOf } from "../team/archived.ts";
 import { boardRequests } from "./requests.ts";
 import { unlessRefused } from "../refused.ts";
 
@@ -107,6 +108,6 @@ watch(() => wanted, (next) => next && void find(next), { immediate: true, flush:
       <div v-for="column in 4" :key="column"><span></span><span></span></div>
     </div>
     <EpicsDialog v-if="isListingEpics && project !== null" :key="project" :project="project" :requests="requests" :epics="epics" :refresh="model.refresh" @show="columns?.showEpic($event)" @close="isListingEpics = false" />
-    <NewCardDialog v-if="isCreating && known" :team="known.id" :model="model" :bots="bots" :epics="epics" @close="isCreating = false" />
+    <NewCardDialog v-if="isCreating && known" :team="known.id" :model="model" :bots="notArchivedOf(bots)" :epics="epics" @close="isCreating = false" />
   </section>
 </template>
