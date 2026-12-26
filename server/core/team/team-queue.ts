@@ -2,6 +2,7 @@ import { labels } from "../agents/view.ts";
 import { formatAddress } from "../ports/address.ts";
 import { type AgentLimit, type AtLimit, type Delivery, type Held, type Line, type Listed, type Paused, type QueueStore, reasonTexts, type SavedChange, type SavedLimit, type UserMessage } from "../ports/deliveries.ts";
 import type { SentReminder } from "../ports/own-reminders.ts";
+import type { CardMessage } from "../ports/works.ts";
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Session, Terminal } from "../ports/terminals.ts";
 import { afterEvent, type DeliveryEvent, isWaitingToTryAgain } from "./delivery.ts";
@@ -10,7 +11,8 @@ import type { KeyHours } from "./key-hours.ts";
 import { mostFailuresInRow } from "./obstacles.ts";
 import { failedTurnsInRow, type WaitReason, whyEachWaits } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
-import { sightNow, type SightOptions } from "./seen.ts";
+import { sightNow, type SightOptions, terminalOf } from "./seen.ts";
+import { boxReadingOf, withoutStop } from "./stopped-box.ts";
 import type { ShownImage } from "../ports/images.ts";
 import type { ImageRules } from "./images-text.ts";
 import { hourOf } from "./usage-limits.ts";
@@ -62,6 +64,7 @@ export type OpenDelivery = {
   readonly limit?: LimitOfDelivery;
   readonly card?: number;
   readonly reminder?: SentReminder;
+  readonly ofCard?: CardMessage;
 };
 
 export type HeldBox = { readonly because: Held; readonly address: string; readonly createdAtMilliseconds: number; readonly seen: string };
@@ -138,7 +141,7 @@ function limitOf(delivery: Delivery, { limit: ofAgent }: Line, waitsBecause: Wai
 }
 
 function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Delivery) => WaitReason | null, isWorking: boolean, now: number): OpenDelivery {
-  const { delivery, message, roomName, text, images, createdAtMilliseconds, cardOfOpenRun, reminder } = listed;
+  const { delivery, message, roomName, text, images, createdAtMilliseconds, cardOfOpenRun, reminder, ofCard } = listed;
   const { id, state, reason, retries } = delivery;
   const waitsBecause = whyWaits(delivery);
   const limit = limitOf(delivery, line, waitsBecause, isWorking, now);
@@ -155,6 +158,7 @@ function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Deliver
     ...(limit && { limit }),
     ...(canCancel && cardOfOpenRun !== null && { card: cardOfOpenRun }),
     ...(reminder && { reminder }),
+    ...(ofCard && { ofCard }),
   };
 }
 
@@ -199,7 +203,18 @@ export function createTeamQueue({ sight, sessions, keyHours, queue, delivering, 
     release(address, createdAtMilliseconds);
   }
 
-  const reasonsIn = (bot: SessionBot, line: Line, seen = sightNow(sight, bot, terminals())) => whyEachWaits(line, seen, now());
+  // After a Stop, the queue reads the box by itself. Until it finds something, the message only waits.
+  function isReadingBox(bot: SessionBot, line: Line, seen: ReturnType<typeof sightNow>): boolean {
+    const agent = sight.programs.get(bot.agent)?.agent;
+    const terminal = terminalOf(bot, terminals());
+    const reading = agent && terminal ? boxReadingOf(agent, line, seen, now()) : null;
+    return reading === "afterTurn" || (reading === "now" && terminal !== null && delivering.isLooking(bot.id, terminal));
+  }
+
+  function reasonsIn(bot: SessionBot, line: Line, seen = sightNow(sight, bot, terminals()), isReading = isReadingBox(bot, line, seen)): (delivery: Delivery) => WaitReason | null {
+    const shown = isReading ? withoutStop(line, seen) : { line, seen };
+    return whyEachWaits(shown.line, shown.seen, now());
+  }
 
   // A limit stopped a turn that the bot began by itself, so no message has it. After the hour, the message to go on tells it.
   function laterLimitIn(later: readonly AtLimit[], id: number, line: Line, isWorking: boolean): LimitOfDelivery | null {
@@ -214,10 +229,11 @@ export function createTeamQueue({ sight, sessions, keyHours, queue, delivering, 
     if (!bot) return [];
     const line = queue.line(id, now());
     const seen = sightNow(sight, bot, terminals());
-    const whyWaits = reasonsIn(bot, line, seen);
+    const isReading = isReadingBox(bot, line, seen);
+    const whyWaits = reasonsIn(bot, line, seen, isReading);
     const deliveries = queue.listed(id, mostListed).map((listed) => openDeliveryOf(listed, line, whyWaits, seen.status === "working", now()));
     const laterLimit = laterLimitIn(later, id, line, seen.status === "working");
-    return [{ bot: id, waiting: line.waiting.length, deliveries, box: boxOf(bot, line), stoppedByFailures: stopOf(line), ...(laterLimit && { laterLimit }) }];
+    return [{ bot: id, waiting: line.waiting.length, deliveries, box: isReading ? null : boxOf(bot, line), stoppedByFailures: stopOf(line), ...(laterLimit && { laterLimit }) }];
   }
 
   function limitsIn(bots: readonly BotQueue[]): readonly LimitOfAgent[] {

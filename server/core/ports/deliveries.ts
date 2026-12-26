@@ -1,5 +1,6 @@
 import type { EarlyOutcome, EarlyTry } from "./early-tries.ts";
 import type { SentReminder } from "./own-reminders.ts";
+import type { CardMessage } from "./works.ts";
 import type { EndedRun } from "./bot-starts.ts";
 import type { Work } from "./background.ts";
 import type { UsageLimit } from "./conversations.ts";
@@ -229,6 +230,7 @@ export type Sent = {
   readonly state: DeliveryState;
   readonly parts: string | null;
   readonly reminder?: SentReminder;
+  readonly ofCard?: CardMessage;
   // When the user cancelled the wait for a limit.
   readonly waitCancelledAtMilliseconds?: number;
 };
@@ -260,6 +262,7 @@ export type Listed = {
   readonly createdAtMilliseconds: number;
   readonly cardOfOpenRun: number | null;
   readonly reminder?: SentReminder;
+  readonly ofCard?: CardMessage;
 };
 
 export type Paused = { readonly sinceMilliseconds: number; readonly because: "user" | "firstStart"; readonly willGoOut: number };

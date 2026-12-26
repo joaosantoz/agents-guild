@@ -276,7 +276,7 @@ test("one message at a time enters, in the order of the user, before the ones of
   assert.equal(team().queue.line(1, 21).waiting.find(({ early }) => early), undefined);
 });
 
-test("no message enters with the team paused, a held session, a turn that waits for its next try, or an image", async (context) => {
+test("no message enters with the team paused, a held session, a turn that waits for its next try, another agent, or an image", async (context) => {
   const line = async (sql: string) => {
     const { fromUser, send, path, tries } = await world(context);
     fromUser("second");
@@ -288,6 +288,7 @@ test("no message enters with the team paused, a held session, a turn that waits 
   await line("update delivery set next_ms = 9 where id = 1");
   await line("update delivery set next_ms = 11 where id = 2");
   await line("update bot set is_on = 0 where id = 1");
+  await line("update bot set agent = 'codex' where id = 1");
   await line("pragma foreign_keys = off; insert into message_image (message, position, image) values (2, 1, 'a')");
 });
 

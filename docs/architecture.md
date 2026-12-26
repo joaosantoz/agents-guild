@@ -419,6 +419,8 @@ A bot of the team with Claude Code can receive the next message of the user afte
 - The next message to go is one that the user wrote, before or after the Stop. With only messages of bots or of the app in the queue, also the text of a card or a reminder, the bot stays stopped. After the turn of the user, they go as always. The transaction of the send looks at who is next again.
 - Two readings of the screen show the empty box and no menu. The first one is at least 1 second after `idle`, and the second one at least 1 second after it. The state, the turn, the terminal and the keys are the same in both. The second one is the last thing before the send, which goes with `--if idle`.
 
+While the stopped turn ends and the box is read, the page has only a message that waits: `box` is null in the state, and the Inbox has no line. The notice comes with the reading that finds something or fails, and at once when no reading is due. It also comes when the box wasn't settled 5 seconds after the message or after `idle`, whichever is later. A restart counts these 5 seconds again. It then stays until the message goes, also while a later message has the box read again.
+
 In any other case the bot asks, as before, and nothing is erased. A reading that isn't an empty box is not repeated until the terminal changes or another message arrives. A bot that isn't held by a Stop, or has nothing of the user to receive, has no reading.
 
 The release is saved in the transaction that saves `sending`, with its reason in `mark.released_box`. If `hc` then types nothing, the session is held again, and the queue tries again from the first reading after 5 seconds. If the server stops between the two, the message comes back in doubt and isn't sent again.
@@ -707,7 +709,7 @@ sequenceDiagram
 
 ### A message sent during a turn
 
-The queue can keep a message of the user that was sent while the bot worked. Nothing sends one yet.
+The queue can keep a message of the user that was sent while Claude Code worked. Nothing sends one yet.
 
 Its delivery stays `waiting`, so the index of one open delivery for each session doesn't change. The row in `early_try` has its mark, the session with its conversation, and `joined`, the delivery whose turn was open. It is saved before anything is typed. A bot has one open try at most. It takes the oldest message of the user that waits, without images, and never enters the turn of a room.
 
@@ -1842,6 +1844,8 @@ A run with [a Check](#when-a-check-runs) has states of its own. `core/team/check
 | `doneWithoutCheck` | the user moved the card to Done before the command passed, also when the bot says `done` after that. In another column, that `done` is only `done`. A card with a Check that never ran has it only in its line of the board |
 
 `mayBeOpen` says that the command began and the server doesn't know that everything it opened has ended. The output is only in the open card. The page shows every state in the card and in its line.
+
+A message that the app wrote for a run has `ofCard` in the queue, in the conversation and in the `stopped` and `failed` lines of the Inbox. It has the project, the present number and title of the card, if the card was removed, who started it and which text of the run this is: the card, the text that asks for the result or the failed Check. An answer of the user to a question of the bot is a message as any other, without this field. It comes from `message.run`, never from the words, because a user can write the same text. A run that goes on after [a result that waits](#a-result-that-waits-for-another-card) was started by the app, although the run keeps who started the one before.
 
 The page reads the board again when its mark in the state changes. The mark counts the writes, including a result that is saved or dropped, and has the state, the works and the hour of the reminder of each open run, because a work in the background or a turn in the terminal can end without a write.
 

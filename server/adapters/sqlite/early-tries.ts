@@ -10,7 +10,8 @@ export type EarlyTries = {
   readonly enteredWith: (joined: number) => { readonly delivery: number; readonly isInConversation: boolean } | null;
   // One that nobody knows closes the way in this session. A bot that is turned on again has another one.
   readonly isClosed: (session: number) => boolean;
-  readonly isPlain: (delivery: number) => boolean;
+  // Only Claude Code reads a message during a turn, and only the text of the user goes.
+  readonly canEnter: (delivery: number) => boolean;
   readonly open: (delivery: number, bot: number, early: EarlyTry) => void;
   readonly saveEntered: (early: EarlyTry) => void;
   readonly end: (mark: string, outcome: EarlyOutcome, nowMilliseconds: number) => void;
@@ -51,7 +52,7 @@ export function createEarlyTries(database: DatabaseSync): EarlyTries {
 
     isClosed: (session) => one("select 1 from early_try where session = ? and outcome = 'not known'", session) !== undefined,
 
-    isPlain: (delivery) => one("select 1 from delivery join message on message.id = delivery.message where delivery.id = ? and message.run is null and not exists (select 1 from message_image where message_image.message = message.id)", delivery) !== undefined,
+    canEnter: (delivery) => one("select 1 from delivery join message on message.id = delivery.message join bot on bot.id = delivery.bot where delivery.id = ? and bot.agent = 'claude' and message.run is null and not exists (select 1 from message_image where message_image.message = message.id)", delivery) !== undefined,
 
     open: (delivery, bot, { mark, session, joined, sendingAtMilliseconds }) => {
       write("insert into mark (text, delivery, kind, sending_ms) values (?, ?, 'message', ?)", mark, delivery, sendingAtMilliseconds);

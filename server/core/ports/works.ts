@@ -5,6 +5,18 @@ import type { DeliveryState } from "./deliveries.ts";
 
 export type RunPart = "card" | "answer" | "reminder" | "check";
 
+// What the page shows of a message that the app wrote for a run of a card. The number and the title are the ones of now.
+export type CardMessage = {
+  readonly project: number;
+  readonly number: number;
+  readonly title: string;
+  readonly isRemoved: boolean;
+  // The answer of the user to a question of the bot is a message as any other.
+  readonly part: Exclude<RunPart, "answer">;
+  // The app starts a card again when the ones that it waited for are done.
+  readonly startedBy: { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
+};
+
 export type RunState = "open" | "needs user" | "done" | "not finished" | "waiting" | "failed" | "interrupted" | "cancelled";
 
 export type LastMessage = { readonly delivery: number; readonly part: RunPart; readonly state: DeliveryState; readonly session: number | null; readonly sentAtMilliseconds: number; readonly endedAtMilliseconds: number };

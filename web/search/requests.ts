@@ -1,5 +1,5 @@
 import type { ErrorAnswer } from "../../contract/requests.ts";
-import type { SavedMessageAnswer, SearchAnswer } from "../../contract/search.ts";
+import type { SavedMessageAnswer, SearchAnswer, SearchChoice } from "../../contract/search.ts";
 import type { Ask } from "../connection.ts";
 
 export type Sent<Answer> = { readonly kind: "done"; readonly answer: Answer } | { readonly kind: "refused"; readonly message: string };
@@ -18,7 +18,7 @@ export function searchRequests(ask: Ask) {
   }
 
   return {
-    find: (project: number, text: string) => request<SearchAnswer>(`${project}?${new URLSearchParams({ text })}`),
+    find: (project: number, text: string, only: SearchChoice | null) => request<SearchAnswer>(`${project}?${new URLSearchParams({ text, ...(only && { only }) })}`),
     message: (project: number, bot: number, message: number) => request<SavedMessageAnswer>(`${project}/messages/${message}?bot=${bot}`),
   };
 }
