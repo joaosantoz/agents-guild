@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import type { CommandNote, NoteAuthor } from "../../contract/notes.ts";
 import type { BotView } from "../../contract/team.ts";
+import CameBack from "../CameBack.vue";
 import type { Ask } from "../connection.ts";
 import BotPicture from "../list/BotPicture.vue";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
@@ -10,7 +11,7 @@ import { createNoteList, unreadList } from "./list.ts";
 import { noteRequests } from "./requests.ts";
 import { decisionText, noteTitle, removalText, savedText } from "./text.ts";
 
-const { project, draft, bots, version, isShown, ask } = defineProps<{ readonly project: number; readonly draft: { text: string; isDecision: boolean }; readonly bots: readonly BotView[]; readonly version: string; readonly isShown: boolean; readonly now: number; readonly ask: Ask }>();
+const { project, draft, bots, version, isShown, ask } = defineProps<{ readonly project: number; readonly draft: { text: string; isDecision: boolean; cameBackAt: number | null }; readonly bots: readonly BotView[]; readonly version: string; readonly isShown: boolean; readonly now: number; readonly ask: Ask }>();
 
 const requests = noteRequests(ask, project);
 const list = shallowRef(unreadList);
@@ -26,6 +27,10 @@ const asked = computed(() => {
   const { kind, note } = question.value;
   return kind === "remove" ? { title: "Remove this note?", warning: removalText, text: note.text, action: "Remove note" } : { title: "Make this note a decision?", warning: decisionText(note), text: note.text, action: "Make it a decision" };
 });
+
+function discard(): void {
+  Object.assign(draft, { text: "", isDecision: false });
+}
 
 async function save(): Promise<void> {
   isSending.value = true;
@@ -84,6 +89,7 @@ watch(() => [version, isShown] as const, () => {
           <button type="submit">Save note</button>
         </div>
       </div>
+      <CameBack v-if="draft.cameBackAt !== null" :at="draft.cameBackAt" :now="now" can-discard @discard="discard" />
     </fieldset>
     <div class="answer">
       <p v-if="refusal" class="problem" role="alert">{{ refusal }}</p>
