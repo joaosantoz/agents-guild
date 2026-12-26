@@ -2,11 +2,12 @@ import { join } from "node:path";
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { isDeepStrictEqual as isDeepEqual } from "node:util";
 import type { ImagesRefusal, LimitsOfAgents } from "../../core/ports/images.ts";
-import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, isTryAskedFor, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent, type SentByBot, type SentStretch, stopTexts } from "../../core/ports/deliveries.ts";
+import { type Author, type Change, type Choice, type Decide, type DecideEarly, type Delivery, deliveryStates, type EarlyStep, type Held, isTryAskedFor, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent, type SentByBot, type SentStretch, stopTexts } from "../../core/ports/deliveries.ts";
 import { runStartTakenBack } from "../../core/ports/runs.ts";
 import type { AppOffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import type { LaterTextStore } from "../../core/ports/later-texts.ts";
+import { createEarlyTries } from "./early-tries.ts";
 import { createLaterLimits } from "./later-limits.ts";
 import { createLaterTextStore, saveLeftWorks } from "./later-texts.ts";
 import { createPullRequestLookStore } from "./pull-request-looks.ts";
@@ -109,6 +110,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   const notes = createNoteStore(database);
   const userCalls = createUserCalls(database, rules.user);
   const usageLimits = createUsageLimits(database);
+  const earlyTries = createEarlyTries(database);
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
   const insert = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
@@ -127,6 +129,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   function deliveryOf(row: Row): Delivery {
     const state = known(deliveryStates, row["state"]);
     if (!state) throw new Error(`The delivery ${String(row["id"])} has a state that isn't known`);
+    const early = state === "waiting" && row["author"] === "user" ? earlyTries.of(Number(row["id"])) : null;
     return {
       id: Number(row["id"]),
       room: numberOrNull(row["room"]),
@@ -140,6 +143,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       retries: { tries: Number(row["tries"]), nextAtMilliseconds: numberOrNull(row["next_ms"]), permanentFailures: Number(row["permanent_failures"]), unknownSinceMilliseconds: numberOrNull(row["unknown_ms"]) },
       limit: savedLimitOf(row),
       ...(row["continues"] !== null && { goesFirst: true }),
+      ...(early && { early }),
     };
   }
 
@@ -219,6 +223,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     }
     if (answer !== null && !hasEntered && (room === null || inRoom?.message)) userCalls.save(botOf(id), answer, { delivery: id }, nowMilliseconds);
     if (holds) write("update session set held = ? where id = ? and ended_ms is null", holds, session);
+    if (before.early) earlyTries.end(before.early.mark, "bot removed", nowMilliseconds);
     if (room !== null) rooms.follow(before, change, room);
     if (notice && room === null) saveNotice(notice, nowMilliseconds);
     if (state !== "waiting" && state !== "sending") endLongWait(id, nowMilliseconds);
@@ -228,7 +233,41 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     const resent = sendsAgain ? sendAgain(id, room) : null;
     if (resent?.kind === "called") laterTexts.moveGoOn(id, resent.delivery);
     if (endedAtMilliseconds !== null) laterTexts.endGoOn(id, nowMilliseconds);
+    followEntered(delivery, nowMilliseconds);
     return { ...change, resent, freed };
+  }
+
+  // It has no answer, notice or card of its own, so nothing else follows this change.
+  function saveEarly({ id, early }: Delivery, { delivery, outcome }: EarlyStep, nowMilliseconds: number): void {
+    if (!early) return;
+    if (delivery.early) return earlyTries.saveEntered(delivery.early);
+    const { state, session, marks, reason, arrivedAtMilliseconds, endedAtMilliseconds, retries } = delivery;
+    const mark = marks.at(-1);
+    saveMarks(delivery);
+    if (!mark) write("update mark set refused_ms = ? where text = ?", nowMilliseconds, early.mark);
+    write(
+      "update delivery set state = ?, session = ?, mark = ?, sending_ms = ?, reason = ?, reason_detail = ?, arrived_ms = ?, ended_ms = ?, next_ms = ? where id = ?",
+      state, session, mark?.text ?? null, mark?.sendingAtMilliseconds ?? null, reason && reasonTexts[reason.kind], reason?.detail ?? null, arrivedAtMilliseconds, endedAtMilliseconds, retries.nextAtMilliseconds, id,
+    );
+    if (outcome) earlyTries.end(early.mark, outcome, nowMilliseconds);
+    if (state !== "waiting") endLongWait(id, nowMilliseconds);
+  }
+
+  function followEntered(joined: Delivery, nowMilliseconds: number): void {
+    const entered = joined.endedAtMilliseconds !== null || joined.state === "sending" ? earlyTries.enteredWith(joined.id) : null;
+    const delivery = entered && deliveriesWhere("delivery.id = ?", entered.delivery)[0];
+    if (!entered || !delivery) return;
+    const step = rules.early.afterJoined(delivery, joined, entered.isInConversation, nowMilliseconds);
+    if (step) saveEarly(delivery, step, nowMilliseconds);
+  }
+
+  function changeEarly(bot: number, decide: DecideEarly, nowMilliseconds: number): EarlyStep | null {
+    const open = earlyTries.openOf(bot);
+    const [delivery] = open ? deliveriesWhere("delivery.id = ?", open.delivery) : [];
+    const [joined] = open ? deliveriesWhere("delivery.id = ?", open.joined) : [];
+    const step = delivery && joined ? decide(delivery, joined, nowMilliseconds) : null;
+    if (delivery && step) saveEarly(delivery, step, nowMilliseconds);
+    return step;
   }
 
   function freedBy(finished: Delivery, nowMilliseconds: number): readonly number[] {
@@ -283,7 +322,10 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   }
 
   function changeAll(where: string, value: number, decide: Decide, nowMilliseconds: number): readonly SavedChange[] {
-    return deliveriesWhere(where, value).flatMap((delivery) => {
+    return deliveriesWhere(where, value).flatMap((found) => {
+      // The change of the turn that it entered can have ended it just before.
+      const delivery = found.early ? deliveriesWhere("delivery.id = ?", found.id)[0] : found;
+      if (!delivery || (found.early && !delivery.early)) return [];
       const change = decide(delivery, nowMilliseconds);
       return change && !((change.sendsAgain || change.triesAgain) && isOfEndedRun(delivery.id)) ? [save(delivery, change, nowMilliseconds)] : [];
     });
@@ -363,7 +405,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       session: session ? { id: Number(session["id"]), held: known(helds, session["held"]) } : null,
       open: openIn(openOf(bot), numberOrNull(session?.["id"])),
       waiting,
-      lastTurns: all("select state, ended_ms from delivery where bot = ? and ended_ms is not null and state <> 'cancelled' order by ended_ms desc, id desc limit 2", bot).map((turn) => ({ hasFailed: turn["state"] === "failed", endedAtMilliseconds: Number(turn["ended_ms"]) })),
+      lastTurns: all("select state, ended_ms from delivery where bot = ? and ended_ms is not null and state <> 'cancelled' and not exists (select 1 from early_try where early_try.delivery = delivery.id and early_try.outcome = 'entered') order by ended_ms desc, id desc limit 2", bot).map((turn) => ({ hasFailed: turn["state"] === "failed", endedAtMilliseconds: Number(turn["ended_ms"]) })),
       wentOnAtMilliseconds: numberOrNull(row?.["went_on_ms"]),
       pairs: new Map(authors.map((author) => [author, pairWith(bot, author, nowMilliseconds)])),
       rooms: roomLines,
@@ -586,7 +628,34 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           return letter;
         }),
 
-      change: (delivery, decide, nowMilliseconds) => inTransaction(database, () => changeAll("delivery.id = ?", delivery, decide, nowMilliseconds)[0] ?? null),
+      change: (delivery, decide, nowMilliseconds, decideEarly) =>
+        inTransaction(database, () => {
+          const isJoined = decideEarly !== undefined && earlyTries.openOf(botOf(delivery))?.joined === delivery;
+          if (isJoined) changeEarly(botOf(delivery), decideEarly, nowMilliseconds);
+          const change = changeAll("delivery.id = ?", delivery, decide, nowMilliseconds)[0] ?? null;
+          // The end of the turn can free the place that a message which began the next one needs.
+          if (isJoined) changeEarly(botOf(delivery), decideEarly, nowMilliseconds);
+          return change;
+        }),
+
+      openEarly: (bot, mark, choose, nowMilliseconds, instructions = null) =>
+        inTransaction(database, () => {
+          if (isChangingModel(bot) || earlyTries.openOf(bot)) return null;
+          const choice = choose(lineOf(bot, nowMilliseconds));
+          const session = choice?.joined.session ?? null;
+          if (!choice || session === null || earlyTries.isClosed(session) || !earlyTries.isPlain(choice.delivery.id)) return null;
+          const { delivery, joined } = choice;
+          earlyTries.open(delivery.id, bot, { mark, session, joined: joined.id, sendingAtMilliseconds: nowMilliseconds, enteredAtMilliseconds: null });
+          write("update delivery set reason = null, reason_detail = null, next_ms = null where id = ?", delivery.id);
+          return letterOf({ ...delivery, session, marks: [{ text: mark, kind: "message", sendingAtMilliseconds: nowMilliseconds, arrivedAtMilliseconds: null }] }, instructions);
+        }),
+
+      changeEarly: (bot, decide, nowMilliseconds) => inTransaction(database, () => changeEarly(bot, decide, nowMilliseconds)),
+
+      isEarlyClosed: (bot) => {
+        const session = one("select id from session where bot = ? and ended_ms is null", bot);
+        return session !== undefined && earlyTries.isClosed(Number(session["id"]));
+      },
 
       busy: () => all("select distinct bot from delivery where ended_ms is null order by bot").map((row) => Number(row["bot"])),
 

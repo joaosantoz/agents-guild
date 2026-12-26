@@ -1,3 +1,4 @@
+import type { EarlyOutcome, EarlyTry } from "./early-tries.ts";
 import type { SentReminder } from "./own-reminders.ts";
 import type { EndedRun } from "./bot-starts.ts";
 import type { Work } from "./background.ts";
@@ -27,6 +28,7 @@ export const reasonTexts = {
   tooLongInDoubt: "The app gave up after 6 hours. It doesn't know if the error was temporary.",
   cancelledByUser: "cancelled by the user",
   cancelledByAuthor: "cancelled by its author",
+  receivedInTurn: "the agent received it in the turn of another message, which ended without an answer",
   startTakenBack: "the bot that started the card lost the permission",
   sentAgain: "sent again by the user",
   gaveUp: "the user gave up",
@@ -103,7 +105,14 @@ export type Delivery = {
   readonly limit: SavedLimit | null;
   // It continues a turn that a crash cut, so what waited goes after it.
   readonly goesFirst?: true;
+  // Only while it waits: it was already sent, into an open turn.
+  readonly early?: EarlyTry;
 };
+
+// Without an outcome, the try stays open.
+export type EarlyStep = { readonly delivery: Delivery; readonly outcome: EarlyOutcome | null };
+
+export type DecideEarly = (delivery: Delivery, joined: Delivery, nowMilliseconds: number) => EarlyStep | null;
 
 export const isWaitingAtLimit = ({ state, limit, retries }: Delivery): boolean => state === "arrived" && limit !== null && retries.nextAtMilliseconds !== null;
 
@@ -205,6 +214,8 @@ export type DeliveryRules = QuoteRules & {
   readonly goOnSpaceMilliseconds: number;
   readonly endsLimit: (finished: Delivery, limit: AgentLimit, nowMilliseconds: number) => boolean;
   readonly limitEnded: Decide;
+  // What the end or the next try of a turn does to the message that entered it.
+  readonly early: { readonly afterJoined: (delivery: Delivery, joined: Delivery, isInConversation: boolean, nowMilliseconds: number) => EarlyStep | null };
 };
 
 export type Sent = {
@@ -281,7 +292,12 @@ export interface QueueStore {
   cancelledInDoubt(bot: number): readonly Delivery[];
   hasWaiting(bot: number): boolean;
   claim(bot: number, choose: (line: Line) => Choice, nowMilliseconds: number, instructions?: string | null): Letter | null;
-  change(delivery: number, decide: Decide, nowMilliseconds: number): SavedChange | null;
+  // With `decideEarly`, the message that was sent into this turn changes in the same transaction, by the same reading.
+  change(delivery: number, decide: Decide, nowMilliseconds: number, decideEarly?: DecideEarly): SavedChange | null;
+  // Saves the try before anything is typed. Null when the message can't go now.
+  openEarly(bot: number, mark: string, choose: (line: Line) => { readonly delivery: Delivery; readonly joined: Delivery } | null, nowMilliseconds: number, instructions?: string | null): Letter | null;
+  changeEarly(bot: number, decide: DecideEarly, nowMilliseconds: number): EarlyStep | null;
+  isEarlyClosed(bot: number): boolean;
   busy(): readonly number[];
   limits(): ReadonlyMap<string, AgentLimit>;
   // `isHeld` says that something else needs the user first: the box of that session, or another delivery that didn't end.

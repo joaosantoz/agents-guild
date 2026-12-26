@@ -705,6 +705,29 @@ sequenceDiagram
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
 
+### A message sent during a turn
+
+The queue can keep a message of the user that was sent while the bot worked. Nothing sends one yet.
+
+Its delivery stays `waiting`, so the index of one open delivery for each session doesn't change. The row in `early_try` has its mark, the session with its conversation, and `joined`, the delivery whose turn was open. It is saved before anything is typed. A bot has one open try at most. It takes the oldest message of the user that waits, without images, and never enters the turn of a room.
+
+While the try is open, the queue sends nothing else to that bot, except the next try of `joined` after an error. Nobody can cancel the message, because the agent may already have it.
+
+| The conversation, read to its end, shows | The message |
+| --- | --- |
+| it entered the turn of `joined` | ends with `joined`, with the same state and reason and no answer |
+| it began the next turn | becomes `arrived` when `joined` has ended, and has its own turn and end |
+| it is still in the line of the agent, and the terminal surely ended | waits in the queue again. Claude Code doesn't read that line when the conversation opens again |
+| it is still in the line of the agent | stays as it is. It becomes `unconfirmed` after 20 seconds with the agent idle |
+| no line with the mark | becomes `unconfirmed` 20 seconds after the end of `joined`, or at once if the terminal ended |
+
+A send that `hc` refuses puts the message back in the queue too. One reading decides the end of `joined` and what happened to the message, and one transaction saves both.
+
+- **After a message without any line, the way is closed for that session.** A new version of Claude Code that writes other lines then costs one message in doubt. A bot that is turned on again has a new session.
+- **The next try of `joined` can go to another conversation.** That agent never saw the message, so it waits again, right behind `joined`.
+- **`joined` can end without its turn**, when the user gives it up or the bot is removed. A message that had entered it is then `interrupted`, with a reason that says that the agent received it.
+- **In a restored copy, an open try is in doubt.** If `joined` is still open in that session, the message is `cancelled` with the reason that it may have been sent, because a session has one open delivery at most.
+
 ### The record of a send without proof
 
 `core/team/send-records.ts` follows each send in memory, and saves it only when the delivery goes from `sending` to `unconfirmed`. The row has the mark, the delivery and `record`, a JSON with these fields. All times are in milliseconds.

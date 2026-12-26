@@ -93,6 +93,7 @@ export type TeamQueue = {
 
 function waysOutOf(delivery: Delivery, line: Line, waitsBecause: WaitReason | null): OpenDelivery["waysOut"] {
   const { state, session } = delivery;
+  if (delivery.early) return [];
   if (state === "waiting") return waitsBecause?.kind === "limit" ? ["tryNow", "cancel"] : ["cancel"];
   if (isWaitingToTryAgain(delivery)) return ["tryNow", "giveUp"];
   if (state !== "unconfirmed") return [];
