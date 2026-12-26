@@ -112,6 +112,9 @@ export function teamOf(page: Page, folder: string, url: string) {
     removeRoom: (room: number) => post(`rooms/${room}/remove`),
     turnOff: (bot: number) => post(`team/bots/${bot}/stop`),
     card: (project: number, title: string, bot: number | null = null) => post(`board/${project}/cards`, { id: randomUUID(), title, details: "", doneWhen: "", priority: null, cardKind: null, bot }),
+    comment: (project: number, card: number, text: string) => post(`board/${project}/cards/${card}/comment`, { id: randomUUID(), text }),
+    writeDetails: (project: number, card: number, details: string) => post(`board/${project}/cards/${card}/edit`, { version: 1, details }),
+    removeCard: (project: number, card: number, version: number) => post(`board/${project}/cards/${card}/remove`, { version }),
     // A card whose Check failed and needs the user. The run is written in the database, because no bot of these tests gives a result.
     failedCheck: async (project: number, bot: number, title: string, output: string): Promise<void> => {
       const { card } = await post(`board/${project}/cards`, { id: randomUUID(), title, details: "", doneWhen: "", priority: null, cardKind: null, bot });
@@ -166,7 +169,7 @@ export function teamOf(page: Page, folder: string, url: string) {
       writeFileSync(`${folder}/home/.claude.json`, JSON.stringify({ oauthAccount: { accountUuid: "made-up" }, cachedUsageUtilization: saved }));
     },
     // A result is given with the command of the team, as the stop of another bot, and "waitsFor" is a file that lets the turn go on.
-    willAnswer: (bot: string, ...answers: readonly (string | { readonly turnsOff: string; readonly reason: string; readonly waitsFor?: string } | { readonly result: "done" | "not-finished" | "needs-user"; readonly text: string; readonly waitsFor?: string })[]) => appendFileSync(`${folder}/answers-${bot}`, answers.map((answer) => `${JSON.stringify(answer)}\n`).join("")),
+    willAnswer: (bot: string, ...answers: readonly (string | { readonly turnsOff: string; readonly reason: string; readonly waitsFor?: string } | { readonly writesTo: string; readonly text: string; readonly waitsFor?: string } | { readonly result: "done" | "not-finished" | "needs-user"; readonly text: string; readonly waitsFor?: string })[]) => appendFileSync(`${folder}/answers-${bot}`, answers.map((answer) => `${JSON.stringify(answer)}\n`).join("")),
     goOn: (file: string) => writeFileSync(`${folder}/${file}`, ""),
     received: (bot: string): readonly string[] => (existsSync(`${folder}/received-${bot}`) ? readFileSync(`${folder}/received-${bot}`, "utf8") : "").split("\n").filter(Boolean).map((line) => JSON.parse(line)),
   };

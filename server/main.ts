@@ -18,6 +18,7 @@ import { createFolders } from "./adapters/files/folders.ts";
 import { createWorktrees } from "./adapters/git/worktrees.ts";
 import { createTerminals } from "./adapters/hc/terminals.ts";
 import { createMacAwake } from "./adapters/macos/awake.ts";
+import { createPeers } from "./adapters/ps/peers.ts";
 import { createProcesses } from "./adapters/ps/processes.ts";
 import { TeamDatabaseError } from "./adapters/sqlite/files.ts";
 import { openTeam, type OpenTeam } from "./adapters/sqlite/team.ts";
@@ -261,7 +262,6 @@ function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner,
   const limitQuestions = followLimitQuestions({ sight, queue: team.queue, sessions: team.sessions, live: sessions, background, terminals, listed: live, isConnected, now: Date.now, after, onChange, onSettled: delivering.look, onError: (bot, error) => writeLog(`The question about a limit of the bot ${bot} wasn't looked at: ${problemOf(error)}`) });
   const permissions = createPermissions({
     readers: permissionReaders,
-    callerOf: createCallers({ sessions: team.sessions, terminals, processes: createProcesses() }),
     sessions: team.sessions,
     terminals,
     listed: live,
@@ -369,8 +369,9 @@ async function start(path: string, development: Development | null): Promise<voi
   const user = configuration.team?.user ?? null;
   let longWaits: LongWaits | null = null;
   let dailyCopy: CopyFollower | null = null;
+  let isGuildClosed = false;
   const readInbox = team && createInboxReader(createInboxLines({ store: team.inbox, waits: team.waits, user: user === null ? null : { name: user, isUserName: userRules(user).isUserName }, isConnected: () => liveAgents.connection() === "connected", agents: () => liveAgents.agents(), hasEnded: (bot) => longWaits?.hasEnded(bot) ?? false, willClose: (bot) => runningTeam?.limitQuestions.willClose(bot) ?? false, now: Date.now }), writeLog);
-  const readTeam = team && runningTeam && restores && createTeamReader(team.id, runningTeam.live, runningTeam.queue, restores, () => dailyCopy?.failed() ?? null, [...programs.keys()], writeLog);
+  const readTeam = team && runningTeam && restores && createTeamReader(team.id, runningTeam.live, runningTeam.queue, restores, () => dailyCopy?.failed() ?? null, () => isGuildClosed, [...programs.keys()], writeLog);
   const board = team && announced(team.board, () => {
     source.changed();
     runningTeam?.checkRuns.look();
@@ -405,9 +406,15 @@ async function start(path: string, development: Development | null): Promise<voi
     (await openCommandSocket({
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
-      command: createTeamCommand({ wait: (milliseconds) => new Promise((resolve) => void after(milliseconds, resolve)), team: teamCommand, store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes, rooms, starts: createBotStarts(board, Date.now, checkRunner.identityOf, teamCommand), usage: createUsageCommand({ usage, store: team.usage, now: Date.now }), worktrees: checkWorktrees, results: createResults({ store: board, team: teamCommand, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { live: runningTeam.live, queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
+      command: createTeamCommand({ wait: (milliseconds) => new Promise((resolve) => void after(milliseconds, resolve)), team: teamCommand, store: team.store, board, notes, rooms, starts: createBotStarts(board, Date.now, checkRunner.identityOf, teamCommand), usage: createUsageCommand({ usage, store: team.usage, now: Date.now }), worktrees: checkWorktrees, results: createResults({ store: board, team: teamCommand, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { live: runningTeam.live, queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
+      peers: createPeers(),
+      callerOf: createCallers({ sessions: team.sessions, terminals }),
       permissions: runningTeam ? runningTeam.permissions : null,
       log: writeLog,
+      onClosed: () => {
+        isGuildClosed = true;
+        source.changed();
+      },
     }).catch((error: unknown) => {
       throw startErrorOf(error);
     }));

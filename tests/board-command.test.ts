@@ -286,7 +286,7 @@ test("the socket refuses what the command can't ask, such as removing or fixing 
   const { folder, log } = await place(context);
   const ask = async (action: unknown) => {
     const sent = request({ socketPath: socketPathOf(folder), path: "/command", method: "POST" });
-    sent.end(JSON.stringify({ process: 2, action }));
+    sent.end(JSON.stringify({ action }));
     const [response] = await once(sent, "response");
     response.resume();
     return response.statusCode;

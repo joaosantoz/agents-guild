@@ -8,21 +8,21 @@
 /* The build settles these colors where they are declared, so a part with its own color-scheme declares them again. */
 :root,
 .terminal {
-  --page: light-dark(#fafafa, #101011);
-  --panel: light-dark(#ffffff, #1b1b1d);
-  --float: light-dark(#ffffff, #1b1b1d);
-  --control: light-dark(#eeeef0, #262629);
-  --hover: light-dark(#e3e3e6, #343438);
-  --on: light-dark(#d7d7db, #404045);
-  --line: light-dark(#e4e4e7, #2b2b2e);
-  --text: light-dark(#151517, #f0f0f1);
-  --quiet: light-dark(#58585e, #a2a2a8);
+  --page: light-dark(#fafafa, #1a1a1c);
+  --panel: light-dark(#ffffff, #252528);
+  --float: light-dark(#ffffff, #252528);
+  --control: light-dark(#eeeef0, #2f2f33);
+  --hover: light-dark(#e3e3e6, #3b3b40);
+  --on: light-dark(#d7d7db, #48484e);
+  --line: light-dark(#e4e4e7, #343438);
+  --text: light-dark(#151517, #d6d6da);
+  --quiet: light-dark(#58585e, #b0b0b6);
   --shadow: light-dark(#00000024, #00000080);
   --behind: light-dark(#00000052, #000000a6);
-  --side: light-dark(#f0f0f1, #0a0a0b);
-  --inside: light-dark(#ffffff, #1b1b1d);
-  --bubble: light-dark(#eeeef0, #1b1b1d);
-  --chosen: light-dark(#e3e3e6, #262629);
+  --side: light-dark(#f0f0f1, #141416);
+  --inside: light-dark(#ffffff, #252528);
+  --bubble: light-dark(#eeeef0, #252528);
+  --chosen: light-dark(#e3e3e6, #2f2f33);
   --on-bot: #121214;
   --shine: #ffffff;
   --edge: light-dark(#0000001a, #ffffff1a);
@@ -136,6 +136,19 @@ select {
   padding-right: 8px;
 }
 
+/* The gray of the browser is hard to read on the dark page. */
+@media (prefers-color-scheme: dark) {
+  ::placeholder {
+    color: var(--quiet);
+    opacity: 1;
+  }
+}
+
+.terminal ::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+
 @media (prefers-contrast: more) {
   input,
   select,
@@ -159,6 +172,16 @@ input[type="checkbox"] {
 :disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :disabled {
+    opacity: 0.65;
+  }
+}
+
+:where(.terminal) :disabled {
+  opacity: 0.65;
 }
 
 fieldset {
@@ -241,7 +264,7 @@ h3 {
   overflow-wrap: anywhere;
 }
 
-.notice button:where(:not(.link, .mention)) {
+.notice button:where(:not(.link)) {
   background: var(--on);
 }
 
@@ -677,9 +700,9 @@ dialog .actions {
 button.small,
 button.open,
 button.toggle,
-.state button:where(:not(.link, .mention)),
-.queue button:where(:not(.link, .mention)),
-.note button:where(:not(.link, .mention)),
+.state button:where(:not(.link)),
+.queue button:where(:not(.link)),
+.note button:where(:not(.link)),
 .layouts button,
 .terminal button {
   flex: none;
@@ -828,14 +851,118 @@ button[aria-pressed="true"] {
 }
 
 .mention {
-  min-height: 0;
-  padding: 0 6px;
-  border-radius: 6px;
-  font-size: inherit;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: var(--quiet);
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
-.mentions .mention {
-  margin-left: 6px;
+.mention:focus-visible {
+  border-radius: 3px;
+  outline-color: currentColor;
+  text-decoration-color: currentColor;
+}
+
+@media (hover: hover) {
+  .mention:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .mention {
+    text-decoration-color: currentColor;
+  }
+}
+
+.cardBox {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  margin: 0;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--float);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 32px -8px var(--shadow);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.cardBox .place {
+  margin-top: 2px;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.namedCards {
+  margin-top: 14px;
+}
+
+.namedCards ul {
+  margin: 4px -10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.namedCards li button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-weight: 400;
+  line-height: 20px;
+  text-align: left;
+}
+
+.namedCards li button:where(:not(:hover, :active)) {
+  background: none;
+}
+
+@media (hover: hover) {
+  .namedCards li button:hover {
+    background: var(--control);
+  }
+}
+
+.namedCards .key,
+.namedCards .place {
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.namedCards .name {
+  overflow-wrap: anywhere;
+}
+
+.namedCards .link {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+@media (max-width: 560px) {
+  .namedCards li button {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .namedCards .place {
+    text-align: right;
+  }
+
+  .namedCards .name {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
 }
 
 .sum {
@@ -1479,13 +1606,6 @@ dialog.opened {
 .formatted .more:hover,
 .codeBlock .copy:hover {
   background: var(--on);
-}
-.formatted .mention {
-  display: inline;
-  background: var(--chosen);
-  text-align: left;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
 }
 .codeBlock {
   display: grid;
@@ -2758,6 +2878,12 @@ button.seek {
   opacity: 0.55;
 }
 
+@media (prefers-color-scheme: dark) {
+  .isLost .rows {
+    opacity: 0.8;
+  }
+}
+
 button.heading {
   display: flex;
   gap: 6px;
@@ -3676,7 +3802,7 @@ button.cap {
 }
 
 .said.user .mention {
-  color: var(--text);
+  text-decoration-color: currentColor;
 }
 
 .said.user > .state {
@@ -4512,6 +4638,12 @@ button.cap {
   opacity: 0.6;
 }
 
+@media (prefers-color-scheme: dark) {
+  .olds.isLocked li > button:disabled:not(:has(.now)) {
+    opacity: 0.8;
+  }
+}
+
 @media (hover: hover) {
   .olds li > button:enabled:hover {
     background: var(--hover);
@@ -4712,6 +4844,12 @@ button.cap {
   opacity: 0.55;
 }
 
+@media (prefers-color-scheme: dark) {
+  .isLost :is(.stand, .roomQueue) {
+    opacity: 0.8;
+  }
+}
+
 .letterState {
   display: flex;
   flex-wrap: wrap;
@@ -4900,6 +5038,12 @@ button.cap {
 
 .lookChoice > fieldset:disabled {
   opacity: 0.45;
+}
+
+@media (prefers-color-scheme: dark) {
+  .lookChoice > fieldset:disabled {
+    opacity: 0.65;
+  }
 }
 
 .lookChoice legend {
@@ -5168,6 +5312,12 @@ button.cap {
 .modelButton[aria-disabled="true"] {
   cursor: default;
   opacity: 0.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  .modelButton[aria-disabled="true"] {
+    opacity: 0.65;
+  }
 }
 
 .categoryRow .menu {

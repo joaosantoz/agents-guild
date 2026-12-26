@@ -30,7 +30,6 @@ export type CommandAction =
   | UsageAction;
 
 export type CommandRequest = {
-  readonly process: number;
   readonly action: CommandAction;
 };
 

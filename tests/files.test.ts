@@ -15,6 +15,7 @@ import { openCommandSocket } from "../server/http/command.ts";
 import { fileRoute } from "../server/http/files.ts";
 import { startServer } from "../server/http/server.ts";
 import { exif, gif, jpeg, png, webp } from "./pictures.ts";
+import { nobody } from "./command-team.ts";
 import { temporaryFolder } from "./team-folders.ts";
 
 const token = "made-up";
@@ -336,7 +337,7 @@ test("only the page of the user can ask, and the log has no path", async (contex
 
 test("the socket of the bots has no way to ask for a file", async (context) => {
   const root = temporaryFolder(context);
-  const socket = await openCommandSocket({ folder: root, client: "/none", command: () => assert.fail("a command arrived"), log: () => undefined });
+  const socket = await openCommandSocket({ folder: root, client: "/none", ...nobody, command: () => assert.fail("a command arrived"), log: () => undefined });
   context.after(socket.close);
   const statusOf = (method: string, path: string, body?: object) => {
     const { promise, resolve, reject } = Promise.withResolvers<number | undefined>();
@@ -347,5 +348,5 @@ test("the socket of the bots has no way to ask for a file", async (context) => {
     return promise;
   };
   assert.equal(await statusOf("GET", "/api/team/bots/1/file?path=a.txt"), 404);
-  for (const kind of ["file", "open", "read"]) assert.equal(await statusOf("POST", "/command", { process: process.pid, action: { kind, bot: 1, path: "a.txt" } }), 400, kind);
+  for (const kind of ["file", "open", "read"]) assert.equal(await statusOf("POST", "/command", { action: { kind, bot: 1, path: "a.txt" } }), 400, kind);
 });

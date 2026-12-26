@@ -1,14 +1,11 @@
 import type { BoardStore } from "../ports/board.ts";
 import type { NoteStore } from "../ports/notes.ts";
-import type { Processes } from "../ports/processes.ts";
 import type { RoomStore } from "../ports/rooms.ts";
-import type { SessionStore } from "../ports/sessions.ts";
 import type { BotMessage, Store } from "../ports/store.ts";
-import type { Terminals } from "../ports/terminals.ts";
 import { type BotStarts } from "./bot-starts.ts";
 import { type BoardAction, type BoardAnswer, createBoardCommand } from "./board-command.ts";
 import { createBoard } from "./board.ts";
-import { createCallers } from "./callers.ts";
+import type { Caller } from "./callers.ts";
 import type { CheckWorktrees } from "./check-worktrees.ts";
 import { createResultCommand, type ResultAction, type ResultAnswer } from "./result-command.ts";
 import type { createResults } from "./run-results.ts";
@@ -47,9 +44,6 @@ export type Answer =
 
 export type CommandParts = {
   readonly store: Pick<Store, "botsBeside" | "saveMessage" | "messagesOf" | "cancelMessage">;
-  readonly sessions: Pick<SessionStore, "bots" | "bot">;
-  readonly terminals: Pick<Terminals, "read">;
-  readonly processes: Pick<Processes, "parents">;
   readonly board: BoardStore;
   readonly notes: NoteStore;
   readonly results: Pick<ReturnType<typeof createResults>, "give">;
@@ -66,14 +60,14 @@ export type CommandParts = {
   readonly queue?: Pick<TeamQueue, "whyWaits"> & { readonly changed: () => void };
 };
 
-export type TeamCommand = (process: number, action: Action) => Promise<Answer>;
+export type TeamCommand = (caller: Promise<Caller | null>, action: Action) => Promise<Answer>;
 
 const listed = 20;
 const refused = (reason: string): Answer => ({ kind: "refused", reason });
 const notABot = refused("This command works only in the terminal of a bot of this team that is on.");
 const unknownCaller = refused("The server couldn't find out which bot is calling. Nothing was saved. Try again.");
 
-export function createTeamCommand({ store, sessions, terminals, processes, board, notes, rooms, results, starts, usage, team, worktrees, now, live, queue, wait }: CommandParts): TeamCommand {
+export function createTeamCommand({ store, board, notes, rooms, results, starts, usage, team, worktrees, now, live, queue, wait }: CommandParts): TeamCommand {
   const onBoard = createBoardCommand(board, createBoard(board, now));
   const onResult = createResultCommand(board, results, worktrees);
   const onStart = createStartCommand(board, starts, team);
@@ -81,8 +75,6 @@ export function createTeamCommand({ store, sessions, terminals, processes, board
   const onStop = live ? createStopCommand({ store, live }) : null;
   const onNotes = createNoteCommand(notes, now, team);
   const inRooms = createRoomCommand(rooms, now, team);
-
-  const callerOf = createCallers({ sessions, terminals, processes });
 
   function withReasons(message: number, deliveries: BotMessage["deliveries"]): BotMessage["deliveries"] {
     const reasons = deliveries.some(({ state }) => state === "waiting") ? queue?.whyWaits(message) : undefined;
@@ -142,8 +134,8 @@ export function createTeamCommand({ store, sessions, terminals, processes, board
     return action.kind === "message" ? send(session, action.to, action.text) : (onBoard(session, action) ?? notABot);
   }
 
-  return async (process, action) => {
-    const caller = await callerOf(process).then(
+  return async (calling, action) => {
+    const caller = await calling.then(
       (found) => ({ session: found?.session ?? null }),
       () => null,
     );

@@ -52,7 +52,7 @@ const screens: Readonly<Record<string, (page: Page, team: Team) => Promise<void>
   },
   Rooms: async (at) => {
     await openRow(at, "plans");
-    await expect(messagesOf(at, "plans")).toContainText("WEB-1 · Paint the button · Backlog");
+    await expect(messagesOf(at, "plans").getByRole("button", { name: "WEB-1", exact: true })).toBeVisible();
   },
   "Board with an open card": async (at) => {
     await pressPage("Board")(at);

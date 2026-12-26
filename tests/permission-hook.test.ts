@@ -10,6 +10,7 @@ import { permissionPath } from "../contract/permission.ts";
 import type { Decision } from "../server/core/ports/permissions.ts";
 import type { Permissions } from "../server/core/team/permissions.ts";
 import { permissionHookOf } from "../server/core/team/command-file.ts";
+import { createPeers } from "../server/adapters/ps/peers.ts";
 import { openCommandSocket, socketPathOf } from "../server/http/command.ts";
 import { permissionRoutes } from "../server/http/permissions.ts";
 import { parametersOf } from "../server/http/routes.ts";
@@ -17,18 +18,21 @@ import { client, start } from "./command-team.ts";
 import { until } from "./sessions.ts";
 import { temporaryFolder } from "./team-folders.ts";
 
-type Held = { readonly process: number; readonly input: string | null; readonly reply: (decision: Decision | null) => void; hasEnded: boolean };
+type Held = { process: number; readonly input: string | null; readonly reply: (decision: Decision | null) => void; hasEnded: boolean };
 
 async function socketIn(context: TestContext, isOn = true) {
   const folder = temporaryFolder(context);
   const held: Held[] = [];
   const log: string[] = [];
-  const ask: Permissions["ask"] = (process, input, reply) => {
-    const one: Held = { process, input, reply, hasEnded: false };
-    held.push(one);
+  const ask: Permissions["ask"] = (caller, input, reply) => {
+    const one: Held = { process: 0, input, reply, hasEnded: false };
+    void caller.then((found) => {
+      one.process = found?.session ?? 0;
+      held.push(one);
+    });
     return () => void (one.hasEnded = true);
   };
-  const socket = await openCommandSocket({ folder, client, command: () => assert.fail("not a command"), permissions: isOn ? { ask } : null, log: (line) => void log.push(line) });
+  const socket = await openCommandSocket({ folder, client, peers: createPeers(), callerOf: async ([session = 0]) => ({ bot: 1, session, isDirect: true }), command: () => assert.fail("not a command"), permissions: isOn ? { ask } : null, log: (line) => void log.push(line) });
   context.after(() => socket.close().catch(() => undefined));
   const waits = async (count = 1) => {
     await until(() => held.length === count);
@@ -116,8 +120,8 @@ test("the socket of the team only receives a request: it doesn't list, read or a
     return response.statusCode;
   };
   assert.equal(await send("GET", permissionPath, {}), 404);
-  for (const body of [{ process: 1 }, { process: 0, input: "x" }, { process: 1, input: 1 }, { process: 1, request: randomUUID(), decision: "allow" }]) assert.equal(await send("POST", permissionPath, body), 400);
-  for (const kind of ["permission", "allow", "answerPermission"]) assert.equal(await send("POST", commandPath, { process: 1, action: { kind, request: randomUUID(), decision: "allow" } }), 400);
+  for (const body of [{}, { input: 1 }, { request: randomUUID(), decision: "allow" }, { process: 1, input: "x" }]) assert.equal(await send("POST", permissionPath, body), 400);
+  for (const kind of ["permission", "allow", "answerPermission"]) assert.equal(await send("POST", commandPath, { action: { kind, request: randomUUID(), decision: "allow" } }), 400);
   assert.equal(held.length, 0);
 });
 

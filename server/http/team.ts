@@ -259,11 +259,11 @@ function categoryRoutes(team: LiveTeam): readonly Route[] {
   ];
 }
 
-export function createTeamReader(id: string, team: LiveTeam, queue: Pick<TeamQueue, "view">, restores: Pick<TeamRestores, "list">, failedCopy: () => FailedCopy | null, agents: readonly string[], log: (text: string) => void): () => TeamState {
+export function createTeamReader(id: string, team: LiveTeam, queue: Pick<TeamQueue, "view">, restores: Pick<TeamRestores, "list">, failedCopy: () => FailedCopy | null, isGuildClosed: () => boolean, agents: readonly string[], log: (text: string) => void): () => TeamState {
   let isFailing = false;
   return () => {
     try {
-      const state: TeamState = { kind: "ready", id, projects: team.projects(), categories: team.categories(), agents, bots: team.bots().map((bot) => ({ ...bot, look: shownLook(bot.look) })), leftOver: team.leftOver(), queue: queue.view(), restores: restores.list(), failedCopy: failedCopy() };
+      const state: TeamState = { kind: "ready", id, projects: team.projects(), categories: team.categories(), agents, bots: team.bots().map((bot) => ({ ...bot, look: shownLook(bot.look) })), leftOver: team.leftOver(), queue: queue.view(), restores: restores.list(), failedCopy: failedCopy(), isGuildClosed: isGuildClosed() };
       isFailing = false;
       return state;
     } catch (error) {

@@ -118,6 +118,8 @@ export type TeamView = {
   readonly queue: QueueView;
   readonly restores: readonly RestoreView[];
   readonly failedCopy: FailedCopy | null;
+  // The app can't confirm which bot calls the command, so it takes no command.
+  readonly isGuildClosed: boolean;
 };
 
 export type TeamState = TeamView | { readonly kind: "unavailable" } | null;

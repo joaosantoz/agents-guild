@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createProcesses } from "../server/adapters/ps/processes.ts";
+import { createPeers } from "../server/adapters/ps/peers.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import { formatAddress } from "../server/core/ports/address.ts";
 import type { BoardStore } from "../server/core/ports/board.ts";
 import type { RoomStore } from "../server/core/ports/rooms.ts";
 import type { Store } from "../server/core/ports/store.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
+import { createCallers } from "../server/core/team/callers.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
 import { openCommandSocket } from "../server/http/command.ts";
 import { noUsage, noWorktrees, resultsOf, startsOf } from "./command-team.ts";
@@ -41,7 +42,9 @@ const read = async (address: Terminal["session"]["address"]) => JSON.parse(readF
 await openCommandSocket({
   folder,
   client: fileURLToPath(new URL("../server/command/team.ts", import.meta.url)),
-  command: createTeamCommand({ team: "/t/bin/guild", store: { ...store, saveMessage }, sessions, terminals: { read }, processes: createProcesses(), board: { ...board, create }, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms: { ...rooms, writeAsBot }, now: Date.now }),
+  peers: createPeers(),
+  callerOf: createCallers({ sessions, terminals: { read } }),
+  command: createTeamCommand({ team: "/t/bin/guild", store: { ...store, saveMessage }, board: { ...board, create }, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms: { ...rooms, writeAsBot }, now: Date.now }),
   log: () => undefined,
 });
 process.stdin.on("end", () => process.exit()).resume();

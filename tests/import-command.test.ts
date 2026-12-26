@@ -8,6 +8,7 @@ import { countsOf } from "../server/adapters/sqlite/rows.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import { stateOfCheck } from "../server/core/team/card-checks.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
+import { receivedIn } from "../server/core/team/received.ts";
 import { at, card, madeUpTeam } from "./made-up-team.ts";
 import { root, run } from "./running.ts";
 import { fakeSession, until } from "./sessions.ts";
@@ -88,6 +89,8 @@ test("a team enters after the answer, and the database has what the file says", 
   assert.deepEqual(rows("select text, author, author_bot, is_decision, removed_by from note order by id"), [["Water in the morning", "user", null, 1, null], ["Old note", "bot", 1, 0, "user"]]);
   const team = await openTeam({ folder: place.team, now: Date.now, rules: deliveryRules });
   const check = team.board.check({ project: 1, number: 1 });
+  const authorsFor = (bot: number) => receivedIn('<hc from="t1 maple" message="1">Hello</hc>', (marks) => team.queue.sentWith(bot, marks)).map(({ sent }) => sent?.author);
+  assert.deepEqual([authorsFor(1), authorsFor(2)], [[{ kind: "user" }], [undefined]]);
   await team.close();
   assert.ok(check);
   assert.deepEqual([check.command, check.folder, stateOfCheck(check, check.folderIdentity)], ["npm test", "/bots/maple", "notConfirmed"]);
