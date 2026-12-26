@@ -191,7 +191,9 @@ With two or more projects, each one has a heading in the list, which you can fol
 
 `Board`, `Notes` and `Usage` show one project at a time, the one of the open conversation. To see another one, press the name of the project above the page. New bots and rooms are created in that same project.
 
-A reload opens the last conversation that you opened in this browser. Two tabs can have different conversations open.
+Back and Forward of the browser go through the places that you opened: a conversation, a room, a thread, `Inbox`, `Other terminals`, `Board`, `Notes` and `Usage`. With a card or a form open, Back closes it and stays where you are. A profile, a terminal and the search are not places.
+
+A reload opens the same place, and each tab has its own. A new tab opens the last conversation that you opened in this browser.
 
 ### Categories of bots
 
