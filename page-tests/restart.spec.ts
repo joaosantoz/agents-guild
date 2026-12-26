@@ -1,0 +1,149 @@
+import { rmSync } from "node:fs";
+import type { Page } from "@playwright/test";
+import { expect, makeFolder, openRow, startServer, teamOf, test as base, type Team } from "./team.ts";
+
+type Restarting = { readonly team: Team; readonly restart: () => Promise<Team> };
+
+// The same folder and the same port, with another token, as in an update of the app.
+const test = base.extend<{ readonly own: Restarting }>({
+  own: async ({ page }, use) => {
+    const folder = makeFolder();
+    let server = await startServer(folder);
+    const restart = async () => {
+      await server.stop();
+      const port = Number(new URL(server.url).port);
+      server = await startServer(folder, async () => port);
+      return teamOf(page, folder, server.url);
+    };
+    await use({ team: teamOf(page, folder, server.url), restart });
+    await server.stop();
+    rmSync(folder, { recursive: true, force: true });
+  },
+});
+
+const openCard = async (page: Page) => {
+  const board = page.getByRole("region", { name: "Board" });
+  await page.getByRole("navigation", { name: "Conversations" }).waitFor();
+  if (!(await board.isVisible())) await page.getByRole("button", { name: "Board", exact: true }).click();
+  await board.locator("[data-card='1']").click();
+};
+const card = (page: Page) => page.getByRole("dialog", { name: "Card ORC-1" });
+
+test("the text of a card and its comment come back after a restart", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  await own.team.card(project, "Paint the door");
+  await own.team.open();
+  await openCard(page);
+  await card(page).getByLabel("Details").fill("In two coats");
+  await card(page).getByLabel("Comment", { exact: true }).fill("Which blue?");
+  await page.waitForTimeout(1000);
+  const next = await own.restart();
+  await expect(page.getByText(/isn't valid|server restarted/)).toBeVisible();
+  await next.open();
+  await openCard(page);
+  await expect.soft(card(page).getByLabel("Details")).toHaveValue("In two coats");
+  await expect.soft(card(page).getByLabel("Comment", { exact: true })).toHaveValue("Which blue?");
+});
+
+test("a note that wasn't saved comes back after a restart", async ({ page, own }) => {
+  await own.team.project("Orchard", "ORC");
+  await own.team.open();
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.getByLabel("New note").fill("The blue is number 12");
+  await page.waitForTimeout(1000);
+  await (await own.restart()).open();
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await expect(page.getByLabel("New note")).toHaveValue("The blue is number 12");
+});
+
+test("a text whose card changed is shown beside the present one, and a removed card leaves its text on the board", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  await own.team.card(project, "Paint the door");
+  await own.team.open();
+  await openCard(page);
+  await card(page).getByLabel("Details").fill("In two coats");
+  await page.waitForTimeout(1000);
+  const next = await own.restart();
+  await next.writeDetails(project, 1, "In three coats");
+  await next.open();
+  await openCard(page);
+  await expect(card(page).getByLabel("Details")).toHaveValue("In two coats");
+  await expect(card(page)).toContainText("Details changed after you began to write. Now on the card:");
+  await expect(card(page)).toContainText("In three coats");
+  await page.keyboard.press("Escape");
+  await next.removeCard(project, 1, 2);
+  const left = page.getByRole("group", { name: "ORC-1 was removed, and this text of yours wasn't saved:" });
+  await expect(left).toContainText("In two coats");
+  await page.getByRole("button", { name: "New card" }).click({ trial: true });
+  const buttons = await page.getByRole("button", { name: "New card" }).boundingBox();
+  expect((await left.boundingBox())?.y).toBeGreaterThanOrEqual((buttons?.y ?? 0) + (buttons?.height ?? 0));
+  await page.reload();
+  await expect(left).toContainText("In two coats");
+  await left.getByRole("button", { name: "Discard" }).click();
+  await expect(left).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Board" })).toContainText("This project has no cards.");
+  await expect(left).toHaveCount(0);
+});
+
+test("what was sent or discarded doesn't come back", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  await own.team.card(project, "Paint the door");
+  await own.team.open();
+  await openCard(page);
+  const comment = card(page).getByLabel("Comment", { exact: true });
+  await comment.fill("Which blue?");
+  await page.waitForTimeout(1000);
+  await card(page).getByRole("button", { name: "Add comment" }).click();
+  await expect(card(page).getByRole("region", { name: "History" })).toContainText("Which blue?");
+  await comment.fill("And the frame?");
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await openCard(page);
+  await expect(comment).toHaveValue("And the frame?");
+  await card(page).getByRole("button", { name: "Discard" }).click();
+  await expect(comment).toHaveValue("");
+  await expect(card(page)).not.toContainText("Not saved yet");
+  await page.reload();
+  await openCard(page);
+  await expect(card(page).getByRole("region", { name: "History" })).toContainText("Which blue?");
+  await expect(comment).toHaveValue("");
+});
+
+test("an answer that wasn't sent comes back to its question, and is only shown when the question isn't open anymore", async ({ page, own }) => {
+  const bot = await own.team.offBot(await own.team.project("Orchard", "ORC"), "maple");
+  let open: string | null = "one";
+  const sent: unknown[] = [];
+  await page.routeWebSocket(/\/api\/state/, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      const state = JSON.parse(String(message));
+      const questions = { place: "here", open: open && { request: open, askedAtMilliseconds: Date.now() - 60_000, parts: 1, answer: { kind: "here" } }, last: open ? null : { request: "one", closedAtMilliseconds: Date.now(), how: "answeredInTerminal" } };
+      socket.send(JSON.stringify({ ...state, team: { ...state.team, bots: state.team?.bots?.map((one: { id: number }) => (one.id === bot ? { ...one, questions } : one)) } }));
+    });
+  });
+  await page.route(/\/question/, (route) => {
+    if (route.request().method() === "POST") sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: route.request().method() === "POST" ? { kind: "sent" } : { request: "one", input: "{}", parts: [{ question: "Which blue?", header: "Blue", options: [{ label: "Light", description: "" }, { label: "Dark", description: "" }], acceptsSeveral: false }] } });
+  });
+  const field = page.getByRole("textbox", { name: "Another answer" });
+  await own.team.open();
+  await openRow(page, "maple");
+  await page.waitForTimeout(600);
+  await page.getByRole("button", { name: "Another answer" }).click();
+  await field.fill("Number 12");
+  await page.waitForTimeout(1000);
+  const next = await own.restart();
+  await next.open();
+  await openRow(page, "maple");
+  await expect(field).toHaveValue("Number 12");
+  await expect(page.getByText(/^Not saved yet, only kept in this browser/)).toBeVisible();
+  open = null;
+  await page.reload();
+  await openRow(page, "maple");
+  const left = page.getByRole("group", { name: "maple already has an answer to this question. This text of yours wasn't sent:" });
+  await expect(left).toContainText("Number 12");
+  await left.getByRole("button", { name: "Discard" }).click();
+  await expect(left).toHaveCount(0);
+  expect(sent).toEqual([]);
+});
