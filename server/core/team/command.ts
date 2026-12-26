@@ -1,6 +1,7 @@
 import type { BoardStore } from "../ports/board.ts";
 import type { NoteStore } from "../ports/notes.ts";
 import type { RoomStore } from "../ports/rooms.ts";
+import type { ListedUserMessage } from "../ports/user-approvals.ts";
 import type { BotMessage, Store } from "../ports/store.ts";
 import { type BotStarts } from "./bot-starts.ts";
 import { type BoardAction, type BoardAnswer, createBoardCommand } from "./board-command.ts";
@@ -27,6 +28,7 @@ type MessageAction =
   | { readonly kind: "bots" }
   | { readonly kind: "message"; readonly to: readonly string[]; readonly text: string }
   | { readonly kind: "list" }
+  | { readonly kind: "listOfUser"; readonly room: string | null }
   | { readonly kind: "cancel"; readonly message: number };
 
 export type Action = MessageAction | BoardAction | ResultAction | StartAction | StartBotAction | StopAction | ModelAction | TeamAction | NoteAction | RoomAction | UsageAction;
@@ -35,6 +37,7 @@ export type Answer =
   | { readonly kind: "bots"; readonly bots: readonly { readonly name: string; readonly agent: string; readonly description: string; readonly isOn: boolean; readonly note?: string }[] }
   | { readonly kind: "saved"; readonly message: number; readonly deliveries: BotMessage["deliveries"] }
   | { readonly kind: "messages"; readonly messages: readonly BotMessage[] }
+  | { readonly kind: "messagesOfUser"; readonly messages: readonly ListedUserMessage[] }
   | { readonly kind: "cancelled"; readonly bots: readonly string[] }
   | BoardAnswer
   | ResultAnswer
@@ -71,6 +74,7 @@ export type CommandParts = {
 export type TeamCommand = (caller: Promise<Caller | null>, action: Action) => Promise<Answer>;
 
 const listed = 20;
+const listedOfUser = 10;
 const refused = (reason: string): Answer => ({ kind: "refused", reason });
 const notABot = refused("This command works only in the terminal of a bot of this team that is on.");
 const unknownCaller = refused("The server couldn't find out which bot is calling. Nothing was saved. Try again.");
@@ -130,9 +134,16 @@ export function createTeamCommand({ store, board, notes, rooms, results, starts,
     };
   }
 
+  function listOfUser(session: number, room: string | null): Answer {
+    const messages = board.messagesOfUser(session, room, listedOfUser);
+    if (messages === "notMember") return refused(`You aren't in a room with this name. To see your rooms, run: ${team} room list`);
+    return messages ? { kind: "messagesOfUser", messages } : notABot;
+  }
+
   async function answerTo(session: number, action: Action): Promise<Answer> {
     if (action.kind === "bots") return botsFor(session);
     if (action.kind === "list") return { kind: "messages", messages: store.messagesOf(session, listed).map((message) => ({ ...message, deliveries: withReasons(message.id, message.deliveries) })) };
+    if (action.kind === "listOfUser") return listOfUser(session, action.room);
     if (action.kind === "cancel") return cancel(session, action.message);
     if (action.kind === "listNotes" || action.kind === "addNote" || action.kind === "removeNote") return onNotes(session, action) ?? notABot;
     if (action.kind === "giveResult") return (await onResult(session, action)) ?? notABot;

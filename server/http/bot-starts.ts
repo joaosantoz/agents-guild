@@ -48,6 +48,8 @@ export const botOrganizerRoutes = (page: Pick<BoardPage, "setOrganizer">): reado
 
 export const botModelChangerRoutes = (page: Pick<BoardPage, "setModelChanger">): readonly Route[] => [permissionRoute("model-changer", "isModelChanger", page.setModelChanger)];
 
+export const botRecorderRoutes = (page: Pick<BoardPage, "setRecorder">): readonly Route[] => [permissionRoute("recorder", "isRecorder", page.setRecorder)];
+
 // The page asks the user to confirm before it gives the permission.
 export function botStartRoutes(page: Pick<BoardPage, "setStarter">): readonly Route[] {
   return [

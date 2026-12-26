@@ -1,6 +1,6 @@
 create table permission_with_models (
   bot integer not null references bot,
-  name text not null check (name in ('manage the board', 'start cards', 'start and stop bots', 'organize the team', 'change models')),
+  name text not null check (name in ('manage the board', 'start cards', 'start and stop bots', 'organize the team', 'record approvals', 'change models')),
   given_ms integer not null,
   primary key (bot, name)
 ) strict, without rowid;

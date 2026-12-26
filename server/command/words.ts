@@ -14,6 +14,7 @@ export const usage = `Usage:
   guild message BOT[,BOT...] "TEXT"
   guild message BOT[,BOT...] < FILE
   guild message list
+  guild message from-user [--room ROOM]
   guild message cancel MESSAGE
   guild room list
   guild room write ROOM "TEXT" [--in-room] [--after MESSAGE]
@@ -54,6 +55,7 @@ export function actionOf(words: readonly string[]): Asked | null {
   if (command === "model" || command === "models") return modelActionOf(words);
   if (command === "team") return teamActionOf(words.slice(1));
   if (command === "stop") return stopActionOf(words.slice(1));
+  if (command === "message" && first === "from-user") return fromUserOf(words.slice(2));
   if (others.length) return null;
   if (command === "bots") return first === undefined ? { kind: "bots" } : null;
   if (command !== "message" || first === undefined) return null;
@@ -64,6 +66,11 @@ export function actionOf(words: readonly string[]): Asked | null {
   return second === undefined ? { kind: "readText", to } : { kind: "message", to, text: second };
 }
 
+function fromUserOf([option, room, ...others]: readonly string[]): { readonly kind: "listOfUser"; readonly room: string | null } | null {
+  if (option === undefined) return { kind: "listOfUser", room: null };
+  return option === "--room" && room !== undefined && others.length === 0 ? { kind: "listOfUser", room } : null;
+}
+
 const deliveryText = ({ bot, state, reason }: CommandDelivery) => `${bot}: ${state}${reason === null ? "" : ` (${reason})`}`;
 
 const firstWords = (text: string) => {
@@ -72,6 +79,9 @@ const firstWords = (text: string) => {
 };
 
 const messageText = ({ id, text, createdAtMilliseconds, deliveries }: CommandMessage) => `${id}  ${new Date(createdAtMilliseconds).toISOString()}  ${deliveries.map(deliveryText).join(", ")}  "${firstWords(text)}"`;
+
+const messageOfUser = ({ id, text, createdAtMilliseconds, isInThread }: Extract<CommandAnswer, { readonly kind: "messagesOfUser" }>["messages"][number]) =>
+  `${id}  ${new Date(createdAtMilliseconds).toISOString()}${isInThread ? "  in a thread" : ""}  "${firstWords(text)}"`;
 
 export function textOf(answer: CommandAnswer, words: readonly string[] = []): string {
   if (answer.kind === "usage" || answer.kind === "usageOfPeriod") return visible(usageText(answer, words));
@@ -84,6 +94,7 @@ export function textOf(answer: CommandAnswer, words: readonly string[] = []): st
   if (answer.kind === "saved") return `Message ${answer.message} is saved. ${answer.deliveries.map(deliveryText).join(", ")}`;
   if (answer.kind === "cancelled") return `Cancelled for ${answer.bots.join(", ")}.`;
   if (answer.kind === "messages") return answer.messages.map(messageText).join("\n") || "You sent no message.";
+  if (answer.kind === "messagesOfUser") return visible(answer.messages.map(messageOfUser).join("\n") || "There is no message of the user here.");
   if (answer.kind === "resultSaved") return resultText(answer);
   if (answer.kind === "notes" || "note" in answer) return visible(noteText(answer));
   if (answer.kind === "ownRooms" || answer.kind === "writtenInRoom" || answer.kind === "alreadyInRoom") return visible(roomText(answer));

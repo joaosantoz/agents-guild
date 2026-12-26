@@ -28,6 +28,9 @@ export type BotImages = "seen" | "afterOffAndOn" | "agentCannot" | "folderRefuse
 // With "images_not_seen", and nothing was saved.
 export type ImagesNotSeen = { readonly because: "agent" | "offAndOn"; readonly bots: readonly { readonly bot: number; readonly name: string }[] };
 
+// The body of a deletion. With "onlyUnsent", an image that a message has stays, and the answer is "image_in_message". The page sends it when an image leaves a draft.
+export type DeleteImageRequest = { readonly onlyUnsent?: boolean };
+
 // "image_deleted" was deleted by the user. "image_not_here" has its line in the database and no file, as after going back to a copy.
 export type ImageRefusal =
   | "invalid_image_id"
@@ -39,6 +42,7 @@ export type ImageRefusal =
   | "image_not_saved"
   | "image_not_found"
   | "image_deleted"
+  | "image_in_message"
   | "image_not_here"
   | "images_not_seen"
   | "image_unreadable"

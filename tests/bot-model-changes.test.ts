@@ -401,3 +401,16 @@ test("only the page gives the permission, which leaves with the bot, and a resto
   team().store.removeBot(biscuit, 7);
   assert.deepEqual(rowsIn(path, "select bot, name from permission"), []);
 });
+
+test("the update keeps every permission that was given before it", async (context) => {
+  const migrations = readMigrations();
+  const { path, open, team } = await permissionPlace(context, { starters: [biscuit], migrations: migrations.slice(0, migrations.findIndex(({ sql }) => sql.includes("'change models'"))) });
+  const { board } = team();
+  for (const give of [board.setManager, board.setOperator, board.setOrganizer, board.setRecorder]) give(maple, true, 1);
+  const given = () => rowsIn(path, "select bot, name, given_ms from permission order by bot, name");
+  const before = given();
+  assert.equal(before.length, 5);
+  await team().close();
+  await open(migrations);
+  assert.deepEqual(given(), before);
+});

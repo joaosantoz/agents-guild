@@ -11,6 +11,7 @@ import type { AnswerRequest } from "./run-results.ts";
 import type { CardWaits } from "./card-waits.ts";
 import { createRuns, type StartRequest } from "./run-start.ts";
 import { lineOfWork, type ViewOfBackground, workOf } from "./run-work.ts";
+import type { RecordedApproval } from "../ports/user-approvals.ts";
 import { type CardProposal, type CardRequest, createBoard, type EpicRequest } from "./board.ts";
 
 export { cardKinds, places, priorities, changeSources } from "../ports/board.ts";
@@ -39,6 +40,8 @@ export function announced(store: BoardStore & ResultStore, onChange: () => void)
     setOperator: (...given) => telling(store.setOperator(...given)),
     setOrganizer: (...given) => telling(store.setOrganizer(...given)),
     setModelChanger: (...given) => telling(store.setModelChanger(...given)),
+    setRecorder: (...given) => telling(store.setRecorder(...given)),
+    recordApproval: (...given) => telling(store.recordApproval(...given)),
     setManager: (...given) => telling(store.setManager(...given)),
   };
 }
@@ -58,6 +61,8 @@ export type BoardPageOptions = {
   readonly botsOf: (project: number) => readonly { readonly id: number }[];
   readonly now: () => number;
 };
+
+const botsOfRecord = ({ recordedBy, question }: RecordedApproval): readonly number[] => [recordedBy, ...(question?.author.kind === "bot" ? [question.author.bot] : [])];
 
 function botsIn(history: readonly CardChange[], waitsFor: ReturnType<CardWaits["open"]>["waitsFor"]): readonly number[] {
   const ofHistory = history.flatMap(({ author, field, previous, value, runBot, startedBy }) => [
@@ -118,7 +123,7 @@ export function createBoardPage({ store, team, works, waits, viewOf, onMessage, 
       if (!card) return null;
       const [saved] = works.works({ project: key.project, card: key.number });
       const [history, waiting] = [store.history(key), waits.open(key)];
-      const removedBots = pageStore.removedBots(botsIn(history, waiting.waitsFor));
+      const removedBots = pageStore.removedBots([...botsIn(history, waiting.waitsFor), ...[card.approval?.recorded, card.waitingApproval].flatMap((record) => (record ? botsOfRecord(record) : []))]);
       return { card, history, work: saved ? workNow(saved) : null, ...waiting, nowMilliseconds: now(), ...(removedBots.length > 0 && { removedBots }) };
     },
 
@@ -146,11 +151,12 @@ export function createBoardPage({ store, team, works, waits, viewOf, onMessage, 
     setStarter: (project: number, bot: number, isStarter: boolean): StarterChange => (botsOf(project).some(({ id }) => id === bot) ? toldQueue(store.setStarter(bot, isStarter, now())) : { kind: "notFound" }),
     permissions: (bot: number) => {
       const saved = store.permissions(bot);
-      return saved && { isManager: saved.isManager, isStarter: saved.isStarter, isOperator: saved.isOperator, isOrganizer: saved.isOrganizer, isModelChanger: saved.isModelChanger, lastOrder: saved.lastOrder, starts: { ...startLimitsOf(saved, now()), waiting: saved.waiting, running: saved.openStarts - saved.waiting } };
+      return saved && { isManager: saved.isManager, isStarter: saved.isStarter, isOperator: saved.isOperator, isOrganizer: saved.isOrganizer, isModelChanger: saved.isModelChanger, isRecorder: saved.isRecorder, lastOrder: saved.lastOrder, starts: { ...startLimitsOf(saved, now()), waiting: saved.waiting, running: saved.openStarts - saved.waiting } };
     },
     setOperator: (project: number, bot: number, isOperator: boolean): OperatorChange => (botsOf(project).some(({ id }) => id === bot) ? store.setOperator(bot, isOperator, now()) : "notFound"),
     setOrganizer: (project: number, bot: number, isOrganizer: boolean): OperatorChange => (botsOf(project).some(({ id }) => id === bot) ? store.setOrganizer(bot, isOrganizer, now()) : "notFound"),
     setModelChanger: (project: number, bot: number, isModelChanger: boolean): OperatorChange => (botsOf(project).some(({ id }) => id === bot) ? store.setModelChanger(bot, isModelChanger, now()) : "notFound"),
+    setRecorder: (project: number, bot: number, isRecorder: boolean): OperatorChange => (botsOf(project).some(({ id }) => id === bot) ? store.setRecorder(bot, isRecorder, now()) : "notFound"),
     setManager: (project: number, bot: number, isManager: boolean): "changed" | "notFound" => (botsOf(project).some(({ id }) => id === bot) ? store.setManager(bot, isManager, now()) : "notFound"),
   };
 }

@@ -25,6 +25,8 @@ function epicText(previous: string | null, value: string | null): string {
   return value === null ? `took it out of the epic ${previous}` : `moved it from the epic ${previous} to ${value}`;
 }
 
+const approvalTexts: Readonly<Record<string, string>> = { yes: "approved it", recorded: "recorded an approval of the user", waits: "recorded an approval that waits for the user" };
+
 const actions: Readonly<Record<CardChangeView["field"], (change: CardChangeView, botName: Names) => string>> = {
   created: () => "created the card",
   title: ({ previous, value }) => `changed the title from ${quoted(previous)} to ${quoted(value)}`,
@@ -37,7 +39,7 @@ const actions: Readonly<Record<CardChangeView["field"], (change: CardChangeView,
   priority: ({ previous, value }) => `changed the priority from ${previous ?? "none"} to ${value ?? "none"}`,
   kind: ({ previous, value }) => `changed the type from ${previous ?? "none"} to ${value ?? "none"}`,
   bot: ({ previous, value }, botName) => `changed the bot from ${botIn(previous, botName)} to ${botIn(value, botName)}`,
-  approval: ({ value }) => (value === "yes" ? "approved it" : "took back the approval"),
+  approval: ({ value }) => approvalTexts[value ?? ""] ?? "took back the approval",
   comment: () => "commented",
   removed: () => "removed it",
   epic: ({ previous, value }) => epicText(previous, value),
