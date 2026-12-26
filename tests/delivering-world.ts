@@ -293,7 +293,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     roomClock: () => (roomLoop ?? assert.fail()).clock(),
     limitQuestions: () => limitQuestions ?? assert.fail(),
     sessions: () => liveSessions ?? assert.fail(),
-    works, followLater: () => (laterTexts ?? assert.fail()).start(),
+    works, viewOf, followLater: () => (laterTexts ?? assert.fail()).start(),
     followReminders: () => (reminders ?? assert.fail()).start(),
     followResults: () => (results ?? assert.fail()).start(),
     link, followWaits: () => (followWaits ?? assert.fail())(), team: opened, loop, released, changes: () => changes, lates: () => lates, queue: () => actions ?? assert.fail(), talk: (bot: number) => talk(placeOf(bot)),
