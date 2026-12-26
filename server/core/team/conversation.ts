@@ -4,6 +4,7 @@ import type { QueueStore, SavedAnswer, Sent, SentByBot } from "../ports/deliveri
 import type { ShownImage } from "../ports/images.ts";
 import type { ShownQuote } from "../ports/quotes.ts";
 import type { SessionStore } from "../ports/sessions.ts";
+import { longestWayOfStop } from "./turn-end.ts";
 import type { TurnStopStore } from "../ports/turn-stops.ts";
 import { receivedIn } from "./received.ts";
 import type { TeamProgram } from "./sessions.ts";
@@ -45,8 +46,6 @@ export type ReadConversation = (bot: number, position: string | null, direction:
 const longestText = 64 * 1024;
 const longestPart = 512 * 1024;
 const longestTitle = 300;
-// From the key to the line that the agent writes about it.
-const longestWayOfStop = 30_000;
 
 function withinLimit(entries: readonly PageEntry[]): readonly PageEntry[] {
   let left = longestPart;

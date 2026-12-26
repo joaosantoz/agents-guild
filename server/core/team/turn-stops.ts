@@ -42,7 +42,9 @@ const isSameMoment = (one: Terminal, other: Terminal): boolean =>
   one.turn === other.turn && one.status?.state === other.status?.state && one.statusChangedAtMilliseconds === other.statusChangedAtMilliseconds;
 
 export function createTurnStops({ sessions, store, programs, terminals, turns, background, permissions, questions, press, now, after }: TurnStopsOptions): TurnStops {
-  const presses = new Map<number, { readonly turn: string; readonly atMilliseconds: number; readonly outcome: Promise<TurnStopped> }>();
+  const asking = new Map<string, Promise<TurnStopped>>();
+  // The last key of each bot. A click for another turn doesn't change it.
+  const pressed = new Map<number, { readonly turn: string; readonly atMilliseconds: number; readonly outcome: TurnStopped }>();
 
   function momentOf(id: number): Moment {
     const bot = sessions.bot(id);
@@ -69,6 +71,7 @@ export function createTurnStops({ sessions, store, programs, terminals, turns, b
       return present.kind === "working" && present.turn === turn && isSameMoment(read, present.terminal);
     };
     const result = await press(seen.terminal.session, isStill, () => store.save({ bot: id, session: seen.session, askedAtMilliseconds: now() }));
+    if (result === "pressed" || result === "unconfirmed") pressed.set(id, { turn, atMilliseconds: now(), outcome: result });
     if (result !== "changed") return result;
     if (readingsLeft <= 1) return "notRead";
     await wait(readAgainAfter);
@@ -81,15 +84,13 @@ export function createTurnStops({ sessions, store, programs, terminals, turns, b
       return moment.kind === "working" ? moment.turn : null;
     },
     stop: (id, turn) => {
-      const last = presses.get(id);
-      if (last?.turn === turn && now() - last.atMilliseconds < pressAgainAfter) return last.outcome;
-      const outcome = pressIn(id, turn, mostReadings);
-      const own = { turn, atMilliseconds: now(), outcome };
-      presses.set(id, own);
-      const forget = () => void (presses.get(id) === own && presses.delete(id));
-      void outcome.then((result) => {
-        if (result !== "pressed" && result !== "unconfirmed") forget();
-      }, forget);
+      const key = `${id} ${turn}`;
+      const present = asking.get(key);
+      if (present) return present;
+      const last = pressed.get(id);
+      if (last?.turn === turn && now() - last.atMilliseconds < pressAgainAfter) return Promise.resolve(last.outcome);
+      const outcome = pressIn(id, turn, mostReadings).finally(() => void asking.delete(key));
+      asking.set(key, outcome);
       return outcome;
     },
   };

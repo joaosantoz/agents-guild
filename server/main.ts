@@ -293,7 +293,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     ...sight,
     folders,
     lookForRest: background.lookForRest,
-    wasStopAsked: team.turnStops.wasAsked,
+    stopAskedFor: team.turnStops.lastOf,
     live: sessions,
     sessions: team.sessions,
     queue: team.queue,

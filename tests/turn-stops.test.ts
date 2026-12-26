@@ -24,7 +24,7 @@ const claude = createClaude(["claude"]);
 function stopping(world: Base) {
   const keys: string[] = [];
   const open = { permission: false, question: false };
-  const hc = { answers: true, onRead: () => undefined as void };
+  const hc = { answers: true, onRead: () => undefined as void, waits: null as Promise<void> | null };
   const program = { agent: { stopsTurnSafely: true } };
   // The list that the server follows. It can be older than what hc answers.
   let listed = world.terminals.live();
@@ -33,6 +33,7 @@ function stopping(world: Base) {
     terminals: {
       read: async (address: Address) => {
         hc.onRead();
+        await hc.waits;
         return world.terminals.read(address);
       },
       send: () => assert.fail("nothing is typed"), screen: () => assert.fail(),
@@ -157,6 +158,43 @@ test("two clicks and two pages press one key, and another only after 5 s in the 
   assert.deepEqual([await stop(1, shown), keys.length], ["pressed", 2]);
 });
 
+test("a click for an older turn doesn't let the present one get a second key", async (context) => {
+  const { world, turn, stop, keys } = await working(context);
+  const shown = turn();
+  assert.deepEqual([await stop(1, shown), await stop(1, "0.1"), await stop(1, shown), keys.length], ["pressed", "anotherTurn", "pressed", 1]);
+  world.clock.now += pressAgainAfter;
+  await stop(1, shown);
+  assert.equal(keys.length, 2);
+});
+
+test("a click while a slow reading goes on waits for it, and the 5 s count from the key", async (context) => {
+  const { world, turn, stop, keys, hc } = await working(context);
+  const slow = Promise.withResolvers<void>();
+  hc.waits = slow.promise;
+  const shown = turn();
+  const first = stop(1, shown);
+  world.clock.now += pressAgainAfter + 1;
+  const second = stop(1, shown);
+  slow.resolve();
+  assert.deepEqual([await first, await second, keys.length], ["pressed", "pressed", 1]);
+  world.clock.now += pressAgainAfter - 1;
+  assert.deepEqual([await stop(1, shown), keys.length], ["pressed", 1]);
+});
+
+test("a Stop that the agent ignored doesn't explain a later end", async (context) => {
+  for (const end of ["terminal", "turn"] as const) {
+    const { world, turn, stop, hc, is } = await working(context);
+    hc.answers = false;
+    await stop(1, turn());
+    await world.advance(60_000);
+    if (end === "terminal") world.terminals.finish("t1", { reason: "exited", exitCode: 1 });
+    if (end === "turn") is("idle");
+    await world.look(1);
+    await world.advance(25_000);
+    assert.deepEqual([world.states()[0], world.reasons()[0]], ["interrupted", end === "terminal" ? "the terminal ended" : "the turn has no end"]);
+  }
+});
+
 test("a click after the end of the turn, or in the next one, presses nothing, also when hc keeps the count of turns", async (context) => {
   for (const count of [1, 2]) {
     const { world, turn, stop, keys, is } = await working(context);
@@ -272,6 +310,26 @@ test("a card in work ends as stopped by the user, its number is in the conversat
   assert.equal(world.place(), "doing");
   await world.advance(60_000);
   assert.deepEqual(world.rows("select count(*) from card_run"), [[1]]);
+});
+
+test("Stop in a turn that a work in the background began ends the card that waits, without a reminder, and an ignored Stop doesn't", async (context) => {
+  for (const isIgnored of [false, true]) {
+    const world = await started(context, 1, { reminds: true });
+    world.works.startedAtMilliseconds = world.clock.now;
+    world.works.running.set(1, ["tests"]);
+    await world.ends(complete);
+    const { turn, stop, is } = stopping(world);
+    world.works.running.delete(1);
+    is("working");
+    await stop(1, turn());
+    const asked = world.clock.now;
+    assert.deepEqual([world.rows("select delivery, run from turn_stop"), world.team().turnStops.find(1, asked, asked)], [[[null, 1]], { card: 1 }]);
+    if (isIgnored) await world.advance(60_000);
+    is("idle");
+    await world.advance(60_000);
+    assert.deepEqual(world.rows("select state, reason, ended_by from card_run"), isIgnored ? [["open", null, null]] : [["interrupted", "stopped by the user", "user"]]);
+    assert.equal(world.rows("select 1 from message where run_part = 'reminder'").length, isIgnored ? 1 : 0);
+  }
 });
 
 test("the route needs the turn, and gives each answer", async () => {
