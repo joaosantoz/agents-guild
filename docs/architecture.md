@@ -3344,7 +3344,7 @@ A proxy between the browser and the server can write the subprotocols in its log
 An entry ends in one step, without waiting for anything:
 
 - Its token is refused from then on.
-- Its WebSockets end with `terminate()`. After `close()`, a client that ignores it is still heard for up to 30 seconds, and could go on typing in a terminal. `ws` also gives the messages that had already arrived when `terminate()` was called, so `http/endable-socket.ts` drops them.
+- Its WebSockets end with `terminate()`. After `close()`, a client that ignores it is still heard for up to 30 seconds, and could go on typing in a terminal. `ws` also gives the messages that had already arrived when `terminate()` was called, so `http/endable-socket.ts` drops them. A key that waits for [the answer of its machine](#keys-that-would-arrive-late) is lost too.
 - A request whose body is still arriving is refused when the body ends, because the server looks at the entry again right before the route answers. An action that had already begun finishes.
 
 The other entries go on. The server can also change the token of the address while it runs. The entry of the old one ends first, and then the terminal shows the new address in the same form as at the start. No route does this yet.

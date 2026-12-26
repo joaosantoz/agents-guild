@@ -7,11 +7,13 @@ import test, { type TestContext } from "node:test";
 import { WebSocket } from "ws";
 import { addressText } from "../server/configuration.ts";
 import type { AttachOptions, Terminal } from "../server/core/ports/terminals.ts";
+import { createLinks } from "../server/core/terminals/links.ts";
 import { viewsOf } from "../server/core/terminals/views.ts";
 import type { SocketRoute } from "../server/http/routes.ts";
 import { startServer, type LogEntry } from "../server/http/server.ts";
 import { createTerminalSockets } from "../server/http/terminals.ts";
 import { createAccess } from "../server/security/access.ts";
+import type { Connection, Entries } from "../server/security/entries.ts";
 import { createToken } from "../server/security/token.ts";
 import { until } from "./sessions.ts";
 
@@ -22,8 +24,18 @@ async function serve(context: TestContext, sockets: readonly SocketRoute[] = [])
   const shown: string[] = [];
   const log: LogEntry[] = [];
   const answered: unknown[] = [];
-  const access = createAccess({ allowedOrigins: [origin], token, onNewAddress: (next) => void shown.push(next) });
-  const held = Promise.withResolvers<void>();
+  const created = createAccess({ allowedOrigins: [origin], token, onNewAddress: (next) => void shown.push(next) });
+  const held = new Set<Connection>();
+  const hold: Entries["hold"] = (entry, connection) => {
+    const forget = created.entries.hold(entry, connection);
+    held.add(connection);
+    return () => {
+      held.delete(connection);
+      forget();
+    };
+  };
+  const access = { ...created, entries: { ...created.entries, hold } };
+  const action = Promise.withResolvers<void>();
   const server = await startServer({
     port: 0,
     access,
@@ -32,7 +44,7 @@ async function serve(context: TestContext, sockets: readonly SocketRoute[] = [])
       { method: "POST", pattern: "/api/act", answer: ({ body }) => ({ status: 200, body: { count: answered.push(body) } }) },
       { method: "POST", pattern: "/api/slow", answer: async ({ body }) => {
         answered.push(body);
-        await held.promise;
+        await action.promise;
         return { status: 200, body: "finished" };
       } },
     ],
@@ -62,7 +74,7 @@ async function serve(context: TestContext, sockets: readonly SocketRoute[] = [])
     await once(socket, "open");
     return socket;
   };
-  return { token, access, shown, log, answered, server, ask, send, open, finish: held.resolve };
+  return { token, access, shown, log, answered, server, ask, send, open, held, finish: action.resolve };
 }
 
 const entered = ({ access }: Awaited<ReturnType<typeof serve>>, browser = 1) => access.entries.open({ kind: "browser", browser });
@@ -182,6 +194,54 @@ test("the terminal of an ended entry is detached, and nothing more is typed in i
   [own, other].forEach((socket) => socket.send(JSON.stringify({ type: "input", data: answers, beat: 0 }), () => undefined));
   await until(() => closed.length === 1 && written[1]?.length === 2);
   assert.deepEqual([written.map(({ length }) => length), closed], [[1, 2], [0]]);
+});
+
+test("a key that waits for the answer of its machine isn't typed after its entry ended", async (context) => {
+  const terminal = { session: { address: { machine: "vm", terminal: "t1" }, createdAtMilliseconds: 5000 }, isLive: true } as unknown as Terminal;
+  const written: string[] = [];
+  const outputs: AttachOptions["onOutput"][] = [];
+  const answers: ((isAnswered: boolean) => void)[] = [];
+  const attach = (_address: unknown, { onOutput }: AttachOptions) => {
+    outputs.push(onOutput);
+    return { write: (text: string) => void written.push(text), resize: () => undefined, pause: () => undefined, resume: () => undefined, close: () => undefined, ended: new Promise<never>(() => undefined) };
+  };
+  let time = 0;
+  const links = createLinks({ terminals: { answers: () => new Promise<boolean>((resolve) => void answers.push(resolve)) }, now: () => time, after: () => () => undefined, onError: (error) => assert.fail(String(error)) });
+  const world = await serve(context, [createTerminalSockets(viewsOf({ read: async () => terminal, attach }, () => undefined, links), (error) => assert.fail(String(error))).route]);
+  const type = async (as: string) => {
+    const count = answers.length;
+    const socket = await world.open(as, "/api/terminals/vm%2Ft1/5000");
+    socket.send(JSON.stringify({ type: "resize", columns: 80, rows: 24 }));
+    const index = outputs.length;
+    await until(() => outputs.length > index);
+    const beat = once(socket, "message");
+    socket.send(JSON.stringify({ type: "ping" }));
+    const { number } = JSON.parse(String((await beat)[0])) as { number: number };
+    outputs[index]?.(Buffer.from("ready"));
+    socket.send(JSON.stringify({ type: "input", data: "x", beat: number }));
+    await until(() => answers.length > count);
+  };
+  await type(world.token);
+  answers.shift()?.(true);
+  await until(() => written.length === 1);
+  // The last answer of the machine is old now, so the next key waits.
+  time = 60_000;
+  const browser = entered(world);
+  await type(browser.token);
+  assert.equal(written.length, 1);
+  world.access.entries.end(browser.entry);
+  answers.shift()?.(true);
+  await wait(50);
+  assert.deepEqual(written, ["x"]);
+});
+
+test("the server forgets a connection that closed", async (context) => {
+  const { route } = echoes();
+  const world = await serve(context, [route]);
+  const socket = await world.open(world.token, "/api/echo/one");
+  assert.equal(world.held.size, 1);
+  socket.close();
+  await until(() => world.held.size === 0);
 });
 
 test("after a new address the old token is refused at once, its pages close and a browser stays", async (context) => {
