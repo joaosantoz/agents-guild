@@ -265,6 +265,11 @@ test("in a long board the names stay at the top, and a card dragged far down sho
   const { x } = await insideOf(page, "Backlog");
   const over = (y: number) => page.evaluate(([across, down]) => document.elementFromPoint(across, down)?.tagName, [x, y] as const);
   for (const y of [2, 20, 40, 58, 70, 92]) expect(await over(y), `at ${y}`).toBe("H3");
+  // The title of the page and its button stay over that color.
+  for (const one of [page.locator(".head .cap"), page.getByRole("button", { name: "Close", exact: true })]) {
+    const { x: left, y: top, width, height } = await boxOf(one);
+    for (const at of [left + 6, left + width / 2, left + width - 6]) expect(await one.evaluate((element, [across, down]) => element.contains(document.elementFromPoint(across, down)), [at, top + height / 2] as const)).toBe(true);
+  }
   // The card that gets the focus with the arrows is below the names, on the way up too.
   const first = await page.locator(".card").evaluateAll((cards) => cards.map((one) => ({ card: (one as HTMLElement).dataset["card"], top: one.getBoundingClientRect().top })).find(({ top }) => top > 300)?.card);
   await page.locator(`[data-card="${first}"]`).focus();

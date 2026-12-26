@@ -2920,6 +2920,8 @@ dialog.opened {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     align-items: stretch;
     overflow: visible;
+    /* The names stay below the title of the page and its buttons. */
+    isolation: isolate;
   }
 
   .board .column h3 {
