@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { teamRoutes } from "../server/http/team.ts";
 import { longestEarlyText } from "../server/core/team/early-delivering.ts";
-import { boxWithText, complete, deliveringWorld, interrupted } from "./delivering-world.ts";
+import { boxWithText, complete, deliveringWorld, failed, interrupted } from "./delivering-world.ts";
 
 const minute = 60_000;
 const menu = "Which color?\n❯ 1. Red\nEnter to confirm · Esc to cancel";
@@ -91,7 +91,7 @@ for (const [what, happens] of Object.entries(never)) {
       happens(world);
     };
     await world.send();
-    assert.deepEqual([reads, world.sentDuring(), world.outcomes()], [1, 0, []]);
+    assert.deepEqual([reads > 0, world.sentDuring(), world.outcomes()], [true, 0, []]);
   });
 }
 
@@ -129,7 +129,7 @@ test("only a message that the user wrote goes, never one of a bot, of a room, of
   assert.equal(world.sentDuring(), 0);
   await world.send("mine");
   assert.deepEqual([world.sentDuring(), world.textOf().includes("\nmine\n")], [1, true]);
-  for (const change of ["update message set author = 'app' where text = 'second'", "insert into message_image (message, position, image) select id, 1, 'x' from message where text = 'second'"]) {
+  for (const change of ["update message set author = 'app' where text = 'second'", "update message set run = 1, run_part = 'card' where text = 'second'", `insert into model_change (bot, request, model, effort, accepts, state, asked_ms, step_ms) values (1, '${"0".repeat(36)}', 'm', 'e', 'wait', 'asking', 1, 1)`, "insert into message_image (message, position, image) select id, 1, 'x' from message where text = 'second'"]) {
     const other = await working(context);
     other.fromUser("second", 1);
     other.write(`pragma foreign_keys = off; ${change}`);
@@ -316,4 +316,81 @@ test("the choice is of one project, is off at first, and is changed by the page"
   assert.deepEqual([await ask("2", { isOn: true }), choices()], [204, [false, true, false]]);
   assert.deepEqual([await ask("1", { isOn: true }), await ask("2", { isOn: false }), choices()], [204, 204, [true, false, true]]);
   assert.deepEqual([await ask("9", { isOn: true }), await ask("x", { isOn: true }), await ask("1", { isOn: 1 })], [404, 404, 400]);
+});
+
+test("a screen that changes during the last look stops the send", async (context) => {
+  const world = await working(context);
+  let reads = 0;
+  world.terminals.onScreen = () => {
+    reads += 1;
+    if (reads === 2) world.terminals.screens.set("t1", boxWithText);
+  };
+  await world.send();
+  assert.deepEqual([reads, world.sentDuring()], [2, 0]);
+});
+
+test("a message that began a turn is found also after the first one was tried again", async (context) => {
+  const world = await working(context);
+  await world.send();
+  const second = world.textOf();
+  world.tell(1, failed(true), { kind: "received", text: second });
+  await world.look(1);
+  world.tell(1, { kind: "reply", text: "second answer" }, complete);
+  world.status(1, "done");
+  await world.look(1);
+  await world.advance(2 * minute);
+  assert.equal(world.terminals.sent.length, 3, "the first message was tried again");
+  world.receives(1);
+  await world.look(1);
+  await world.advance(minute);
+  await world.ends();
+  await world.advance(minute);
+  assert.deepEqual([world.outcomes(), world.states()], [["began a turn"], ["finished", "finished"]]);
+});
+
+test("a try of a session that is over doesn't wait for a machine that doesn't answer", async (context) => {
+  const world = await working(context);
+  await world.send();
+  world.early.line.add(world.markOf());
+  turnedOff(world, true);
+  world.terminals.read = async () => Promise.reject(new Error("the machine isn't there"));
+  await world.look(1);
+  await world.advance(3000);
+  assert.deepEqual(world.outcomes(), ["not known"]);
+});
+
+test("in another conversation, a message that was in the line isn't given back, also with the proof that the agent ended", async (context) => {
+  const world = await working(context);
+  await world.send();
+  world.early.line.add(world.markOf());
+  world.write("update session set conversation = 'elsewhere' where id = 1");
+  turnedOff(world, true);
+  await world.look(1);
+  await world.advance(3000);
+  assert.deepEqual([world.outcomes(), world.states()[1]], [["not known"], "unconfirmed"]);
+});
+
+test("one transaction ends the turn and the message that entered it, and one in doubt then has its record", async (context) => {
+  const world = await working(context);
+  await world.send();
+  world.enters();
+  const { queue } = world.team();
+  const { change } = queue;
+  const after: unknown[] = [];
+  Object.assign(queue, { change: (...given: Parameters<typeof change>) => {
+    const result = change(...given);
+    after.push(world.states());
+    return result;
+  } });
+  world.tell(1, { kind: "reply", text: "answer" }, complete);
+  world.status(1, "done");
+  world.clock.now += 3000;
+  await world.look(1);
+  await world.advance(3000);
+  assert.deepEqual(after, [["finished", "finished"]]);
+  const other = await working(context);
+  await other.send();
+  turnedOff(other, true);
+  await other.look(1);
+  assert.deepEqual([other.outcomes(), other.rows("select count(*) from unproved_send").flat()], [["not known"], [1]]);
 });

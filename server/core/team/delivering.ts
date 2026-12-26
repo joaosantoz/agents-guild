@@ -374,12 +374,12 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const readTry = lazily(async () => (tried ? early.read(place, tried, open.find((delivery) => delivery.id === tried.joined)) : undefined));
     const times: (number | null)[] = [];
     for (const delivery of open.filter(({ state }) => cause === "change" || state !== "unconfirmed")) {
-      times.push(await follow(place, delivery, async () => (delivery.id === tried?.joined ? readTry() : undefined)).catch((error: unknown) => {
+      times.push(await follow(place, delivery, async () => (delivery.id === tried?.joined ? (await readTry())?.decide : undefined)).catch((error: unknown) => {
         isPresentUnknown ||= delivery.session === bot.session?.id;
         return keep(error);
       }));
     }
-    const nextOfTry = tried ? await readTry().then((decide) => (decide && !isStopped ? early.settle(place, decide) : null), keep) : null;
+    const nextOfTry = tried ? await readTry().then((read) => (read && !isStopped ? early.settle(place, read) : null), keep) : null;
     for (const delivery of late) await findLate(place, delivery).catch(keep);
     const next = isPresentUnknown || times.some((time) => time !== null) ? null : await send(now() - place.readAtMilliseconds > freshFor ? await readPlace() : place, canSend, instructions);
     const nextEarly = tried || errors.length || isStopped ? null : await early.send(place);

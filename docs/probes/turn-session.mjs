@@ -102,6 +102,8 @@ export async function openTurns() {
       await session.run("send", "--json", "--", address, "begin");
       await until(() => model.requests.length > before);
       await pause(1200);
+      // hc can take a moment to see that the turn began.
+      await until(() => status() === "working", 3000);
     },
     // The kinds of the lines that have this mark, in their order.
     linesOf: (mark) => lines().filter((line) => JSON.stringify(line).includes(`id=\\"${mark}\\"`)).map(kindOf),

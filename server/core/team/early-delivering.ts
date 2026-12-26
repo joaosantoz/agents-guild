@@ -1,6 +1,6 @@
 import type { TeamAgent } from "../ports/agent.ts";
 import type { Conversations, EarlyPlace } from "../ports/conversations.ts";
-import type { DecideEarly, Delivery, Letter, Line, QueueStore } from "../ports/deliveries.ts";
+import type { DecideEarly, Delivery, EarlyStep, Letter, Line, QueueStore } from "../ports/deliveries.ts";
 import type { EarlyReading, EarlyTry } from "../ports/early-tries.ts";
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { SendReport, Session, Terminal } from "../ports/terminals.ts";
@@ -19,8 +19,8 @@ import type { ReadTurn } from "./turn-reader.ts";
 const lookAgain = 2000;
 const tryAgain = 5000;
 
-// The longest text, with what the app adds to it, that was seen to arrive whole in Claude Code 2.1.358 during a turn.
-export const longestEarlyText = 2000;
+// The longest text that was seen to arrive whole in Claude Code 2.1.358 during a turn, with what the app adds to it. See docs/probes/messages-during-a-turn.mjs.
+export const longestEarlyText = 30_000;
 
 export type EarlyPlaceOfBot = { readonly bot: SessionBot; readonly program: TeamProgram; readonly terminal: Terminal | null; readonly isAtRest: boolean; readonly readAtMilliseconds: number; readonly wasUsed: () => boolean };
 
@@ -45,11 +45,14 @@ export type EarlyDeliveringOptions = {
   readonly onChange?: () => void;
 };
 
+// `decided` is the last step that `decide` gave. The end of the joined delivery can have saved it already.
+export type ReadTry = { readonly decide: DecideEarly; readonly decided: () => EarlyStep | null };
+
 export type EarlyDelivering = {
   // The message that was sent into an open turn, while nobody knows if it entered.
   readonly openTry: (place: Pick<EarlyPlaceOfBot, "bot" | "program">) => EarlyTry | null;
-  readonly read: (place: EarlyPlaceOfBot, early: EarlyTry, joined: Delivery | undefined) => Promise<DecideEarly>;
-  readonly settle: (place: EarlyPlaceOfBot, decide: DecideEarly) => number | null;
+  readonly read: (place: EarlyPlaceOfBot, early: EarlyTry, joined: Delivery | undefined) => Promise<ReadTry>;
+  readonly settle: (place: EarlyPlaceOfBot, read: ReadTry) => number | null;
   readonly send: (place: EarlyPlaceOfBot) => Promise<number | null>;
 };
 
@@ -71,8 +74,9 @@ export function createEarlyDelivering(options: EarlyDeliveringOptions): EarlyDel
   // Where the joined message is in its conversation, so that each look reads only from there.
   const starts = new Map<number, { readonly mark: string; readonly conversation: string; readonly position: string }>();
 
-  async function startOf({ bot, program }: EarlyPlaceOfBot, joined: Delivery | undefined): Promise<{ readonly conversation: string; readonly position: string } | null> {
-    const mark = joined?.marks.at(-1);
+  // The joined message can be tried again after this one was sent, and that mark is later in the file than this message.
+  async function startOf({ bot, program }: EarlyPlaceOfBot, { sendingAtMilliseconds: sentAt }: EarlyTry, joined: Delivery | undefined): Promise<{ readonly conversation: string; readonly position: string } | null> {
+    const mark = joined?.marks.findLast(({ sendingAtMilliseconds }) => sendingAtMilliseconds <= sentAt);
     const known = starts.get(bot.id);
     if (!mark || known?.mark === mark.text) return known ?? null;
     const found = await reading(() => program.conversations.find(bot.folder, mark.text, mark.sendingAtMilliseconds, sessions.lastConversation(bot.id)));
@@ -107,11 +111,20 @@ export function createEarlyDelivering(options: EarlyDeliveringOptions): EarlyDel
     return { kind: state === "working" || state === "blocked" ? "working" : "unknown" };
   }
 
-  async function read(place: EarlyPlaceOfBot, early: EarlyTry, joined: Delivery | undefined): Promise<DecideEarly> {
+  // hc can fail for ever for a terminal of a machine that isn't there anymore.
+  async function terminalOfTry({ bot, terminal }: EarlyPlaceOfBot, early: EarlyTry): Promise<Terminal | null> {
+    if (isPresent(bot, early)) return terminal;
+    return readTerminal(early.terminal).catch((error: unknown) => {
+      if (early.isSessionOver) return null;
+      throw error;
+    });
+  }
+
+  async function read(place: EarlyPlaceOfBot, early: EarlyTry, joined: Delivery | undefined): Promise<ReadTry> {
     const placeOf = place.program.conversations.earlyPlaceOf;
     if (!placeOf) throw new Error("this agent doesn't say where a message sent during a turn is");
-    const terminal = terminalNow({ session: early.terminal, isAtRest: isPresent(place.bot, early) && place.isAtRest }, isPresent(place.bot, early) ? place.terminal : await readTerminal(early.terminal));
-    const start = await startOf(place, joined);
+    const terminal = terminalNow({ session: early.terminal, isAtRest: isPresent(place.bot, early) && place.isAtRest }, await terminalOfTry(place, early));
+    const start = await startOf(place, early, joined);
     const places: EarlyPlace[] = [];
     for (const conversation of early.conversations) places.push(await placeIn(place, placeOf, conversation, early.mark, start?.conversation === conversation ? start.position : null));
     const known = togetherOf(places);
@@ -120,7 +133,13 @@ export function createEarlyDelivering(options: EarlyDeliveringOptions): EarlyDel
     // The session is over, and nothing proves how its agent ended. Without this, the message would hold the queue for ever.
     const isLost = early.isSessionOver && terminal.kind === "unknown";
     const seen: EarlyReading = isLost ? { place: isFinal(found) ? found : { kind: "notKnown" }, terminal: { kind: "ended" } } : { place: found, terminal };
-    return (delivery, together, time) => (delivery.early?.mark === early.mark ? afterEarlyReading(delivery, together, seen, time) : null);
+    let last: EarlyStep | null = null;
+    const decide: DecideEarly = (delivery, together, time) => {
+      const step = delivery.early?.mark === early.mark ? afterEarlyReading(delivery, together, seen, time) : null;
+      last = step ?? last;
+      return step;
+    };
+    return { decide, decided: () => last };
   }
 
   function openTry({ bot, program }: Pick<EarlyPlaceOfBot, "bot" | "program">): EarlyTry | null {
@@ -129,8 +148,8 @@ export function createEarlyDelivering(options: EarlyDeliveringOptions): EarlyDel
     return early && early.enteredAtMilliseconds === null ? early : null;
   }
 
-  function settle({ bot }: EarlyPlaceOfBot, decide: DecideEarly): number | null {
-    const step = queue.changeEarly(bot.id, decide, now());
+  function settle({ bot }: EarlyPlaceOfBot, { decide, decided }: ReadTry): number | null {
+    const step = queue.changeEarly(bot.id, decide, now()) ?? decided();
     if (!step) return now() + lookAgain;
     if (step.outcome) starts.delete(bot.id);
     if (step.delivery.marks.length) records?.changed({ ...step.delivery, state: "sending" }, step.delivery);
@@ -164,8 +183,8 @@ export function createEarlyDelivering(options: EarlyDeliveringOptions): EarlyDel
     if (!canType(place, terminal)) return later;
     const turn = await readTurn(place, joined);
     if (turn?.turn.kind !== "open" || !showsFreeBox(program.agent, await readScreen(terminal.session))) return later;
-    const last = await readTerminal(terminal.session);
-    if (!last?.isLive || last.turn !== terminal.turn || !canType(place, last) || !queue.sendsDuringWork(bot.id)) return later;
+    const [last, screen] = await Promise.all([readTerminal(terminal.session), readScreen(terminal.session)]);
+    if (!last?.isLive || !showsFreeBox(program.agent, screen) || last.turn !== terminal.turn || !canType(place, last) || !queue.sendsDuringWork(bot.id)) return later;
     const mark = newMark();
     const letter = queue.openEarly(bot.id, mark, choose, now(), null, longestEarlyText);
     if (!letter) return later;

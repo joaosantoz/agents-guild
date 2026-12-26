@@ -24,7 +24,7 @@ async function afterAll(mark) {
 }
 
 const moments = {
-  "during a tool": [[sleeps(4), says("after")]],
+  "during a tool": [[sleeps(6), says("after")]],
   "during the last answer": [[says("the end", 5)]],
   "before a permission opens": [[uses("Bash", { command: "touch made", description: "Made-up work" }, 4), says("after")], ["enter"]],
   "before a question opens": [[uses("AskUserQuestion", question, 4), says("after")], ["enter"]],
@@ -106,7 +106,7 @@ const cases = {
     show("the terminal ended while it waited, and the conversation opened again", { sent, before, ...(await afterAll("c1")) });
   },
   "size-tool": async () => {
-    for (const count of counts) await size(`t${count}`, [sleeps(4), says("after")], count);
+    for (const count of counts) await size(`t${count}`, [sleeps(6), says("after")], count);
   },
   "size-answer": async () => {
     for (const count of counts) await size(`a${count}`, [says("the end", 5)], count);
@@ -116,6 +116,9 @@ const cases = {
 };
 
 try {
+  // hc can say "still starting" to the first message sent with a condition in a new terminal.
+  await world.begin(says("ready"));
+  await world.quiet();
   await cases[name]();
 } finally {
   world.end();

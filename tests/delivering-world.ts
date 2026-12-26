@@ -134,12 +134,12 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   };
   const conversations: Conversations = {
     exists: async () => !early.isDeleted,
-    earlyPlaceOf: async (place, conversation, mark) => {
+    earlyPlaceOf: async (place, conversation, mark, position) => {
       early.looks += 1;
       if (early.fails || early.isDeleted) throw new Error("the conversation can't be read");
       const other = early.elsewhere.get(mark);
       if (conversation === "elsewhere") return other ? { kind: other, atMilliseconds: clock.now } : { kind: "notKnown" };
-      const entry = talk(place).find((one) => one.kind === "received" && marksIn(one.text).includes(mark));
+      const entry = talk(place).slice(Number(position ?? 0)).find((one) => one.kind === "received" && marksIn(one.text).includes(mark));
       if (entry?.kind === "received") return { kind: entry.enteredTurn ? "enteredTurn" : "beganTurn", atMilliseconds: entry.atMilliseconds };
       return early.line.has(mark) ? { kind: "waitsInAgent", atMilliseconds: clock.now } : { kind: "notKnown" };
     },
