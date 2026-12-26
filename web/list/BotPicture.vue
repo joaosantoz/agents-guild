@@ -252,7 +252,7 @@ const closed = computed(() => middle.value.at.flatMap((x) => closedEye(face, x, 
     <svg v-if="!painted" class="plain" viewBox="0 0 64 64"><circle cx="32" cy="36" r="22" /><template v-if="hasFailed"><ellipse cx="24" cy="36" rx="3.6" ry="5" /><ellipse cx="40" cy="36" rx="3.6" ry="5" /></template></svg>
     <span v-else ref="figure" class="figure">
       <canvas ref="body" />
-      <canvas v-if="heldTool" ref="held" class="tool" />
+      <canvas v-if="heldTool && !heldTool.isOverHat" ref="held" class="tool" />
       <span ref="gaze" class="gaze"><svg ref="eyes" class="eyes" viewBox="0 0 64 64" :style="{ '--eyes-x': `${(middle.x / 64) * 100}%`, '--eyes-y': `${(middle.y / 64) * 100}%` }">
         <radialGradient :id="gradient" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#34343a" /><stop offset=".6" stop-color="#0e0e10" /><stop offset="1" /></radialGradient>
         <template v-if="closed.length"><path v-for="line in closed" :key="line" :d="line" /></template>
@@ -262,6 +262,7 @@ const closed = computed(() => middle.value.at.flatMap((x) => closedEye(face, x, 
         </g>
       </svg></span>
       <canvas ref="hat" class="hat" />
+      <canvas v-if="heldTool?.isOverHat" ref="held" class="tool" />
     </span>
     <span v-if="mark" class="mark" :class="mark"><Icon v-if="mark === 'new'" name="check" /><template v-else>{{ mark === "asks" ? "?" : "!" }}</template></span>
   </span>

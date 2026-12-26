@@ -4,8 +4,8 @@ import type { Face } from "./motion.ts";
 // All in the square of 64 units of the drawings, and in degrees. `at` is a part of the turn.
 type Step = { readonly at: number; readonly across?: number; readonly down?: number; readonly turn?: number; readonly wide?: number; readonly high?: number };
 type Moves = { readonly turnsAt: readonly [x: number, y: number]; readonly steps: readonly Step[]; readonly milliseconds: number };
-// `shape` is what moves, and `leaves` is what goes out of the body with it. The shield of the Warrior is only painted again over the body.
-export type Tool = Moves & ({ readonly part: "body"; readonly shape: string; readonly leaves: string | null } | { readonly part: "hat" });
+// `shape` is what moves, and `leaves` is what goes out of the body with it. A cut goes around the strips of the body that are beside the tool. The shield of the Warrior is only painted again over the body.
+export type Tool = Moves & ({ readonly part: "body"; readonly shape: string; readonly leaves: string | null; readonly isOverHat?: true } | { readonly part: "hat" });
 type Frame = { readonly offset: number; readonly transform: string; readonly easing: string };
 export type ToolCourse = { readonly start: { readonly keyframes: Frame[]; readonly milliseconds: number }; readonly turn: { readonly keyframes: Frame[]; readonly milliseconds: number } };
 
@@ -22,21 +22,20 @@ const crown = [rest(0), { at: 0.14, down: -6, turn: -6 }, rest(0.28), { at: 0.36
 // It begins and ends in the middle, so the hat never jumps to a side.
 const sway = [rest(0), { at: 0.25, turn: 5 }, { at: 0.75, turn: -5 }, rest(1)];
 
-const rightOf = (x: number, below = -20): string => `M${x} ${below}H90V90H${x}Z`;
 const circle = (x: number, y: number, radius: number): string => `M${x - radius} ${y}a${radius} ${radius} 0 1 0 ${2 * radius} 0a${radius} ${radius} 0 1 0 ${-2 * radius} 0Z`;
 const cut = (shape: string) => ({ part: "body", shape, leaves: shape }) as const;
 const neck = "M52 47L57 24L65 25L59 48Z";
 
 export const tools: Readonly<Record<BotClass, Tool>> = {
-  mage: { ...cut(rightOf(49.2)), turnsAt: [54, 60], steps: tap, milliseconds: 1700 },
+  mage: { ...cut("M49.6-20H90V90H51V52.5H49.6V41.5H51V28H49.6Z"), turnsAt: [54, 60], steps: tap, milliseconds: 1700 },
   warrior: { part: "body", shape: circle(49.3, 54, 12.4), leaves: null, turnsAt: [49, 54], steps: guard, milliseconds: 1600 },
-  hunter: { ...cut(rightOf(49.4, 20)), turnsAt: [50, 48], steps: draw, milliseconds: 1700 },
+  hunter: { ...cut("M49.4 20H90V90H49.4Z"), turnsAt: [50, 48], steps: draw, milliseconds: 1700 },
   master: { part: "hat", turnsAt: [31, 32], steps: crown, milliseconds: 1600 },
-  smith: { ...cut(rightOf(46.6, 20)), turnsAt: [54, 60], steps: strike, milliseconds: 1700 },
+  smith: { ...cut("M46.6 20H90V90H49.7V37H46.6Z"), isOverHat: true, turnsAt: [54, 60], steps: strike, milliseconds: 1700 },
   bard: { part: "body", shape: circle(52, 54, 10) + neck, leaves: neck, turnsAt: [52, 54], steps: strum, milliseconds: 1800 },
   druid: { part: "hat", turnsAt: [31, 32], steps: sway, milliseconds: 1500 },
-  rogue: { ...cut(rightOf(48.4, 32)), turnsAt: [55, 50], steps: flip, milliseconds: 1900 },
-  healer: { ...cut(rightOf(50.4)), turnsAt: [56, 60], steps: tap, milliseconds: 1800 },
+  rogue: { ...cut("M51 28H90V90H51V57H49V49H51Z"), turnsAt: [55, 50], steps: flip, milliseconds: 1900 },
+  healer: { ...cut("M48.6-20H90V90H50.4V30H48.6Z"), turnsAt: [56, 60], steps: tap, milliseconds: 1800 },
   apprentice: { part: "hat", turnsAt: [31, 32], steps: crown, milliseconds: 1500 },
 };
 

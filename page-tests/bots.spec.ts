@@ -288,6 +288,8 @@ test("a tool goes on when the bot passes from thinking to working, goes back fro
   const tool = inRow(page, "maple").locator(".tool");
   const movement = () => tool.evaluate((element) => element.getAnimations().map((animation) => [Number(animation.startTime), animation.effect?.getTiming().iterations]));
   await expect.poll(async () => (await movement())[0]?.[1]).toBe(Infinity);
+  // The hammer can be read only in front of the glasses, which are the hat of the Smith.
+  expect(await tool.evaluate((element) => element.previousElementSibling?.className)).toBe("hat");
   const [first] = await movement();
   show({ [maple]: { ...look, ...turn("command") } });
   await expect(inRow(page, "maple")).toHaveClass(/is-works/);
