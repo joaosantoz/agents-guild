@@ -735,6 +735,25 @@ A bot that wrote to another bot gets a notice of the app when its message is sto
 - When every message of a notice has left the queue, a notice that still waits is cancelled. It would cost its bot a turn for something already solved.
 - The clock doesn't count while `hc` is disconnected. After that, after a restart or after the computer sleeps, its first look tells nobody, and the queue has a minute to send what it can.
 
+### When a bot works in silence
+
+A turn can run for hours in a command that never ends, and the bot appears as working all that time. When the conversation has nothing new for 20 minutes during a turn, the Inbox gets the line `silent`. If another bot started the card of that turn, it gets one message of the app with the card and the last step that the server saw. The app stops nothing, because a long test looks the same.
+
+A clock of its own looks once a minute and compares how far [the follower of the conversations](#work-in-the-background) has read, so no file is read again.
+
+| The bot | Counts |
+| --- | --- |
+| is in a turn, and nothing new was written | yes |
+| has a command or a subagent in the background | no, and the count starts again |
+| has a question or a permission open, is at a limit, or the team is paused | no, and the count starts again |
+| has a conversation that can't be followed now | no, and the count waits |
+| is of an agent whose work in the background isn't known | never. Without its conversation, the server can't tell a silence from a long turn |
+
+- **Only the time between two looks that came on time counts.** A look more than two minutes after the one before adds nothing, so the sleep of the computer and the time without `hc` stay out. After a restart the count starts again.
+- **Each silence makes one notice.** The table `silence` has a row for each bot with one, saved together with the message, and the row leaves when something new is written or the turn ends. A restart in the middle keeps the line and sends no second message.
+- The line leaves the page as soon as the server sees the new line. The message stays in the queue of the bot that started the card, even if the silence ends before it goes out.
+- The 20 minutes are a guess.
+
 ### Keeping the computer awake
 
 On macOS, the server of a team runs `/usr/bin/caffeinate -i -t 60 -w <its own process>` while the team has something to do. `-i` stops only the sleep of a computer that nobody uses, so the screen turns off as before and closing the lid still sleeps. `team.keepsAwake` turns it off, and on another system the server starts nothing.
@@ -1888,6 +1907,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | `failed` | messages to a bot failed | the user presses "Done" or "Send again" |
 | `pair` | two bots wrote too many messages to each other | the user lets them go on |
 | `waits` | a message has been stuck for 15 minutes, and no other line of that bot gives the reason | the wait ends |
+| `silent` | a bot [works in silence](#when-a-bot-works-in-silence) for 20 minutes, with the last step that the app saw | its conversation has something new, or its turn ends |
 | `limit` | an agent reached a [limit of the account](#when-the-plan-reaches-its-limit) without an hour. One line for each agent, with the bots that wait. It asks for nothing, so it isn't counted and makes no notice | a turn of one of its bots finishes, or a new error brings the hour |
 
 The page makes the notices of the system with the `Notification` of the browser, so they need an open tab and no push service. It compares each state with the one before and looks for new calls, messages and problems of a bot, because a line that was already there can get a new one. The tabs share in `localStorage` which items were told. If two tabs show the same items at the same moment, the notices have the same tag and the browser keeps one.

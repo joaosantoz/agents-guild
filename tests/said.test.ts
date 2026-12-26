@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createClaudeBackground } from "../server/adapters/claude/background.ts";
@@ -193,6 +193,27 @@ test("an answer seen in one tab is seen in all, also after a restart, and a late
   again.said.see(1, at(6));
   assert.equal(again.said.viewOf(1).unseenAnswer, null);
   assert.equal((await reopen()).said.viewOf(1).unseenAnswer, null);
+});
+
+test("the progress changes with each new line, stays in silence and after a restart, and isn't known without the file", async (context) => {
+  const { start, begin, add, reopen, root } = await world(context);
+  const live = start();
+  await begin(live, "one");
+  const progressAfter = async (one: ReturnType<typeof start>) => {
+    await one.look();
+    return one.follower.progressOf(1);
+  };
+  add("one", typed("go"), started("a", "Bash"));
+  const first = await progressAfter(live);
+  assert.ok(first !== null && !first.includes("go"));
+  assert.equal(await progressAfter(live), first);
+  add("one", result("a"));
+  const second = await progressAfter(live);
+  assert.notEqual(second, first);
+  const again = await reopen();
+  assert.equal(await progressAfter(again), second);
+  rmSync(join(root, ".claude"), { recursive: true });
+  assert.equal(await progressAfter(again), null);
 });
 
 test("a time from the future hides no answer that comes later", async (context) => {
