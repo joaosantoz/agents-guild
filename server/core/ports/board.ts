@@ -1,3 +1,4 @@
+import type { ConflictsOfCard } from "./card-conflicts.ts";
 import type { EndedRun } from "./bot-starts.ts";
 import type { OperatorChange } from "./bot-orders.ts";
 import type { Author } from "./deliveries.ts";
@@ -161,6 +162,7 @@ export interface BoardStore {
   // What the user wrote to the bot of this session, or in one of its rooms.
   messagesOfUser(session: number, room: string | null, limit: number): readonly ListedUserMessage[] | "notMember" | null;
   comment(key: CardKey, caller: Caller, text: string, nowMilliseconds: number): { readonly kind: "commented" } | MissingCard;
+  readonly conflictsOf: ConflictsOfCard;
   tellPullRequest<Refusal extends Refused>(key: CardKey, bot: number, decide: (history: readonly CardChange[]) => PullRequestWrite | Refusal, nowMilliseconds: number): { readonly kind: "told" } | MissingCard | Refusal;
   // What a start would decide now. It writes nothing and opens no transaction.
   previewStart<Decision>(key: CardKey, decide: (view: StartView) => Decision): Decision | { readonly kind: "cardNotFound" };
