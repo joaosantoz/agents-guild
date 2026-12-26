@@ -142,6 +142,11 @@ function toQuestion(): void {
   else if (box.getBoundingClientRect().top < element.getBoundingClientRect().top + aboveFound) scrollTo(".questionBox");
 }
 
+function showHeld(): void {
+  const [around, message] = [area.value?.getBoundingClientRect(), area.value?.querySelector(".waitingOne.isHeld")?.getBoundingClientRect()];
+  if (around && message && (message.top < around.top || message.bottom > around.bottom)) scrollTo(".waitingOne.isHeld");
+}
+
 function questionShown(isNew: boolean): void {
   if (!isNew || isAtEnd()) toQuestion();
   else hasNewBelow.value = true;
@@ -353,7 +358,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
           <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
           <QuestionBox ref="question" :bot="bot" :now="now" :is-connected="isConnected" :has-terminal="ownRow !== null" :answered-at="answeredAt" :last-message-at="lastMessageAt" :closing="closing" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" @to-message="(text) => (wantedText = { bot: bot.id, text })" @shown="questionShown" />
           <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
-          <WaitingMessages v-if="queue" :queue="queue" :found="foundWaiting" :bots="bots" :prefixes="prefixes" :labels="labels" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" @open-card="openCard" @open-other="openOther" />
+          <WaitingMessages v-if="queue" :queue="queue" :terminal="rows.find(({ address }) => address === queue?.box?.address) ?? null" :found="foundWaiting" :bots="bots" :prefixes="prefixes" :labels="labels" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" @open-card="openCard" @open-other="openOther" @open-terminal="(own) => emit('openTerminal', own)" @reveal="showHeld" />
         </div>
       </div>
     </div>
