@@ -7559,6 +7559,11 @@ button.cap {
   line-height: 18px;
 }
 
+.ownMessages .link {
+  min-height: 24px;
+  font-size: inherit;
+}
+
 .facts > .toldRow {
   display: block;
   padding: 0;
