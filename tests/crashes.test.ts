@@ -448,7 +448,24 @@ test("the Inbox names the crash, its bots and its cards, and nothing without one
   assert.equal("crashes" in read(), false);
   const since = base.clock.now;
   await cut.crash(1);
-  assert.deepEqual(read().crashes, [{ crash: 1, sinceMilliseconds: since, turns: [{ bot: 1, delivery: 1, card: 1, stays: null }] }]);
+  assert.deepEqual(read().crashes, [{ crash: 1, sinceMilliseconds: since, turns: [{ bot: 1, delivery: 1, card: 1, title: "Example", message: null, stays: null }] }]);
+});
+
+test("the Inbox has the author and the first words of a message that was cut, also when the text to go on was cut too", async (context) => {
+  const cut = await working(context, [1, 2]);
+  cut.write("update message set author = 'bot', author_bot = 2, text = 'Look at\n' || printf('%.5000c', 'x') where id = 1");
+  await cut.crash(1, 2);
+  const { inbox, waits } = cut.team();
+  const messages = () => createInboxLines({ store: inbox, waits, crashes: cut.page(), user: null, isConnected: () => true, agents: () => [], now: () => cut.clock.now })({ bots: [], queue: { bots: [] } }).crashes?.flatMap(({ turns }) => turns.map(({ card, title, message }) => [card, title, message]));
+  const first = [null, null, { author: "bot", bot: "biscuit", firstWords: `Look at ${"x".repeat(112)}…` }];
+  assert.deepEqual(messages(), [first, [null, null, { author: "user", bot: null, firstWords: "work of biscuit" }]]);
+  cut.page().click();
+  await cut.look(1);
+  cut.receives(1);
+  await cut.look(1);
+  await cut.advance(61_000);
+  await cut.crash(1);
+  assert.deepEqual(messages(), [first]);
 });
 
 test("the routes take only a list of cuts, and give what goes on", () => {

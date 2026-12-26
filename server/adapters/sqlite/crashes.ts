@@ -17,7 +17,7 @@ export function saveInCrash(database: DatabaseSync, session: number, nowMillisec
 
 // Left out: what the user stopped, sent again or closed, a room, a bot that is being removed or is in another conversation now, a card with a newer run, and a bot to which the user wrote after the cut.
 // A new run of the card closes the turn of the one before. A copy that the app made of an older message isn't new, and neither is a card or a message that already waited.
-const turnsOfCrash = `select delivery.id, delivery.bot, bot.is_on, delivery.project, message.run, card.number, card.id as card, card.version
+const turnsOfCrash = `select delivery.id, delivery.bot, bot.is_on, delivery.project, message.run, card.number, card.id as card, card.version, card.title
   from delivery join session on session.id = delivery.session join crash on crash.id = session.crash and crash.closed_ms is null join bot on bot.id = delivery.bot join message on message.id = delivery.message
     left join card_run on card_run.id = message.run left join card on card.id = card_run.card
   where session.crash = ? and delivery.state = 'interrupted' and delivery.reason = ? and delivery.inbox_done_ms is null and delivery.repeated_as is null and delivery.room is null
@@ -29,25 +29,26 @@ const turnsOfCrash = `select delivery.id, delivery.bot, bot.is_on, delivery.proj
 
 // A text to go on that was cut too stands for the message before it.
 const firstCut = `with recursive cut (id) as (select ? union select delivery.continues from delivery join cut on delivery.id = cut.id where delivery.continues is not null)
-  select message.author, bot.name, message.text, message.created_ms from delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot where delivery.id = (select min(id) from cut)`;
+  select message.author, bot.name, substr(message.text, 1, 1000) as text, message.created_ms from delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot where delivery.id = (select min(id) from cut)`;
 
 export function createCrashStore(database: DatabaseSync): CrashStore {
-  const turnsOf = (crash: number): readonly CutTurn[] =>
-    database.prepare(turnsOfCrash).all(crash, reasonTexts.terminalEnded).map((row) => ({
-      bot: Number(row["bot"]),
-      delivery: Number(row["id"]),
-      isOff: row["is_on"] === 0,
-      run: row["run"] === null ? null : { id: Number(row["run"]), card: { project: Number(row["project"]), number: Number(row["number"]) }, version: Number(row["version"]), check: checkOf(database, Number(row["card"]))?.id ?? null },
-    }));
-
   function cutMessageOf(delivery: number): CutMessage {
     const row = database.prepare(firstCut).get(delivery);
     const author = row?.["author"];
     return { author: author === "user" || author === "bot" ? author : "app", bot: typeof row?.["name"] === "string" ? row["name"] : null, text: String(row?.["text"]), writtenAtMilliseconds: Number(row?.["created_ms"]) };
   }
 
-  function sayGoOn({ delivery }: CutTurn, textFor: (message: CutMessage) => string, nowMilliseconds: number): number {
-    const text = textFor(cutMessageOf(delivery));
+  const turnsOf = (crash: number): readonly CutTurn[] =>
+    database.prepare(turnsOfCrash).all(crash, reasonTexts.terminalEnded).map((row) => ({
+      bot: Number(row["bot"]),
+      delivery: Number(row["id"]),
+      isOff: row["is_on"] === 0,
+      run: row["run"] === null ? null : { id: Number(row["run"]), card: { project: Number(row["project"]), number: Number(row["number"]) }, title: String(row["title"]), version: Number(row["version"]), check: checkOf(database, Number(row["card"]))?.id ?? null },
+      message: cutMessageOf(Number(row["id"])),
+    }));
+
+  function sayGoOn({ delivery, message: cut }: CutTurn, textFor: (message: CutMessage) => string, nowMilliseconds: number): number {
+    const text = textFor(cut);
     const message = database.prepare("insert into message (project, author, text, created_ms) select project, 'user', ?, ? from delivery where id = ?").run(text, nowMilliseconds, delivery).lastInsertRowid;
     database.prepare("update delivery set repeated_as = ?, inbox_done_ms = ? where id = ?").run(message, nowMilliseconds, delivery);
     return Number(database.prepare("insert into delivery (message, project, bot) select ?, project, bot from delivery where id = ?").run(message, delivery).lastInsertRowid);
