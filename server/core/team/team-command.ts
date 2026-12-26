@@ -1,12 +1,14 @@
+import type { LeadChosenAsBot } from "../ports/leads.ts";
 import { hiddenCharacter } from "../ports/names.ts";
 import { type ChosenLook, longestDescription } from "../ports/store.ts";
 import type { CategoriesChangedAsBot, CategoryChange, DescribedAsBot, LookChosenAsBot, RolesOfProject, TeamChangeStore } from "../ports/team-changes.ts";
 import type { LiveTeam } from "./live.ts";
 
-export type TeamAction = { readonly kind: "showTeam" } | { readonly kind: "describeBot"; readonly bot: string; readonly version: number; readonly description: string } | { readonly kind: "changeCategories"; readonly version: number; readonly change: CategoryChange } | ({ readonly kind: "chooseLook"; readonly bot: string; readonly version: number } & ChosenLook);
+export type TeamAction = { readonly kind: "chooseLead"; readonly bot: string; readonly version: number; readonly lead: string | null } | { readonly kind: "showTeam" } | { readonly kind: "describeBot"; readonly bot: string; readonly version: number; readonly description: string } | { readonly kind: "changeCategories"; readonly version: number; readonly change: CategoryChange } | ({ readonly kind: "chooseLook"; readonly bot: string; readonly version: number } & ChosenLook);
 
 export type TeamAnswer =
   | ({ readonly kind: "team"; readonly classes: readonly string[]; readonly colors: readonly string[] } & RolesOfProject)
+  | { readonly kind: "leadChosen"; readonly bot: string; readonly version: number }
   | { readonly kind: "lookChosen"; readonly bot: string; readonly version: number }
   | { readonly kind: "categoriesChanged"; readonly version: number }
   | { readonly kind: "botDescribed"; readonly bot: string; readonly version: number }
@@ -15,7 +17,7 @@ export type TeamAnswer =
 // The names that exist, from the one place that has them.
 export type KnownLooks = { readonly classes: ReadonlySet<string>; readonly colors: ReadonlySet<string> };
 
-export type TeamCommandParts = { readonly looks: KnownLooks; readonly store: Pick<TeamChangeStore, "rolesFor">; readonly live: Pick<LiveTeam, "describeAsBot" | "changeCategoriesAsBot" | "chooseLookAsBot"> | undefined; readonly team: string };
+export type TeamCommandParts = { readonly looks: KnownLooks; readonly store: Pick<TeamChangeStore, "rolesFor">; readonly live: Pick<LiveTeam, "describeAsBot" | "changeCategoriesAsBot" | "chooseLookAsBot" | "chooseLeadAsBot"> | undefined; readonly team: string };
 
 const refused = (reason: string): TeamAnswer => ({ kind: "refused", reason: `${reason} Nothing was changed.` });
 
@@ -53,6 +55,17 @@ const lookReasons = (name: string, team: string): Readonly<Record<Exclude<LookCh
   same: `${name} already has this class and this color.`,
 });
 
+const leadReasons = (name: string, lead: string | null, team: string): Readonly<Record<Exclude<LeadChosenAsBot["kind"], "chosen" | "callerNotFound">, string>> => ({
+  mayNotOrganize,
+  notFound: `There is no bot ${name} in this project.`,
+  beingRemoved: `${name} is being removed.`,
+  changed: `The lead of ${name} changed after you read it. Read it again with: ${team} team show`,
+  same: lead === null ? `${name} already has no lead.` : `${lead} already leads ${name}.`,
+  leadNotFound: `There is no bot ${lead} in this project, or it is being removed.`,
+  itself: "A bot can't lead itself.",
+  circle: `${name} leads ${lead}, directly or through other bots, so ${lead} can't lead ${name}.`,
+});
+
 function problemWithLook({ class: chosenClass, color }: ChosenLook, { classes, colors }: KnownLooks): string | null {
   if (chosenClass !== undefined && !classes.has(chosenClass)) return `There is no class ${chosenClass}. The classes are: ${[...classes].join(", ")}.`;
   return color === undefined || colors.has(color) ? null : `There is no color ${color}. The colors are: ${[...colors].join(", ")}.`;
@@ -69,6 +82,12 @@ export function createTeamChangeCommand({ store, live, team, looks }: TeamComman
       const changed = live.changeCategoriesAsBot({ session, version: action.version, change: action.change });
       if (changed.kind === "callerNotFound") return null;
       return changed.kind === "saved" ? { kind: "categoriesChanged", version: changed.version } : refused(categoryReasons(team)[changed.kind]);
+    }
+    if (action.kind === "chooseLead") {
+      const { bot: name, version, lead } = action;
+      const chosen = live.chooseLeadAsBot({ session, name, version, lead });
+      if (chosen.kind === "callerNotFound") return null;
+      return chosen.kind === "chosen" ? { kind: "leadChosen", bot: name, version: chosen.version } : refused(leadReasons(name, lead, team)[chosen.kind]);
     }
     if (action.kind === "chooseLook") {
       const { bot: name, version, kind: _kind, ...look } = action;

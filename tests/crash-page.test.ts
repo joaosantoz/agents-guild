@@ -20,7 +20,7 @@ const crashWith = (...turns: readonly CutTurn[]): Crash => ({ crash: 5, sinceMil
 const ended = (delivery: number) => ({ delivery, room: null, message: null, reason: "why", text: `text ${delivery}` });
 const stopped = (bot: number, deliveries: readonly number[], inDoubt: readonly number[] = []): InboxLineView => ({ kind: "stopped", bot, sinceMilliseconds: 1, inDoubt, interrupted: deliveries.map(ended), box: null, waiting: 0 });
 const inboxWith = (lines: readonly InboxLineView[], ...crashes: readonly Crash[]): InboxView => ({ lines, areQuestionsKnown: true, botsWithNameOfUser: [], crashes });
-const bot = (id: number, project = 1): BotView => ({ id, project, name: `bot${id}`, agent: "claude", folder: "/t", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, look: noLook, state: { kind: "ready" }, address: `t${id}`, background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null });
+const bot = (id: number, project = 1): BotView => ({ id, project, name: `bot${id}`, agent: "claude", folder: "/t", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, lead: { version: 1, bot: null, removed: null }, leadChange: null, look: noLook, state: { kind: "ready" }, address: `t${id}`, background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null });
 const known: Known = { now, rooms: [], team: { kind: "ready", id: "team", projects: [{ id: 1, name: "one", cardPrefix: "ONE" }], agents: [], categories: [], categoryChanges: [], bots: [bot(1), bot(2), bot(3, 2)], failedCopy: null, isGuildClosed: false, leftOver: [], queue: { pause: null, bots: [] }, restores: [] } };
 
 test("what a crash has leaves the line of its bot, and what it doesn't have stays", () => {

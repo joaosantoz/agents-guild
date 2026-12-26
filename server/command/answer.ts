@@ -27,6 +27,7 @@ const kinds: Readonly<Record<CommandAnswer["kind"], true>> = {
   commented: true,
   epicSaved: true,
   epics: true,
+  leadChosen: true,
   lookChosen: true,
   messages: true,
   messagesOfUser: true,

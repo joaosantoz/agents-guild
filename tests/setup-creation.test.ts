@@ -59,8 +59,8 @@ async function here(context: TestContext) {
   };
   const send = async (body: unknown) => {
     const { status, body: answer } = (await routes()[1]?.answer({ body } as never)) ?? assert.fail();
-    const { bots, error } = answer as { readonly bots?: readonly { readonly name: string; readonly instructions: string }[]; readonly error?: { readonly code: string; readonly part?: unknown } };
-    return { status, bots, code: error?.code, part: error?.part };
+    const { bots, leadsLeftOut, error } = answer as { readonly leadsLeftOut?: readonly object[]; readonly bots?: readonly { readonly name: string; readonly instructions: string }[]; readonly error?: { readonly code: string; readonly part?: unknown } };
+    return { status, bots, leadsLeftOut, code: error?.code, part: error?.part };
   };
   const counts = () => withDatabase(world.path, countsOf);
   // The whole request is refused, and no table has one row more or less.
@@ -109,6 +109,26 @@ test("only what was chosen is created", async (context) => {
   await refuses({ ...nothing, bots: [...elm, ...elm] }, "not_in_setup");
   await refuses(nothing, "invalid_body");
   await refuses({ ...nothing, bots: [{ project: "two", name: "elm" }] }, "invalid_body");
+});
+
+test("a bot is created with its lead, chosen in any order or already here, and without one that is neither", async (context) => {
+  const { folders, write, choice, send, team: open, shown } = await here(context);
+  folders("oak", "elm", "fir", "ash");
+  write([...team, bot("oak", { lead: "elm" }), bot("elm", { lead: "maple" }), bot("fir", { lead: "ash" }), bot("ash", { lead: null })]);
+  const whole = await choice();
+  const answer = await send({ ...whole, bots: whole.bots.filter(({ name }) => name !== "ash") });
+  assert.deepEqual([answer.status, answer.leadsLeftOut], [201, [{ project: "one", name: "fir", lead: "ash" }]]);
+  const leads = () => open().store.bots(1).slice(3).map(({ name, lead }) => [name, lead.bot]);
+  assert.deepEqual(leads(), [["oak", 5], ["elm", 1], ["fir", null]]);
+  assert.deepEqual([statesOf((await shown()).bots).slice(3), open().store.leadChanges()], [["same", "same", "different", "onlyInFile"], []]);
+});
+
+test("a removed bot isn't the lead of a new one", async (context) => {
+  const { folders, write, choice, send, team: open } = await here(context);
+  folders("oak");
+  assert.equal(open().store.removeBot(cedar, 2), "removed");
+  write([bot("oak", { lead: "cedar" })]);
+  assert.deepEqual((await send(await choice())).leadsLeftOut, [{ project: "one", name: "oak", lead: "cedar" }]);
 });
 
 test("a file that changed after the page showed it creates nothing", async (context) => {
