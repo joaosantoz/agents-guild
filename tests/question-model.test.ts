@@ -186,13 +186,15 @@ test("a letter leads to its option", () => {
 });
 
 test("a press doesn't count when the box has just appeared, as the second of two clicks in the next part, or at the end of a selection", () => {
-  const press = { shownAt: 0, partAt: 0, now: answersAfter, clicks: 1, hasSelection: false };
+  const press = { shownAt: 0, partAt: 0, now: answersAfter, clicks: 1, moved: 0, hasSelection: false };
   assert.ok(counts(press));
   assert.ok(!counts({ ...press, now: answersAfter - 1 }));
   assert.ok(!counts({ ...press, now: 1000, partAt: 900, clicks: 2 }));
   assert.ok(counts({ ...press, now: 1000, partAt: 900 }));
-  assert.ok(!counts({ ...press, hasSelection: true }));
-  assert.ok(counts({ ...press, hasSelection: true, clicks: 0 }));
+  assert.ok(!counts({ ...press, hasSelection: true, moved: 30 }));
+  assert.ok(counts({ ...press, hasSelection: true }), "a selection from before");
+  assert.ok(counts({ ...press, moved: 30 }));
+  assert.ok(counts({ ...press, hasSelection: true, moved: 30, clicks: 0 }));
 });
 
 test("a text that wasn't sent goes after what the message already has", () => {

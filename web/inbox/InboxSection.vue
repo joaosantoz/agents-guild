@@ -30,7 +30,7 @@ const box = useTemplateRef<InstanceType<typeof QuestionBox> | InstanceType<typeo
 watch(() => isShown, (isHere) => !isHere && (answering.value = null));
 // Only the user opens a box here, also for the next question of the same bot.
 watch(() => [answering.value, answeringBot.value?.questions.open?.request] as const, ([bot, next], [previous, before]) => {
-  if (bot !== null && bot === previous && next && !before) answering.value = null;
+  if (bot !== null && bot === previous && next && next !== before) answering.value = null;
 });
 
 async function answerHere(bot: number): Promise<void> {

@@ -167,6 +167,53 @@ test("the keyboard reaches each row, and a letter or a held key never answers", 
   await expect.poll(() => presses.map(({ answers }) => answers[0]?.options)).toEqual([["Labels"]]);
 });
 
+const middleOf = async (target: ReturnType<typeof heading>) => (await target.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+
+test("a text that was already selected in the box doesn't hold the button that sends", async ({ page, team }) => {
+  const { show, presses } = await withQuestions(page, team);
+  show({ open: openOf(one) }, contentOf(one, tables));
+  await ready(page);
+  await mark(page, "Seeds").click();
+  const { x, y, height } = await middleOf(heading(page, tables.question));
+  await page.mouse.move(x + 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + 90, y + height / 2, { steps: 5 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => String(document.getSelection()).length)).toBeGreaterThan(3);
+  await button(page, "Send answer").click();
+  await expect.poll(() => presses.map(({ answers }) => answers[0]?.options)).toEqual([["Seeds"]]);
+});
+
+for (const pause of [80, 250]) test(`after a double click of ${pause} ms in one part, the first click in the next one counts`, async ({ page, team }) => {
+  const { show } = await withQuestions(page, team);
+  show({ open: openOf(one) }, contentOf(one, day, tables, lists));
+  await ready(page);
+  await option(page, "Monday").hover();
+  for (const clickCount of [1, 2]) {
+    await page.mouse.down({ clickCount });
+    await page.mouse.up({ clickCount });
+    await page.waitForTimeout(pause);
+  }
+  await expect(heading(page, tables.question)).toBeVisible();
+  await expect(page.locator(".questionBox").getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await ready(page);
+  await mark(page, "Pots").click();
+  await expect(mark(page, "Pots")).toBeChecked();
+});
+
+test("in the Inbox the next question of the same bot waits until the user opens it", async ({ page, team }) => {
+  const { show } = await withQuestions(page, team);
+  show({ open: openOf(one) }, contentOf(one, tables), contentOf(two, lists));
+  await openInbox(page);
+  await inbox(page).getByRole("button", { name: "Answer: maple" }).click();
+  await expect(heading(page, tables.question)).toBeFocused();
+  show({ open: openOf(two), last: closed(one, "answeredInTerminal") });
+  await expect(inbox(page)).toContainText(lists.question);
+  await expect(inbox(page).locator(".questionBox")).toHaveCount(0);
+  await inbox(page).getByRole("button", { name: "Answer: maple" }).click();
+  await expect(heading(page, lists.question)).toBeFocused();
+});
+
 test("the choices stay when another conversation opens, and the Inbox has the same ones", async ({ page, team }) => {
   const { show, presses } = await withQuestions(page, team);
   show({ open: openOf(one) }, contentOf(one, tables));

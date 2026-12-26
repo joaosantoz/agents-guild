@@ -104,10 +104,11 @@ function letGoOfEnter(): void {
   if (document.activeElement === document.body || root.value?.contains(document.activeElement)) emit("toField");
 }
 
-function isPress({ detail }: MouseEvent): boolean {
+let pressedAt = { x: 0, y: 0 };
+function isPress({ detail, clientX, clientY, currentTarget }: MouseEvent): boolean {
   const selection = document.getSelection();
-  const hasSelection = Boolean(selection && !selection.isCollapsed && root.value?.contains(selection.anchorNode));
-  return counts({ shownAt, partAt, now: Date.now(), clicks: detail, hasSelection });
+  const hasSelection = Boolean(selection && !selection.isCollapsed && currentTarget instanceof Node && selection.containsNode(currentTarget, true));
+  return counts({ shownAt, partAt, now: Date.now(), clicks: detail, moved: Math.hypot(clientX - pressedAt.x, clientY - pressedAt.y), hasSelection });
 }
 
 function send(request: string): void {
@@ -223,7 +224,7 @@ defineExpose({ focus: focusTitle });
 </script>
 
 <template>
-  <div ref="root" class="questions" :style="{ '--bot': cssColorOf(look.color) }" @keydown="press">
+  <div ref="root" class="questions" :style="{ '--bot': cssColorOf(look.color) }" @keydown="press" @pointerdown="pressedAt = { x: $event.clientX, y: $event.clientY }">
     <p v-if="!isAlone" class="hidden" role="status">{{ announced }}</p>
     <div v-if="notice" class="questionNotice">
       <div class="permissionEnd">
