@@ -22,6 +22,7 @@ import type { OldTeam, RestoreStore } from "../../core/ports/restores.ts";
 import type { SaidStore } from "../../core/ports/said.ts";
 import type { SearchStore } from "../../core/ports/search.ts";
 import type { SessionStore } from "../../core/ports/sessions.ts";
+import type { SetupCreationStore } from "../../core/ports/setup-creation.ts";
 import type { Store } from "../../core/ports/store.ts";
 import type { UsageStore } from "../../core/ports/usage.ts";
 import { createBackgroundStore } from "./background.ts";
@@ -30,6 +31,8 @@ import { createCheckStore } from "./card-checks.ts";
 import { createWaitStore } from "./card-waits.ts";
 import { createBoardPageStore } from "./board-page.ts";
 import { copyBeforeMigration, copyDaily, hasCopies, lastGoodCopy, removeUnfinishedCopies } from "./copies.ts";
+import { createCreations } from "./creations.ts";
+import { createSetupCreationStore } from "./setup-creation.ts";
 import { createDeliveries } from "./deliveries.ts";
 import { byteAt, entryAt, messageOf, preparePrivateFile, preparePrivateFolder, TeamDatabaseError } from "./files.ts";
 import { migrate, readMigrations, versionOf, type Migration } from "./migrations.ts";
@@ -93,6 +96,7 @@ export type OpenTeam = {
   readonly search: SearchStore;
   readonly usage: UsageStore;
   readonly models: ModelStore;
+  readonly setupCreation: SetupCreationStore;
   readonly teamImport: TeamImport;
   readonly close: () => Promise<void>;
 };
@@ -229,11 +233,12 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       return copy;
     };
     const deliveries = createDeliveries(database, rules, folder, realpathSync.native(join(folder, "images")));
+    const creations = createCreations(database, realpathSync.native(folder), deliveries.userCalls.isUserName);
     const search = createSearchStore(database, folder);
     const board = createBoardStore(database, deliveries, rules.runs);
     return {
       id: textOf(database, "select id from team"),
-      store: createStore(database, realpathSync.native(folder), { copyDaily: copyInTurn, lastGoodCopy: (today) => lastGoodCopy(database, copies, today) }, deliveries, rules, board.takeStartsBack, now),
+      store: createStore(database, creations, { copyDaily: copyInTurn, lastGoodCopy: (today) => lastGoodCopy(database, copies, today) }, deliveries, rules, board.takeStartsBack, now),
       sessions: createSessionStore(database, deliveries, rules),
       background: createBackgroundStore(database),
       said: createSaidStore(database),
@@ -258,6 +263,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       search,
       usage: createUsageStore(database),
       models: createModelStore(database),
+      setupCreation: createSetupCreationStore(database, creations, now),
       teamImport: createTeamImport(database),
       close: async () => {
         search.close();

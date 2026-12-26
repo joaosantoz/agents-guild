@@ -143,11 +143,10 @@ test("in a room and in a thread the message has the edges of the field, and the 
   expect(picture.bottom).toBeLessThanOrEqual((await edges(answered.locator(".bubble"))).top);
 });
 
-test("an image without text keeps its place when its hour goes from below it to its side, and has the line of an opened message", async ({ page, team }) => {
-  await page.setViewportSize({ width: 860, height: 500 });
+test("the line of an opened message goes around its images when it has no text", async ({ page, team }) => {
   const project = await team.project("website", "WEB");
   await team.bot(project, "maple");
-  team.willAnswer("maple", "Done", words.repeat(200));
+  team.willAnswer("maple", "Done", "Fine");
   await team.open();
   await openRow(page, "maple");
   await writeTo(page, "maple", "Look at it");
@@ -156,25 +155,10 @@ test("an image without text keeps its place when its hour goes from below it to 
   await page.locator(".imageChooser").setInputFiles({ name: "tall.png", mimeType: "image/png", buffer: png(300, 300) });
   await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(area).toContainText("The boat goes out");
+  await expect(area).toContainText("Fine");
   const image = area.locator(".said .sentImage");
   await expect(image).toHaveCount(1);
   await settle(area);
-  // A change of the last answer can still take who was at the end back there.
-  await expect(async () => {
-    await image.evaluate((element) => {
-      const scrolled = element.closest(".entries");
-      if (scrolled) scrolled.scrollTop += element.getBoundingClientRect().top - scrolled.getBoundingClientRect().top - 20;
-    });
-    await page.waitForTimeout(100);
-    expect(Math.abs((await edges(image)).top - (await edges(area)).top - 20)).toBeLessThanOrEqual(1);
-  }).toPass();
-  const { top } = await edges(image);
-  for (const width of [1400, 860]) {
-    await page.setViewportSize({ width, height: 500 });
-    await page.waitForTimeout(100);
-    expect(Math.abs((await edges(image)).top - top), `at ${width}`).toBeLessThanOrEqual(1);
-  }
   await area.locator(".said:has(.sentImage)").evaluate((message) => message.classList.add("found"));
   expect(await image.locator("xpath=ancestor::ul").evaluate((list) => getComputedStyle(list).outlineStyle)).toBe("solid");
 });
