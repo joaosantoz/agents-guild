@@ -254,6 +254,8 @@ A category groups the bots of a project in the list. It changes nothing in the w
 
 The bots without a category come last, under `No category`. While no bot of a project has one, its list has no such headings, and a category without bots is only in the dialog and in the profile. If you remove a category, its bots stay, without one.
 
+You can pin up to three bots of a project at the top of the list. Right-click a bot in the list and choose `Pin to the top`, or use the button in its profile, under `In the list`. A pinned bot leaves its place in the list, and `Unpin`, in the same two places, brings it back. The pins are saved in the server, so every browser shows the same ones.
+
 Press the heading of a category to close it. A closed one says how many bots it has, how many lines of the Inbox wait for you about them, and if one has an answer that you haven't seen. The app remembers what you closed in this browser.
 
 ## Inbox
