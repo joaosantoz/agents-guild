@@ -1,7 +1,7 @@
-import { type DraftImage, draftImagesIn } from "./images/attached.ts";
+import { type DraftPiece, draftImagesIn } from "./images/attached.ts";
 import { type Quoted, quoteIn } from "./quote.ts";
 
-export type Draft = { readonly text: string; readonly request: string | null; readonly quote?: Quoted; readonly images?: readonly DraftImage[] };
+export type Draft = { readonly text: string; readonly request: string | null; readonly quote?: Quoted; readonly images?: readonly DraftPiece[] };
 type TeamOwner = { readonly team: string; readonly kind: "bot" | "room" | "thread"; readonly id: number };
 type TerminalOwner = { readonly kind: "terminal"; readonly address: string; readonly createdAtMilliseconds: number };
 export type DraftOwner = TeamOwner | TerminalOwner;
