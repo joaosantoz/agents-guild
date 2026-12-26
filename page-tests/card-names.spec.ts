@@ -12,8 +12,12 @@ async function start(team: Team) {
   return { project, maple };
 }
 
-async function openCard(page: Page): Promise<Locator> {
+async function openBoard(page: Page, team: Team): Promise<void> {
+  await team.open();
   await page.getByRole("button", { name: "Board", exact: true }).click();
+}
+
+async function openCard(page: Page): Promise<Locator> {
   await page.locator(`[data-card="7"]`).first().click();
   const dialog = page.getByRole("dialog", { name: "Card WEB-7" });
   await expect(dialog).toBeVisible();
@@ -23,7 +27,7 @@ async function openCard(page: Page): Promise<Locator> {
 async function openComment(page: Page, team: Team, text = sentence) {
   const { project } = await start(team);
   await team.comment(project, 7, text);
-  await team.open();
+  await openBoard(page, team);
   const dialog = await openCard(page);
   const comment = dialog.getByRole("region", { name: "History" }).locator(".text");
   await expect(keyIn(comment, 1).first()).toBeVisible();
@@ -139,6 +143,14 @@ test("a key that Tab brings into view keeps its box, and a scroll closes it", as
   await expect(keyIn(comment, 1)).toBeInViewport();
   await page.waitForTimeout(300);
   await expect(boxOf(page)).toContainText("door number 1");
+  await page.evaluate(() => {
+    const other = document.body.appendChild(document.createElement("div"));
+    other.style.cssText = "position:fixed;width:50px;height:50px;overflow:auto";
+    other.innerHTML = '<p style="height:900px"></p>';
+    other.scrollTo(0, 100);
+  });
+  await page.waitForTimeout(300);
+  await expect(boxOf(page)).toBeVisible();
   await dialog.evaluate((element) => element.scrollBy(0, -10));
   await expect(boxOf(page)).toHaveCount(0);
 });
@@ -168,7 +180,7 @@ test("an open card lists the cards that its fields name, five at first", async (
   const { project } = await start(team);
   await team.card(project, "Water");
   await team.writeDetails(project, 7, "WEB-1, WEB-2, WEB-3, WEB-4, WEB-5, WEB-6 and WEB-8");
-  await team.open();
+  await openBoard(page, team);
   const dialog = await openCard(page);
   const list = dialog.getByRole("list", { name: "Cards mentioned" });
   await expect(list.getByRole("button")).toHaveCount(5);

@@ -35,7 +35,7 @@ function measureInPage(): Defect[] {
   // A name holds nothing that depends on the order of the elements, so a change elsewhere keeps it.
   const nameOf = (element: Element): string => {
     const own = (one: Element) => [one.tagName.toLowerCase(), ...[...one.classList].toSorted()].join(".");
-    const label = element.getAttribute("aria-label") ?? (element.matches("button, summary, a") ? words(element.textContent).slice(0, 40) : "");
+    const label = element.getAttribute("aria-label") ?? (element.matches("button, summary, a, .mention") ? words(element.textContent).slice(0, 40) : "");
     const place = parentsOf(element).find((parent) => parent.matches("dialog, section, nav, header, form, article, li, details, [class]") && parent !== document.body);
     return `${own(element)}${label ? ` "${label}"` : ""}${place ? ` in ${own(place)}` : ""}`;
   };

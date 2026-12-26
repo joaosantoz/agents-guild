@@ -58,13 +58,18 @@ function escape(event: KeyboardEvent): void {
   keyBox.hide();
 }
 
+// The list of the bots or a terminal can scroll by itself, and the key stays in its place.
+function scroll({ target }: Event): void {
+  if (target instanceof Node && target.contains(key.value)) keyBox.hide();
+}
+
 watch(isShown, (isOpen, _, onCleanup) => {
   if (!isOpen) return;
   const own = new AbortController();
   onCleanup(() => own.abort());
   const options = { capture: true, signal: own.signal };
   window.addEventListener("keydown", escape, options);
-  window.addEventListener("scroll", keyBox.hide, options);
+  window.addEventListener("scroll", scroll, options);
   window.addEventListener("resize", keyBox.hide, options);
 });
 watch(() => [isShown.value, label.title, label.place], () => isShown.value && void nextTick(place));
