@@ -1194,6 +1194,7 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **An opened text draws only the lines near the view.** `web/files/rows.ts` splits it into lines, and a longer line into parts of 1,000 characters. It guesses the height of each one, and corrects it when the line is drawn. The search of the browser and `Select all` see only the drawn lines.
 - **One entry can hold several messages,** because a stopped message may go out together with the next one. Each message keeps its own author and state, and the text between them is shown as typed.
 - **The page asks for new text every 2 seconds** while a conversation is open and the tab is visible. No event tells it that the file grew.
+- **A state or a reading that says the same draws no message again.** Each one brings new objects, so the page compares what the messages read from them: the entries, the queue and the name of the bot. Without this, a long conversation is drawn again about once a second.
 - **To open at a message, the page reads back until the entry of that delivery appears,** up to ten parts. A question of a bot is at the last answer before the next text that the bot received. The search covers only the last conversation, so it finds nothing from before a `/clear`.
 - **A position has a digest of the 4 KB before it.** If the file was cut or replaced, the digest is different: the server sends the last part again and says that it started again. After `/clear`, the position belongs to another conversation, and the same happens. For Devin the position has the number and the time of a message.
 - **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, and gives the whole size beside a text that was cut.
@@ -2664,7 +2665,7 @@ A class or a color of a bot that this version doesn't know is accepted, as in th
 
 ### The team that a file proposes
 
-`team.setup`, in the configuration, is the path of a JSON file with the projects, the categories and the bots that the user wants on each computer. It has no cards, messages or other data. `GET /api/team/setup` reads the file at each request, compares it with the team and changes nothing. No other route uses the file yet, and the page doesn't ask for it.
+`team.setup`, in the configuration, is the path of a JSON file with the projects, the categories and the bots that the user wants on each computer. It has no cards, messages or other data. `GET /api/team/setup` reads the file at each request, compares it with the team and changes nothing. [Another route](#creating-what-the-user-chose) creates what the user chose. The page doesn't ask for either of them yet.
 
 ```json
 {
@@ -2697,7 +2698,23 @@ A project is found by its name. A bot is the one with the same real folder, or e
 | `different` | `differences` has the fields. `canUse` is false for the project, the agent and the folder, because the app can't change them in a bot that exists. The prefix of a project can't change either |
 | `conflict` | The name and the folder point to different bots, or two bots of the file point to the same one |
 
-`folder` has the real path of the folder on this computer, and whether it exists. The order of the categories isn't compared.
+`folder` has the real path of the folder on this computer, and whether it exists. The order of the categories isn't compared. The model of a bot here is the last one that the user chose, also while that change waits.
+
+#### Creating what the user chose
+
+`POST /api/team/setup/create` has the projects, the categories and the bots that the user chose, and creates only those. A bot of a project or a category that isn't here needs that one in the same request. The command `guild` has no action for it, so a bot can't create bots.
+
+One transaction creates everything or nothing. The error says why, and `part` in it has the project, the category or the bot that stopped the creation. These are refused:
+
+- **A file that isn't the one that the page showed.** `GET` gives a `mark`, the SHA-256 of the file, and the request sends it back.
+- **A folder that isn't the one that the page showed.** The request has the real path of each folder, and the transaction finds it again. A folder that disappeared, or became a link to another place, stops the creation.
+- **Two bots in the same folder, or one inside the folder of the other.** The real paths are compared, so a link or other capitals don't hide it. The same holds for the bots that already exist and for the folder of the team.
+- **The folder of a removed bot,** unless the request says that the user knows it, with `reusesFolder`.
+- **An agent that can't be in a team, or a model that it doesn't offer.**
+
+The rules for a new bot are the ones of the page, in `adapters/sqlite/creations.ts`. A second equal request finds the names and the folders taken, and creates nothing.
+
+Each bot begins off and without permissions, and only the user opens it for the first time. Its model is saved as a change that waits, so [the model is asked](#model-of-a-bot) before that opening. After the transaction, the server writes the instructions in each folder where they don't exist. If it stops before that, the bots exist without this text, and each one receives the command when it opens.
 
 ### How a team enters from a file
 

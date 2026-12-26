@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { RoomMessageView, RoomView } from "../contract/rooms.ts";
-import { expect, messagesOf, openInbox, openRow, test, type Team } from "./team.ts";
+import { countDrawings, expect, messagesOf, openInbox, openRow, test, type Team } from "./team.ts";
 
 const nothing = (): void => {};
 const noLines = (): readonly object[] => [];
@@ -183,18 +183,7 @@ test("a thread whose message left opens its room, and says so", async ({ page, t
 test("a change that says nothing of the messages draws none of them again", async ({ page, team }) => {
   const { maple, show } = await withThreads(page, team);
   const at = Date.now() - 61_234;
-  // Drawing a message writes its time, so the times that are written count the drawings.
-  await page.addInitScript((time) => {
-    const counted = globalThis as unknown as { drawings: number; Date: DateConstructor };
-    counted.drawings = 0;
-    counted.Date = class extends Date {
-      override toISOString() {
-        if (this.getTime() === time) counted.drawings += 1;
-        return super.toISOString();
-      }
-    } as DateConstructor;
-  }, at);
-  const drawings = () => page.evaluate(() => (globalThis as unknown as { drawings: number }).drawings);
+  const drawings = await countDrawings(page, at);
   show({ messages: [{ ...withThread(1, 21), atMilliseconds: at }, messageOf(2)] });
   await team.open();
   await openRow(page, "Harvest");
