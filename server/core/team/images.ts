@@ -1,8 +1,6 @@
 import type { FileProblem } from "../ports/files.ts";
 import type { Image, ImageFiles, ImageStore } from "../ports/images.ts";
-import { type OpenedFile, pictureIn } from "./files.ts";
-
-type Picture = Extract<OpenedFile, { kind: "picture" }>;
+import { type Picture, pictureIn } from "./files.ts";
 
 export type ImageSaved = { readonly kind: "saved"; readonly image: Image } | { readonly kind: "notShown" | "pictureDamaged" | "tooManyPoints" | "idInUse" | "deleted" | "notSaved" };
 export type ImageOpened = Picture | { readonly kind: "notFound" | "deleted" | "notHere" | "unreadable" | "busy" };

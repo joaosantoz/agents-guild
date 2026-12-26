@@ -101,14 +101,14 @@ test("a body without its length is counted while it arrives", async (context) =>
   assert.equal((await save(png(6, 4))).status, 200);
   let read = 0;
   const chunks = async function* () {
-    for (;;) {
+    while (read < 50) {
       read += 1;
       yield Buffer.alloc(1000);
     }
   };
   const tooLarge = { status: 413 };
-  const endless = Object.assign(chunks(), { headers: { "content-type": "application/octet-stream" } }) as unknown as Parameters<typeof readBytes>[0];
-  assert.deepEqual(await readBytes(endless, { longest: 5000, tooLarge }), { refusal: tooLarge });
+  const long = Object.assign(chunks(), { headers: { "content-type": "application/octet-stream" } }) as unknown as Parameters<typeof readBytes>[0];
+  assert.deepEqual(await readBytes(long, { longest: 5000, tooLarge }), { refusal: tooLarge });
   assert.equal(read, 6);
   assert.deepEqual(names(), [one]);
 });

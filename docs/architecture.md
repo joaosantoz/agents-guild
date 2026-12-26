@@ -2600,6 +2600,17 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 `GET /api/team/bots/:id/file?path=` opens a file so that the page can show it. It needs the token, like every route of the API, and the socket of the bots has no action for it. The path is relative to the folder of the bot, or whole and inside it. The files of a removed bot open while its folder exists, because its messages stay in the rooms.
 
+With `folders=all`, the same request also looks in the folders of the other bots of the project and in `team.opensFolders`, a list of the configuration. The page sends only the bot and the path, and the server finds the folder. Without that word, only the folder of the bot counts, so a small picture that appears by itself never comes from another one. The answer has the real path in `File-Path`, with `encodeURIComponent`, and the number of the bot that has the folder in `File-Bot`. Without `File-Bot`, the folder is one of the list. The folder of a removed bot opens only for its own messages, or if a new bot or the list has it.
+
+`team.opensFolders` has whole paths of folders that exist, and is accepted only in the local file, because it is about one computer. The start stops, with the place in the list, if a folder is the home of the user or above it, touches the folder of the team or the one of the configuration, or has a part that begins with a dot. A folder of the list opens all that is in it, also the folder of a bot of another project.
+
+Some files never open, in any folder. `closed-files.ts` looks at the path before the disk is touched, and again at the real path before the file is opened, always without upper and lower case:
+
+- the folder of the team, and the folder of each file of the configuration. If the folder of a bot is inside the one of the configuration, as in the trial of the README, the files of that bot open;
+- a path with a part that begins with a dot, below the folder that was chosen;
+- the common names and endings of keys and passwords.
+
+
 A bot can change its folder at any time, also between a check and the opening of the file:
 
 1. A path with `..`, or outside the folder by its text, is refused before the server touches the disk.
