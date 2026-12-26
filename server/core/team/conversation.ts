@@ -1,9 +1,12 @@
-import type { Direction, Entry, Page } from "../ports/conversations.ts";
+import type { AnsweredPart, Direction, Entry, Page } from "../ports/conversations.ts";
+import type { QuestionAnswerStore } from "../ports/question-answers.ts";
 import type { QueueStore, SavedAnswer, Sent, SentByBot } from "../ports/deliveries.ts";
+import type { ShownImage } from "../ports/images.ts";
 import type { ShownQuote } from "../ports/quotes.ts";
 import type { SessionStore } from "../ports/sessions.ts";
 import { receivedIn } from "./received.ts";
 import type { TeamProgram } from "./sessions.ts";
+import { longestWayOfAnswer } from "./question-answers.ts";
 import { startOf } from "./text.ts";
 
 type Common = { readonly id: string; readonly atMilliseconds: number };
@@ -11,12 +14,13 @@ type StateOf = Pick<Sent, "state" | "waitCancelledAtMilliseconds">;
 type Written = Common & { readonly text: string; readonly cutFrom: number | null };
 
 export type PageEntry =
-  | (Written & { readonly kind: "message"; readonly author: Sent["author"]; readonly delivery: number; readonly message: number | null; readonly quote: ShownQuote | null } & StateOf)
+  | (Written & { readonly kind: "message"; readonly author: Sent["author"]; readonly delivery: number; readonly message: number | null; readonly quote: ShownQuote | null; readonly images?: readonly ShownImage[] } & StateOf)
   | (Written & { readonly kind: "room"; readonly room: number; readonly roomName: string; readonly delivery: number } & StateOf)
   | (Written & { readonly kind: "typed" })
   | (Written & { readonly kind: "sent"; readonly message: number; readonly to: SentByBot["to"] })
   | (Written & { readonly kind: "reply"; readonly message: number | null })
   | (Common & { readonly kind: "step"; readonly title: string })
+  | (Common & { readonly kind: "answered"; readonly from: "page" | "terminal"; readonly parts: readonly AnsweredPart[] })
   | (Common & { readonly kind: "ended"; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null });
 
 export type ConversationPart = {
@@ -29,7 +33,8 @@ export type ConversationPart = {
 
 export type ConversationOptions = {
   readonly sessions: Pick<SessionStore, "bot" | "lastConversation">;
-  readonly queue: Pick<QueueStore, "sentWith" | "sentBy" | "lastMessage" | "answersOf" | "quotesOf">;
+  readonly queue: Pick<QueueStore, "sentWith" | "sentBy" | "lastMessage" | "answersOf" | "quotesOf" | "imagesOf">;
+  readonly questionAnswers: Pick<QuestionAnswerStore, "wasSent">;
   readonly programs: ReadonlyMap<string, Pick<TeamProgram, "conversations">>;
 };
 
@@ -76,7 +81,7 @@ function inOrder(entries: readonly PageEntry[], sent: readonly PageEntry[]): rea
 
 const viewOfSent = ({ message, text, atMilliseconds, to }: SentByBot): PageEntry => ({ kind: "sent", id: `sent/${message}`, atMilliseconds, text, cutFrom: null, message, to });
 
-export function createConversation({ sessions, queue, programs }: ConversationOptions): ReadConversation {
+export function createConversation({ sessions, queue, questionAnswers, programs }: ConversationOptions): ReadConversation {
   function answersIn(entries: readonly Entry[], bot: number): readonly SavedAnswer[] {
     const times = entries.filter(({ kind }) => kind === "reply").map(({ atMilliseconds }) => atMilliseconds);
     return times.length ? queue.answersOf(bot, { from: Math.min(...times), to: Math.max(...times) }) : [];
@@ -86,6 +91,7 @@ export function createConversation({ sessions, queue, programs }: ConversationOp
     const { id, atMilliseconds } = entry;
     if (entry.kind === "began" || entry.kind === "notice" || entry.kind === "work" || entry.kind === "receipt") return [];
     if (entry.kind === "step") return [{ kind: "step", id, atMilliseconds, title: startOf(entry.title, longestTitle) }];
+    if (entry.kind === "answered") return [{ kind: "answered", id, atMilliseconds, from: questionAnswers.wasSent(bot, entry.parts, atMilliseconds - longestWayOfAnswer, atMilliseconds) ? "page" : "terminal", parts: entry.parts }];
     if (entry.kind === "ended") return [{ kind: "ended", id, atMilliseconds, how: entry.how, reason: entry.reason && startOf(entry.reason, longestTitle) }];
     if (entry.kind === "reply") return [{ kind: "reply", id, atMilliseconds, text: entry.text, cutFrom: null, message: numberOf(entry, answers) }];
     return receivedIn(entry.text, (marks) => queue.sentWith(bot, marks)).map(({ text, sent }, index) => {
@@ -99,10 +105,15 @@ export function createConversation({ sessions, queue, programs }: ConversationOp
     });
   }
 
-  function withQuotes(entries: readonly PageEntry[]): readonly PageEntry[] {
+  function withQuotesAndImages(entries: readonly PageEntry[]): readonly PageEntry[] {
     const numbers = entries.flatMap((entry) => (entry.kind === "message" && entry.message !== null ? [entry.message] : []));
     const quotes = queue.quotesOf(numbers);
-    return entries.map((entry) => (entry.kind === "message" && entry.message !== null ? { ...entry, quote: quotes.get(entry.message) ?? null } : entry));
+    const images = queue.imagesOf(numbers);
+    return entries.map((entry) => {
+      if (entry.kind !== "message" || entry.message === null) return entry;
+      const own = images.get(entry.message);
+      return { ...entry, quote: quotes.get(entry.message) ?? null, ...(own && { images: own }) };
+    });
   }
 
   // Read after the file, so what the bot sent before the last entry is already saved.
@@ -132,7 +143,7 @@ export function createConversation({ sessions, queue, programs }: ConversationOp
     const answers = answersIn(entries, id);
     const { sent, begins, last } = sentAround(page, id, conversation, startsAgain ? null : known, direction);
     return {
-      entries: withinLimit(inOrder(withQuotes(entries.flatMap((entry) => viewOf(entry, id, answers))), sent.map(viewOfSent))),
+      entries: withinLimit(inOrder(withQuotesAndImages(entries.flatMap((entry) => viewOf(entry, id, answers))), sent.map(viewOfSent))),
       older: older && textOf({ conversation, position: older, sent: begins }),
       newer: textOf({ conversation, position: newer, sent: last }),
       hasNewer,

@@ -17,7 +17,7 @@ const plain = (text: string | null | undefined) => text?.replace(/\s/g, " ");
 const limit = (changes: Partial<LimitOfDelivery> = {}): LimitOfDelivery => ({ of: "account", model: null, moment: "waits", untilMilliseconds: at(15), sinceMilliseconds: at(12), triedAtMilliseconds: null, ...changes });
 const delivery = (changes: Partial<OpenDelivery> = {}): OpenDelivery => ({ id: 7, message: 3, author: { kind: "user" }, roomName: null, text: "Go", createdAtMilliseconds: at(12), state: "arrived", waitsBecause: null, reason: null, tries: 1, nextTryAtMilliseconds: at(14, 45), waysOut: ["tryNow", "giveUp"], limit: limit(), ...changes });
 const queue = (one: OpenDelivery, pause: QueueView["pause"] = null): QueueView => ({ pause, bots: [{ bot: 1, waiting: 0, deliveries: [delivery({ id: 6, limit: undefined as never }), one], box: null, stoppedByFailures: null }] });
-const bot: BotView = { id: 1, project: 1, name: "maple", agent: "claude", folder: "/t", description: "", descriptionVersion: 1, descriptionChange: null, look: noLook, state: { kind: "ready" }, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, turn: { kind: "none" }, oldTerminal: null };
+const bot: BotView = { id: 1, project: 1, name: "maple", agent: "claude", folder: "/t", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, look: noLook, state: { kind: "ready" }, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, turn: { kind: "none" }, oldTerminal: null };
 const failedAgent: AgentRow = { key: "t1 1", address: "t1", createdAtMilliseconds: 1, title: "maple", details: [], situation: "error", text: "error", message: "limit", elapsed: "12 min", isReachable: true, isRemote: false, isTask: false };
 
 function shown(changes: Partial<LimitOfDelivery>, own: Partial<BotView> = {}, around: Partial<Around> = {}) {
@@ -84,7 +84,7 @@ const onCard = (own: Partial<OpenDelivery>) => limitedCard(delivery(own), "barna
 const saidInRoom = (changes: Partial<LimitOfDelivery>) => plain(limitCallText({ ...limit(changes), delivery: 7, nextTryAtMilliseconds: at(14, 45) }, "maple", now, null));
 const pause = { sinceMilliseconds: now, because: "user", willGoOut: 1 } as const;
 type Held = { readonly isPaused?: boolean; readonly isOff?: boolean };
-const teamWith = (one: OpenDelivery, { isPaused = false, isOff = false }: Held = {}): TeamView => ({ kind: "ready", id: "team", projects: [], agents: [], categories: [], leftOver: [], failedCopy: null, isGuildClosed: false, restores: [], bots: [isOff ? { ...bot, state: { kind: "off", reason: null } } : bot], queue: queue(one, isPaused ? pause : null) });
+const teamWith = (one: OpenDelivery, { isPaused = false, isOff = false }: Held = {}): TeamView => ({ kind: "ready", id: "team", projects: [], agents: [], categories: [], categoryChanges: [], leftOver: [], failedCopy: null, isGuildClosed: false, restores: [], bots: [isOff ? { ...bot, state: { kind: "off", reason: null } } : bot], queue: queue(one, isPaused ? pause : null) });
 const board = (one: OpenDelivery, held: Held = {}, project = 1) => [...limitedCards(teamWith(one, held), project)];
 const none = (changes: Partial<LimitOfAgent>) => plain(accountNotice({ agent: "claude", sinceMilliseconds: at(12), untilMilliseconds: at(15), nextTryAtMilliseconds: at(14, 45), hasEnded: false, bots: [1], ...changes }, 0, now));
 const waiting = (one: OpenDelivery) => partedBy([], { bot: 1, waiting: 0, deliveries: [one], box: null, stoppedByFailures: null }).waiting.map(({ hasArrived }) => hasArrived);

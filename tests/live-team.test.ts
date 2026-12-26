@@ -7,6 +7,7 @@ import { createLiveTeam } from "../server/core/team/live.ts";
 import { createSaid } from "../server/core/team/said.ts";
 import { createTeamReader } from "../server/http/team.ts";
 import { noModel } from "./models.ts";
+import { createImageRules } from "../server/core/team/images-text.ts";
 import { world } from "./team-world.ts";
 
 const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -23,8 +24,9 @@ async function liveTeam(context: TestContext, agent?: readonly string[]) {
   };
   const timers = new Map<() => void, number>();
   let changes = 0;
-  const said = createSaid({ store: team.said, sentWith: () => [{ mark: "m", kind: "message", text: "hi", parts: null, room: null, author: { kind: "bot", bot: 2, name: "before" } }] as never });
+  const said = createSaid({ store: team.said, imagesOf: () => new Map(), sentWith: () => [{ mark: "m", kind: "message", text: "hi", parts: null, room: null, author: { kind: "bot", bot: 2, name: "before" } }] as never });
   const live = createLiveTeam({
+    images: createImageRules("/images", ["claude"]),
     store: team.store,
     sessionStore: team.sessions,
     sessions,
@@ -33,6 +35,7 @@ async function liveTeam(context: TestContext, agent?: readonly string[]) {
     background: { viewOf: () => ({ kind: "notKnown" }), stepOf: () => ({ kind: "notKnown" }) },
     said,
     permissions: { viewOf: () => ({ place: "off", open: null, last: null }) },
+    questions: { viewOf: () => ({ place: "off", open: null, last: null }) },
     create: () => assert.fail("nothing is created"),
     terminals: () => place.terminals.live(),
     onChange: () => void (changes += 1),
@@ -142,7 +145,7 @@ test("each action and each look tells the page, also when the action is refused 
     return changes() > before;
   };
   const actions = [
-    () => live.createProject({ name: "two", cardPrefix: "TWO" }), () => live.rename(1, "cod"), () => live.describe(1, "writes", null), () => live.describeAsBot({ session: 1, name: "ant", version: 1, description: "a" }), () => live.undoChange(1, 1), () => live.chooseLook(1, 1, { class: "bard" }), () => live.createCategory(1, 1, "builders"), () => live.renameCategory(1, 2, "painters"), () => live.orderCategories(1, 3, [1]), () => live.chooseCategory(1, 4, 1), () => live.removeCategory(1, 5), () => live.see(1, 5), () => live.turnOn(1), () => live.turnOn(9), () => live.turnOff(1), () => live.remove(2),
+    () => live.createProject({ name: "two", cardPrefix: "TWO" }), () => live.rename(1, "cod"), () => live.describe(1, "writes", null), () => live.describeAsBot({ session: 1, name: "ant", version: 1, description: "a" }), () => live.undoChange(1, 1), () => live.chooseLookAsBot({ session: 1, name: "ant", version: 1, look: { class: "bard" } }), () => live.chooseLook(1, 1, { class: "bard" }), () => live.createCategory(1, 1, "builders"), () => live.renameCategory(1, 2, "painters"), () => live.orderCategories(1, 3, [1]), () => live.chooseCategory(1, 4, 1), () => live.removeCategory(1, 5), () => live.see(1, 5), () => live.turnOn(1), () => live.turnOn(9), () => live.turnOff(1), () => live.remove(2),
     () => live.closeLeftOver({ address: "t9", createdAtMilliseconds: 1 }),
     () => ((terminals.failsRead = new TerminalsError("timeout", false)), live.closeLeftOver({ address: "t9", createdAtMilliseconds: 1 })),
   ];

@@ -62,7 +62,7 @@ test("real Claude Code: a server that stopped after it saved the choice opens th
     const live = await looks();
     return live.length ? live : null;
   });
-  assert.deepEqual(opened?.command.slice(1), ["--resume", conversation]);
+  assert.deepEqual(opened?.command.slice(1), ["--resume", conversation, "--allowedTools", `Read(/${team.botImagesFolder}/1/**)`]);
   for (let count = 0; count < 3; count += 1) {
     await pause(1000);
     assert.equal((await looks()).length, 1);

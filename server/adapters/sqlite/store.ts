@@ -8,7 +8,9 @@ import { type Bot, type NewBot, type NewProject, type Store } from "../../core/p
 import type { Deliveries } from "./deliveries.ts";
 import { leaveCards } from "./board.ts";
 import { createCategories } from "./categories.ts";
+import { deleteImagesOf } from "./image-owners.ts";
 import { createMessages } from "./messages.ts";
+import { createOpenChanges } from "./open-changes.ts";
 import { inTransaction } from "./rows.ts";
 import { endRuns } from "./runs.ts";
 import { startAndStopBots } from "./sessions.ts";
@@ -34,7 +36,7 @@ const botOf = (row: Readonly<Record<string, unknown>>): Bot => ({
   createdAtMilliseconds: Number(row["created_ms"]),
 });
 
-export function createStore(database: DatabaseSync, teamFolder: string, copies: Pick<Store, "copyDaily" | "lastGoodCopy">, deliveries: Deliveries, rules: TeamRules, takeStartsBack: (bot: number, nowMilliseconds: number) => void): Store {
+export function createStore(database: DatabaseSync, teamFolder: string, copies: Pick<Store, "copyDaily" | "lastGoodCopy">, deliveries: Deliveries, rules: TeamRules, takeStartsBack: (bot: number, nowMilliseconds: number) => void, now: () => number): Store {
   const exists = (sql: string, ...values: readonly (string | number)[]) => database.prepare(sql).get(...values) !== undefined;
   const insert = (sql: string, ...values: readonly (string | number | null)[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
   const isNameTaken = (project: number, name: string, except: number) => exists("select 1 from bot where project = ? and name = ? and id <> ? and removed_ms is null", project, name, except);
@@ -90,7 +92,9 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
       inTransaction(database, () => {
         if (!exists("select 1 from bot where id = ? and removed_ms is null", id)) return { kind: "notFound" };
         const { changes } = database.prepare("update bot set class = coalesce(?, class), color = coalesce(?, color), look_version = look_version + 1 where id = ? and look_version = ?").run(chosenClass ?? null, color ?? null, id, version);
-        return changes ? { kind: "chosen", version: version + 1 } : { kind: "lookChanged" };
+        if (!changes) return { kind: "lookChanged" };
+        createOpenChanges(database, now).closeLooksOf(id);
+        return { kind: "chosen", version: version + 1 };
       }),
 
     folderOf: (bot) => {
@@ -112,6 +116,7 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
         database.prepare("delete from permission where bot = ? and name in (?, ?)").run(id, startAndStopBots, organizeTheTeam);
         deliveries.changeAll("delivery.bot = ? and delivery.ended_ms is null", id, rules.botRemoved, nowMilliseconds);
         database.prepare("update session set ended_ms = ? where bot = ? and ended_ms is null").run(nowMilliseconds, id);
+        deleteImagesOf(database, { bot: id }, nowMilliseconds);
         endRuns(database, "bot", id, rules.runs.endWithBot, nowMilliseconds);
         deliveries.tellStarters(nowMilliseconds);
         leaveCards(database, id, nowMilliseconds);
@@ -121,8 +126,8 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
         return "removed";
       }),
 
-    ...createCategories(database),
-    ...createTeamChanges(database),
+    ...createCategories(database, now),
+    ...createTeamChanges(database, now),
     ...createMessages(database, deliveries, rules),
     ...copies,
   };

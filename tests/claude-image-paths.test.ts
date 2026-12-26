@@ -37,7 +37,7 @@ test("real Claude Code: a line with only the path of an image arrives with its m
   assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
   await ready();
   const { write } = startQueue();
-  texts.forEach(write);
+  texts.forEach((text) => write(text));
   await eventually(`${texts.length} answers, and not ${JSON.stringify(answers())}`, async () => (answers().filter((state) => state === "finished: made-up answer").length === texts.length ? true : null));
   const entries = await entriesOf(team.sessions.bot(1)?.session?.conversation ?? "");
   const received = entries.flatMap((entry) => (entry.kind === "received" ? [receivedIn(entry.text, (marks) => team.queue.sentWith(1, marks))] : []));

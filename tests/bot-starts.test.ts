@@ -1,3 +1,4 @@
+import { knownLooks } from "../server/http/team.ts";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
@@ -10,7 +11,8 @@ import { runReasons } from "../server/core/ports/runs.ts";
 import { createBoard } from "../server/core/team/board.ts";
 import { createBoardPage } from "../server/core/team/board-page.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
-import { type BotStartRequest, createBotStarts } from "../server/core/team/bot-starts.ts";
+import { type BotStartRequest, type BotStarts, createBotStarts } from "../server/core/team/bot-starts.ts";
+import { createStartCommand } from "../server/core/team/start-command.ts";
 import { botStartRoutes } from "../server/http/bot-starts.ts";
 import { startServer } from "../server/http/server.ts";
 import { changeText } from "../web/board/text.ts";
@@ -186,10 +188,10 @@ test("a bot has at most 8 open cards that it started, also after a restart", asy
   assert.equal(start(next).kind, "started");
 });
 
-test("a bot starts at most 20 cards in 24 hours, also after a restart and when the clock goes back", async (context) => {
+test("a bot starts at most 40 cards in 24 hours, also after a restart and when the clock goes back", async (context) => {
   const { clock, team, create, start, started, restart } = await place(context, { starters: [biscuit, cedar] });
   const first = clock.now;
-  Array.from({ length: 20 }).forEach(() => {
+  Array.from({ length: 40 }).forEach(() => {
     const run = started(create());
     clock.now += 1000;
     // Cancelled before the bot received it: it counts in the day.
@@ -209,6 +211,16 @@ test("a bot starts at most 20 cards in 24 hours, also after a restart and when t
   assert.equal(start(next).kind, "started");
 });
 
+test("the refusal of the start number 41 says the limit and the hour of the next one", () => {
+  const endsAtMilliseconds = Date.UTC(2026, 4, 7, 15, 40);
+  const store = { placeOf: () => ({ bot: biscuit, project: 1, cardPrefix: "ONE", bots: [] }) } as unknown as Parameters<typeof createStartCommand>[0];
+  const command = createStartCommand(store, { start: () => ({ kind: "tooManyInADay", endsAtMilliseconds }) } as unknown as BotStarts, "guild");
+  assert.deepEqual(command(1, { kind: "startCard", card: "ONE-1", version: 1, check: null }), {
+    kind: "refused",
+    reason: "You started 40 cards in the last 24 hours, which is the limit. You can start another after 2026-05-07 15:40 UTC. Nothing was started.",
+  });
+});
+
 test("after 3 failures in a row only the user starts the card, and a cancelled run neither counts nor clears", async (context) => {
   const { create, start, started, startByUser, end, restart } = await place(context);
   create();
@@ -224,6 +236,35 @@ test("after 3 failures in a row only the user starts the card, and a cancelled r
   create();
   ["failed", "failed", "done", "failed", "failed"].forEach((state) => end(started(2), state));
   assert.equal(start(2).kind, "started");
+});
+
+test("a wait isn't a failure, and doesn't begin the count of the failures again", async (context) => {
+  const { create, start, started, end } = await place(context);
+  create();
+  ["waiting", "waiting", "waiting"].forEach((state) => end(started(1), state, "bot"));
+  assert.equal(start(1).kind, "started", "a fourth start of a bot");
+  create();
+  ["failed", "not finished", "waiting"].forEach((state) => end(started(2), state));
+  assert.equal(start(2).kind, "started");
+  create();
+  ["failed", "not finished", "waiting", "failed"].forEach((state) => end(started(3), state));
+  assert.equal(start(3).kind, "tooManyFailures");
+});
+
+test("the fifth wait without a done leaves the card to the user, also after a restart, and a failure between them doesn't begin the count again", async (context) => {
+  const { create, start, started, startByUser, end, restart } = await place(context);
+  create();
+  ["waiting", "waiting", "failed", "waiting", "waiting"].forEach((state) => end(started(1), state));
+  end(started(1), "waiting");
+  assert.equal(start(1).kind, "tooManyWaits");
+  await restart();
+  assert.equal(start(1).kind, "tooManyWaits");
+  end(startByUser(1), "waiting");
+  ["waiting", "waiting", "waiting"].forEach((state) => end(started(1), state));
+  assert.equal(start(1).kind, "started", "the start of the user begins the count again");
+  create();
+  ["waiting", "waiting", "waiting", "waiting", "done", "waiting"].forEach((state) => end(started(2), state));
+  assert.equal(start(2).kind, "started", "a done too");
 });
 
 test("two starts at the same time make one run", async (context) => {
@@ -333,7 +374,7 @@ test("a start by the command and taking the permission back wake the queue", asy
   world.terminals.change("t2", { processId: process.pid });
   const told = { queue: 0 };
   const changed = () => void (told.queue += 1);
-  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed } });
+  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, looks: knownLooks, usage: noUsage, rooms, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed } });
   const page = createBoardPage({ team: "/t/bin/guild", store: board, works, waits: { open: () => assert.fail() }, viewOf: () => assert.fail(), onMessage: changed, identityOf: () => null, command: { path: "/bin", limitMilliseconds: 1 }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => 1 });
   assert.equal(page.setStarter(1, biscuit, true).kind, "changed");
   page.create({ project: 1, title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot: maple, ideaOf: null });

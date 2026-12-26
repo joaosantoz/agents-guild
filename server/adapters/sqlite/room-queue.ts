@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { Author, Change, Delivery, Reason, Resent } from "../../core/ports/deliveries.ts";
 import type { FirstMessage, LastWriter, Member, NewCall, PostedMessage, RoomCalls, RoomClosing, RoomRules, TurnBeginning } from "../../core/ports/rooms.ts";
+import type { MessageImages } from "./message-images.ts";
 import type { Quotes } from "./quotes.ts";
 import { shownRoomName } from "./threads.ts";
 
@@ -38,7 +39,7 @@ export type RoomQueue = {
   readonly answer: (delivery: number, room: number, text: string, nowMilliseconds: number, later?: Continuation) => SavedAnswer;
 };
 
-export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes: Pick<Quotes, "quoteOf">): RoomQueue {
+export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes: Pick<Quotes, "quoteOf">, images: Pick<MessageImages, "place">): RoomQueue {
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
   const insert = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
@@ -87,14 +88,14 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes
     return { message, ...calls };
   }
 
-  function firstFor(message: number, delivery: number): FirstMessage {
+  function firstFor(message: number, delivery: number, bot: number, session: number): FirstMessage {
     const row = one("select message.author, message.text, message.quoted, bot.name from message left join bot on bot.id = message.author_bot where message.id = ?", message);
     const known = one(
       `select 1 from delivery as now join delivery as earlier on earlier.room = now.room and earlier.bot = now.bot and earlier.session = now.session join mark on mark.delivery = earlier.id
         where now.id = ? and mark.has_first_message = 1 and mark.arrived_ms is not null limit 1`,
       delivery,
     );
-    return { from: String(row?.["name"] ?? row?.["author"]), text: String(row?.["text"]), quote: row?.["quoted"] === null ? null : quotes.quoteOf(message), isKnown: known !== undefined };
+    return { from: String(row?.["name"] ?? row?.["author"]), text: String(row?.["text"]), quote: row?.["quoted"] === null ? null : quotes.quoteOf(message), images: images.place(message, bot, session), isKnown: known !== undefined };
   }
 
   function answer(delivery: number, room: number, text: string, nowMilliseconds: number, later?: Continuation): SavedAnswer {
@@ -132,9 +133,9 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes
     },
 
     textFor: (delivery, room, mark) => {
-      const row = one(`select delivery.bot, bot.name as reader, ${shownRoomName} as room, room.first_message, member.seen, member.joined_after from delivery join bot on bot.id = delivery.bot join room on room.id = delivery.room join member on member.room = delivery.room and member.bot = delivery.bot where delivery.id = ?`, delivery);
+      const row = one(`select delivery.bot, delivery.session, bot.name as reader, ${shownRoomName} as room, room.first_message, member.seen, member.joined_after from delivery join bot on bot.id = delivery.bot join room on room.id = delivery.room join member on member.room = delivery.room and member.bot = delivery.bot where delivery.id = ?`, delivery);
       if (!row) throw new Error(`The delivery ${delivery} is for a bot that isn't in its room`);
-      const [bot, seen] = [Number(row["bot"]), Number(row["seen"])];
+      const [bot, seen, session] = [Number(row["bot"]), Number(row["seen"]), Number(row["session"])];
       const messages = all(
         `select message.id, message.author, message.author_bot, message.depth, message.text, message.quoted, bot.name, mention.waits,
           exists (select 1 from delivery as earlier where earlier.room = ?2 and earlier.bot = ?1 and earlier.id <> ?4 and earlier.session is not null and earlier.read_to >= message.id) as was_sent
@@ -150,9 +151,10 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes
         depth: Number(message["depth"]),
         text: String(message["text"]),
         quote: message["quoted"] === null ? null : quotes.quoteOf(Number(message["id"])),
+        images: message["author"] === "user" ? images.place(Number(message["id"]), bot, session) : [],
       }));
       const members = all("select bot.name, bot.description from member join bot on bot.id = member.bot where member.room = ? order by member.position", room).map((member) => ({ name: String(member["name"]), description: String(member["description"]) }));
-      const written = rules.roomTextOf({ mark, room: String(row["room"]), reader: String(row["reader"]), members, messages, hasJustJoined: seen < Number(row["joined_after"]), seen, first: row["first_message"] === null ? null : firstFor(Number(row["first_message"]), delivery) });
+      const written = rules.roomTextOf({ mark, room: String(row["room"]), reader: String(row["reader"]), members, messages, hasJustJoined: seen < Number(row["joined_after"]), seen, first: row["first_message"] === null ? null : firstFor(Number(row["first_message"]), delivery, bot, session) });
       if (!written) throw new Error(`The delivery ${delivery} has no message for its bot`);
       if (written.hasFirstMessage) write("update mark set has_first_message = 1 where text = ?", mark);
       written.calls.forEach((message) => write("update mention set waits = 0, carried_by = ? where message = ? and bot = ?", delivery, message, bot));

@@ -184,7 +184,7 @@ test("a call that waited when the copy was made has its delivery, with the reaso
 test("every change of a room tells the open pages", async (context) => {
   const { rooms } = await page(context);
   let told = 0;
-  const announced = announcedRooms(rooms, () => void (told += 1));
+  const announced = announcedRooms(rooms, () => void (told += 1), () => undefined);
   const changes = [
     () => announced.createRoom({ project: 1, name: "x", members: [] }, 1), () => announced.renameRoom(1, "y"), () => announced.removeMember(1, 1, 1), () => announced.addMember(1, 1),
     () => writeInRoom(announced, 1, "x"), () => announced.callAgain(9, 5), () => announced.callOverLimit(9, 1, 5), () => announced.removeRoom(1, 1),

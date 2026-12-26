@@ -25,6 +25,7 @@ import { createSessions } from "../server/core/team/sessions.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { madeUpApi, madeUpKey } from "./fakes/claude-api.ts";
 import { privateSession, realHc } from "./sessions.ts";
+import { createImageRules } from "../server/core/team/images-text.ts";
 import { rowsIn } from "./team-folders.ts";
 
 function realClaude(): string | null {
@@ -57,7 +58,7 @@ export async function eventually<Value>(what: string, look: () => Promise<Value 
 
 export const refusedModel = "claude-haiku-5-5";
 
-export async function claudeTeam(context: TestContext, commandIn?: (home: string) => string) {
+export async function claudeTeam(context: TestContext, commandIn?: (home: string) => string, moreWords: readonly string[] = []) {
   const api = await madeUpApi(context, new Set([refusedModel]));
   const session = privateSession(context, hc ?? "");
   const home = `${session.folder}/home`;
@@ -73,12 +74,12 @@ export async function claudeTeam(context: TestContext, commandIn?: (home: string
   team.store.createProject({ name: "one", cardPrefix: "ONE" });
   assert.equal(team.store.createBot({ project: 1, name: "ant", agent: "claude", folder, description: "", reusesFolder: false }, Date.now()).kind, "created");
   const terminals = createTerminals(session.options);
-  const agent = createClaude([command]);
+  const agent = createClaude([command, ...moreWords]);
   const conversations = createClaudeConversations(home);
   mkdirSync(`${home}/.claude`);
   writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { disableAutoMode: "disable", allow: ["Bash(sleep:*)", "Bash(* card result *)", "Bash(* message biscuit *)", "Agent"] } }));
   const programs = new Map([["claude", { agent, conversations, oldConversations: createClaudeOldConversations(home, createProcesses().startOf), background: createClaudeBackground(home), rest: createClaudeRest(home), models: createClaudeModels([command], { ...process.env, HOME: home }) }]]);
-  const said = createSaid({ store: team.said, sentWith: team.queue.sentWith });
+  const said = createSaid({ store: team.said, sentWith: team.queue.sentWith, imagesOf: team.queue.imagesOf });
   const background = followBackground({
     store: team.background, said, programs, now: Date.now, onChange: () => undefined, onError: (_bot, error) => assert.fail(String(error)),
     after: (_milliseconds, run) => {
@@ -96,7 +97,7 @@ export async function claudeTeam(context: TestContext, commandIn?: (home: string
     const open = team.sessions.bot(1)?.session?.id ?? null;
     return turnOfBot(open !== null, await terminal(), background.stepOf(1, open));
   };
-  const sessions = createSessions({ background, team: team.id, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), ...(commandIn && { command: commandIn(home) }), agents: [agent], programs, now: Date.now, newConversation: randomUUID });
+  const sessions = createSessions({ background, imagesOf: createImageRules(team.botImagesFolder, ["claude"]).folderOf, team: team.id, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), ...(commandIn && { command: commandIn(home) }), agents: [agent], programs, now: Date.now, newConversation: randomUUID });
   const terminal = async (): Promise<Terminal | null> => {
     const known = team.sessions.bot(1)?.session?.terminal;
     return known ? terminals.read(known.address) : null;
@@ -133,7 +134,7 @@ export async function claudeTeam(context: TestContext, commandIn?: (home: string
       clearInterval(looks);
       return delivering.stop();
     });
-    return { write: (text: string) => team.queue.saveUserMessage({ project: 1, to: [1], text }, Date.now()) };
+    return { write: (text: string, images: readonly string[] = []) => team.queue.saveUserMessage({ project: 1, to: [1], text, images, seenBy: ["claude"] }, Date.now()) };
   };
   const answers = () => rowsIn(`${session.folder}/team/team.db`, "select state || ': ' || coalesce((select text from message where message.id = delivery.answer), '') from delivery order by id").flat();
   // The parts of the server that change a model, as in main.ts. One reading of hc each 200 ms stands for its notices.

@@ -23,7 +23,7 @@ test("real Claude Code: a bot receives /clear, is killed and returns in its last
     const now = await terminal();
     return now?.isLive && now.session.createdAtMilliseconds !== before.session.createdAtMilliseconds ? now : null;
   });
-  assert.deepEqual(after.command.slice(1), ["--resume", second.conversation]);
+  assert.deepEqual(after.command.slice(1), ["--resume", second.conversation, "--allowedTools", `Read(/${team.botImagesFolder}/1/**)`]);
   const third = await send("three");
   assert.equal(third.conversation, second.conversation);
   assert.match(textOf(second.conversation), /two[\s\S]*three/);

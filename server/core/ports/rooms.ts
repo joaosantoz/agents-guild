@@ -1,3 +1,4 @@
+import type { ImagesRefusal, NewImages, SentImage } from "./images.ts";
 import type { Quote } from "./quotes.ts";
 import type { UserRules } from "./inbox.ts";
 import type { Author, Decide, DeliveryRules, DeliveryState, Reason } from "./deliveries.ts";
@@ -35,10 +36,11 @@ export type RoomMessage = {
   readonly depth: number;
   readonly text: string;
   readonly quote?: Quote | null;
+  readonly images?: readonly SentImage[];
 };
 
 // The message that began a thread. `isKnown` says that the bot received it in this session.
-export type FirstMessage = Pick<RoomMessage, "from" | "text" | "quote"> & { readonly isKnown: boolean };
+export type FirstMessage = Pick<RoomMessage, "from" | "text" | "quote" | "images"> & { readonly isKnown: boolean };
 
 export type RoomDelivery = {
   readonly mark: string;
@@ -92,7 +94,7 @@ export type CalledBots = {
   readonly absent: { readonly name: string; readonly because: "left" | "removed" } | null;
 };
 
-export type NewUserMessage = {
+export type NewUserMessage = NewImages & {
   readonly room: number;
   readonly text: string;
   readonly request: string;
@@ -103,6 +105,7 @@ export type NewUserMessage = {
 export type NewThreadMessage = Omit<NewUserMessage, "room"> & { readonly first: number };
 
 export type SavedUserMessage =
+  | ImagesRefusal
   | { readonly kind: "saved"; readonly message: number; readonly bots: readonly number[] }
   | { readonly kind: "callsChanged"; readonly calls: CalledBots }
   | { readonly kind: "requestReused" }

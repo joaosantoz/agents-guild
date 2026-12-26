@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import type { ConversationAnswer } from "../contract/conversation.ts";
 import type { OldConversationsAnswer } from "../contract/old-conversations.ts";
 import type { NewBotAnswer, TeamView } from "../contract/team.ts";
 import type { UsageView } from "../contract/usage.ts";
 import type { ErrorAnswer } from "../contract/requests.ts";
-import { noLook, noModel, noPermissions } from "./models.ts";
+import { noLook, noModel, noPermissions, noQuestions } from "./models.ts";
+import { png } from "./pictures.ts";
 import { run } from "./running.ts";
 import { writeIn } from "./team-folders.ts";
 import { fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
@@ -59,7 +61,7 @@ starts.forEach(({ name, skip, start }) => {
     const listed = () => team().bots[0];
     await until(() => listed()?.address === address);
     const { state, ...view } = listed() ?? assert.fail();
-    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", descriptionVersion: 1, descriptionChange: null, look: { version: 1, class: "druid", color: "chalk" }, address: "t1", background: { kind: "known", total: 0, works: [], keys: [] }, model: view.model, turn: view.turn, lastMessage: null, unseenAnswer: null, permissions: noPermissions, canChooseConversation: true, command: { kind: "inInstructions" }, oldTerminal: null });
+    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", descriptionVersion: 1, descriptionChange: null, lookChange: null, look: { version: 1, class: "druid", color: "chalk" }, images: "seen", address: "t1", background: { kind: "known", total: 0, works: [], keys: [] }, model: view.model, turn: view.turn, lastMessage: null, unseenAnswer: null, permissions: noPermissions, questions: noQuestions, canChooseConversation: true, command: { kind: "inInstructions" }, oldTerminal: null });
     assert.deepEqual({ ...view.model, case: noModel.case }, noModel);
     assert.ok(["starting", "ready"].includes(state.kind));
     assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(0, 4), [`${folder}/bin/claude`, "--model", "small", "--session-id"]);
@@ -108,6 +110,27 @@ test("the conversation of a bot comes from its file, by the number of the bot, a
   const next = (await get(`/api/team/bots/1/conversation?after=${encodeURIComponent(first.newer ?? "")}`)) as ConversationAnswer;
   assert.deepEqual([next.entries.map(({ id }) => id), next.startsAgain], [["b"], false]);
   assert.ok(!log().includes("SECRET") && !log().includes(conversation));
+});
+
+test("the files of the images go away with the bot or the room that had them", async (context) => {
+  const { folder, post, bot, token, origin } = await teamServer(context, fakeSession(context));
+  await post("bots", bot("ant"));
+  await post("bots", bot("bay"));
+  const headers = { Authorization: `Bearer ${token}`, Origin: origin };
+  const asJson = { ...headers, "Content-Type": "application/json" };
+  const send = async (path: string, body: object) => (await fetch(`${origin}/api/${path}`, { method: "POST", headers: asJson, body: JSON.stringify(body) })).status;
+  const ids = [1, 2, 3].map((number) => `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`);
+  for (const id of ids) assert.equal((await fetch(`${origin}/api/team/images/${id}`, { method: "POST", headers: { ...headers, "Content-Type": "application/octet-stream" }, body: Buffer.from(png(6, 4)) })).status, 200);
+  const files = () => readdirSync(`${folder}/team/images/saved`).toSorted();
+  const [ofBot = "", ofRoom = "", ofBoth = ""] = ids;
+  assert.equal(await send("team/messages", { project: 1, to: [1], text: "look", images: [ofBot, ofBoth], request: randomUUID() }), 201);
+  assert.ok((await send("rooms", { project: 1, name: "plans", members: [2] })) < 300);
+  assert.equal(await send("rooms/1/messages", { text: "look", images: [ofRoom, ofBoth], id: randomUUID(), bots: [] }), 200);
+  assert.deepEqual((await post("bots/1/remove")).answer, { isRemoved: true });
+  await until(() => files().length === 2);
+  assert.deepEqual(files(), [ofRoom, ofBoth]);
+  assert.ok((await send("rooms/1/remove", {})) < 300);
+  await until(() => files().length === 0);
 });
 
 test("each refusal has its own code, and the one of a folder in use says where the other agent is", async (context) => {
@@ -306,7 +329,7 @@ test("the page gets the old conversations of a bot and starts it with one of the
   assert.deepEqual([status, answer.error], [409, { ...answer.error, code: "conversation_open", process: process.pid, folder: "/w" }]);
   writeFileSync(mark, "{}");
   assert.equal((await post("bots/1/start", { conversation: id, isConfirmed: true })).status, 202);
-  assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(-2), ["--resume", id]);
+  assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(-4, -2), ["--resume", id]);
   assert.deepEqual(((await get("/api/team/bots/1/old-conversations")) as OldConversationsAnswer).present, { id, isNew: false });
   assert.equal((await post("bots/1/start", { conversation: id, isConfirmed: true })).code, "conversation_not_offered");
 });

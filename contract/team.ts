@@ -1,6 +1,8 @@
+import type { BotImages } from "./images.ts";
 import type { BotModel } from "./model.ts";
 import type { ConversationHolder } from "./old-conversations.ts";
 import type { BotPermissions } from "./permission.ts";
+import type { BotQuestions } from "./question.ts";
 import type { QueueView } from "./queue.ts";
 import type { RestoreView } from "./restores.ts";
 
@@ -67,6 +69,9 @@ export type BotCommand = { readonly kind: "given" | "ownOption"; readonly text: 
 // "before" is the description that the undo brings back. The name is the one of now, or the last one of a removed bot.
 export type BotDescriptionChange = { readonly id: number; readonly author: { readonly bot: number; readonly name: string }; readonly before: string; readonly atMilliseconds: number };
 
+// "before" is what the undo brings back, both at once. The undo sends the version of the look.
+export type BotLookChange = Omit<BotDescriptionChange, "before"> & { readonly before: Omit<BotLook, "version"> };
+
 // Without a version, the text replaces any other. With an old one, it is refused with "description_changed".
 export type DescribeBotRequest = { readonly description: string; readonly version?: number };
 export type UndoChangeRequest = { readonly version: number };
@@ -82,6 +87,8 @@ export type BotView = {
   // The newest change that a bot made and the user can undo. A text of the user, or the undo, ends it.
   readonly descriptionChange: BotDescriptionChange | null;
   readonly look: BotLook;
+  // The newest change that a bot made and the user can undo. A choice of the user, or the undo, ends it.
+  readonly lookChange: BotLookChange | null;
   readonly state: BotState;
   readonly address: string | null;
   // The user can still choose the conversation of the bot, on or off. False when a message begins to go to it.
@@ -92,6 +99,8 @@ export type BotView = {
   readonly unseenAnswer: UnseenAnswer | null;
   readonly model: BotModel;
   readonly permissions: BotPermissions;
+  readonly questions: BotQuestions;
+  readonly images: BotImages;
   // Null when no terminal is open, or when it opened before the app gave this.
   readonly command: BotCommand | null;
   readonly oldTerminal: OldTerminalView | null;
@@ -106,6 +115,13 @@ export type CategoryView = { readonly id: number; readonly name: string; readonl
 
 // The categories in their order. "version" is one for the whole project: each request sends the one that the page showed, and each answer has the next one.
 export type ProjectCategoriesView = { readonly project: number; readonly version: number; readonly categories: readonly CategoryView[] };
+// The newest change of a bot that the user can undo, for the category of each bot ("moved") and for the categories of each project. The undo sends the version of the categories.
+export type CategoryChangeView = { readonly id: number; readonly project: number; readonly author: BotDescriptionChange["author"]; readonly atMilliseconds: number } & (
+  | { readonly kind: "moved"; readonly bot: number; readonly before: string | null }
+  | { readonly kind: "created"; readonly name: string }
+  | { readonly kind: "renamed"; readonly name: string; readonly before: string }
+  | { readonly kind: "ordered"; readonly before: readonly string[] }
+);
 export type NameCategoryRequest = { readonly version: number; readonly name: string };
 export type OrderCategoriesRequest = { readonly version: number; readonly order: readonly number[] };
 export type RemoveCategoryRequest = { readonly version: number };
@@ -123,6 +139,7 @@ export type TeamView = {
   readonly projects: readonly { readonly id: number; readonly name: string; readonly cardPrefix: string }[];
   readonly agents: readonly string[];
   readonly categories: readonly ProjectCategoriesView[];
+  readonly categoryChanges: readonly CategoryChangeView[];
   readonly bots: readonly BotView[];
   readonly leftOver: readonly LeftOverTerminal[];
   readonly queue: QueueView;

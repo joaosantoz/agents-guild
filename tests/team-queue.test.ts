@@ -1,3 +1,4 @@
+import { knownLooks } from "../server/http/team.ts";
 import { writeInRoom } from "./room-messages.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -10,6 +11,7 @@ import { createRoomMessages } from "../server/core/team/room-messages.ts";
 import { isSameTerminal } from "../server/core/team/rules.ts";
 import { waitText } from "../server/core/team/wait-text.ts";
 import { calling, noUsage, noWorktrees, resultsOf, startsOf } from "./command-team.ts";
+import { createImageRules } from "../server/core/team/images-text.ts";
 import { complete, deliveringWorld } from "./delivering-world.ts";
 
 type World = Awaited<ReturnType<typeof deliveringWorld>>;
@@ -441,7 +443,7 @@ test("the command says why a message waits, and the loop looks after it saves or
   world.terminals.change("t1", { processId: process.pid });
   let changes = 0;
   const { store, sessions, board, notes, rooms } = world.team();
-  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed: () => void (changes += 1) } });
+  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, looks: knownLooks, usage: noUsage, rooms, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed: () => void (changes += 1) } });
   const deliveries = [{ bot: "bay", state: "waiting", reason: "it is working" }];
   assert.deepEqual([await command(calling({ sessions, terminals: world.terminals }), { kind: "message", to: ["bay"], text: "hello" }), changes], [{ kind: "saved", message: 1, deliveries }, 1]);
   const list = await command(calling({ sessions, terminals: world.terminals }), { kind: "list" });
@@ -454,7 +456,7 @@ test("a message of the user in a room frees the pair of the bot that it calls, a
   world.write("insert into room (project, name, created_ms) values (1, 'plans', 1); insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 1, 0, 0); insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, 1)");
   world.fromBot(1, 2, "waiting for the pair");
   await world.look(2);
-  const rooms = createRoomMessages(announcedRooms(world.team().rooms, world.queue().changed), () => 1);
+  const rooms = createRoomMessages(announcedRooms(world.team().rooms, world.queue().changed, () => undefined), () => 1, createImageRules("/images", ["claude"]));
   assert.equal(rooms.save({ room: 1, text: "@ant hello", request: "00000000-0000-4000-8000-000000000001", expected: [1] }).kind, "saved");
   await world.settle();
   assert.deepEqual([world.terminals.sent.map(({ to }) => to), reasonsOf(world)], [["t1", "t2"], [null]]);

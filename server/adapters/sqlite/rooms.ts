@@ -1,8 +1,11 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
+import { isDeepStrictEqual as isDeepEqual } from "node:util";
+import type { ImagesRefusal } from "../../core/ports/images.ts";
 import type { DeliveryState } from "../../core/ports/deliveries.ts";
 import { isValidRoomName, normalName } from "../../core/ports/names.ts";
 import type { CalledBots, MemberOfRoom, NewUserMessage, RoomRules, RoomStore, SavedThreadMessage, SavedUserMessage } from "../../core/ports/rooms.ts";
 import type { Deliveries } from "./deliveries.ts";
+import { deleteImagesOf } from "./image-owners.ts";
 import { inTransaction } from "./rows.ts";
 import { nameOfThread, withThreads } from "./threads.ts";
 
@@ -13,7 +16,7 @@ type Place = { readonly room: number; readonly thread: number | null; readonly f
 
 const postOf = (room: number, text: string, quoted: number | null = null) => ({ room, author: { kind: "user" }, text, depth: 0, quoted }) as const;
 
-export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf, rooms: queue, userCalls, quotes }: Deliveries, rules: RoomRules): RoomStore {
+export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf, rooms: queue, userCalls, quotes, images }: Deliveries, rules: RoomRules): RoomStore {
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const exists = (sql: string, ...values: readonly SQLInputValue[]) => one(sql, ...values) !== undefined;
   const write = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).run(...values);
@@ -29,11 +32,11 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
     };
   }
 
-  function savedWith(request: string, place: Pick<Place, "room" | "first">, text: string, quoted: number | null): Extract<SavedUserMessage, { readonly kind: "saved" | "requestReused" }> | null {
+  function savedWith(request: string, place: Pick<Place, "room" | "first">, text: string, quoted: number | null, given: readonly string[] = []): Extract<SavedUserMessage, { readonly kind: "saved" | "requestReused" }> | null {
     const saved = one("select message.id, message.room, message.text, message.quoted, room.first_message from message left join room on room.id = message.room where request = ?", request);
     if (!saved) return null;
     const isHere = place.first === null ? saved["room"] === place.room : saved["first_message"] === place.first;
-    if (!isHere || saved["text"] !== text || saved["quoted"] !== quoted) return { kind: "requestReused" };
+    if (!isHere || saved["text"] !== text || saved["quoted"] !== quoted || !isDeepEqual(images.of(Number(saved["id"])), given)) return { kind: "requestReused" };
     const message = Number(saved["id"]);
     return { kind: "saved", message, bots: database.prepare("select bot from mention where message = ? and kind = 'call' order by position").all(message).map(({ bot }) => Number(bot)) };
   }
@@ -59,7 +62,15 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
     return thread;
   }
 
-  function saveIn(place: Place, { text, request, expected, quoted = null }: Omit<NewUserMessage, "room">, nowMilliseconds: number): Exclude<SavedUserMessage, { readonly kind: "roomNotFound" }> {
+  // A called bot whose agent can't open images receives only the text, while another one of them sees the images.
+  function refusalOfImages(given: readonly string[], called: readonly number[], seenBy: readonly string[]): ImagesRefusal | null {
+    const blind = images.blind(called, seenBy);
+    if (blind.length && blind.length === called.length) return { kind: "imagesNotSeen", because: "agent", bots: blind };
+    const waiting = images.waitingForRule(called, seenBy);
+    return waiting.length ? { kind: "imagesNotSeen", because: "offAndOn", bots: waiting } : images.refusalOf(given);
+  }
+
+  function saveIn(place: Place, { text, request, expected, quoted = null, images: given = [], seenBy = [] }: Omit<NewUserMessage, "room">, nowMilliseconds: number): Exclude<SavedUserMessage, { readonly kind: "roomNotFound" }> {
     const { room, thread, first } = place;
     const placeOfQuotes = first === null ? room : thread;
     const isQuotable = quoted === null || quoted === first || (placeOfQuotes !== null && quotes.isOfRoom(quoted, placeOfQuotes));
@@ -67,8 +78,11 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
     const calls = calledBy(place, text);
     const isAsExpected = calls.bots.every((bot) => expected.includes(bot)) && expected.every((bot) => calls.bots.includes(bot));
     if (!isAsExpected) return { kind: "callsChanged", calls };
+    const refusal = given.length ? refusalOfImages(given, calls.bots, seenBy) : null;
+    if (refusal) return refusal;
     const id = first === null ? room : (thread ?? openThread(room, first, nowMilliseconds));
     const { message } = queue.post(postOf(id, text, quoted), nowMilliseconds);
+    images.save(message, given);
     write("update message set request = ? where id = ?", request, message);
     calls.bots.forEach((bot) => releasePairsOf(bot, nowMilliseconds));
     userCalls.close("room", id, nowMilliseconds);
@@ -131,6 +145,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         write(`delete from member where room in ${withThreads("?1")}`, id);
         userCalls.close("removedRoom", id, nowMilliseconds);
         write("update room set removed_ms = ?1 where id = ?2 or parent = ?2", nowMilliseconds, id);
+        deleteImagesOf(database, { room: id }, nowMilliseconds);
         return "removed";
       }),
 
@@ -170,7 +185,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
 
     saveMessage: ({ room, ...message }, nowMilliseconds) =>
       inTransaction(database, () => {
-        const earlier = savedWith(message.request, { room, first: null }, message.text, message.quoted ?? null);
+        const earlier = savedWith(message.request, { room, first: null }, message.text, message.quoted ?? null, message.images);
         if (earlier) return earlier;
         const place = placeOfRoom(room);
         return place ? saveIn(place, message, nowMilliseconds) : { kind: "roomNotFound" };
@@ -178,7 +193,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
 
     saveInThread: ({ first, ...message }, nowMilliseconds): SavedThreadMessage =>
       inTransaction(database, () => {
-        const earlier = savedWith(message.request, { room: 0, first }, message.text, message.quoted ?? null);
+        const earlier = savedWith(message.request, { room: 0, first }, message.text, message.quoted ?? null, message.images);
         if (earlier) return earlier;
         const place = placeOfThread(first);
         return place ? saveIn(place, message, nowMilliseconds) : { kind: "messageNotFound" };

@@ -1,6 +1,7 @@
-import { type ImageRefusal, longestImageBytes, type SavedImage } from "../../contract/images.ts";
+import { type ImageRefusal, type ImagesNotSeen, type ImagesSpace, longestImageBytes, mostImages, type SavedImage } from "../../contract/images.ts";
 import type { ImageDeleted, ImageOpened, Images, ImageSaved } from "../core/team/images.ts";
-import { failure } from "./answers.ts";
+import type { Written } from "../core/team/team-queue.ts";
+import { failure, failures } from "./answers.ts";
 import { servedPicture } from "./files.ts";
 import type { Answer, Route } from "./routes.ts";
 
@@ -35,9 +36,42 @@ const afterDeletion: Readonly<Record<ImageDeleted["kind"], Answer>> = {
   notDeleted: refusal(503, "image_not_deleted", "The file of this image couldn't be deleted. Try again."),
 };
 
-export function imageRoutes(images: Pick<Images, "save" | "open" | "delete">): readonly Route[] {
+// Null when these aren't different images, up to the most of one message.
+export function imagesIn(value: unknown = []): readonly string[] | null {
+  const isList = Array.isArray(value) && value.length <= mostImages && new Set(value).size === value.length;
+  return isList && value.every((id): id is string => typeof id === "string" && imageId.test(id)) ? value : null;
+}
+
+const unusable = {
+  notFound: refusal(404, "image_not_found", "One of these images wasn't saved. Nothing was sent."),
+  deleted: refusal(410, "image_deleted", "One of these images was deleted. Nothing was sent."),
+  notHere: refusal(404, "image_not_here", "One of these images isn't on this computer. Nothing was sent."),
+};
+
+export function imagesRefused(refused: Extract<Written, { readonly kind: "imageRefused" | "imagesNotSeen" }>): Answer {
+  if (refused.kind === "imageRefused") return unusable[refused.because];
+  const { because, bots } = refused;
+  const names = bots.map(({ name }) => name).join(", ");
+  const message = because === "agent" ? `Can't see images: ${names}. Nothing was sent.` : `See images after you turn them off and on: ${names}. Nothing was sent.`;
+  return { status: 409, body: { error: { code: "images_not_seen", message, because, bots } satisfies ImagesNotSeen & { readonly code: ImageRefusal; readonly message: string } } };
+}
+
+const numberIn = (text = ""): number | null => (/^[1-9]\d{0,14}$/.test(text) ? Number(text) : null);
+
+const spaceRoute = (images: Pick<Images, "spaceOf">, pattern: string, ownerOf: (id: number) => Parameters<Images["spaceOf"]>[0]): Route => ({
+  method: "GET",
+  pattern,
+  answer: ({ parameters }) => {
+    const id = numberIn(parameters["id"]);
+    return id ? { status: 200, body: images.spaceOf(ownerOf(id)) satisfies ImagesSpace } : failures.notFound;
+  },
+});
+
+export function imageRoutes(images: Pick<Images, "save" | "open" | "delete" | "spaceOf">): readonly Route[] {
   const pattern = "/api/team/images/:id";
   return [
+    spaceRoute(images, "/api/team/bots/:id/images", (bot) => ({ bot })),
+    spaceRoute(images, "/api/rooms/:id/images", (room) => ({ room })),
     {
       method: "POST",
       pattern,

@@ -12,12 +12,12 @@ import { closeMessages } from "../web/inbox/requests.ts";
 import { noLook, noModel, nothingSaid } from "./models.ts";
 
 const now = new Date(2026, 0, 5, 14, 0).getTime();
-const bot = (id: number, name: string, changes: Partial<BotView> = {}): BotView => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", descriptionVersion: 1, descriptionChange: null, look: noLook, state: { kind: "ready" }, address: `t${id}`, background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null, ...changes });
+const bot = (id: number, name: string, changes: Partial<BotView> = {}): BotView => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, look: noLook, state: { kind: "ready" }, address: `t${id}`, background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null, ...changes });
 const room: RoomView = { id: 7, project: 1, name: "plans", members: [1, 2], lastMessage: 1, lastLine: null, lastCall: 1, openCalls: [], turns: [], lastThreadMessage: 0, openThreads: [] };
 const knownWith = (changes: Partial<Known["team"]> = {}): Known => ({
   now,
   rooms: [room],
-  team: { kind: "ready", id: "team", projects: [{ id: 1, name: "one", cardPrefix: "ONE" }], agents: [], categories: [], bots: [bot(1, "maple"), bot(2, "pebble")], failedCopy: null, isGuildClosed: false, leftOver: [], queue: { pause: null, bots: [] }, restores: [], ...changes },
+  team: { kind: "ready", id: "team", projects: [{ id: 1, name: "one", cardPrefix: "ONE" }], agents: [], categories: [], categoryChanges: [], bots: [bot(1, "maple"), bot(2, "pebble")], failedCopy: null, isGuildClosed: false, leftOver: [], queue: { pause: null, bots: [] }, restores: [], ...changes },
 });
 const view = (...lines: readonly InboxLineView[]) => ({ lines, areQuestionsKnown: true, botsWithNameOfUser: [] });
 const show = (line: InboxLineView, known = knownWith()): ShownLine => shownLines(view(line), known)[0] ?? assert.fail("the line isn't shown");

@@ -1,5 +1,6 @@
 import type { Work } from "./background.ts";
 import type { UsageLimit } from "./conversations.ts";
+import type { ImagesRefusal, NewImages, SentImage, ShownImage } from "./images.ts";
 import type { Note } from "./notes.ts";
 import type { QuoteRules, ShownQuote } from "./quotes.ts";
 import type { AppOffReason } from "./sessions.ts";
@@ -141,7 +142,7 @@ export type Choice = { readonly claimed: Change | null; readonly holdsPairsWith:
 
 export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string };
 
-export type StartEnd = { readonly key: string; readonly isRemoved: boolean; readonly bot: string; readonly state: string; readonly reason: string | null };
+export type StartEnd = { readonly key: string; readonly isRemoved: boolean; readonly bot: string; readonly state: string; readonly reason: string | null; readonly waitsFor: string | null };
 
 export type Decide = (delivery: Delivery, nowMilliseconds: number) => Change | null;
 
@@ -158,6 +159,7 @@ export type CardsRules = {
 };
 
 export type DeliveryRules = QuoteRules & {
+  readonly imagesPartOf: (images: readonly SentImage[]) => string;
   readonly cancelledByAuthor: Decide;
   readonly cancelledByUser: Decide;
   readonly startTakenBack: Decide;
@@ -168,7 +170,7 @@ export type DeliveryRules = QuoteRules & {
   readonly textOfStartEnd: (end: StartEnd, folder: string) => string;
   readonly textOfOff: (name: string, reason: AppOffReason) => string;
   readonly textOfStop: (name: string, author: string) => string;
-  readonly textToSend: (text: string, header: { readonly mark: string; readonly from: string; readonly quote?: string | null }) => string;
+  readonly textToSend: (text: string, header: { readonly mark: string; readonly from: string; readonly quote?: string | null; readonly images?: string | null }) => string;
   readonly textToGoOn: (mark: string) => string;
   readonly notes: NotesRules;
   readonly cards: CardsRules;
@@ -202,7 +204,7 @@ export type SentByBot = { readonly message: number; readonly text: string; reado
 // From a time, included, or after a message. `before` isn't included.
 export type SentStretch = { readonly since: { readonly atMilliseconds: number } | { readonly message: number }; readonly beforeMilliseconds: number | null };
 
-export type UserMessage = { readonly request?: string; readonly project: number; readonly to: readonly number[]; readonly text: string; readonly quoted?: number | null };
+export type UserMessage = NewImages & { readonly request?: string; readonly project: number; readonly to: readonly number[]; readonly text: string; readonly quoted?: number | null };
 
 export type SavedAnswer = { readonly message: number; readonly text: string; readonly sentAtMilliseconds: number; readonly savedAtMilliseconds: number };
 
@@ -212,6 +214,7 @@ export type Listed = {
   readonly authorName: string | null;
   readonly roomName: string | null;
   readonly text: string;
+  readonly images?: readonly ShownImage[];
   readonly createdAtMilliseconds: number;
   readonly cardOfOpenRun: number | null;
 };
@@ -236,6 +239,7 @@ export interface QueueStore {
   lastMessage(): number;
   answersOf(bot: number, between: { readonly from: number; readonly to: number }): readonly SavedAnswer[];
   quotesOf(messages: readonly number[]): ReadonlyMap<number, ShownQuote>;
+  imagesOf(messages: readonly number[]): ReadonlyMap<number, readonly ShownImage[]>;
   openOf(bot: number): readonly Delivery[];
   cancelledInDoubt(bot: number): readonly Delivery[];
   hasWaiting(bot: number): boolean;
@@ -253,7 +257,7 @@ export interface QueueStore {
   saveLongWaits(changes: LongWaitChanges, nowMilliseconds: number): void;
   listed(bot: number, most: number): readonly Listed[];
   waitingOf(message: number): readonly { readonly delivery: number; readonly bot: number; readonly name: string }[];
-  saveUserMessage(message: UserMessage, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" | "quoteNotFound" | "requestReused" };
+  saveUserMessage(message: UserMessage, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" | "quoteNotFound" | "requestReused" } | ImagesRefusal;
   paused(): Paused | null;
   pause(nowMilliseconds: number): void;
   endPause(nowMilliseconds: number): void;

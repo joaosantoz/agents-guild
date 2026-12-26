@@ -2,17 +2,21 @@ import type { CommandAnswer, CommandResultKind, ResultAction } from "../../contr
 
 export const resultUsage = `Usage:
   guild card result CARD --run RUN done "WHAT YOU DID"
+  guild card result CARD --run RUN waiting "WHAT IT WAITS FOR, IN ONE SENTENCE"
   guild card result CARD --run RUN not-finished "WHAT IS MISSING, AND WHY"
   guild card result CARD --run RUN needs-user "YOUR QUESTION TO THE USER"
   guild card result CARD --run RUN RESULT < FILE
   guild card result CARD --run RUN done "WHAT YOU DID" --worktree FOLDER
+
+waiting is for a card that can't go on now although nothing failed, or whose first part is ready for a review.
+It isn't a failure. The card stays in Doing until somebody starts it again. After 5 waits without a done, only the user can start it.
 
 Copy the command from the message of the app that started the card: it has the number of the run.
 --worktree is only for a card whose message shows it.
 Run it alone, and don't hide its output. The result counts when your turn ends.
 `;
 
-const kinds: Readonly<Record<string, CommandResultKind>> = { done: "done", "not-finished": "not finished", "needs-user": "needs user" };
+const kinds: Readonly<Record<string, CommandResultKind>> = { done: "done", waiting: "waiting", "not-finished": "not finished", "needs-user": "needs user" };
 
 export type AskedResult = { readonly action: ResultAction; readonly fieldFromInput: "text" | null };
 

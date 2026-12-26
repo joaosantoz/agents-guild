@@ -1,5 +1,6 @@
 import type { Answer, News, Written } from "../ports/background.ts";
 import type { QueueStore } from "../ports/deliveries.ts";
+import { imagesInWords } from "../ports/images.ts";
 import { inOneLine } from "../ports/one-line.ts";
 import type { Said, SaidMessage, SaidStore } from "../ports/said.ts";
 import { receivedIn } from "./received.ts";
@@ -15,7 +16,7 @@ export type SaidByBots = {
   readonly see: (bot: number, answerAtMilliseconds: number) => void;
 };
 
-export type SaidOptions = { readonly store: SaidStore; readonly sentWith: QueueStore["sentWith"] };
+export type SaidOptions = { readonly store: SaidStore; readonly sentWith: QueueStore["sentWith"]; readonly imagesOf: QueueStore["imagesOf"] };
 
 const nothing: Said = { message: null, answer: null, seenAtMilliseconds: 0 };
 
@@ -25,14 +26,18 @@ function authorOf(sent: ReturnType<typeof receivedIn>[number]["sent"]): SaidMess
   return sent.author.kind === "bot" ? { kind: "bot", bot: sent.author.bot, name: sent.author.name } : { kind: "user" };
 }
 
-export function createSaid({ store, sentWith }: SaidOptions): SaidByBots {
+export function createSaid({ store, sentWith, imagesOf }: SaidOptions): SaidByBots {
   const known = new Map(store.all());
   const unsaved = new Set<number>();
 
+  function wordsOf(message: number | null | undefined): string {
+    return imagesInWords(message ? (imagesOf([message]).get(message)?.length ?? 0) : 0);
+  }
+
   function messagesIn(bot: number, { kind, atMilliseconds, text }: Written): readonly SaidMessage[] {
-    const parts = kind === "reply" ? [{ author: { kind: "self" } as const, text }] : receivedIn(text, (marks) => sentWith(bot, marks)).map((part) => ({ author: authorOf(part.sent), text: part.text }));
-    return parts.flatMap(({ author, text: whole }) => {
-      const line = inOneLine(whole);
+    const parts = kind === "reply" ? [{ author: { kind: "self" } as const, text, message: null }] : receivedIn(text, (marks) => sentWith(bot, marks)).map((part) => ({ author: authorOf(part.sent), text: part.text, message: part.sent?.message }));
+    return parts.flatMap(({ author, text: whole, message }) => {
+      const line = author && (inOneLine(whole) || wordsOf(message));
       return author && line ? [{ author, atMilliseconds, text: line }] : [];
     });
   }

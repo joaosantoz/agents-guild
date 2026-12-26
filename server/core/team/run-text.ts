@@ -46,8 +46,10 @@ const howToGiveResult = (team: string, key: string, run: number, allowsWorktree:
   return `
 To give the result, run one of these commands. Run it alone: don't join it to another command and don't hide its output.
 ${command} done "What you did"
+${command} waiting "What it waits for, such as: the review of the study"
 ${command} not-finished "What is missing, and why"
 ${command} needs-user "Your question to the user"${allowsWorktree ? howToSayWorktree(command) : ""}
+Use waiting when nothing failed and you can't go on now, for example because of a queue or a review, or when a part that the card asks for first, such as a study, is ready. The card stays in Doing until somebody starts it again. Use not-finished when you tried and couldn't finish, and needs-user only for a question that the user has to answer.
 A long text can come from a file, with < FILE in the place of the text. The result counts when your turn ends, and the last one of the turn is the one that counts.`;
 };
 

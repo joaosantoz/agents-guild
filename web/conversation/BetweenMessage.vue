@@ -6,6 +6,7 @@ import { mentioned } from "../board/mentions.ts";
 import { useArea } from "../files/area.ts";
 import { oneLine } from "../formatted/blocks.ts";
 import FormattedText from "../formatted/FormattedText.vue";
+import InlineButton from "../InlineButton.vue";
 import BotPicture from "../list/BotPicture.vue";
 import { hourText, stampText } from "../list/time.ts";
 import QuotedMessage from "../QuotedMessage.vue";
@@ -61,7 +62,7 @@ async function toggle(): Promise<void> {
   <article ref="root" class="between" :class="{ found: isFound }" :aria-label="`Message ${entry.way.toLowerCase()} ${names}, ${hourText(entry.atMilliseconds)}`">
     <div class="betweenFirst">
       <BotPicture v-if="entry.others[0]" :bot="entry.others[0].bot" :size="20" />
-      <p class="betweenNames">{{ entry.way }} <template v-for="(other, index) in entry.others" :key="other.bot">{{ between(index) }}<button v-if="bots.has(other.bot)" type="button" title="Show this message in the other conversation" @click="emit('openOther', other)">{{ other.name }}</button><strong v-else>{{ other.name }}</strong></template></p>
+      <p class="betweenNames">{{ entry.way }} <template v-for="(other, index) in entry.others" :key="other.bot">{{ between(index) }}<InlineButton v-if="bots.has(other.bot)" title="Show this message in the other conversation" @press="emit('openOther', other)">{{ other.name }}</InlineButton><strong v-else>{{ other.name }}</strong></template></p>
       <button v-if="canReply && entry.message !== null" type="button" class="link betweenReply" :aria-label="`Reply to ${names}`" @click="emit('reply')">Reply</button>
       <time :datetime="new Date(entry.atMilliseconds).toISOString()" :title="stampText(entry.atMilliseconds)">{{ hourText(entry.atMilliseconds) }}</time>
     </div>

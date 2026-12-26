@@ -27,7 +27,7 @@ export type RoomsPage = {
   readonly removeMember: (room: number, bot: number) => ReturnType<Rooms["removeMember"]>;
 };
 
-export function announcedRooms(store: RoomStore, onChange: () => void): RoomStore {
+export function announcedRooms(store: RoomStore, onChange: () => void, onRemoved: () => void): RoomStore {
   const telling = <Value>(value: Value): Value => {
     onChange();
     return value;
@@ -36,7 +36,11 @@ export function announcedRooms(store: RoomStore, onChange: () => void): RoomStor
     ...store,
     createRoom: (...given) => telling(store.createRoom(...given)),
     renameRoom: (...given) => telling(store.renameRoom(...given)),
-    removeRoom: (...given) => telling(store.removeRoom(...given)),
+    removeRoom: (...given) => {
+      const removed = telling(store.removeRoom(...given));
+      if (removed === "removed") onRemoved();
+      return removed;
+    },
     addMember: (...given) => telling(store.addMember(...given)),
     removeMember: (...given) => telling(store.removeMember(...given)),
     saveMessage: (...given) => telling(store.saveMessage(...given)),

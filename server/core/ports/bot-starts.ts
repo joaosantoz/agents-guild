@@ -1,7 +1,7 @@
 import type { StartView } from "./board.ts";
 import type { LastOrder } from "./bot-orders.ts";
 
-export const mostStartsInADay = 20;
+export const mostStartsInADay = 40;
 
 // `hasBegun` is false for a wait for other cards that ended before the bot received anything.
 export type EndedRun = { readonly state: string; readonly endedBy: string; readonly reason: string | null; readonly isStartedByUser: boolean; readonly hasBegun: boolean; readonly startChange: number | null };

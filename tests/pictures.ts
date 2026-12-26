@@ -37,3 +37,6 @@ export const webp = {
   lossless: (width: number, height: number) => riff("VP8L", joined([0x2f], little((width - 1) + (height - 1) * 2 ** 14, 4))),
   extended: (width: number, height: number) => riff("VP8X", joined([8, 0, 0, 0], little(width - 1, 3), little(height - 1, 3))),
 };
+
+// One that a decoder opens, of 1 by 1.
+export const realPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");

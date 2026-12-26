@@ -1,19 +1,25 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch } from "vue";
+import type { BotView } from "../../contract/team.ts";
 import Icon from "../Icon.vue";
+import { shownPath } from "../permissions/command-text.ts";
+import CommandLine from "../permissions/CommandLine.vue";
 import CopyPath from "./CopyPath.vue";
+import FolderOwner from "./FolderOwner.vue";
 import type { OpenedPicture } from "./provided.ts";
-import { damaged } from "./texts.ts";
+import { damaged, otherFolderOf } from "./texts.ts";
 
-const { opened } = defineProps<{ readonly opened: OpenedPicture }>();
+const { opened, bots } = defineProps<{ readonly opened: OpenedPicture; readonly bots: readonly BotView[] }>();
 const emit = defineEmits<{ close: []; turn: [step: 1 | -1] }>();
 
 // The dialog, its margins and its first line.
 const [besideWidth, besideHeight] = [56, 120];
 
-const path = computed(() => opened.file.path);
-const among = computed(() => opened.asked.among);
-const number = computed(() => among.value.findIndex((one) => one.path === path.value) + 1);
+const other = computed(() => opened.shown && otherFolderOf(opened.shown.place, opened.asked.bot.id, bots));
+const path = computed(() => other.value?.path ?? opened.file.path);
+const ownerId = useId();
+const among = computed(() => opened.among);
+const number = computed(() => among.value.findIndex((one) => one.path === opened.file.path) + 1);
 const dialog = useTemplateRef("dialog");
 const closing = useTemplateRef("closing");
 const isReal = ref(false);
@@ -66,9 +72,12 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="largePicture" aria-labelledby="name-of-picture" @close="emit('close')" @click="pressed" @keydown="turnByKey">
+  <dialog ref="dialog" class="largePicture" aria-labelledby="name-of-picture" :aria-describedby="other?.owner ? ownerId : undefined" @close="emit('close')" @click="pressed" @keydown="turnByKey">
     <div class="pictureTop">
-      <h2 id="name-of-picture">{{ path }}</h2>
+      <div class="pictureName">
+        <h2 id="name-of-picture"><CommandLine :pieces="shownPath(path)" /></h2>
+        <FolderOwner v-if="other?.owner" :id="ownerId" :bot="other.bot" :text="other.owner" />
+      </div>
       <template v-if="among.length > 1 && number">
         <span role="status">{{ number }} of {{ among.length }}</span>
         <button type="button" class="small" :aria-disabled="number === 1" @click="emit('turn', -1)">Previous</button>
