@@ -10,11 +10,14 @@ const latest = 5 * 60_000;
 const nextOf = ({ reminders }: Pick<BotView, "reminders">): ReminderView | null => reminders?.[0] ?? null;
 
 // The day is said only when it isn't today.
+export function backAtText(milliseconds: number, now: number): string {
+  const moment = momentText(milliseconds, now);
+  return moment.includes(",") ? `back ${moment}` : `back at ${moment}`;
+}
+
 export function backText(bot: Pick<BotView, "reminders">, now: number): string | null {
   const next = nextOf(bot);
-  if (!next) return null;
-  const moment = momentText(next.dueAtMilliseconds, now);
-  return moment.includes(",") ? `back ${moment}` : `back at ${moment}`;
+  return next && backAtText(next.dueAtMilliseconds, now);
 }
 
 export const dueText = ({ dueAtMilliseconds }: ReminderView, now: number): string => `in ${elapsedText(Math.max(0, dueAtMilliseconds - now))}`;

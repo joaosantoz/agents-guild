@@ -151,7 +151,7 @@ A bot that waits for something outside the app, such as a build, can ask to be c
 - A bot sets, sees and cancels only its own reminders, with `guild reminder list` and `guild reminder cancel NUMBER`.
 - They survive a restart of the app. If the computer sleeps or the app is closed at the hour, the reminder goes when they return, and says how late it is.
 - The message waits in the queue as any other, so a bot that is off receives it when you turn it on. Removing a bot cancels its reminders.
-- While a bot is stopped, the list and the line above the field say when it comes back. They don't say it while the team is paused, because the reminder waits until you resume it. `Reminders`, in its profile, has the hour and the text of each one, and `Cancel`. The bot isn't told about a cancel, so it can stay stopped until a message arrives.
+- While a bot is stopped, the list and the line above the field say when it comes back. They don't say it while the team is paused, because the reminder waits until you resume it. A card whose bot set a reminder and stopped says the same, on the Board and when it is open, in the place of `Working`. `Reminders`, in its profile, has the hour and the text of each one, and `Cancel`. The bot isn't told about a cancel, so it can stay stopped until a message arrives.
 - In the conversation, a reminder that arrived is one line, `Reminder that maple set at 14:11`. Press it to read the text.
 
 Each reminder begins a turn, which uses tokens of your plan. In that turn, the names that the bot writes in a room call nobody, and you can make those calls in the page. It can still write to another bot with `guild message`.

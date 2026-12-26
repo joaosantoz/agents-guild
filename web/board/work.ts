@@ -4,6 +4,7 @@ import type { BotView } from "../../contract/team.ts";
 import type { BotState, CardWork, CheckState, EndState, LineWork, RunMessage, WaitState, Work } from "../../contract/work.ts";
 import { elapsedText } from "../agents/rows.ts";
 import type { LimitedMessage } from "../limits/text.ts";
+import { backAtText } from "../reminders/text.ts";
 import { lineOf, type WorkLine } from "../team/background.ts";
 import { timeText, waitText } from "../team/queue-text.ts";
 import { botText } from "../team/text.ts";
@@ -43,13 +44,23 @@ const lineTexts: Readonly<Partial<Record<LineWork["kind"], LineText>>> = text;
 
 const unconfirmed: Readonly<Record<RunMessage, string>> = { card: "this card", answer: "your answer", reminder: "the reminder of the app", check: "the output of the Check" };
 
-export function lineText(work: LineWork | null, now: number): LineText | null {
+// The page can know that the hour came before the server says that the bot is back.
+const backOf = ({ comesBackAtMilliseconds: back }: { readonly comesBackAtMilliseconds?: number }, now: number): number | null => (back !== undefined && back > now ? back : null);
+
+// Nothing goes out in a pause, so the hour isn't promised.
+function stopped(back: number, now: number, isPaused: boolean): LineText {
+  return { text: isPaused ? "Waits for its reminder" : `B${backAtText(back, now).slice(1)}`, tone: "waits" };
+}
+
+export function lineText(work: LineWork | null, now: number, isPaused = false): LineText | null {
   if (!work || work.kind === "closedByMove") return null;
+  const back = work.kind === "working" ? backOf(work, now) : null;
+  if (back !== null) return stopped(back, now, isPaused);
   if (work.kind === "working") return { text: `Working · ${elapsedText(now - work.sinceMilliseconds)}`, tone: "working" };
   if (work.kind === "inBackground") return { text: ["In the background", work.oldestWork].filter(Boolean).join(" · "), tone: "working" };
   if (work.kind === "done" || work.kind === "donePassed") return { text: `Result: ${work.result.slice(0, longestResult)}`, tone: "result" };
   if (work.kind === "waiting") return { text: `Waits for ${work.result.slice(0, longestResult)} · since ${timeText(work.sinceMilliseconds, now)}`, tone: "waits" };
-  if (work.kind === "afterFailedCheck") return checkLine(work, now) ?? lineText(work.now, now);
+  if (work.kind === "afterFailedCheck") return checkLine(work, now) ?? lineText(work.now, now, isPaused);
   return lineTexts[work.kind] ?? checkLine(work, now);
 }
 
@@ -86,11 +97,12 @@ function listed(names: readonly string[]): string {
 }
 
 // The time is apart from the text, which a screen reader reads at each change.
-export function statusOf(work: BotWork, waitsBecause: WaitReason | null, now: number): Status {
+export function statusOf(work: BotWork, waitsBecause: WaitReason | null, now: number, isPaused = false): Status {
   const { name } = work.bot;
   const plain = { time: null, said: null, isFromBot: false, works: [], notes: [] };
   const because = waitsBecause ? [waitText(waitsBecause, now)] : [];
   const keepsText = `What changes on the card now doesn't reach ${name} in this run.`;
+  const back = work.kind === "working" || work.kind === "inBackground" ? backOf(work, now) : null;
   switch (work.kind) {
     case "waitsForBot":
       return { ...plain, ...text.waitsForBot, notes: [...because, keepsText] };
@@ -101,9 +113,10 @@ export function statusOf(work: BotWork, waitsBecause: WaitReason | null, now: nu
     case "notConfirmed":
       return { ...plain, ...text.notConfirmed, notes: [`${name} may not have received ${unconfirmed[work.message]}. Solve it in the Inbox.`] };
     case "working":
+      if (back !== null) return { ...plain, ...stopped(back, now, isPaused), notes: [isPaused ? `The team is paused, so ${name} comes back after you resume it.` : `${name} ended its turn and set a reminder for this hour. The app waits for it before it asks for the result.`, keepsText] };
       return { ...plain, text: `${name} is working`, tone: "working", time: elapsedText(now - work.sinceMilliseconds), notes: [keepsText] };
     case "inBackground":
-      return { ...plain, text: "In the background", tone: "working", works: work.works.map((one) => lineOf(one, now)), notes: [`${name} answered without a result, and this work goes on. The app waits for it until ${timeText(work.untilMilliseconds, now)}, and then asks ${name} for the result.`] };
+      return { ...plain, text: "In the background", tone: "working", works: work.works.map((one) => lineOf(one, now)), notes: [`${name} answered without a result, and this work goes on. The app waits for it until ${timeText(work.untilMilliseconds, now)}, and then asks ${name} for the result.`, ...(back === null || isPaused ? [] : [`${name} also comes ${backAtText(back, now)}.`])] };
     case "needsUser":
       return { ...plain, text: `${name} needs you`, tone: "needsYou", time: `since ${timeText(work.sinceMilliseconds, now)}`, said: work.text ?? `${name} ended its turn twice without saying the result. Look at the conversation, and tell it what to do.`, isFromBot: work.text !== null };
     case "done":
@@ -124,10 +137,10 @@ export function statusOf(work: BotWork, waitsBecause: WaitReason | null, now: nu
   }
 }
 
-export function statusOfCard(work: CardWork | null, waitsBecause: WaitReason | null, now: number, limited: LimitedMessage | null = null): Status | null {
+export function statusOfCard(work: CardWork | null, waitsBecause: WaitReason | null, now: number, limited: LimitedMessage | null = null, isPaused = false): Status | null {
   if (limited) return { text: limited.state, tone: "waits", time: null, said: null, isFromBot: false, works: [], notes: limited.note === null ? [] : [limited.note] };
   const ofBot = workOfBot(work);
-  const status = ofBot && statusOf(ofBot, waitsBecause, now);
+  const status = ofBot && statusOf(ofBot, waitsBecause, now, isPaused);
   return status && work?.kind === "afterFailedCheck" && work.now.kind === "waitsForBot" ? { ...status, text: "Check failed, waits for the bot" } : status;
 }
 
