@@ -30,7 +30,7 @@ export const longestAnswer = 10_000;
 const mostLeft = 10;
 const noDraft: Draft = { at: 0, choices: [] };
 
-// The choices are only here, in memory. They are the same in each place that shows the question, and leave with it.
+// The choices are only here, in memory, and are the same in each place that shows the question.
 export function createQuestionModel({ requests, now, after, cell }: Options) {
   const reading = cell<Reading | null>(null);
   const draft = cell<Draft>(noDraft);
