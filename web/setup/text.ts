@@ -37,12 +37,13 @@ export function stopOf(bot: InFile, all: readonly SetupBot[], agents: readonly s
   return agents.includes(bot.inFile.agent) ? null : `This computer has no agent named ${bot.inFile.agent}. Add it to your configuration, and read the file again.`;
 }
 
-const fieldNames: Readonly<Record<keyof SetupBotValues, string>> = { project: "Project", name: "Name", category: "Category", description: "Description", agent: "Agent", folder: "Folder", model: "Model", class: "Class", color: "Color" };
+const fieldNames: Readonly<Record<keyof SetupBotValues, string>> = { project: "Project", name: "Name", category: "Category", lead: "Lead", description: "Description", agent: "Agent", folder: "Folder", model: "Model", class: "Class", color: "Color" };
 
 function valueText(values: SetupBotValues, field: keyof SetupBotValues): string {
   if (field === "model") return modelText(values.model);
   if (field === "class") return classText(values.class);
   if (field === "color") return colorText(values.color);
+  if (field === "lead") return values.lead ?? "No lead";
   return values[field] || (field === "category" ? "No category" : "No description");
 }
 

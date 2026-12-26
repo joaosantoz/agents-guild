@@ -6,7 +6,8 @@ import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
 import { WebSocket } from "ws";
-import { configure, endChild, endLeftovers, isAlive, onFreePort, outputWith, root } from "./running.ts";
+import { isAlive } from "./processes.ts";
+import { configure, endChild, endLeftovers, onFreePort, outputWith, root } from "./running.ts";
 import { fakeSession, type Session, until } from "./sessions.ts";
 
 function copyOf(session: Session): string {

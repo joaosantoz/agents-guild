@@ -20,5 +20,7 @@ export type SetupFile = {
     readonly model: { readonly name: string; readonly effort: string } | null;
     readonly class: string | null;
     readonly color: string | null;
+    // The name of a bot of the same project, in the file or not. Left out in a file that says nothing about leads.
+    readonly lead?: string | null;
   }[];
 };

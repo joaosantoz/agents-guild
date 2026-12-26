@@ -12,16 +12,17 @@ const stoppedByUser = "context canceled by user";
 const endOfTask = /content=Task id "[^"]*" finished with result:/;
 
 const fileName = (path: unknown) => basename(textOf(path) ?? "");
-const titles: Readonly<Record<string, (values: Fields) => string>> = {
-  run_command: ({ toolSummary }) => textOf(toolSummary) || "Ran a command",
-  read_file: ({ Path }) => `Read ${fileName(Path)}`,
-  write_file: ({ Path }) => `Wrote ${fileName(Path)}`,
-  edit_file: ({ Path }) => `Edited ${fileName(Path)}`,
-};
+// A Map, because the name comes from a file and an object would answer to names such as "constructor".
+const titles = new Map<string, (values: Fields) => string>([
+  ["run_command", ({ toolSummary }) => textOf(toolSummary) || "Ran a command"],
+  ["read_file", ({ Path }) => `Read ${fileName(Path)}`],
+  ["write_file", ({ Path }) => `Wrote ${fileName(Path)}`],
+  ["edit_file", ({ Path }) => `Edited ${fileName(Path)}`],
+]);
 
 function titleOf({ name, args }: Fields): string {
   const tool = textOf(name) ?? "";
-  return titles[tool]?.(fieldsOf(args)) ?? tool;
+  return titles.get(tool)?.(fieldsOf(args)) ?? tool;
 }
 
 type Step = { readonly line: Fields; readonly id: string; readonly atMilliseconds: number };

@@ -9,7 +9,7 @@ import { noLook, noModel, nothingSaid } from "./models.ts";
 const now = 100_000_000;
 const work = (key: string, minutes: number, name: string | null = key) => ({ key, name, kind: "command" as const, startedAtMilliseconds: now - minutes * 60_000 });
 const known = (...keys: readonly string[]): BackgroundView => ({ kind: "known", total: keys.length, works: [], keys });
-const bot = (background: BackgroundView, changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/work/maple", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, look: noLook, state: { kind: "ready" }, address: "t1", background, model: noModel, ...nothingSaid, oldTerminal: null, ...changes });
+const bot = (background: BackgroundView, changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/work/maple", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, lead: { version: 1, bot: null, removed: null }, leadChange: null, look: noLook, state: { kind: "ready" }, address: "t1", background, model: noModel, ...nothingSaid, oldTerminal: null, ...changes });
 const answer = (...leftWork: RoomMessageView["leftWork"]) => ({ author: { kind: "bot", bot: 1, name: "maple" } as const, leftWork, isLastContinuation: false });
 const keysOf = (background: BackgroundView, changes: Partial<BotView> = {}, areAgentsLive = true) => leftWorkOf(answer(work("build", 9), work("tests", 2)), [bot(background, changes)], areAgentsLive)?.running.map(({ key }) => key);
 

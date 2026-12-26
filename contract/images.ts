@@ -25,8 +25,8 @@ export type ShownImage = SavedImage & { readonly isDeleted: boolean };
 // "folderRefused": the path of the folder of the team has a character that the rule can't have.
 export type BotImages = "seen" | "afterOffAndOn" | "agentCannot" | "folderRefused";
 
-// With "images_not_seen", and nothing was saved.
-export type ImagesNotSeen = { readonly because: "agent" | "offAndOn"; readonly bots: readonly { readonly bot: number; readonly name: string }[] };
+// With "images_not_seen", and nothing was saved. "limits": the agent of these bots doesn't open an image of this type or size.
+export type ImagesNotSeen = { readonly because: "agent" | "offAndOn" | "limits"; readonly bots: readonly { readonly bot: number; readonly name: string }[] };
 
 // The body of a deletion. With "onlyUnsent", an image that a message has stays, and the answer is "image_in_message". The page sends it when an image leaves a draft.
 export type DeleteImageRequest = { readonly onlyUnsent?: boolean };

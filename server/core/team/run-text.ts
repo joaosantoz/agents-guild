@@ -37,7 +37,7 @@ const cutText = "Your last turn on this card was cut, because the computer or th
 
 const overText = (waited: string): string => `You stopped this card to wait for ${waited}. The wait is over: ${waited} is done, or the user took it out of the list.\n`;
 
-const inPart = (text: string): string => cleaned(text).replaceAll(/<(?=\/?card)/gi, "&lt;");
+export const inPart = (text: string): string => cleaned(text).replaceAll(/<(?=\/?card)/gi, "&lt;");
 
 function lastAuthorOf(history: readonly CardChange[], field: CardChange["field"]): Author {
   const last = history.findLast((change) => change.field === field) ?? history.find((change) => change.field === "created");

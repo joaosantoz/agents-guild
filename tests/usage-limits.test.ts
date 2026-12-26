@@ -398,7 +398,7 @@ test("a computer that slept is seen by the tick and by who asks, and only once",
   const clock = { now: 0 };
   const timers: (() => void)[] = [];
   let wakes = 0;
-  const wake = createWake({ now: () => clock.now, after: (_milliseconds, run) => (timers.push(run), () => undefined), onWake: () => void (wakes += 1) });
+  const wake = createWake({ now: () => clock.now, after: (_milliseconds, run) => (timers.push(run), () => undefined), onWake: () => void (wakes += 1), onError: () => assert.fail() });
   wake.start();
   const tick = (at: number) => {
     clock.now = at;
@@ -415,9 +415,42 @@ test("a computer that slept is seen by the tick and by who asks, and only once",
   assert.equal(wakes, 2);
 });
 
+test("a wake that fails is told once and tried again at each tick, whoever saw it", () => {
+  for (const seenBy of ["tick", "who asks"]) {
+    const clock = { now: 0 };
+    const timers: (() => void)[] = [];
+    const errors: unknown[] = [];
+    const calls = { wakes: 0, fails: true };
+    const wake = createWake({
+      now: () => clock.now,
+      after: (_milliseconds, run) => (timers.push(run), () => undefined),
+      onWake: () => {
+        calls.wakes += 1;
+        if (calls.fails) throw new Error("no such table: bot");
+      },
+      onError: (error) => void errors.push(error),
+    });
+    wake.start();
+    const tick = (at: number) => {
+      clock.now = at;
+      timers.shift()?.();
+    };
+    clock.now = hour;
+    if (seenBy === "who asks") assert.equal(wake.since(), hour);
+    tick(hour);
+    tick(hour + 10 * second);
+    assert.equal(errors.length, 1, seenBy);
+    const before = calls.wakes;
+    calls.fails = false;
+    tick(hour + 20 * second);
+    tick(hour + 30 * second);
+    assert.deepEqual([calls.wakes - before, wake.since()], [1, hour], seenBy);
+  }
+});
+
 test("a clock that goes back leaves no start in the future", () => {
   const clock = { now: hour };
-  const wake = createWake({ now: () => clock.now, after: () => () => undefined, onWake: () => undefined });
+  const wake = createWake({ now: () => clock.now, after: () => () => undefined, onWake: () => undefined, onError: () => assert.fail() });
   clock.now = minute;
   assert.equal(wake.since(), minute);
 });

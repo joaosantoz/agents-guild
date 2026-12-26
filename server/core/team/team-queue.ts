@@ -5,6 +5,7 @@ import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Session, Terminal } from "../ports/terminals.ts";
 import { afterEvent, type DeliveryEvent, isWaitingToTryAgain } from "./delivery.ts";
 import type { Delivering } from "./delivering.ts";
+import type { KeyHours } from "./key-hours.ts";
 import { mostFailuresInRow } from "./obstacles.ts";
 import { failedTurnsInRow, type WaitReason, whyEachWaits } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
@@ -15,13 +16,13 @@ import { hourOf } from "./usage-limits.ts";
 
 const mostListed = 20;
 const keysTogether = 500;
-const keysSavedEvery = 1000;
 const longestRefusal = 30_000;
 
 export type TeamQueueOptions = {
   readonly images: ImageRules;
   readonly sight: SightOptions;
-  readonly sessions: Pick<SessionStore, "bots" | "bot" | "saveBox" | "saveKeys">;
+  readonly sessions: Pick<SessionStore, "bots" | "bot" | "saveBox">;
+  readonly keyHours: Pick<KeyHours, "typed" | "save">;
   readonly queue: Pick<QueueStore, "busy" | "limits" | "botOf" | "canGoOn" | "line" | "listed" | "waitingOf" | "paused" | "pause" | "endPause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
   readonly delivering: Delivering;
   readonly terminals: () => readonly Terminal[];
@@ -173,12 +174,11 @@ export function limitOfAgent(agent: string, saved: AgentLimit | null, waiting: r
 const signatureOf = ({ session, isLive, status, statusChangedAtMilliseconds, turn, foregroundProgram, endsWithProgram }: Terminal) =>
   JSON.stringify([formatAddress(session.address), session.createdAtMilliseconds, isLive, status?.state, statusChangedAtMilliseconds, turn, foregroundProgram, endsWithProgram]);
 
-export function createTeamQueue({ sight, sessions, queue, delivering, terminals, release, onChange, now, newRun, after, images }: TeamQueueOptions): TeamQueue {
+export function createTeamQueue({ sight, sessions, keyHours, queue, delivering, terminals, release, onChange, now, newRun, after, images }: TeamQueueOptions): TeamQueue {
   const run = newRun();
   const emptied = new Map<number, number>();
   let signatures: ReadonlyMap<string, string> = new Map();
   let willTellKeys = false;
-  const savedKeys = new Map<string, { readonly uses: number; readonly atMilliseconds: number }>();
 
   function boxOf({ session }: SessionBot, line: Line): HeldBox | null {
     if (!session?.terminal) return null;
@@ -186,17 +186,6 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     const because = line.session?.held ?? (wasStopped ? "stopped" : null) ?? (hasTypedText ? "typed text" : null);
     const { address, createdAtMilliseconds } = session.terminal;
     return because && { because, address: formatAddress(address), createdAtMilliseconds, seen: [run, session.id, uses, emptied.get(session.id) ?? 0, because].join(" ") };
-  }
-
-  // After a restart, only the database knows that the user already typed in a question.
-  function saveKeys({ session, status }: Terminal): void {
-    const key = `${formatAddress(session.address)} ${session.createdAtMilliseconds}`;
-    const { uses } = sight.boxOf(session);
-    const saved = savedKeys.get(key);
-    // What the terminal answers by itself comes here too, and changes no use.
-    if ((saved?.uses ?? 0) === uses || (saved && status?.state !== "blocked" && now() - saved.atMilliseconds < keysSavedEvery)) return;
-    savedKeys.set(key, { uses, atMilliseconds: now() });
-    sessions.saveKeys(session, now());
   }
 
   const reasonsIn = (bot: SessionBot, line: Line, seen = sightNow(sight, bot, terminals())) => whyEachWaits(line, seen, now());
@@ -274,7 +263,7 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
 
     write: telling((message) => {
       const problem = images.problemWith(message);
-      return problem ? { kind: "invalidText", problem } : queue.saveUserMessage({ ...message, seenBy: images.seenBy }, now());
+      return problem ? { kind: "invalidText", problem } : queue.saveUserMessage({ ...message, seenBy: images.seenBy, limitsOfAgents: images.limitsOfAgents }, now());
     }),
 
     cancel: telling((delivery) => apply(delivery, { kind: "cancelled", by: "user" }) !== null),
@@ -343,11 +332,12 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     typed: ({ address, createdAtMilliseconds }) => {
       const terminal = terminals().find((listed) => listed.labels[labels.team] === sight.team && isSameTerminal(listed, { address, createdAtMilliseconds }));
       if (!terminal) return;
-      saveKeys(terminal);
+      keyHours.typed(terminal.session, sight.boxOf(terminal.session).uses, now());
       if (willTellKeys) return;
       willTellKeys = true;
       after(keysTogether, () => {
         willTellKeys = false;
+        keyHours.save();
         onChange();
       });
     },

@@ -304,7 +304,13 @@ export function createPermissions({ readers, isOn, questions: ofQuestions, sessi
     },
     terminalsChanged: () => {
       listed().forEach(followQuestion);
-      [...bots].forEach(([bot, { open }]) => open && follow(bot, open));
+      [...bots].forEach(([bot, { open }]) => {
+        try {
+          if (open) follow(bot, open);
+        } catch (error) {
+          onError(error);
+        }
+      });
     },
   };
 }

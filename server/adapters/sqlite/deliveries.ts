@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { isDeepStrictEqual as isDeepEqual } from "node:util";
-import type { ImagesRefusal } from "../../core/ports/images.ts";
+import type { ImagesRefusal, LimitsOfAgents } from "../../core/ports/images.ts";
 import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, isTryAskedFor, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent, type SentByBot, type SentStretch, stopTexts } from "../../core/ports/deliveries.ts";
 import { runStartTakenBack } from "../../core/ports/runs.ts";
 import type { AppOffReason } from "../../core/ports/sessions.ts";
@@ -147,11 +147,12 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
   const projectOf = (bot: number) => Number(one("select project from bot where id = ?", bot)?.["project"]);
 
-  function writeAsApp(project: number, bot: number, text: string, nowMilliseconds: number): number {
+  function sendAsApp(project: number, bot: number, text: string, nowMilliseconds: number): { readonly message: number; readonly delivery: number } {
     const message = insert("insert into message (project, author, text, created_ms) values (?, 'app', ?, ?)", project, text, nowMilliseconds);
-    write("insert into delivery (message, project, bot) values (?, ?, ?)", message, project, bot);
-    return message;
+    return { message, delivery: insert("insert into delivery (message, project, bot) values (?, ?, ?)", message, project, bot) };
   }
+
+  const writeAsApp = (...words: Parameters<typeof sendAsApp>): number => sendAsApp(...words).message;
 
   const tellBots = (bots: readonly number[], text: string, nowMilliseconds: number) => bots.forEach((bot) => writeAsApp(projectOf(bot), bot, text, nowMilliseconds));
 
@@ -204,12 +205,13 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     if (inRoom) write("update delivery set answer = ? where id = ?", inRoom.message, id);
     if (inRoom?.message) saveLeftWorks(database, { message: inRoom.message, delivery: id, works });
     if (inRoom?.told) tellBots(inRoom.told.bots, inRoom.told.text, nowMilliseconds);
-    if (answer !== null && room === null) {
+    const hasEntered = room === null && state === "finished" && laterTexts.enter(id, { text: answer ?? "", works }, nowMilliseconds);
+    if (answer !== null && room === null && !hasEntered) {
       const message = saveDirectAnswer(id, answer, nowMilliseconds);
       write("update delivery set answer = ? where id = ?", message, id);
       if (!isOfRun(id)) saveLeftWorks(database, { message, delivery: id, works });
     }
-    if (answer !== null && (room === null || inRoom?.message)) userCalls.save(botOf(id), answer, { delivery: id }, nowMilliseconds);
+    if (answer !== null && !hasEntered && (room === null || inRoom?.message)) userCalls.save(botOf(id), answer, { delivery: id }, nowMilliseconds);
     if (holds) write("update session set held = ? where id = ? and ended_ms is null", holds, session);
     if (room !== null) rooms.follow(before, change, room);
     if (notice && room === null) saveNotice(notice, nowMilliseconds);
@@ -217,7 +219,10 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     if (state !== before.state) endRunOf(delivery, nowMilliseconds);
     if (delivery.limit && delivery.limit.refusedAtMilliseconds !== before.limit?.refusedAtMilliseconds && usageLimits.refused(botOf(id), delivery.limit)) changeAll("delivery.id = ?", id, rules.limitEnded, nowMilliseconds);
     const freed = state === "finished" && before.state !== "finished" ? freedBy(before, nowMilliseconds) : [];
-    return { ...change, resent: sendsAgain ? sendAgain(id, room) : null, freed };
+    const resent = sendsAgain ? sendAgain(id, room) : null;
+    if (resent?.kind === "called") laterTexts.moveGoOn(id, resent.delivery);
+    if (endedAtMilliseconds !== null) laterTexts.endGoOn(id, nowMilliseconds);
+    return { ...change, resent, freed };
   }
 
   function freedBy(finished: Delivery, nowMilliseconds: number): readonly number[] {
@@ -277,6 +282,14 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       return change && !((change.sendsAgain || change.triesAgain) && isOfEndedRun(delivery.id)) ? [save(delivery, change, nowMilliseconds)] : [];
     });
   }
+
+  const laterTexts = createLaterTextStore(database, {
+    rooms, userCalls, rules: rules.later, tellBots, saveDirectAnswer,
+    refused: usageLimits.refused,
+    limitOf: usageLimits.of,
+    askToGoOn: (bot, text, nowMilliseconds) => sendAsApp(projectOf(bot), bot, text, nowMilliseconds).delivery,
+    cancelGoOn: (delivery, nowMilliseconds) => void changeAll("delivery.id = ?", delivery, rules.notNeeded, nowMilliseconds),
+  });
 
   function receiversOf(messages: readonly number[]): ReadonlyMap<number, SentByBot["to"]> {
     const deliveries = Map.groupBy(
@@ -451,11 +464,11 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     }
   }
 
-  function refusalOfImages(given: readonly string[], bots: readonly number[], seenBy: readonly string[]): ImagesRefusal | null {
+  function refusalOfImages(given: readonly string[], bots: readonly number[], seenBy: readonly string[], limitsOfAgents: LimitsOfAgents): ImagesRefusal | null {
     const blind = images.blind(bots, seenBy);
     if (blind.length) return { kind: "imagesNotSeen", because: "agent", bots: blind };
     const waiting = images.waitingForRule(bots, seenBy);
-    return waiting.length ? { kind: "imagesNotSeen", because: "offAndOn", bots: waiting } : images.refusalOf(given);
+    return waiting.length ? { kind: "imagesNotSeen", because: "offAndOn", bots: waiting } : (images.refusalOf(given) ?? images.beyondLimits(bots, given, limitsOfAgents));
   }
 
   const isChangingModel = (bot: number) => one("select 1 from model_change where bot = ? and state in ('asking', 'closing', 'opening')", bot) !== undefined;
@@ -465,7 +478,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   return {
     endRun,
     tellStarters,
-    laterTexts: createLaterTextStore(database, { rooms, userCalls, rules: rules.later, tellBots, saveDirectAnswer }),
+    laterTexts,
     silences: createSilenceStore(database, { tellBots }),
     changeAll,
     releasePairsOf,
@@ -525,6 +538,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
         inTransaction(database, () => {
           if (isChangingModel(bot)) return null;
           rooms.undeliverableOf(bot).forEach(({ delivery, because }) => changeAll("delivery.id = ?", delivery, rules.rooms.closed(because), nowMilliseconds));
+          laterTexts.cancelOfOldConversation(bot, nowMilliseconds);
           const line = lineOf(bot, nowMilliseconds);
           return claim(bot, choose(line), line, instructions, nowMilliseconds);
         }),
@@ -596,7 +610,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
         all("select delivery.id, delivery.bot, bot.name from delivery join bot on bot.id = delivery.bot where delivery.message = ? and delivery.state = 'waiting' order by delivery.id", message)
           .map((row) => ({ delivery: Number(row["id"]), bot: Number(row["bot"]), name: String(row["name"]) })),
 
-      saveUserMessage: ({ request, project, to, text: given, quoted = null, images: newImages = [], seenBy = [] }, nowMilliseconds) =>
+      saveUserMessage: ({ request, project, to, text: given, quoted = null, images: newImages = [], seenBy = [], limitsOfAgents = {} }, nowMilliseconds) =>
         inTransaction(database, () => {
           const bots = [...new Set(to)];
           const text = given.toWellFormed();
@@ -609,7 +623,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           const isHere = (bot: number) => one("select 1 from bot where id = ? and project = ? and removed_ms is null and removing_ms is null", bot, project) !== undefined;
           if (!bots.length || !bots.every(isHere)) return { kind: "botNotFound" };
           if (quoted !== null && !bots.every((bot) => quotes.isOfConversation(quoted, bot))) return { kind: "quoteNotFound" };
-          const refusal = newImages.length ? refusalOfImages(newImages, bots, seenBy) : null;
+          const refusal = newImages.length ? refusalOfImages(newImages, bots, seenBy, limitsOfAgents) : null;
           if (refusal) return refusal;
           const message = insert("insert into message (project, author, text, created_ms, request, quoted) values (?, 'user', ?, ?, ?, ?)", project, text, nowMilliseconds, request ?? null, quoted);
           images.save(message, newImages);

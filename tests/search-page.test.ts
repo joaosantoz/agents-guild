@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { SearchAnswer, SearchResult } from "../contract/search.ts";
 import { keptCaret } from "../web/search/caret.ts";
-import { createSearchModel, longestWaitMilliseconds } from "../web/search/model.ts";
+import { createSearchModel, longestWaitMilliseconds, repeatAfterMilliseconds } from "../web/search/model.ts";
 import { searchRequests, type Sent } from "../web/search/requests.ts";
 import { opensSearch, type Pressed, shortcutText } from "../web/search/shortcut.ts";
 import { plainPiece, savedText, segmentsOf, statusText, whereText } from "../web/search/text.ts";
@@ -10,21 +10,29 @@ import { plainPiece, savedText, segmentsOf, statusText, whereText } from "../web
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const result = (id: number, changes: Partial<SearchResult> = {}): SearchResult => ({ kind: "message", id, place: { kind: "room", room: 1, name: "garden" }, author: { kind: "user" }, atMilliseconds: 0, piece: { text: "river", matches: [], isCutBefore: false, isCutAfter: false }, ...changes });
 const answered = (text: string, ...ids: readonly number[]): Sent<SearchAnswer> => ({ kind: "done", answer: { text, results: ids.map((id) => result(id)), hasMore: false, isComplete: true } });
+const unfinished = (text: string, ...ids: readonly number[]): Sent<SearchAnswer> => ({ kind: "done", answer: { text, results: ids.map((id) => result(id)), hasMore: false, isComplete: false } });
 
 function world() {
   const asked: { readonly project: number; readonly text: string; readonly answer: (sent: Sent<SearchAnswer>) => Promise<unknown> }[] = [];
   const timers = new Set<() => void>();
+  const pauses = new Set<() => void>();
   const model = createSearchModel(
     (project, text) => new Promise((resolve) => void asked.push({ project, text, answer: (sent) => (resolve(sent), settle()) })),
     (milliseconds, run) => {
-      assert.equal(milliseconds, longestWaitMilliseconds);
-      timers.add(run);
-      return () => void timers.delete(run);
+      const waiting = milliseconds === repeatAfterMilliseconds ? pauses : timers;
+      assert.ok(waiting === pauses || milliseconds === longestWaitMilliseconds);
+      waiting.add(run);
+      return () => void waiting.delete(run);
     },
     (value) => ({ value }),
   );
   model.choose(1);
-  return { model, asked, timers, last: () => asked.at(-1) ?? assert.fail("nothing was asked"), ids: () => model.finding.value.answer?.results.map(({ id }) => id) ?? null };
+  const pause = () => {
+    const due = [...pauses];
+    pauses.clear();
+    due.forEach((run) => run());
+  };
+  return { model, asked, timers, pauses, pause, last: () => asked.at(-1) ?? assert.fail("nothing was asked"), ids: () => model.finding.value.answer?.results.map(({ id }) => id) ?? null };
 }
 
 test("one search runs at a time, and the newest text is searched after it", async () => {
@@ -35,6 +43,49 @@ test("one search runs at a time, and the newest text is searched after it", asyn
   assert.deepEqual([asked.map(({ text }) => text), ids()], [["r", "riv"], null]);
   await last().answer(answered("riv", 2));
   assert.deepEqual([ids(), asked.length], [[2], 2]);
+});
+
+test("while some texts aren't in the search yet, it asks again by itself after a pause, until the answer is complete", async () => {
+  const { model, asked, pauses, pause, ids, last } = world();
+  model.write("river");
+  await last().answer(unfinished("river"));
+  assert.deepEqual([ids(), asked.length, pauses.size], [[], 1, 1]);
+  pause();
+  await last().answer(unfinished("river", 7, 8));
+  model.move(1);
+  pause();
+  await last().answer(answered("river", 6, 7, 8));
+  assert.deepEqual([ids(), model.toOpen()?.id, asked.length, pauses.size], [[6, 7, 8], 8, 3, 0]);
+});
+
+test("another text, another project, an erased text or a closed search asks nothing more for the old one", async () => {
+  const changes: Readonly<Record<string, (model: ReturnType<typeof world>["model"]) => void>> = {
+    text: (model) => model.write("rain"), project: (model) => model.choose(2), erased: (model) => model.write(""), closed: (model) => model.close(),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    const [waiting, asking] = [world(), world()];
+    waiting.model.write("river");
+    await waiting.last().answer(unfinished("river"));
+    change(waiting.model);
+    assert.equal(waiting.pauses.size, 0, name);
+    asking.model.write("river");
+    const first = asking.last();
+    change(asking.model);
+    await first.answer(unfinished("river"));
+    assert.equal(asking.pauses.size, 0, name);
+  }
+});
+
+test("a question that it asked by itself and failed keeps the results, and stops", async () => {
+  for (const isLate of [true, false]) {
+    const { model, timers, pauses, pause, ids, last } = world();
+    model.write("river");
+    await last().answer(unfinished("river", 7));
+    pause();
+    if (isLate) timers.forEach((run) => run());
+    await last().answer({ kind: "refused", message: "No." });
+    assert.deepEqual([ids(), model.finding.value.problem, pauses.size], [[7], "", 0]);
+  }
 });
 
 test("an older answer never replaces the results of a newer text", async () => {

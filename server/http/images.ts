@@ -1,4 +1,4 @@
-import { type DeleteImageRequest, type ImageRefusal, type ImagesNotSeen, type ImagesSpace, longestImageBytes, mostImages, type SavedImage } from "../../contract/images.ts";
+import { type DeleteImageRequest, type ImageRefusal, type ImagesNotSeen, type ImagesSpace, type ImageType, longestImageBytes, mostImages, type SavedImage } from "../../contract/images.ts";
 import type { ImageDeleted, ImageOpened, Images, ImageSaved } from "../core/team/images.ts";
 import type { Written } from "../core/team/team-queue.ts";
 import { failure, failures } from "./answers.ts";
@@ -55,11 +55,15 @@ const unusable = {
   notHere: refusal(404, "image_not_here", "One of these images isn't on this computer. Nothing was sent."),
 };
 
+const typesText = (types: readonly ImageType[]): string => types.map((type) => type.slice("image/".length).toUpperCase()).join(", ").replace(/, ([^,]+)$/, " and $1");
+
 export function imagesRefused(refused: Extract<Written, { readonly kind: "imageRefused" | "imagesNotSeen" }>): Answer {
   if (refused.kind === "imageRefused") return unusable[refused.because];
   const { because, bots } = refused;
   const names = bots.map(({ name }) => name).join(", ");
-  const message = because === "agent" ? `Can't see images: ${names}. Nothing was sent.` : `See images after you turn them off and on: ${names}. Nothing was sent.`;
+  const messages = { agent: `Can't see images: ${names}.`, offAndOn: `See images after you turn them off and on: ${names}.`, limits: `Can't open one of these images: ${names}.` };
+  const limits = refused.because === "limits" ? ` The agent opens only ${typesText(refused.limits.types)} of up to ${Math.floor(refused.limits.mostBytes / (1024 * 1024))} MB.` : "";
+  const message = `${messages[because]}${limits} Nothing was sent.`;
   return { status: 409, body: { error: { code: "images_not_seen", message, because, bots } satisfies ImagesNotSeen & { readonly code: ImageRefusal; readonly message: string } } };
 }
 

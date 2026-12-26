@@ -308,7 +308,7 @@ test("a restored copy tells nobody about the runs that it cancelled", async (con
 test("the work and the history of a card say which bot started it, and the command says that it waits", async (context) => {
   const { team, finish, run, clock } = await waiting(context);
   const startedBy = { id: biscuit, name: "biscuit" };
-  const work = () => team().works.works({ project: 1, card: 2 }).map((saved) => saved.startedBy);
+  const work = () => team().works.works({ project: 1, cards: [2] }).map((saved) => saved.startedBy);
   assert.deepEqual(work(), [startedBy]);
   finish();
   assert.equal(team().board.cancelRun(key(2), run, clock.now).kind, "cancelled");

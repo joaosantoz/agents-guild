@@ -161,7 +161,8 @@ function destinationEnd(text: string, start: number): number {
   return -1;
 }
 
-function bareEnd(text: string, start: number): number {
+// "open" counts the parentheses that the word closes less than it opens.
+function wordOf(text: string, start: number): { readonly end: number; readonly open: number } {
   let end = start;
   let open = 0;
   while (end < text.length && !/[\s<>"`|[\]]/.test(text[end] ?? "")) {
@@ -169,6 +170,12 @@ function bareEnd(text: string, start: number): number {
     if (text[end] === ")") open -= 1;
     end += 1;
   }
+  return { end, open };
+}
+
+// The word without the punctuation at its end.
+function bareEnd(text: string, start: number, word = wordOf(text, start)): number {
+  let { end, open } = word;
   while (end > start && (/[.,;:!?'*_~]/.test(text[end - 1] ?? "") || (text[end - 1] === ")" && open < 0))) {
     if (text[end - 1] === ")") open += 1;
     end -= 1;
@@ -240,7 +247,13 @@ export function partsOf(text: string, hasPaths = false): readonly Part[] {
   }
 
   function readPath(): boolean {
-    const end = bareEnd(text, at);
+    const word = wordOf(text, at);
+    const end = bareEnd(text, at, word);
+    // Only punctuation is left up to the end of the word, so no path begins in it. Without this it is read once for each letter.
+    if (end === at) {
+      triedTo = word.end;
+      return false;
+    }
     // _docs/a.md_ is a path in italic, and _docs/a.md is a path that begins with this sign.
     if (text[at] === "_" && /^[.,;:!?'*~)]*_/.test(text.slice(end, end + 8))) {
       triedTo = at + runLength(text, at);

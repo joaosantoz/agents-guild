@@ -85,7 +85,11 @@ A bot can use Droid with the same `"droid": ["droid"]` in `agents` that "New tas
 - Before each message, the app reads the screen and types only if the message box is empty. With an open menu, a permission, a text in the box or a screen that the app doesn't know, the message waits and the page says why. A new version of Droid can change that screen. If you type in the terminal between that look and the message, both texts can go out together.
 - After a Stop, the next message waits until you say that the box is empty. The app doesn't erase what is there.
 
-You answer permissions in the terminal. The page doesn't show the tokens, the limits or the work in the background of this agent, can't choose its model and can't send it images. A conversation that began outside the app can't be chosen.
+You answer permissions in the terminal. The page doesn't show the tokens, the limits or the work in the background of this agent, and can't choose its model. A conversation that began outside the app can't be chosen.
+
+Droid opens the images of a message without asking, also with every action on approval. It takes PNG, JPEG and GIF of up to 5 MB. With another type or size, nothing is sent, the page says why, and the message stays in the field. Droid makes a large image smaller before the model sees it. When it can't, the conversation says that the image wasn't opened.
+
+The app can't know if the model of a bot sees images, because Droid says that only to the model. For a model of your own that sees them, write `"noImageSupport": false` in its entry of [`customModels`](https://docs.factory.com/model-independence/byok): without it, Droid 1.41.0 hid the images from a model of the type `generic-chat-completion-api`.
 
 ## Bringing a team from a file
 
@@ -157,6 +161,8 @@ Press the name above a conversation to open the profile. It has the job of the b
 
 `Terminal` opens the terminal of the bot beside the conversation. It stays there when you open another bot. With `2` or `4` terminals at once, they take the place of the conversation until you go back to `1`.
 
+The profile of a bot shows the size of the `AGENTS.md` and `MEMORY.md` in its folder, which its agent reads whole in each conversation. From 25 KB for the two together, the line says `Large`.
+
 ## Class and color of a bot
 
 Each bot is a small figure with a class, such as Mage or Smith, and one of twelve colors. Both only help you to recognize it, and change nothing in what the bot does. A new bot is an Apprentice in the color of its number. To choose others, press `Change class and color` in its profile or in the form of a new bot. The choice is saved by itself. A bot with the permission `Organize the team` can change it with `guild team look`.
@@ -175,7 +181,7 @@ When other bots lost their folders in the same place, as after you rename a fold
 
 ## Model of a bot
 
-In the profile of a bot, `Model` says which model and effort it used in its last answer. Press it to choose others. The bot goes on in the same conversation. A bot can make this change with `guild model` only if it has the permission to change models, which the page has no button to give yet.
+In the profile of a bot, `Model` says which model and effort it used in its last answer. Press it to choose others. The bot goes on in the same conversation, and only you can make this change, unless you let a bot [change the model of the others](#what-a-bot-can-do).
 
 Before it closes the terminal of the bot, the app asks the new model for one word, which spends a little of your plan. If the model is refused, the bot keeps the one that it had, and the line below `Model` says why. Claude Code only tells its model in an answer, so after a change the line says that the next answer confirms it. That answer can cost more when the model is another one, because it reads the whole conversation again.
 
@@ -187,12 +193,13 @@ Work in the background ends with the terminal. The page lists it before the chan
 
 ### What a bot can do
 
-Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow five things. Only you can give them, and the page asks you to confirm first.
+Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow six things. Only you can give them, and the page asks you to confirm first.
 
 - `Manage the board`: the bot approves the ideas of other bots and changes any card of the project.
 - `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started, and the profile shows how many it has. After 2 failures in a row, the app tells the bots of the card to ask another bot for help before the next try. A bot that stops to wait for something, such as a review, didn't fail. After 5 of these waits without a finished card, only you can start it.
 - `Record your approvals`: when you approve a card in a message to this bot, or in a room where it is, the bot writes that on the card. The app copies your words, the date and the question before them. The bot can't start a card with an approval that it recorded. See [Approving a card in a message](#approving-a-card-in-a-message).
 - `Turn other bots on and off`: the bot turns the other bots of its project on and off. It can turn one off in the middle of its work, and has to say why. It never turns on a bot that you turned off. The conversation, the profile and the Inbox show who turned a bot off, when and why. In the conversation and the Inbox, `Keep it off` makes the choice yours, and from then on only you turn that bot on.
+- `Change the model of other bots`: the bot chooses the model and the effort of the other bots of its project, never its own, and has to say why. It uses `guild model`. The change waits until the bot ends its turn and its work in the background. There are up to 2 changes of the same bot in 1 hour, and 10 by the same bot that asks. The line below `Model` says who asked for the change, why, and which choice of yours it replaced. `Undo` brings back the model of before, and for 24 hours no bot can change it. The profile says until when.
 - `Organize the team`: the bot changes the job, the class, the color and the category of the bots of its project, its own too, and creates, renames and orders the categories. It also edits, removes and brings back any [note](#notes) of the project, except your decisions. It can't remove a category, a bot or a permission. The profile shows who changed the job, the look or the category and when, and `Undo` brings back what was there before. The changes of the categories themselves are in their dialog. If a bot changes the job while you edit it, your text stays in the dialog, and nothing is saved until you choose.
 
 To take `Start cards` back, unmark it. The cards that this bot started and that still wait are cancelled, and the ones that run go on.
@@ -226,6 +233,8 @@ Press the heading of a category to close it. A closed one says how many bots it 
 ## Inbox
 
 In a server with a team, `Inbox` lists what waits for you in every project. Its row and the title of the tab show how many lines there are. Each line has the bot, since when it waits and the buttons that solve it.
+
+When the computer or the terminals stop in the middle of the work, the first line says how many bots were cut. Press `Continue` and each bot looks at what it already did and finishes what is missing. They start one every 20 seconds. `Show` lists the bots, with the reason why one can't go on yet, such as a bot that is off. Turn it on there, and continue it from the same line. `Close` takes the line away, with a text beside it that says what is lost.
 
 A bot gets a line when it:
 
@@ -326,7 +335,7 @@ After you send them, the images are above the text of the message. A GIF doesn't
 
 The profile of a bot or a room shows how many images it has and their size. They stay on this computer until you delete them or remove the bot or the room, and the question before removing says how many go with it. The daily copy doesn't have them.
 
-Only Claude Code opens the images. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
+Claude Code and [Droid](#droid-in-a-team) open the images. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
 
 When you write to a bot or to a room, type `#` to choose a card or a room of the project. Go on with part of the title, the key or the name of the room, choose with the arrows, and press Enter. The field gets the key of the card, such as `WEB-12`, or the name of the room, such as `#design`. Esc closes the list and keeps what you typed. The list has the open cards and up to 50 done cards.
 
@@ -389,6 +398,12 @@ A card can wait for up to 20 other cards of its project. Open it and write a key
 `Start` then approves the card and keeps it in its column. The bot receives it by itself when all the others are done, once, with the text that the card had when you pressed `Start`. To send a newer text, cancel and start again.
 
 If a bot moved one of the others to Done, nothing starts until you press `Confirm Done`. If one is removed, the card needs you: `Start without it` takes it out of the list. The button reads `Go on without it` when the card still can't start after that, and names the card, as in `Go on without WEB-1`, when more than one was removed. The [Inbox](#inbox) shows both cases, and the card says before the click what will start at once.
+
+### Two cards that change the same lines
+
+When two bots work on two cards and their commits would conflict in a merge, the app tells the bot that began later, with the other card and the files. `guild board show` has it on both cards. The notice stops nothing: the two bots decide who goes first.
+
+It needs a worktree for each card, in a repository of the [configuration](#configuration) that is on this computer. The name of the branch has to be the key of the card, alone or with more after a hyphen, such as `GARDEN-27` or `GARDEN-27-page`. Only commits are compared, and a conflict has to last 2 minutes.
 
 ## Search
 

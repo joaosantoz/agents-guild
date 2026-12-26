@@ -25,6 +25,7 @@ function world(isCalm = true) {
   let caller: Caller | null = direct;
   let fails = false;
   let callersFail = false;
+  let isDatabaseBroken = false;
   let created = 10;
   let status: { state: string; blockedKind: string | null; message: string | null; at: number } = { state: "working", blockedKind: null, message: null, at: 900 };
   let listed = { ...status };
@@ -36,7 +37,10 @@ function world(isCalm = true) {
     readers: new Map([["claude", createClaudePermissions(["claude"], hook)]]),
     isOn: true,
     questions: { arrive: () => assert.fail("no question"), hungUp: () => undefined },
-    sessions: { bot: () => ({ agent: "claude", session: session === null ? null : { id: session, terminal: { address, createdAtMilliseconds: 10 } } }) as never },
+    sessions: { bot: () => {
+      if (isDatabaseBroken) throw new Error("database disk image is malformed");
+      return { agent: "claude", session: session === null ? null : { id: session, terminal: { address, createdAtMilliseconds: 10 } } } as never;
+    } },
     terminals: { read: async () => (fails ? Promise.reject(new Error("no answer")) : terminalWith(status)) },
     listed: () => [terminalWith(listed)],
     newRequest: () => `request-${(requests += 1)}`,
@@ -86,6 +90,7 @@ function world(isCalm = true) {
       await settled();
     },
     failReadings: (value: boolean) => void (fails = value),
+    breakDatabase: (value: boolean) => void (isDatabaseBroken = value),
     failCallers: (value: boolean) => void (callersFail = value),
     changeSession: (id: number) => void (session = id),
     reuseAddress: () => void (created = 20),
@@ -281,6 +286,17 @@ test("the end of the session closes its request without a decision", async () =>
   await place.endSession();
   assert.deepEqual([place.view().open, place.view().last, place.hook.replies], [null, null, [null]]);
   assert.deepEqual(place.answer("allow", "request-1", bash("touch a")), { kind: "closed" });
+});
+
+test("a change of a terminal while the database can't be read answers no request, and the next one follows it", async () => {
+  const { permissions, changeSession, breakDatabase, hook: { replies }, errors, view } = await opened();
+  changeSession(8);
+  breakDatabase(true);
+  permissions.terminalsChanged();
+  assert.deepEqual([errors.map(String), replies], [["Error: database disk image is malformed"], []]);
+  breakDatabase(false);
+  permissions.terminalsChanged();
+  assert.deepEqual([errors.length, replies, view().open], [1, [null], null]);
 });
 
 test("a hook that ends before hc shows its question leaves nothing", async () => {

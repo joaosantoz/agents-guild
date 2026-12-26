@@ -1,7 +1,11 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import type { Said, SaidMessage, SaidStore } from "../../core/ports/said.ts";
+import { isReadable } from "./rows.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
+
+// Without a damaged row, only the last text of that bot is missing in the list.
+const readable = isReadable("said.bot", "said.author_bot", "said.at_ms", "said.answer_ms", "said.seen_ms");
 
 const saveQuery = `
   insert into said (bot, author, author_bot, text, at_ms, answer, answer_ms, answer_conversation) values (?, ?, ?, ?, ?, ?, ?, ?)
@@ -22,7 +26,7 @@ export const forgetSaid = (database: DatabaseSync): void => database.exec("updat
 
 export function createSaidStore(database: DatabaseSync): SaidStore {
   return {
-    all: () => new Map(database.prepare("select said.*, bot.name from said left join bot on bot.id = said.author_bot").all().map((row) => [Number(row["bot"]), saidOf(row)])),
+    all: () => new Map(database.prepare(`select said.*, bot.name from said left join bot on bot.id = said.author_bot where ${readable}`).all().map((row) => [Number(row["bot"]), saidOf(row)])),
 
     save: (bot, { message, answer }) => {
       const author = message?.author;

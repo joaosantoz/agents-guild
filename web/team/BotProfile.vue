@@ -24,6 +24,7 @@ import DetailsDialog from "./DetailsDialog.vue";
 import { useFolderChanges } from "./folder/asked.ts";
 import FolderRow from "./folder/FolderRow.vue";
 import { saysMissing } from "./folder/text.ts";
+import MemoryRow from "./MemoryRow.vue";
 import ModelRow from "./model/ModelRow.vue";
 import { changeBot, undoChange } from "./requests.ts";
 import { canRemove, canTurnOff, canTurnOn } from "./text.ts";
@@ -105,6 +106,7 @@ async function turnOn(): Promise<void> {
     <div><dt>Agent</dt><dd>{{ bot.agent }}</dd></div>
     <ModelRow :bot="bot" :row="agent" :now="now" :ask="ask" />
     <FolderRow :bot="bot" />
+    <MemoryRow :key="bot.folder" :bot="bot.id" :ask="ask" />
     <div><dt>Project</dt><dd>{{ project }}</dd></div>
     <CommandRow :bot="bot" />
   </dl>
