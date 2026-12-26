@@ -1,6 +1,7 @@
 import type { Choice } from "./questions/choices.ts";
 import { cardPriorities, cardTypes } from "../contract/board.ts";
 import type { Draft, Fields } from "./board/draft.ts";
+import type { LiveOwners } from "./drafts.ts";
 
 export type KeptTexts = ReturnType<typeof createKeptTexts>;
 type Options = {
@@ -37,6 +38,7 @@ const teamPrefix = (team: string) => `${prefix}${team}.`;
 // The same text in two tabs is one text, whenever each one was written.
 const bodyOf = (content: unknown): string => JSON.stringify(content, (name, value: unknown) => (name === "writtenAt" ? undefined : value));
 const otherSlot = /^other\.[^.]+\./;
+const botAsked = (name: string): number | null => Number(/^question\.(\d+)\./.exec(name)?.[1] ?? 0) || null;
 
 // What another tab keeps of the same place. "slot" and "raw" say which one it is and that it is still the same.
 export type OtherText = { readonly slot: string; readonly raw: string; readonly content: unknown };
@@ -153,15 +155,22 @@ export function createKeptTexts({ storage, now, after, tab }: Options) {
     },
     // The names of what is kept with this beginning, in any tab.
     names: (team: string, beginning: string): readonly string[] => [...new Set(namesOf(team).map((slot) => slot.replace(otherSlot, "")))].filter((name) => name.startsWith(beginning)),
-    // The texts of this team never leave alone. The ones of another team leave after a month.
-    dropOld: (team: string | null): void =>
+    // The texts of this team never leave alone, except the answers to a removed bot, which no place shows. The ones of another team leave after a month.
+    dropOld: (live: Pick<LiveOwners, "team" | "bots"> | null): void => {
+      const isOfRemoved = (name: string): boolean => {
+        const bot = botAsked(name);
+        return bot !== null && live !== null && !live.bots.includes(bot);
+      };
+      [...waiting].filter(([, { team, name }]) => team === live?.team && isOfRemoved(name)).forEach(([place]) => waiting.delete(place));
+      if (live) namesOf(live.team).filter((slot) => isOfRemoved(slot.replace(otherSlot, ""))).forEach((slot) => removeItem(teamPrefix(live.team) + slot));
       attempt(() => {
         const kept = storage();
         Object.keys(kept)
-          .filter((key) => key.startsWith(prefix) && (team === null || !key.startsWith(teamPrefix(team))))
+          .filter((key) => key.startsWith(prefix) && (live === null || !key.startsWith(teamPrefix(live.team))))
           .filter((key) => now() - Number(parsed(kept.getItem(key)).keptAtMilliseconds ?? 0) > othersKeptForMilliseconds)
           .forEach((key) => kept.removeItem(key));
-      }, undefined),
+      }, undefined);
+    },
   };
 }
 
