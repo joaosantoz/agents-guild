@@ -1,4 +1,5 @@
 import { type ConversationAnswer, mostSentAsked, type SentStatesAnswer } from "../../contract/conversation.ts";
+import { mostRunsAsked, type RunStatesAnswer } from "../../contract/work.ts";
 import type { ReadConversation } from "../core/team/conversation.ts";
 import type { ReadAround } from "../core/team/conversation-around.ts";
 import { failure } from "./answers.ts";
@@ -39,6 +40,25 @@ export function conversationRoute(read: ReadConversation, readAround: ReadAround
   };
 }
 
+const wrongRuns = failure(400, "wrong_runs", `Ask for 1 to ${mostRunsAsked} numbers of runs, with a comma between them.`);
+
+function numbersIn(asked: string | null, most: number): readonly number[] | null {
+  const numbers = (asked ?? "").split(",");
+  return numbers.length <= most && numbers.every(isNumber) ? numbers.map(Number) : null;
+}
+
+export function runStatesRoute(runStates: (bot: number, runs: readonly number[]) => RunStatesAnswer): Route {
+  return {
+    method: "GET",
+    pattern: "/api/team/bots/:id/runs",
+    answer: async ({ parameters: { id = "" }, query }) => {
+      const runs = numbersIn(query.get("runs"), mostRunsAsked);
+      if (!isNumber(id)) return refusals.notFound;
+      return runs ? { status: 200, body: runStates(Number(id), runs) satisfies RunStatesAnswer } : wrongRuns;
+    },
+  };
+}
+
 const wrongMessages = failure(400, "wrong_messages", `Ask for 1 to ${mostSentAsked} numbers of messages, with a comma between them.`);
 
 export function sentStatesRoute(sentStates: (bot: number, messages: readonly number[]) => SentStatesAnswer["sent"]): Route {
@@ -46,10 +66,9 @@ export function sentStatesRoute(sentStates: (bot: number, messages: readonly num
     method: "GET",
     pattern: "/api/team/bots/:id/sent",
     answer: async ({ parameters: { id = "" }, query }) => {
-      const asked = (query.get("messages") ?? "").split(",");
+      const messages = numbersIn(query.get("messages"), mostSentAsked);
       if (!isNumber(id)) return refusals.notFound;
-      if (asked.length > mostSentAsked || !asked.every(isNumber)) return wrongMessages;
-      return { status: 200, body: { sent: sentStates(Number(id), asked.map(Number)) } satisfies SentStatesAnswer };
+      return messages ? { status: 200, body: { sent: sentStates(Number(id), messages) } satisfies SentStatesAnswer } : wrongMessages;
     },
   };
 }

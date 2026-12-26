@@ -7,6 +7,7 @@ export type RunPart = "card" | "answer" | "reminder" | "check";
 
 // What the page shows of a message that the app wrote for a run of a card. The number and the title are the ones of now.
 export type CardMessage = {
+  readonly run: number;
   readonly project: number;
   readonly number: number;
   readonly title: string;
@@ -49,6 +50,8 @@ export type SavedWork = {
 
 export interface WorkStore {
   works(of: { readonly project: number; readonly cards?: readonly number[] } | "open"): readonly SavedWork[];
+  // Each of these runs that sent a message to the bot, also an older one, a cancelled one and one of a removed card.
+  runs(bot: number, runs: readonly number[]): readonly SavedWork[];
   oldProcesses(): readonly OldProcess[];
   // The cards in Done that have a Check now.
   doneWithCheck(project: number): readonly number[];

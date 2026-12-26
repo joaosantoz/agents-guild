@@ -112,7 +112,7 @@ import { permissionRoutes } from "./http/permissions.ts";
 import { questionRoutes } from "./http/questions.ts";
 import { commandFileOf, inShell, permissionHookOf } from "./core/team/command-file.ts";
 import { CommandSocketError, openCommandSocket, socketPathOf } from "./http/command.ts";
-import { conversationRoute, sentStatesRoute } from "./http/conversation.ts";
+import { conversationRoute, runStatesRoute, sentStatesRoute } from "./http/conversation.ts";
 import { fileRoute } from "./http/files.ts";
 import { imageRoutes } from "./http/images.ts";
 import { messageRoutes } from "./http/messages.ts";
@@ -638,7 +638,7 @@ async function start(path: string, development: Development | null): Promise<voi
 
       ...(waits ? waitRoutes(waits) : []),
 
-      ...(boardPage ? [...boardRoutes(boardPage), ...botPermissionRoutes(boardPage), ...botStartRoutes(boardPage), ...botOperatorRoutes(boardPage), ...botOrganizerRoutes(boardPage), ...botModelChangerRoutes(boardPage), ...botRecorderRoutes(boardPage)] : []),
+      ...(boardPage ? [...boardRoutes(boardPage), runStatesRoute(boardPage.runStates), ...botPermissionRoutes(boardPage), ...botStartRoutes(boardPage), ...botOperatorRoutes(boardPage), ...botOrganizerRoutes(boardPage), ...botModelChangerRoutes(boardPage), ...botRecorderRoutes(boardPage)] : []),
 
       ...(notesPage ? noteRoutes(notesPage) : []),
 
