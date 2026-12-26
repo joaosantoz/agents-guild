@@ -48,6 +48,8 @@ async function openChoice(page: Page): Promise<void> {
 
 // The page waits after the last choice before it sends. With the clock of the page stopped, how long the clicks take doesn't count.
 async function stopTheClock(page: Page): Promise<() => Promise<void>> {
+  // The profile moves with this clock. Stopped too early, it stays halfway, with a part of the choice out of the screen.
+  await expect.poll(() => page.locator(".profile, .names, .conversation").evaluateAll((parts) => parts.map((part) => (part as HTMLElement).style.transform).join(""))).toBe("");
   await page.clock.pauseAt(Date.now() + 60_000);
   return async () => {
     await page.clock.runFor(400);
