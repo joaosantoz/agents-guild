@@ -6,6 +6,7 @@ import type { RoomCallView, RoomMessageView, RoomView } from "../../contract/roo
 import type { BotView } from "../../contract/team.ts";
 import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
+import { showConversationOf } from "../conversation/chosen.ts";
 import type { OpenedRoom } from "../conversation/open.ts";
 import { provideArea } from "../files/area.ts";
 import { followEnd } from "../following.ts";
@@ -242,7 +243,7 @@ watch(
       <p v-if="problem || history?.problem" class="problem" role="alert">{{ problem || history?.problem }}</p>
       <p v-if="answer" class="details" role="status">{{ answer }}</p>
       <p v-if="notFound" class="notice" role="status">{{ notFound }}</p>
-      <RoomQueue :turns="busy.turns" :name-of="nameOf" :rows="rows" :notice="notice" :calls="composer?.preview || ''" @to-field="composer?.focus()" />
+      <RoomQueue :turns="busy.turns" :name-of="nameOf" :rows="rows" :notice="notice" :calls="composer?.preview || ''" @to-field="composer?.focus()" @answer="(bot) => showConversationOf(bot, { isToWrite: true, isToAnswer: true })" />
       <RoomComposer ref="composer" :is-connected="isConnected" :team="team" :place="place" :project="project" :ask="ask" :members="members" :name-of="nameOf" :is-off="isOff" @sent="history?.hasNewer ? model.showNewest() : model.refresh(busy.openCalls)" />
     </div>
   </section>

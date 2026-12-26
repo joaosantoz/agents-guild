@@ -9,20 +9,41 @@ import { needsChoice } from "../old/text.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { openOrders, openTerminals, stillRefused, type Refused } from "../team/refused.ts";
 import { interruptionText } from "../team/text.ts";
+import QuestionBox from "../questions/QuestionBox.vue";
+import { useQuestions } from "../questions/models.ts";
+import { wantedText } from "../reply.ts";
 import InboxLine from "./InboxLine.vue";
 import { createNotices, type Notice } from "./new-items.ts";
 import { inboxNotices, pageTitle, shownLines, textsBelow, type Action, type Place } from "./lines.ts";
 import { asksUser } from "./waits.ts";
 
-const { inbox, team, rooms, rows, areAgentsLive, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
+const { inbox, team, rooms, rows, areAgentsLive, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
 const emit = defineEmits<{ open: [place: Place]; look: [] }>();
+
+const questions = useQuestions();
+const answering = ref<number | null>(null);
+const answeringBot = computed(() => (team.kind === "ready" ? (team.bots.find(({ id }) => id === answering.value) ?? null) : null));
+const terminalOf = (address: string | null) => rows.find((row) => row.address === address) ?? null;
+const box = useTemplateRef<InstanceType<typeof QuestionBox> | InstanceType<typeof QuestionBox>[]>("box");
+
+async function answerHere(bot: number): Promise<void> {
+  answering.value = answering.value === bot ? null : bot;
+  await nextTick();
+  [box.value].flat()[0]?.focus();
+}
+
+function putInMessage(bot: number, text: string): void {
+  wantedText.value = { bot, text };
+  emit("open", { kind: "conversation", bot, target: null });
+}
 
 const sending = ref(false);
 const question = shallowRef<{ readonly line: string; readonly action: Action } | null>(null);
 const refused = shallowRef<Refused | null>(null);
 
 const noon = computed(() => new Date(now).setHours(12, 0, 0, 0));
-const known = computed(() => (inbox && team.kind === "ready" ? { inbox, about: { team, rooms, now: noon.value } } : null));
+const known = computed(() => (inbox && team.kind === "ready" ? { inbox, about: { team, rooms, now: noon.value, askedBy: questions.textOf } } : null));
+const isLineOpen = computed(() => lines.value.some((line) => line.question === answering.value));
 const lines = computed(() => (known.value ? shownLines(known.value.inbox, known.value.about) : []));
 const count = computed(() => (known.value ? known.value.inbox.lines.filter(asksUser).length : 0));
 const notices = computed(() => (known.value ? inboxNotices(known.value.inbox, known.value.about) : []));
@@ -102,8 +123,11 @@ onUnmounted(() => (document.title = pageTitle(0)));
     </header>
     <p v-if="!known" class="problem" role="alert">The app can't read the Inbox now.</p>
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
+    <QuestionBox v-if="answeringBot && !isLineOpen" :key="answeringBot.id" :bot="answeringBot" :now="now" :is-connected="isConnected" :has-terminal="terminalOf(answeringBot.address) !== null" is-alone :answered-at="0" :last-message-at="0" @open-terminal="emit('open', { kind: 'terminal', address: answeringBot.address ?? '' })" @to-field="section?.focus({ preventScroll: true })" @to-message="(text) => putInMessage(answeringBot!.id, text)" />
     <ul v-if="lines.length" class="list">
-      <InboxLine v-for="line in lines" :key="line.key" :line="line" :refusal="refused?.key === line.key && !question ? refused.refusal.message : null" :is-sending="sending" :can-open="line.place !== null && canOpen(line.place)" @act="(action) => start(line.key, action)" @open="(place) => emit('open', place)" />
+      <InboxLine v-for="line in lines" :key="line.key" :line="line" :refusal="refused?.key === line.key && !question ? refused.refusal.message : null" :is-sending="sending" :can-open="line.place !== null && canOpen(line.place)" @act="(action) => start(line.key, action)" @open="(place) => emit('open', place)" :is-answering="line.question !== undefined && line.question === answering" @answer="answerHere">
+        <QuestionBox v-if="line.question !== undefined && line.question === answering && answeringBot" ref="box" :key="answeringBot.id" :bot="answeringBot" :now="now" :is-connected="isConnected" :has-terminal="terminalOf(answeringBot.address) !== null" is-alone :answered-at="0" :last-message-at="0" @open-terminal="emit('open', { kind: 'terminal', address: answeringBot.address ?? '' })" @to-field="section?.focus({ preventScroll: true })" @to-message="(text) => putInMessage(answeringBot!.id, text)" />
+      </InboxLine>
     </ul>
     <p v-for="text in known ? textsBelow(count) : []" :key="text" class="empty">{{ text }}</p>
     <ConfirmDialog

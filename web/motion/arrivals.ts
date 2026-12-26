@@ -10,6 +10,7 @@ const still: Rise = { way: "still", seconds: 0, fades: false };
 const ofUser = 0.35;
 const ofBot = 0.45;
 const ofQuestion = 0.42;
+export const ofClosing = 0.35;
 const fadeOfBot = 0.4;
 const fadeAlone = 0.2;
 export const longestWay = 160;
@@ -27,7 +28,7 @@ export type Moment = {
   // The user has text selected here, or scrolls.
   readonly isReading: boolean;
   readonly isSentByHand: boolean;
-  // The box of a permission is in the conversation, or was there until this change. Its buttons never leave their place.
+  // The box of a permission is in the conversation, or was there until this change, or the one of a question was already there. Their buttons never leave their place.
   readonly hasPermission: boolean;
 };
 
@@ -66,7 +67,7 @@ export function createRiser(mover: Pick<Mover, "piece">) {
       if (way === "fades") return added ? fadeIn(added, fadeAlone) : undefined;
       if (added && fades) fadeIn(added, fadeOfBot);
       talk.showIn(whole);
-      talk.goFrom({ down: Math.min(longestWay, talk.down() + far) });
+      talk.goFrom({ down: Math.max(-longestWay, Math.min(longestWay, talk.down() + far)) });
       talk.move({ to: inPlace, seconds, ended });
     },
     finish: (): void => {

@@ -15,6 +15,7 @@ const paths = {
   send: "M12 19V5M6 11l6-6 6 6",
   terminal: "M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M8 10l2.5 2L8 14M12.5 15H16",
   thinking: "M6 12h.01M12 12h.01M18 12h.01",
+  write: "M5 19l1-4L16 5l3 3L9 18z",
   usage: "M6 19v-6M12 19V5M18 19v-9",
 } as const;
 

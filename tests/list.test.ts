@@ -190,3 +190,11 @@ test("each state has its face, and what the app doesn't know has one of its own"
   assert.deepEqual([face({ state: { kind: "turningOff" } }), face({ state: { kind: "starting" } }), face({ state: { kind: "removing" } })], ["awake", "awake", "awake"]);
   assert.deepEqual([face({ turn: { kind: "notKnown" } }), face({ turn: running("command") }, { areAgentsLive: false }), face({ state: { kind: "off", reason: null } }, { areAgentsLive: false })], ["unknown", "unknown", "off"]);
 });
+
+test("a question that the page can answer shows its text in one line", () => {
+  const asking = { state: { kind: "asking" }, questions: { place: "here", open: { request: "q", askedAtMilliseconds: 0, parts: 1, answer: { kind: "here" } }, last: null } } as const;
+  const own = { lines: linesOf(bot(asking), open), asked: "Which list?\nThe old one?" };
+  assert.deepEqual([row(asking, own).text, row(asking, own).hasQuestion], ["Which list? The old one?", true]);
+  assert.equal(row(asking, { ...own, asked: null }).text, "Asks you something");
+  assert.equal(row({ state: { kind: "asking" } }, own).hasQuestion, undefined);
+});

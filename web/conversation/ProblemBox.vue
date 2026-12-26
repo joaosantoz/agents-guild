@@ -4,6 +4,7 @@ import type { BotView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import { useTeamActions } from "../team/actions.ts";
 import { offText } from "../permissions/text.ts";
+import { offText as questionOffText } from "../questions/text.ts";
 import { stoppedByOf, turnedOffText } from "../team/bot-orders.ts";
 import { botText, isProblem } from "../team/text.ts";
 
@@ -21,8 +22,9 @@ const refusal = computed(() => {
   return ofBot ?? refusalOf(`old terminal ${bot.id}`);
 });
 const isQuestion = computed(() => refusal.value === null && !isProblem(shown.value));
+const offTextNow = () => (own.value?.asks === "question" ? questionOffText(bot.questions) : offText(bot.permissions, bot.agent));
 const question = computed(() => (own.value?.situation === "needsYou" ? own.value.message : null));
-const off = computed(() => (bot.state.kind === "asking" || own.value?.situation === "needsYou" ? offText(bot.permissions, bot.agent) : null));
+const off = computed(() => (bot.state.kind === "asking" || own.value?.situation === "needsYou" ? offTextNow() : null));
 const stoppedBy = computed(() => stoppedByOf(bot));
 const reason = computed(() => refusal.value?.message ?? shown.value.reason);
 const otherAddress = computed(() => refusal.value?.address ?? shown.value.address);
@@ -30,7 +32,7 @@ const terminal = computed(() => (otherAddress.value === null ? own.value : rowAt
 </script>
 
 <template>
-  <div v-if="isQuestion && !bot.permissions.open" class="needs" :class="{ asks: !aboutLimit }">
+  <div v-if="isQuestion && !bot.permissions.open && (aboutLimit || !bot.questions.open)" class="needs" :class="{ asks: !aboutLimit }">
     <p v-if="aboutLimit" class="question">{{ aboutLimit }}</p>
     <template v-else>
       <p class="question">{{ question ?? `${bot.name} has a question open.` }}</p>

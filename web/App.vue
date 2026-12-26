@@ -25,6 +25,7 @@ import { destinationOf, isIn, isNextKey, type LastOpened, type Need, nextOf, ste
 import NeedsLine from "./inbox/NeedsLine.vue";
 import SpokenItems from "./inbox/SpokenItems.vue";
 import { asksUser } from "./inbox/waits.ts";
+import { provideQuestions } from "./questions/models.ts";
 import { beginsToWrite, lastChoice } from "./last-choice.ts";
 import { createOpening, type Way } from "./motion/opening.ts";
 import { isByHand, mover, wayOf } from "./motion/page.ts";
@@ -135,10 +136,11 @@ const notices = computed(() => [
   ...(state.value?.team?.kind === "unavailable" ? [`The app can't read the team now. ${known.value ? "The page shows the last known state." : "The rest of the page still works."}`] : []),
 ]);
 
+const questions = provideQuestions(ask, () => known.value?.id ?? null, () => bots.value);
 const inboxLines = computed<readonly Line[]>(() => {
   const inbox = state.value?.inbox;
   if (!inbox || !known.value) return [];
-  const shown = new Map(shownLines(inbox, { team: known.value, rooms: rooms.value, now: noon.value }).map((line) => [line.key, line]));
+  const shown = new Map(shownLines(inbox, { team: known.value, rooms: rooms.value, now: noon.value, askedBy: questions.textOf }).map((line) => [line.key, line]));
   return inbox.lines.flatMap((line) => {
     const own = shown.get(keyOf(line));
     return own ? [{ line, shown: own }] : [];
@@ -146,7 +148,7 @@ const inboxLines = computed<readonly Line[]>(() => {
 });
 const linesOfBots = computed(() => Map.groupBy(inboxLines.value, ({ line }) => line.bot));
 const callsAtLimit = computed((before?: ReadonlyMap<number, string>) => keepSame(before, known.value ? limitCalls(known.value, noon.value) : new Map()));
-const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, now: now.value, limit: known.value && limitOfBot(known.value.queue, bot.id) })])));
+const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, now: now.value, limit: known.value && limitOfBot(known.value.queue, bot.id), asked: questions.textOf(bot.id) })])));
 const waits = computed(() => state.value?.inbox?.lines.filter(asksUser).length ?? 0);
 const waitsOfBots = computed(() => new Map([...Map.groupBy((state.value?.inbox?.lines ?? []).filter(asksUser), ({ bot }) => bot)].map(([bot, lines]) => [bot, lines.length])));
 const marksOfProject = (id: number) => {
@@ -661,7 +663,7 @@ onUnmounted(() => {
       </div>
       <FileNote v-if="fileNote" :note="fileNote" @again="fileNote && files.open(fileNote.asked)" @hide="files.hideNote" @leave="files.forget" />
       <div v-if="state" v-show="middle.kind !== 'conversation'" class="page">
-        <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" />
+        <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :is-connected="isConnected" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" />
         <OthersSection v-if="usedPages.has('others')" v-show="isShown('others')" :state="state" :team="known" :rows="otherRows" :are-agents-live="areAgentsLive" :now="now" :wanted-restore="wantedRestore" :ask="ask" @open="openTerminal" />
         <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedOnBoard" :ask="ask" @open-card="openCard" />
         <NotesSection v-if="usedPages.has('notes') && state.team" v-show="isShown('notes')" class="narrowPage" :team="state.team" :project="project" :mark="state.notes" :is-shown="isShown('notes')" :now="now" :ask="ask" />
