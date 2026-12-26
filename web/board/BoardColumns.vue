@@ -82,6 +82,11 @@ async function showCard(number: number): Promise<void> {
 defineExpose({ showEpic, showCard });
 
 const cardOf = (number: number) => area.value?.querySelector<HTMLButtonElement>(`[data-card="${number}"]`);
+// WebKit forgets the margin of the scroll when it gives the focus, and the card would be under the name of its column.
+function focusCard(number: number): void {
+  cardOf(number)?.focus();
+  cardOf(number)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
 const idIn = (value: string) => (value === "any" || value === "none" ? value : Number(value));
 
@@ -92,7 +97,9 @@ async function move(number: number, target: Move | null, seen: number | null = n
     await nextTick();
     // The focus makes the browser work out the page, so after a drop it waits until the card is drawn.
     if (seen !== null) await new Promise((done) => setTimeout(done));
-    if ([inFocus, document.body].includes(document.activeElement)) cardOf(number)?.focus({ preventScroll: seen !== null });
+    if (![inFocus, document.body].includes(document.activeElement)) return;
+    if (seen === null) focusCard(number);
+    else cardOf(number)?.focus({ preventScroll: true });
   };
   const moving = model.move(number, target, seen);
   if (seen !== null) await keepsFocus();
@@ -106,7 +113,7 @@ function press(event: KeyboardEvent, number: number): void {
   event.preventDefault();
   if (event.altKey) return void move(number, stepped(list.lines, shown.value, number, direction));
   const next = neighbour(shown.value, number, direction);
-  if (next !== null) cardOf(next)?.focus();
+  if (next !== null) focusCard(next);
 }
 </script>
 

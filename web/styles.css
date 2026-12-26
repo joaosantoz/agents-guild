@@ -2928,6 +2928,21 @@ dialog.opened {
     background: var(--side);
   }
 
+  /* No card shows between the name and the top of the window. Before the scroll this is outside of the column, which cuts it. */
+  .board .column {
+    overflow: clip;
+  }
+
+  .board .column h3::before {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    height: 60px;
+    background: inherit;
+    content: "";
+  }
+
   .board button.card,
   .board .column > .link {
     scroll-margin-top: 102px;

@@ -255,11 +255,16 @@ test("in a long board the names stay at the top, and a card dragged far down sho
   const atRest = await headings(page);
   expect(new Set(atRest).size).toBe(1);
   expect(atRest[0]).toBeGreaterThan(60);
+  await page.getByRole("searchbox", { name: "Filter by title or key" }).click();
   for (const top of [1000, 100_000, 4000]) {
     await page.locator(".page").evaluate((element, to) => element.scrollTo(0, to), top);
     await expect.poll(() => headings(page), `at ${top}`).toEqual([60, 60, 60, 60]);
   }
 
+  // Above the names there is only the color of the column.
+  const { x } = await insideOf(page, "Backlog");
+  const over = (y: number) => page.evaluate(([across, down]) => document.elementFromPoint(across, down)?.tagName, [x, y] as const);
+  for (const y of [2, 20, 40, 58, 70, 92]) expect(await over(y), `at ${y}`).toBe("H3");
   // The card that gets the focus with the arrows is below the names, on the way up too.
   const first = await page.locator(".card").evaluateAll((cards) => cards.map((one) => ({ card: (one as HTMLElement).dataset["card"], top: one.getBoundingClientRect().top })).find(({ top }) => top > 300)?.card);
   await page.locator(`[data-card="${first}"]`).focus();
