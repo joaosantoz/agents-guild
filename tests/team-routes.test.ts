@@ -97,7 +97,7 @@ test("real hc: a new bot has the command of the team in its AGENTS.md, and the c
 test("the conversation of a bot comes from its file, by the number of the bot, and stays out of the log", async (context) => {
   const { session, folder, get, post, bot, log } = await teamServer(context, fakeSession(context));
   await post("bots", bot("ant"));
-  assert.deepEqual(await get("/api/team/bots/1/conversation"), { entries: [], older: null, newer: null, hasNewer: false, startsAgain: false });
+  assert.deepEqual(await get("/api/team/bots/1/conversation"), { entries: [], failedCalls: [], older: null, newer: null, hasNewer: false, startsAgain: false });
   await post("bots/1/start");
   const { argv } = JSON.parse(session.run("get", "--json", "t1"));
   const conversation = argv[argv.indexOf("--session-id") + 1];

@@ -3,6 +3,9 @@ import { useTemplateRef } from "vue";
 import type { Ask } from "../connection.ts";
 import AddImages from "../images/AddImages.vue";
 import ImagesToSend from "../images/ImagesToSend.vue";
+import { isImageType } from "../images/attached.ts";
+import { isOnlyNames } from "../images/piece.ts";
+import { filesIn } from "../images/useDrop.ts";
 import type { FieldImages } from "../images/useImages.ts";
 import Icon from "../Icon.vue";
 import { isTouch, sendsWith, sendTitle } from "./enter.ts";
@@ -21,12 +24,17 @@ function press(event: KeyboardEvent): void {
   if (canSend) emit("send");
 }
 
-// A text comes with a picture of itself when it is copied from some programs, and only the text enters.
+// A text comes with a picture of itself when it is copied from some programs, and only the text enters. A file comes with its name or path.
 function paste(event: ClipboardEvent): void {
   const { clipboardData } = event;
-  if (!images || !clipboardData?.files.length || clipboardData.getData("text/plain")) return;
+  if (!images || !clipboardData?.files.length) return;
+  const files = filesIn(clipboardData);
+  const text = clipboardData.getData("text/plain");
+  const names = files.map(({ name }) => name ?? "");
+  if (text && !isOnlyNames(text, names)) return;
   event.preventDefault();
-  images.add([...clipboardData.files].map((blob) => ({ name: null, blob })));
+  // The browser gives a name of its own to an image that has none.
+  images.add(files.map((file) => (text || !isImageType(file.blob.type) ? file : { ...file, name: null })));
 }
 defineExpose({ focus: () => field.value?.focus() });
 </script>

@@ -25,12 +25,13 @@ export type PageEntry =
   | (Written & { readonly kind: "typed" })
   | (Written & { readonly kind: "sent"; readonly message: number; readonly to: SentByBot["to"] })
   | (Written & { readonly kind: "reply"; readonly message: number | null })
-  | (Common & { readonly kind: "step"; readonly title: string; readonly doing?: Doing })
+  | (Common & { readonly kind: "step"; readonly title: string; readonly doing?: Doing; readonly call?: string })
   | (Common & { readonly kind: "answered"; readonly from: "page" | "terminal"; readonly parts: readonly AnsweredPart[] })
   | (Common & { readonly kind: "ended"; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null; readonly stoppedByUser?: { readonly card: number | null } });
 
 export type ConversationPart = {
   readonly entries: readonly PageEntry[];
+  readonly failedCalls: readonly string[];
   readonly older: string | null;
   readonly newer: string | null;
   readonly hasNewer: boolean;
@@ -50,6 +51,8 @@ export type ReadConversation = (bot: number, position: string | null, direction:
 const longestText = 64 * 1024;
 const longestPart = 512 * 1024;
 const longestTitle = 300;
+
+export const failedCallsIn = (entries: readonly Entry[]): readonly string[] => entries.flatMap((entry) => (entry.kind === "stepFailed" ? [entry.call] : []));
 
 // From the newest to the oldest, so the text that is left out is never the last answer.
 function withinLimit(entries: readonly PageEntry[]): readonly PageEntry[] {
@@ -99,8 +102,8 @@ export function createConversationReading({ sessions, queue, questionAnswers, tu
 
   function viewOf(entry: Entry, bot: number, folder: string, answers: readonly SavedAnswer[]): readonly PageEntry[] {
     const { id, atMilliseconds } = entry;
-    if (entry.kind === "began" || entry.kind === "notice" || entry.kind === "work" || entry.kind === "receipt") return [];
-    if (entry.kind === "step") return [{ kind: "step", id, atMilliseconds, title: startOf(stepText(entry, folder), longestTitle), ...(entry.doing && { doing: entry.doing }) }];
+    if (entry.kind === "began" || entry.kind === "notice" || entry.kind === "work" || entry.kind === "receipt" || entry.kind === "stepFailed") return [];
+    if (entry.kind === "step") return [{ kind: "step", id, atMilliseconds, title: startOf(stepText(entry, folder), longestTitle), ...(entry.doing && { doing: entry.doing }), ...(entry.call && { call: entry.call }) }];
     if (entry.kind === "answered") return [{ kind: "answered", id, atMilliseconds, from: questionAnswers.wasSent(bot, entry.parts, atMilliseconds - longestWayOfAnswer, atMilliseconds) ? "page" : "terminal", parts: entry.parts }];
     if (entry.kind === "ended") {
       const stop = entry.how === "interrupted" ? (turnStops?.find(bot, atMilliseconds - longestWayOfStop, atMilliseconds) ?? null) : null;
@@ -167,7 +170,7 @@ export function createConversation(options: ConversationOptions): ReadConversati
     const opened = await open(id);
     if (typeof opened === "string") return opened;
     const { folder, conversations, conversation } = opened;
-    if (conversation === null) return { entries: [], older: null, newer: null, hasNewer: false, startsAgain: position !== null };
+    if (conversation === null) return { entries: [], failedCalls: [], older: null, newer: null, hasNewer: false, startsAgain: position !== null };
 
     const place = placeIn(position);
     const known = place?.conversation === conversation ? place : null;
@@ -176,6 +179,7 @@ export function createConversation(options: ConversationOptions): ReadConversati
     const { sent, begins, last } = sentAround(page, id, conversation, startsAgain ? null : known, direction);
     return {
       entries: shown(entries, sent, id),
+      failedCalls: failedCallsIn(entries),
       older: older && textOf({ conversation, position: older, sent: begins }),
       newer: textOf({ conversation, position: newer, sent: last }),
       hasNewer,

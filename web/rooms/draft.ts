@@ -1,8 +1,8 @@
 import type { KeptDraft } from "../drafts.ts";
-import type { DraftImage } from "../images/attached.ts";
+import type { DraftPiece } from "../images/attached.ts";
 import type { Quoted } from "../quote.ts";
 
-export type Draft = { readonly text: string; readonly id: string; readonly quote: Quoted | null; readonly images: readonly DraftImage[] };
+export type Draft = { readonly text: string; readonly id: string; readonly quote: Quoted | null; readonly images: readonly DraftPiece[] };
 
 export function createRoomDraft({ first, keep, drop }: KeptDraft, newId: () => string, onDraft: (draft: Draft) => void) {
   let draft: Draft = { text: first.text, id: first.request ?? newId(), quote: first.quote ?? null, images: first.images ?? [] };
@@ -26,7 +26,7 @@ export function createRoomDraft({ first, keep, drop }: KeptDraft, newId: () => s
     },
     reply: (quote: Quoted | null): void => change({ quote }),
     // The same images with another mark are the same message.
-    attach: (images: readonly DraftImage[]): void => {
+    attach: (images: readonly DraftPiece[]): void => {
       if (images.map(({ id }) => id).join() !== draft.images.map(({ id }) => id).join()) return change({ images });
       show({ ...draft, images });
       keepNow();

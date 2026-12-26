@@ -20,18 +20,18 @@ function copyOf(session: Session): string {
 
 const childrenOf = (pid: number | undefined) => execFileSync("ps", ["-A", "-o", "pid=,ppid=,args="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/)).filter(([, parent]) => parent === String(pid)).map(([id, , ...command]) => ({ pid: Number(id), command: command.join(" ") }));
 
-async function develop(context: TestContext) {
+async function develop(context: TestContext, more: (folder: string) => object = () => ({})) {
   const session = fakeSession(context);
   const app = copyOf(session);
-  return onFreePort((port) => developOn(context, session, app, port));
+  return onFreePort((port) => developOn(context, session, app, port, more(session.folder)));
 }
 
-async function developOn(context: TestContext, session: Session, app: string, port: number) {
+async function developOn(context: TestContext, session: Session, app: string, port: number, more: object) {
   const wrapper = `${session.folder}/hc-seen`;
   writeFileSync(wrapper, `#!/bin/bash\nenv > "${session.folder}/environment.$$"\nfor fd in 3 4 5 6 7 8 9; do [ -S /dev/fd/$fd ] && echo "socket $fd" >> "${session.folder}/sockets"; done\nexec "${session.options.command}" "$@"\n`);
   chmodSync(wrapper, 0o755);
   const origin = `http://127.0.0.1:${port}`;
-  const path = configure(session, { port, allowedOrigins: [origin], hc: wrapper });
+  const path = configure(session, { port, allowedOrigins: [origin], hc: wrapper, ...more });
   const parent = spawn(process.execPath, [`${app}/development/main.ts`, path], { env: session.options.environment, stdio: ["ignore", "pipe", "pipe"] });
   const exited = once(parent, "exit");
   let output = "";
@@ -172,6 +172,22 @@ test("the page changes without a reload, the server starts again with the same a
   assert.deepEqual(await exited, [0, null]);
   assert.equal(isAlive(last), false);
   await until(() => !events.some(isAlive));
+});
+
+test("the address changes with a Remove, and the server started again accepts only the new one", async (context) => {
+  const { session, origin, token, edit, server, output, status, log } = await develop(context, (folder) => ({ team: { folder: `${folder}/team`, user: "zoe" } }));
+  const first = server();
+  const removed = await fetch(`${origin}/api/browsers/remove-all`, { method: "POST", headers: { Authorization: `Bearer ${token}`, Origin: origin, "Content-Type": "application/json" }, body: "{}" });
+  const { token: next } = (await removed.json()) as { readonly token: string };
+  await until(() => output().endsWith(`Open ${origin}/#token=${next}\nConfiguration: ${session.folder}/config.json\n`), output);
+  const statusOf = (as: string) => status("/api/session", { Authorization: `Bearer ${as}` });
+  edit("server/configuration.ts", (text) => `${text}\n`);
+  await until(() => ![undefined, first].includes(server()));
+  for (let tries = 0; (await statusOf(next)) !== 204; tries += 1) {
+    assert.ok(tries < 150, log());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.equal(await statusOf(token), 401);
 });
 
 async function runDev(context: TestContext, session: Session, app: string, port: number) {

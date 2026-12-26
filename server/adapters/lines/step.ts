@@ -1,13 +1,15 @@
 import type { Doing } from "../../core/ports/background.ts";
 import type { Did, Entry } from "../../core/ports/conversations.ts";
 import { longestShown, type OpenedStep, type ShownText, type StepResult, type StepSought } from "../../core/ports/steps.ts";
-import type { Tool } from "./did.ts";
+import { longestWords, type Tool } from "./did.ts";
 import { blocksOf, type Fields, fieldsOf, parsed, textOf } from "./fields.ts";
 import { linesBefore, linesFrom, type LongLine, pointOfTime, type Seen } from "./file.ts";
 
-export type Call = Pick<OpenedStep, "tool" | "doing" | "input" | "files"> & { readonly call: string | null };
+export type Call = Pick<OpenedStep, "tool" | "doing" | "input" | "files" | "file"> & { readonly call: string | null };
 export type CallResult = { readonly isFailed: boolean; readonly result: StepResult };
 export type StepFormat = {
+  // The calls whose result has the mark of an error.
+  readonly failedIn?: (line: Fields) => readonly string[];
   // `index` is the last part of the id of the step.
   readonly callIn: (line: Fields, index: number) => Call | null;
   // Left out, the app doesn't know where this agent writes the result.
@@ -27,9 +29,14 @@ function fieldsShown(input: Fields): ShownText {
   return { text: parts.map(({ name, text }) => `${name}: ${text.slice(0, longestShown)}`).join("\n").slice(0, longestShown).toWellFormed(), characters };
 }
 
+const isOfFile = (did: Did): did is Extract<Did, { readonly path: string }> => did.kind === "read" || did.kind === "edited" || did.kind === "wrote";
+
+// The end of a path that was cut can be the name of a closed file.
+const whole = (path: string): OpenedStep["files"] => (path.length < longestWords ? [path] : "notKnown");
+
 function filesOf(did: Did | null, doing: Doing): OpenedStep["files"] {
-  if (did && "path" in did) return [did.path];
-  if (did?.kind === "searched") return did.place === null ? [] : [did.place];
+  if (did && "path" in did) return whole(did.path);
+  if (did?.kind === "searched") return did.place === null ? [] : whole(did.place);
   return doing === "reading" || doing === "editing" ? "notKnown" : [];
 }
 
@@ -37,11 +44,20 @@ export function callOf(call: string | null, name: unknown, input: Fields, known:
   const did = known?.didOf(input) ?? null;
   const doing: Doing = known?.doing ?? "tool";
   const command = did?.kind === "ran" ? (textOf(input.command) ?? textOf(input.CommandLine)) : null;
-  return { call, tool: textOf(name) ?? "", doing, input: command === null ? fieldsShown(input) : shown(command), files: filesOf(did, doing) };
+  return { call, tool: textOf(name) ?? "", doing, input: command === null ? fieldsShown(input) : shown(command), files: filesOf(did, doing), ...(did && isOfFile(did) && { file: did.path }) };
 }
+
+const longestCallId = 200;
+
+// An id is short, and another text never takes its place.
+export const callIdOf = (value: unknown): string | null => {
+  const id = textOf(value);
+  return id !== null && id.length <= longestCallId && /^[\w.:-]+$/.test(id) ? id : null;
+};
 
 // Claude Code and Droid write the call and its result in the same way.
 export const blockSteps = (tools: ReadonlyMap<string, Tool>): StepFormat => ({
+  failedIn: (line) => blocksOf(fieldsOf(line.message).content).flatMap(({ type, fields }) => (type === "tool_result" && fields.is_error === true ? (callIdOf(fields.tool_use_id) ?? []) : [])),
   callIn: (line, index) => {
     const block = blocksOf(fieldsOf(line.message).content)[index];
     return block?.type === "tool_use" ? callOf(textOf(block.fields.id), block.fields.name, fieldsOf(block.fields.input), tools.get(textOf(block.fields.name) ?? "")) : null;

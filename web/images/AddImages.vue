@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useTemplateRef } from "vue";
 import Icon from "../Icon.vue";
+import { offeredTypes } from "./attached.ts";
 import type { FieldImages } from "./useImages.ts";
 
 const { images } = defineProps<{ readonly images: FieldImages }>();
@@ -20,6 +21,6 @@ function chosen(): void {
 
 <template>
   <!-- It keeps the focus while it adds nothing, so its reason can be read. -->
-  <button type="button" class="addImages" aria-label="Add images" :aria-disabled="images.whyNot.value !== null || images.isFixed.value" :title="images.whyNot.value ?? 'Add images'" @click="images.whyNot.value === null && !images.isFixed.value && chooser?.click()"><Icon name="image" /></button>
-  <input ref="chooser" type="file" class="imageChooser" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden @change="chosen">
+  <button type="button" class="addImages" aria-label="Add files" :aria-disabled="images.whyNot.value !== null || images.isFixed.value" :title="images.whyNot.value ?? 'Add files'" @click="images.whyNot.value === null && !images.isFixed.value && chooser?.click()"><Icon name="attach" /></button>
+  <input ref="chooser" type="file" class="imageChooser" :accept="offeredTypes" multiple hidden @change="chosen">
 </template>

@@ -3,7 +3,7 @@ import { png } from "./png.ts";
 import { conversationOf, expect, openRoom, openRow, test } from "./team.ts";
 
 const field = (page: Page, name: string) => page.getByRole("textbox", { name });
-const row = (page: Page) => page.getByRole("list", { name: "Images to send" });
+const row = (page: Page) => page.getByRole("list", { name: "Files to send" });
 const choose = (page: Page, names: readonly string[]) => page.locator(".imageChooser:visible, .imageChooser").first().setInputFiles(names.map((name) => ({ name, mimeType: "image/png", buffer: png(200, 100) })));
 
 // Playwright doesn't paste or drag a file, so the page gets the same events that the browser makes.
@@ -60,11 +60,11 @@ test("the sixth and a false image are refused with a text, and what was written 
   const text = field(page, "Message to maple");
   await text.fill("Look at this");
   await page.locator(".imageChooser").setInputFiles({ name: "false.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
-  await expect(page.getByRole("alert").filter({ hasText: "false.png wasn't added. An image is a PNG, JPEG, GIF or WebP." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "false.png wasn't added. A message takes images, texts such as .md, .txt, .csv and code, and PDF." })).toBeVisible();
   await choose(page, ["1.png", "2.png", "3.png", "4.png", "5.png", "6.png"]);
-  await expect(page.getByRole("alert").filter({ hasText: "Only 5 images fit in one message, so the others weren't added." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Only 5 files fit in one message, so the others weren't added." })).toBeVisible();
   await expect(row(page).getByRole("listitem")).toHaveCount(5);
-  await expect(page.getByRole("button", { name: "Add images" })).toHaveAttribute("title", "A message can have 5 images");
+  await expect(page.getByRole("button", { name: "Add files" })).toHaveAttribute("title", "A message can have 5 files");
   await expect(text).toHaveValue("Look at this");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

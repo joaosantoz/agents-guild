@@ -71,6 +71,8 @@ import type { AwayStore, HoursStore } from "../../core/ports/away.ts";
 import type { OwnReminderStore } from "../../core/ports/own-reminders.ts";
 import { cancelDueReminders, createOwnReminderStore } from "./own-reminders.ts";
 import { createAwayStore, createHoursStore } from "./away.ts";
+import type { BrowserStore } from "../../core/ports/browsers.ts";
+import { createBrowserStore } from "./browsers.ts";
 import type { PullRequestLookStore } from "../../core/ports/pull-request-looks.ts";
 import type { SilenceStore } from "../../core/ports/silences.ts";
 import { createTurnStopStore } from "./turn-stops.ts";
@@ -107,6 +109,7 @@ export type OpenTeam = {
   readonly hours: HoursStore;
   readonly ownReminders: OwnReminderStore;
   readonly away: AwayStore;
+  readonly browsers: BrowserStore;
   readonly silences: SilenceStore;
   readonly pullRequests: PullRequestLookStore;
   readonly sendRecords: SendRecordStore;
@@ -212,6 +215,8 @@ function startCopy(database: DatabaseSync, isCopy: boolean, folder: string, nowM
     database.exec("update delivery set state = 'unconfirmed', reason = 'restored from a copy' where state = 'sending'");
     database.prepare("update session set ended_ms = ? where ended_ms is null").run(nowMilliseconds);
     database.exec("delete from permission where name in ('start cards', 'start and stop bots', 'organize the team', 'change models', 'record approvals')");
+    // The key of one that the user removed after the copy would enter again.
+    database.exec("delete from browser");
     database.prepare("update card_run set starter_told_ms = ? where started_by <> bot and starter_told_ms is null").run(nowMilliseconds);
     cancelModelChanges(database, nowMilliseconds);
     // The user may have continued it after the copy.
@@ -302,6 +307,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       hours: createHoursStore(database),
       ownReminders: createOwnReminderStore(database),
       away: createAwayStore(database),
+      browsers: createBrowserStore(database),
       silences: deliveries.silences,
       pullRequests: deliveries.pullRequests,
       sendRecords: createSendRecordStore(database),

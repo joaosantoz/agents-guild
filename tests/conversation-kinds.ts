@@ -88,6 +88,7 @@ export const short = (entries: readonly Entry[]) => entries.map((entry) => {
   if (entry.kind === "began" || entry.kind === "notice") return entry.works ? `${entry.kind} ${entry.works.join("+")}` : entry.kind;
   if (entry.kind === "receipt") return `receipt ${entry.receipt}`;
   if (entry.kind === "answered") return `answered ${entry.parts.map(({ answer }) => answer).join("+")}`;
+  if (entry.kind === "stepFailed") return `failed ${entry.call}`;
   if (entry.kind === "work") return `work ${entry.change.kind}`;
   return entry.kind === "step" ? `step ${entry.title}` : `ended ${entry.how}`;
 });

@@ -80,7 +80,7 @@ test("the server says why an image isn't shown, and the deletion that the user a
 });
 
 test("where only text fits, the images come before the text", () => {
-  assert.deepEqual([lineOf(0, "Look"), lineOf(1, ""), lineOf(3, ""), lineOf(1, "Look")], ["Look", "Image", "3 images", "Image. Look"]);
+  assert.deepEqual([lineOf({}, "Look"), lineOf({ images: 1 }, ""), lineOf({ images: 3 }, ""), lineOf({ images: 1 }, "Look"), lineOf({ files: 1 }, "", "notes.md"), lineOf({ files: 1 }, "Look"), lineOf({ files: 3 }, ""), lineOf({ images: 1, files: 3 }, "")], ["Look", "Image", "3 images", "Image. Look", "notes.md", "File. Look", "3 files", "4 files and images"]);
   assert.match(deletionText("maple"), /, and maple can't open it anymore\./);
   assert.match(deletionText(null), /, and the bots of this room can't open it anymore\./);
 });

@@ -21,9 +21,9 @@ async function bytesOf(request: IncomingMessage, longest: number): Promise<Buffe
   return Buffer.concat(chunks);
 }
 
-export async function readBody(request: IncomingMessage): Promise<Body> {
+export async function readBody(request: IncomingMessage, longest = longestBody): Promise<Body> {
   if (typeOf(request) !== "application/json") return { refusal: failures.wrongType };
-  const bytes = await bytesOf(request, longestBody);
+  const bytes = await bytesOf(request, longest);
   if (!bytes) return { refusal: failures.bodyTooLarge };
   try {
     return { value: JSON.parse(bytes.toString("utf8")) };
