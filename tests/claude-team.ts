@@ -37,11 +37,11 @@ function realClaude(): string | null {
 
 export const hc = realHc();
 
-const program = realClaude();
+export const program = realClaude();
 
 export const skip = (hc === null && "hc isn't installed") || (program === null && "Claude Code isn't installed");
 
-const quoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
+export const quoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
 export const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
