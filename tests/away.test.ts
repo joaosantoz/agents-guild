@@ -133,6 +133,29 @@ test("a bot had nothing to do only after an hour without work while another one 
   assert.equal(botIn(maple).stop, null);
 });
 
+test("a bot whose own reminder waited at the end of the absence had something to do", async (context) => {
+  const { at, piece, leave, comeBack, botIn, path } = await night(context);
+  leave();
+  piece(null, 0, 300);
+  piece(maple, 0, 60);
+  piece(biscuit, 0, 290);
+  comeBack(300);
+  const stop = { kind: "nothingToDo", sinceMilliseconds: at(60) };
+  const reminder = (changes: string) => writeIn(path, `insert or replace into own_reminder (id, bot, text, set_ms, due_ms) values (1, ${maple}, 'x', ${at(50)}, ${at(400)}); update own_reminder set ${changes}`);
+  reminder("bot = bot");
+  assert.equal(botIn(maple).stop, null);
+  for (const later of ["sent_ms", "cancelled_ms"]) {
+    reminder(`${later} = ${at(301)}`);
+    assert.equal(botIn(maple).stop, null, later);
+    reminder(`${later} = ${at(200)}`);
+    assert.deepEqual(botIn(maple).stop, stop, later);
+  }
+  reminder(`set_ms = ${at(301)}`);
+  assert.deepEqual(botIn(maple).stop, stop, "set after it");
+  reminder(`bot = ${biscuit}`);
+  assert.deepEqual(botIn(maple).stop, stop, "of another bot");
+});
+
 test("the text of a card is one plain line with the first sentence, also with HTML or a very long one", () => {
   assert.equal(firstSentence("PR #12 is 1.5 times faster.\n\n<b>More</b> here."), "PR #12 is 1.5 times faster.");
   assert.equal(firstSentence("<script>alert(1)</script>\u202e **bold**"), "<script>alert(1)</script> **bold**");

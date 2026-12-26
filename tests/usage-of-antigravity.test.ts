@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import test, { type TestContext } from "node:test";
+import { createAntigravityPlaces } from "../server/adapters/antigravity/places.ts";
 import { createAntigravityUsage } from "../server/adapters/antigravity/usage.ts";
 import type { UsageTokens } from "../server/core/ports/usage.ts";
 import { usageText } from "../server/command/usage-words.ts";
@@ -33,7 +34,7 @@ async function world(context: TestContext) {
     writeFileSync(`${folder}/${id(other)}.json`, "{}");
   };
   const begin = () => start({ antigravity: { files: createAntigravityUsage(home), hasUntoldRequests: true } });
-  return { ...rest, root, data, pathOf, write, tell, startsSubagent, start: begin, add: (name: string, folder = name) => add(name, { agent: "antigravity", folder }) };
+  return { ...rest, root, home, data, pathOf, write, tell, startsSubagent, startWith: start, start: begin, add: (name: string, folder = name) => add(name, { agent: "antigravity", folder }) };
 }
 
 test("the tokens are the ones of the lines, and what was written to the cache is not told", async (context) => {
@@ -143,4 +144,38 @@ test("a program doesn't read zero for what no answer told, and a sum with anothe
   const written = (name: string) => allTime.bots.find((bot: { name: string }) => bot.name === name)?.tokens?.cacheWritten;
   assert.deepEqual([written("maple"), allTime.team.cacheWritten, allTime.team.writtenNotTold], [null, 3, true]);
   assert.match(usageText(answered, []), /antigravity makes some small requests without telling their tokens/);
+});
+
+const untold = ({ bots }: { readonly bots: readonly { readonly agentWithUntoldRequests?: string }[] }) => bots.map((bot) => bot.agentWithUntoldRequests);
+
+test("every form of the command says that some requests are not told, and the JSON has a field for it", async (context) => {
+  const { add, write, tell, start } = await world(context);
+  add("maple");
+  tell("maple", "a");
+  write("a", answer("1", [1, 1, 1]));
+  const { readAll, view, usage } = start();
+  await readAll();
+  const found = await usage.readPeriod(1, { fromMilliseconds: noon - 2 * hour, toMilliseconds: noon, days: null });
+  assert.ok(found.kind === "known");
+  const ofPeriod = { kind: "usageOfPeriod", timeZone: "UTC", from: "a", to: "b", firstDay: found.firstDay, team: found.team, bots: found.bots } as const;
+  const ofAll = { kind: "usage", timeZone: "UTC", ...(await view()) } as const;
+  for (const shown of [ofAll, ofPeriod]) assert.match(usageText(shown, []), /antigravity makes some small requests without telling their tokens/, shown.kind);
+  const { today, lastSevenDays, allTime } = JSON.parse(usageText(ofAll, ["--json"]));
+  assert.deepEqual([today, lastSevenDays, allTime, JSON.parse(usageText(ofPeriod, ["--json"]))].map(untold), [["antigravity"], ["antigravity"], ["antigravity"], ["antigravity"]]);
+});
+
+test("a reading lists a folder once, also with many new conversations", async (context) => {
+  const { add, write, tell, startWith, home } = await world(context);
+  const maple = add("maple");
+  const letters = ["a", "b", "c", "d", "e", "f"];
+  for (const letter of letters) {
+    tell("maple", letter);
+    write(letter, answer(letter, [1, 1, 1]));
+  }
+  let listings = 0;
+  const places = createAntigravityPlaces(home);
+  const files = createAntigravityUsage(home, { ...places, filesOf: (folder) => ((listings += 1), places.filesOf(folder)) });
+  const { readAll, ready } = startWith({ antigravity: { files, hasUntoldRequests: true } });
+  await readAll();
+  assert.deepEqual([listings, tokensOf((await ready()).today, maple)], [1, told(6, 6, 6)]);
 });

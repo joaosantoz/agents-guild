@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { createBoard } from "../server/core/team/board.ts";
 import { createBoardCommand } from "../server/core/team/board-command.ts";
 import { boardText } from "../server/command/board-words.ts";
+import { createReminderClock } from "../server/core/team/own-reminders.ts";
 import { graceForReminders, isTimeToRemind, longestWorkWait } from "../server/core/team/reminders.ts";
 import { began, reply, started, toTodo, type World } from "./card-world.ts";
 import { complete, failed, interrupted } from "./delivering-world.ts";
@@ -242,4 +243,106 @@ test("a second look at a run that already got its reminder changes nothing", asy
   world.write("insert into mark (text, delivery, kind, sending_ms) select 'second', id, 'message', 1 from delivery where state = 'waiting'; update delivery set state = 'finished', session = 1, mark = 'second', sending_ms = 1, ended_ms = 2 where state = 'waiting'");
   remind();
   assert.deepEqual([parts(world), board.silentRuns().length], [["card", "reminder"], 1], "the older end was already answered");
+});
+
+const minute = 60_000;
+
+function withClock(context: TestContext, world: World) {
+  const clock = createReminderClock({ store: world.team().ownReminders, now: () => world.clock.now, after: world.after, onSent: world.queue().changed, onError: (error) => assert.fail(String(error)) });
+  context.after(clock.stop);
+  return (minutes: number, text = "Look at the build", bot = 1) => {
+    const added = world.team().ownReminders.add({ session: bot, text, afterMilliseconds: minutes * minute, most: 3 }, world.clock.now);
+    clock.look();
+    return added.kind === "added" ? added.reminder.id : assert.fail(added.kind);
+  };
+}
+
+test("a bot that set a reminder for itself is asked for the result only after the turn of that reminder", async (context) => {
+  const world = await started(context, 1, { reminds: true });
+  withClock(context, world)(90);
+  await world.ends(reply("I wait for the build"), complete);
+  await world.advance(80 * minute);
+  assert.deepEqual([parts(world), world.state()], [["card"], "open"]);
+  world.status(1, "working");
+  await world.advance(20 * minute);
+  assert.deepEqual([world.states(), parts(world)], [["finished", "waiting"], ["card"]], "it waits in the queue");
+  world.status(1, "done");
+  await world.advance(6000);
+  await receivesNext(world);
+  await world.advance(quiet);
+  assert.deepEqual(parts(world), ["card"], "it works on the reminder");
+  await world.ends(reply("Not ready"), complete);
+  assert.deepEqual(parts(world), ["card"], "it may begin another turn, also more than one hour after the card");
+  await world.advance(quiet);
+  assert.deepEqual([parts(world), world.state()], [["card", "reminder"], "open"]);
+  await receivesNext(world);
+  await world.ends(complete);
+  await world.advance(quiet);
+  assert.deepEqual([world.state(), world.errors], ["needs user", []]);
+});
+
+test("a result in the turn of the reminder ends the run, and a reminder set in that turn holds it again", async (context) => {
+  const world = await started(context, 1, { reminds: true });
+  const add = withClock(context, world);
+  add(15);
+  await world.ends(complete);
+  await world.advance(15 * minute);
+  await receivesNext(world);
+  add(15, "Look again");
+  await world.ends(complete);
+  await world.advance(14 * minute);
+  assert.deepEqual([parts(world), world.state()], [["card"], "open"]);
+  await world.advance(minute);
+  await receivesNext(world);
+  world.gives("done");
+  await world.ends(complete);
+  assert.deepEqual([parts(world), world.state(), world.place()], [["card"], "done", "done"]);
+});
+
+test("a cancelled reminder, one set before the card and one of another bot hold nothing", async (context) => {
+  const cancelled = await started(context, 1, { reminds: true });
+  const id = withClock(context, cancelled)(60);
+  await cancelled.ends(complete);
+  await cancelled.advance(quiet);
+  assert.deepEqual(parts(cancelled), ["card"]);
+  assert.equal(cancelled.team().ownReminders.cancel(1, id, cancelled.clock.now), "cancelled");
+  await cancelled.advance(quiet);
+  assert.deepEqual(parts(cancelled), ["card", "reminder"]);
+
+  const older = await started(context, 1, { reminds: true });
+  withClock(context, older)(60);
+  older.write("update own_reminder set set_ms = (select min(sending_ms) - 1 from mark)");
+  await older.ends(complete);
+  await older.advance(quiet);
+  assert.deepEqual(parts(older), ["card", "reminder"]);
+
+  const other = await started(context, 1, { reminds: true });
+  withClock(context, other)(60, "Look at the build", 2);
+  await other.ends(complete);
+  await other.advance(quiet);
+  assert.deepEqual(parts(other), ["card", "reminder"]);
+});
+
+for (const state of ["failed", "unconfirmed"]) {
+  test(`a reminder whose message is ${state} doesn't hold the run`, async (context) => {
+    const world = await started(context, 1, { reminds: true });
+    withClock(context, world)(15);
+    await world.ends(complete);
+    await world.advance(15 * minute);
+    assert.deepEqual([world.states(), parts(world)], [["finished", "sending"], ["card"]]);
+    world.write(`update delivery set state = '${state}', ended_ms = ${state === "failed" ? world.clock.now : "null"} where state = 'sending'`);
+    await world.advance(quiet);
+    assert.deepEqual(parts(world), ["card", "reminder"]);
+  });
+}
+
+test("the message of a reminder set before the card holds nothing while it waits in the queue", async (context) => {
+  const world = await started(context, 1, { reminds: true });
+  withClock(context, world)(15);
+  world.write("update own_reminder set set_ms = (select min(sending_ms) - 1 from mark)");
+  await world.advance(15 * minute);
+  world.team().queue.pause(world.clock.now);
+  await world.ends(complete);
+  await world.advance(quiet);
+  assert.deepEqual([world.states().slice(0, 2), parts(world)], [["finished", "waiting"], ["card", "reminder"]]);
 });

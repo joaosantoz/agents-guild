@@ -46,6 +46,11 @@ function press(event: KeyboardEvent): void {
   event.stopPropagation();
 }
 
+// Safari takes the focus out of the menu when a button is pressed. The menu would close by that, and the click of the same press would open it again.
+function keepFocus(event: MouseEvent): void {
+  if (isOpen.value) event.preventDefault();
+}
+
 function left({ relatedTarget }: FocusEvent): void {
   if (!root.value?.contains(relatedTarget as Node | null)) isOpen.value = false;
 }
@@ -53,7 +58,7 @@ function left({ relatedTarget }: FocusEvent): void {
 
 <template>
   <div ref="root" class="menuPlace" v-bind="$attrs" @focusout="left">
-    <button ref="button" type="button" :class="buttonClass" :aria-label="label" :title="label" :aria-disabled="isLocked || undefined" aria-haspopup="menu" :aria-expanded="isOpen" :aria-controls="isOpen ? id : undefined" @click="isOpen ? close() : open()" @keydown.down.prevent="open"><slot /></button>
+    <button ref="button" type="button" :class="buttonClass" :aria-label="label" :title="label" :aria-disabled="isLocked || undefined" aria-haspopup="menu" :aria-expanded="isOpen" :aria-controls="isOpen ? id : undefined" @mousedown="keepFocus" @click="isOpen ? close() : open()" @keydown.down.prevent="open"><slot /></button>
     <Transition :css="false" @enter="(element, done) => opening.enter(element as Element & Opened, done)" @leave="(element, done) => opening.leave(element as Element & Opened, done)">
       <div v-if="isOpen" :id="id" ref="menu" class="menu" role="menu" @keydown="press">
         <template v-for="item in items" :key="item.id">

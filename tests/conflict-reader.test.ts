@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, 
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createConflictReader } from "../server/adapters/git/conflicts.ts";
+import { withoutMaintenance } from "./repositories.ts";
 import { temporaryFolder } from "./team-folders.ts";
 
 const lines = (changes: Readonly<Record<number, string>> = {}) => `${Array.from({ length: 30 }, (_, index) => changes[index] ?? `line ${index}`).join("\n")}\n`;
@@ -15,7 +16,7 @@ function place(context: TestContext, options: { readonly limitMilliseconds?: num
   const root = temporaryFolder(context);
   const repository = join(root, "garden");
   const environment = { HOME: root, PATH: options.path ?? process.env["PATH"], GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@b.c", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@b.c" };
-  const git = (folder: string, ...words: readonly string[]) => execFileSync("git", ["-C", folder, ...words], { env: { ...environment, PATH: process.env["PATH"] }, encoding: "utf8" }).trim();
+  const git = (folder: string, ...words: readonly string[]) => execFileSync("git", [...withoutMaintenance, "-C", folder, ...words], { env: { ...environment, PATH: process.env["PATH"] }, encoding: "utf8" }).trim();
   mkdirSync(repository);
   git(repository, "init", "-q", "-b", "main");
   const commit = (folder: string, files: Readonly<Record<string, string>>) => {
