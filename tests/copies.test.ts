@@ -7,7 +7,7 @@ import test, { type TestContext } from "node:test";
 import { setImmediate as nextTurn } from "node:timers";
 import { setImmediate, setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { copyDaily, tablesThatLoseRows } from "../server/adapters/sqlite/copies.ts";
+import { copyBeforeMigration, copyDaily, tablesThatLoseRows } from "../server/adapters/sqlite/copies.ts";
 import { migrationsFolder } from "../server/adapters/sqlite/migrations.ts";
 import { tableWithFewerRows } from "../server/adapters/sqlite/rows.ts";
 import { openTeam, waitAtMost, type OpenTeam } from "../server/adapters/sqlite/team.ts";
@@ -175,6 +175,18 @@ test("a copy with fewer rows than the database is refused, and deletes nothing",
   database.exec("begin; insert into project (name, card_prefix) values ('not saved', 'NOT')");
   await assert.rejects(copyDaily(database, copies, "2026-12-08"), { kind: "copy", message: /fewer rows in project/ });
   assert.deepEqual(readdirSync(copies), before);
+});
+
+test("a new copy with fewer permissions than the database is refused, also before a migration", async (context) => {
+  const { store, copies, folder, path } = await place(context);
+  mkdirSync(join(folder, "..", "maple"));
+  store.createBot({ project: 1, name: "maple", agent: "claude", folder: join(folder, "..", "maple"), description: "", reusesFolder: false }, 1);
+  const database = new DatabaseSync(path);
+  context.after(() => database.close());
+  database.exec("begin; insert into permission (bot, name, given_ms) values (1, 'manage the board', 1)");
+  await assert.rejects(copyDaily(database, copies, "2026-12-08"), { kind: "copy", message: /fewer rows in permission/ });
+  await assert.rejects(copyBeforeMigration(database, copies, 59, 1), { kind: "copy", message: /fewer rows in permission/ });
+  assert.deepEqual(readdirSync(copies), []);
 });
 
 test("a link in the place of the copy is refused, and nothing is written through it", async (context) => {
