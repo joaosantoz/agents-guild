@@ -32,6 +32,7 @@ const fixed = (name: string): Readonly<Record<Fixed, string>> => ({
   userWaits: `The user chose a model for ${name}, and that change still waits. No bot can replace it.`,
   chosenByUser: `The user chose the model that ${name} uses. To replace that choice, add --replaces-user and say why in the reason, which the user reads.`,
   botCantChange: `The model of ${name} can't change now, because the bot is opening or closing, or the app can't see its terminal. Try again in a minute.`,
+  modelsNotRead: `The app is reading the list of models of ${name}. Try again in 10 seconds.`,
   notSupported: `The app can't change the model of ${name}, because its agent has no list of models.`,
   alreadyUses: `${name} already uses this model and this effort.`,
 });
@@ -80,14 +81,13 @@ function stateText(change: ChangeView): string {
 
 // The reason of a change is only for the user. The bot that is changed can run this command too.
 function modelsText(name: string, { options, model: { now, chosen, heldUntilMilliseconds }, change }: Extract<ModelsForBot, { readonly kind: "models" }>): string {
-  if (!options.length) return `The app can't change the model of ${name}, because its agent has no list of models.`;
+  if (!options?.length && options !== null) return `The app can't change the model of ${name}, because its agent has no list of models.`;
   return [
     now.kind === "notKnown" ? `The app doesn't know yet which model ${name} uses.` : `${name} ${now.kind === "answered" ? "uses" : "will use"} ${pairText(now)}.`,
     ...(chosen ? [`The choice in the app is another one: ${pairText(chosen)}.`] : []),
     ...(change ? [`Last change, asked by ${change.by?.name ?? "the user"}: to ${pairText(change.to)}. It ${stateText(change)}`] : []),
     ...(heldUntilMilliseconds === null ? [] : [`The user undid the last change, so no bot can change this model until ${hourOf(heldUntilMilliseconds)}.`]),
-    "Models, with their efforts:",
-    listText(options),
+    ...(options === null ? ["The app is reading the list of models. To see it, run this again in 10 seconds."] : ["Models, with their efforts:", listText(options)]),
   ].join("\n");
 }
 

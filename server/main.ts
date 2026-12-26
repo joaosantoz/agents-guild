@@ -16,6 +16,7 @@ import { createClaudeConversations } from "./adapters/claude/conversations.ts";
 import { createMachines } from "./adapters/coder/machines.ts";
 import { createDevin } from "./adapters/devin/agent.ts";
 import { createDroid, createDroidBot } from "./adapters/droid/agent.ts";
+import { createDroidModels, createModelFiles } from "./adapters/droid/models.ts";
 import { createDroidConversations } from "./adapters/droid/conversations.ts";
 import { createFiles } from "./adapters/files/files.ts";
 import { createImageFiles } from "./adapters/files/images.ts";
@@ -256,7 +257,7 @@ function textOfFiles(notice: BotFilesNotice): string {
   return `The daily copy of the files of the bots was made without ${notice.files.map(({ bot, file, reason }) => `${file} of the bot ${bot} (${reason})`).join(", ")}.`;
 }
 
-function programsOf(configured: readonly ConfiguredAgent[], hook: string | null, answers: Parameters<typeof createClaude>[2]): Programs {
+function programsOf(configured: readonly ConfiguredAgent[], teamFolder: string | null, hook: string | null, answers: Parameters<typeof createClaude>[2]): Programs {
   const places = createClaudePlaces(homedir());
   const conversations = createClaudeConversations(homedir(), places);
   const oldConversations = createClaudeOldConversations(homedir(), createProcesses().startOf);
@@ -266,7 +267,10 @@ function programsOf(configured: readonly ConfiguredAgent[], hook: string | null,
   const antigravityConversations = createAntigravityConversations(homedir());
   const antigravity = (command: readonly string[]) => ({ agent: createAntigravity(command), conversations: antigravityConversations });
   const droidConversations = createDroidConversations(homedir());
-  const droid = (command: readonly string[]) => ({ agent: createDroidBot(command), conversations: droidConversations });
+  const droid = (command: readonly string[]) => {
+    const models = teamFolder === null ? null : createDroidModels(command, process.env, homedir());
+    return { agent: createDroidBot(command, models && teamFolder !== null ? createModelFiles(join(teamFolder, "droid-models")) : undefined), conversations: droidConversations, ...(models && { models }) };
+  };
   const creators = new Map<string, (command: readonly string[]) => TeamProgram>([[teamKind, claude], [droidKind, droid], ...antigravityKinds.map((kind) => [kind, antigravity] as const)]);
   return new Map(configured.flatMap(({ entry, command, kind }) => {
     const create = creators.get(kind);
@@ -478,7 +482,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const teamCommand = configuration.team ? inShell(commandFileOf(configuration.team.folder)) : "";
   const hook = configuration.team && permissionHookOf(configuration.team.folder);
   const answers = { permissions: configuration.team?.answersPermissions ?? false, questions: configuration.team?.answersQuestions ?? false };
-  const programs = programsOf(configured, answers.permissions || answers.questions ? hook : null, answers.permissions ? "all" : "questions");
+  const programs = programsOf(configured, configuration.team?.folder ?? null, answers.permissions || answers.questions ? hook : null, answers.permissions ? "all" : "questions");
   const files = createFiles();
   const images = team && createImages({ store: team.images, files: createImageFiles({ folder: team.imagesFolder, ofBots: team.botImagesFolder, files, longest: longestPicture }), now: Date.now, onError: (error) => writeLog(`An image of a message had a problem: ${codeOf(error) ?? "unknown error"}`) });
   await images?.start();

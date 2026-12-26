@@ -1,4 +1,4 @@
-import type { AcceptedWorks, BeforeClosing, BotModelChange, BotModelRefusal, ChangeAuthor, ChangeEnd, ChosenModel, ModelAndEffort, Models, ModelState, ModelStore, QuestionAnswer, SavedModelChange } from "../ports/models.ts";
+import type { AcceptedWorks, BeforeClosing, BotModelChange, BotModelRefusal, ChangeAuthor, ChangeEnd, ChosenModel, ModelAndEffort, ModelOption, Models, ModelState, ModelStore, QuestionAnswer, SavedModelChange } from "../ports/models.ts";
 import type { BotStart, BotStop } from "../ports/bot-orders.ts";
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Terminal, Terminals } from "../ports/terminals.ts";
@@ -53,15 +53,16 @@ export type Asked = { readonly kind: "saved"; readonly change: number } | { read
 export type AskedAsBot =
   | { readonly kind: "saved"; readonly isOn: boolean }
   | BotModelRefusal
-  | { readonly kind: "botCantChange" | "alreadyUses" | "notSupported" }
-  | { readonly kind: "optionNotFound"; readonly options: Models["options"] };
+  | { readonly kind: "botCantChange" | "alreadyUses" | "notSupported" | "modelsNotRead" }
+  | { readonly kind: "optionNotFound"; readonly options: readonly ModelOption[] };
 // "change" is the open or the last one, also when the user closed its line on the page.
-export type ModelsForBot = { readonly kind: "models"; readonly options: Models["options"]; readonly model: ModelView; readonly change: ChangeView | null } | { readonly kind: "callerNotFound" | "notFound" };
-export type OptionsAnswer = { readonly kind: "options"; readonly options: Models["options"]; readonly present: number | null } | { readonly kind: "botNotFound" | "botCantChange" };
+// "options" is null while the list of the agent is being read, and empty when the agent has none.
+export type ModelsForBot = { readonly kind: "models"; readonly options: readonly ModelOption[] | null; readonly model: ModelView; readonly change: ChangeView | null } | { readonly kind: "callerNotFound" | "notFound" };
+export type OptionsAnswer = { readonly kind: "options"; readonly options: readonly ModelOption[]; readonly present: number | null } | { readonly kind: "botNotFound" | "botCantChange" | "modelsNotKnown" };
 
 export type ModelChanges = {
   readonly viewOf: (bot: number) => ModelView | null;
-  readonly optionsOf: (bot: number) => OptionsAnswer;
+  readonly optionsOf: (bot: number) => Promise<OptionsAnswer>;
   readonly change: (bot: number, asked: ModelRequest) => Asked;
   readonly changeAsBot: (asked: BotModelChange) => AskedAsBot;
   readonly modelsFor: (session: number, name: string) => ModelsForBot;
@@ -83,18 +84,25 @@ function endOf(end: ChangeEnd, hasAnswered: boolean): EndView {
   return end.kind === "refused" ? { kind: "refused", words: end.words } : { kind: "failed", reason: end.reason, words: end.words };
 }
 
-function changeOf(bot: SessionBot, state: ModelState, before: BeforeClosing, seen: SeenBot): ChangeView | null {
+// "isSaid": the agent itself says which model the conversation has, so no answer has to confirm it.
+function changeOf(bot: SessionBot, state: ModelState, before: BeforeClosing, seen: SeenBot, isSaid: boolean): ChangeView | null {
   const change = state.open ?? state.last;
   if (!change) return null;
   const { id, to, from, by } = change;
   if (change.kind === "waiting") return { id, to, from, by, kind: "waiting", waitsFor: bot.isOn ? (waitOf(before, seen, change.accepts) ?? "turn") : "start", askedAtMilliseconds: change.askedAtMilliseconds };
   if (!("endedAtMilliseconds" in change)) return { id, to, from, by, kind: "changing" };
-  return { id, to, from, by, ...endOf(change, bot.session !== null && state.used !== null), endedAtMilliseconds: change.endedAtMilliseconds };
+  return { id, to, from, by, ...endOf(change, isSaid || (bot.session !== null && state.used !== null)), endedAtMilliseconds: change.endedAtMilliseconds };
 }
 
 const isStarted = (state: BotState | null): boolean => state?.kind === "ready" || state?.kind === "asking";
 
 const usesAlready = (bot: SessionBot, state: ModelState, to: ChosenModel): boolean => isSamePair(presentOf(nowOf(state, bot.session !== null)), to) && (state.chosen === null || isSamePair(state.chosen, to));
+
+// Null while the list isn't read. This then begins to read it, for the next try.
+function optionsNow(known: Models | null): readonly ModelOption[] | null {
+  if (known?.options === null) void known.read?.().catch(() => null);
+  return known ? known.options : [];
+}
 
 export function createModelChanges(options: ModelChangesOptions): ModelChanges {
   const { models, sessions, live, programs, background, terminals, listed, boxOf, now, after, onChange, onSettled, onError } = options;
@@ -106,6 +114,8 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
   let isStopped = false;
 
   const modelsOf = (bot: SessionBot): Models | null => programs.get(bot.agent)?.models ?? null;
+  const isSaidByAgent = (bot: SessionBot): boolean => modelsOf(bot)?.changeIn !== undefined;
+
 
   function seenOf(bot: SessionBot, terminal: Terminal | null, isAtRest: boolean): SeenBot {
     const box = terminal && boxOf(terminal.session);
@@ -287,8 +297,8 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     return {
       now: present,
       chosen: present.kind === "answered" && state.chosen && !isSamePair(state.chosen, presentOf(present)) ? state.chosen : null,
-      before: beforeOf(supported?.options ?? [], state),
-      change: state.open === null && state.last?.isHidden ? null : changeOf(bot, state, before, seen),
+      before: beforeOf(supported ? supported.options : [], state),
+      change: state.open === null && state.last?.isHidden ? null : changeOf(bot, state, before, seen, isSaidByAgent(bot)),
       case: isChanging(state.open) ? { kind: "cantChange" } : caseOf(supported !== null, before, seen),
       heldUntilMilliseconds: state.undoneUntilMilliseconds !== null && state.undoneUntilMilliseconds > now() ? state.undoneUntilMilliseconds : null,
     };
@@ -317,7 +327,9 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     if (!bot || !state) return { kind: "botNotFound" };
     const refusal = refusalOf(bot);
     if (refusal) return { kind: refusal };
-    if (!optionOf(modelsOf(bot)?.options ?? [], asked.to)) return { kind: "optionNotFound" };
+    const offered = optionsNow(modelsOf(bot));
+    if (!offered) return { kind: "modelsNotRead" };
+    if (!optionOf(offered, asked.to)) return { kind: "optionNotFound" };
     if (usesAlready(bot, state, asked.to)) return { kind: "alreadyUses" };
     return refusalOfWorks(asked.accepts, seenNow(bot).background) ? { kind: "worksChanged" } : begin(bot, asked, null);
   }
@@ -331,7 +343,9 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     if (!bot || !state) return { kind: "notFound" };
     const known = modelsOf(bot);
     if (!known) return { kind: "notSupported" };
-    if (!optionOf(known.options, asked.to)) return { kind: "optionNotFound", options: known.options };
+    const offered = optionsNow(known);
+    if (!offered) return { kind: "modelsNotRead" };
+    if (!optionOf(offered, asked.to)) return { kind: "optionNotFound", options: offered };
     if (refusalOf(bot)) return { kind: "botCantChange" };
     // With one of its own waiting, going back to the present model is how the bot takes it back.
     if (!state.open && usesAlready(bot, state, asked.to)) return { kind: "alreadyUses" };
@@ -348,7 +362,7 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     const bot = sessions.bot(found.bot);
     const [state, model] = [bot && models.state(bot.id), bot && viewOf(bot.id)];
     if (!bot || !state || !model) return { kind: "notFound" };
-    return { kind: "models", options: modelsOf(bot)?.options ?? [], model, change: changeOf(bot, state, models.before(bot.id), seenNow(bot)) };
+    return { kind: "models", options: optionsNow(modelsOf(bot)), model, change: changeOf(bot, state, models.before(bot.id), seenNow(bot), isSaidByAgent(bot)) };
   }
 
   function undo(undone: number, request: string): Asked {
@@ -360,7 +374,8 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     if (!bot || !state) return { kind: "changeNotFound" };
     const refusal = refusalOf(bot);
     if (refusal) return { kind: refusal };
-    const to = beforeOf(modelsOf(bot)?.options ?? [], state);
+    const supported = modelsOf(bot);
+    const to = beforeOf(supported ? supported.options : [], state);
     if (to?.change !== undone) return { kind: "changeReplaced" };
     const { background: works } = seenNow(bot);
     if (works.kind === "notKnown" || works.total > 0) return { kind: "wouldStopWork" };
@@ -422,14 +437,16 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
 
   return {
     viewOf,
-    optionsOf: (id) => {
+    optionsOf: async (id) => {
       const bot = sessions.bot(id);
       const state = bot && models.state(id);
       if (!bot || !state) return { kind: "botNotFound" };
       const known = modelsOf(bot);
       if (!known) return { kind: "botCantChange" };
-      const place = known.options.findIndex(({ model }) => model === presentOf(nowOf(state, bot.session !== null))?.model);
-      return { kind: "options", options: known.options, present: place === -1 ? null : place };
+      const offered = known.read ? await known.read().catch(() => null) : known.options;
+      if (!offered) return { kind: "modelsNotKnown" };
+      const place = offered.findIndex(({ model }) => model === presentOf(nowOf(state, bot.session !== null))?.model);
+      return { kind: "options", options: offered, present: place === -1 ? null : place };
     },
     change: ask,
     changeAsBot,

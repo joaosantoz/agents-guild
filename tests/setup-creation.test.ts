@@ -27,7 +27,8 @@ const one = { name: "one", cardPrefix: "ONE", categories: [] as readonly string[
 const two = { name: "two", cardPrefix: "TWO", categories: ["Builders", "Helpers"] };
 const conversations = { exists: () => assert.fail(), find: () => assert.fail(), read: () => assert.fail(), readPage: () => assert.fail() };
 const models = { options: [{ model: "large", efforts: ["high"], defaultEffort: null }], ask: () => assert.fail("no model is asked") };
-const programs: ReadonlyMap<string, TeamProgram> = new Map([["claude", { agent: createClaude(["claude"]), conversations, models }]]);
+const later = (options: typeof models.options | null) => ({ ...models, options: null, read: async () => options });
+const programs: ReadonlyMap<string, TeamProgram> = new Map([["claude", { agent: createClaude(["claude"]), conversations, models }], ["later", { agent: createClaude(["claude"]), conversations, models: later(models.options) }], ["silent", { agent: createClaude(["claude"]), conversations, models: later(null) }]]);
 
 // The team has maple, biscuit and cedar, each one in the folder of its name.
 async function here(context: TestContext) {
@@ -92,6 +93,16 @@ test("what the user chose is created whole, and the file then has no difference"
   assert.deepEqual(rowsIn(path, "select name from category order by position"), [["Builders"], ["Helpers"]]);
   writeIn(path, "update model_change set author = 1, author_reason = 'because' where bot = 4");
   assert.deepEqual(statesOf((await shown()).bots), ["same", "same", "same", "different", "same"]);
+});
+
+test("a list of models that comes from the agent is read before the model of a file is accepted", async (context) => {
+  const { folders, write, choice, send, refuses } = await here(context);
+  folders("oak", "elm");
+  const model = { name: "large", effort: "high" };
+  write([bot("elm", { agent: "silent", model })]);
+  await refuses(await choice(), "model_not_offered", part("elm"));
+  write([bot("oak", { agent: "later", model })]);
+  assert.equal((await send(await choice())).status, 201);
 });
 
 test("only what was chosen is created", async (context) => {

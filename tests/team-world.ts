@@ -8,6 +8,7 @@ import { createFolders } from "../server/adapters/files/folders.ts";
 import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import type { Conversations } from "../server/core/ports/conversations.ts";
+import type { Models } from "../server/core/ports/models.ts";
 import type { Holder, OldConversations } from "../server/core/ports/old-conversations.ts";
 import { type NewTerminal, type Terminal, type TerminalEnd, TerminalsError, type Terminals } from "../server/core/ports/terminals.ts";
 import { createSessions, type Sessions } from "../server/core/team/sessions.ts";
@@ -105,7 +106,7 @@ export type World = {
   readonly write: (sql: string) => void;
 };
 
-export async function world(context: TestContext, terminals = new FakeTerminals(), command?: string, program: readonly string[] = ["claude"]): Promise<World> {
+export async function world(context: TestContext, terminals = new FakeTerminals(), command?: string, program: readonly string[] = ["claude"], models: Models | null = null): Promise<World> {
   const folder = temporaryFolder(context);
   ["ant", "bay"].forEach((name) => mkdirSync(join(folder, name, "inside"), { recursive: true }));
   const clock = { now: 1_000_000 };
@@ -151,7 +152,7 @@ export async function world(context: TestContext, terminals = new FakeTerminals(
       ["ant", "bay"].forEach((name) => assert.equal(team.store.createBot({ project: 1, name, agent: "claude", folder: join(folder, name), description: "", reusesFolder: false }, clock.now).kind, "created"));
     }
     const claude = createClaude(program);
-    const sessions = createSessions({ team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), ...(command !== undefined && { command }), agents: [claude, createDroid(["droid"])], programs: new Map([["claude", { agent: claude, conversations, oldConversations }]]), now: () => clock.now, newConversation: () => ids.next().value ?? assert.fail() });
+    const sessions = createSessions({ team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), ...(command !== undefined && { command }), agents: [claude, createDroid(["droid"])], programs: new Map([["claude", { agent: claude, conversations, oldConversations, ...(models && { models }) }]]), now: () => clock.now, newConversation: () => ids.next().value ?? assert.fail() });
     return { team, sessions };
   };
   const stop = async () => {

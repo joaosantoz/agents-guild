@@ -7,10 +7,18 @@ export type QuestionAnswer =
   | { readonly kind: "refused"; readonly words: string | null }
   | { readonly kind: "failed"; readonly reason: "noAnswer" | "limitReached" | "agentError"; readonly words: string | null };
 
+// "from" is what the conversation used before, or null when the agent didn't say it.
+export type ConversationChange = { readonly kind: "changed"; readonly from: ModelAndEffort | null } | { readonly kind: "failed"; readonly reason: "noAnswer" | "agentError"; readonly words: string | null };
+
 // "ask" sends one short question to the model, outside the terminal and the folder of the bot.
 export interface Models {
-  readonly options: readonly ModelOption[];
+  // What is known now. Null until "read" gets the list from an agent that has its own.
+  readonly options: readonly ModelOption[] | null;
+  // Opens the agent for a moment, so only an action of the user or of a bot calls it. The answer is kept for a while. Null when the agent didn't give the list.
+  read?(): Promise<readonly ModelOption[] | null>;
   ask(choice: ChosenModel): Promise<QuestionAnswer>;
+  // For an agent that keeps the model in the conversation, and not in the command that opens it. Only with its terminal closed, because two programs would write in the same conversation. It can be repeated.
+  changeIn?(folder: string, conversation: string, to: ChosenModel): Promise<ConversationChange>;
 }
 
 export type AcceptedWorks = { readonly kind: "wait" | "stopNotKnown" } | { readonly kind: "stop"; readonly keys: readonly string[] };
@@ -90,6 +98,8 @@ export interface ModelStore {
   askedToClose(session: number): boolean;
   sessionClosed(change: number, nowMilliseconds: number): boolean;
   chooseForStart(change: number, nowMilliseconds: number): boolean;
+  // What the agent says that the conversation used, when the app didn't know it.
+  usedBefore(change: number, from: ModelAndEffort): void;
   // Undoes chooseForStart when the start was refused and no session began.
   waitAgain(change: number, nowMilliseconds: number): boolean;
   end(change: number, end: ChangeEnd, nowMilliseconds: number): boolean;

@@ -9,6 +9,7 @@ const mostWorks = 1000;
 const done: Answer = { status: 204 };
 const changeNotFound = failure(404, "change_not_found", "This change of model doesn't exist.");
 const cantChange = failure(409, "bot_cant_change", "The model of this bot can't change now.");
+const modelsNotKnown = failure(503, "models_not_known", "The agent of this bot didn't give its list of models.");
 const replaced = failure(409, "change_replaced", "This change isn't the last one anymore. Look at the bot again.");
 
 const refusals: Readonly<Record<Exclude<Asked["kind"], "saved">, Answer>> = {
@@ -19,6 +20,7 @@ const refusals: Readonly<Record<Exclude<Asked["kind"], "saved">, Answer>> = {
   changeReplaced: replaced,
   worksChanged: failure(409, "works_changed", "The work in the background changed. Look at it again."),
   optionNotFound: failure(400, "option_not_found", "The agent of this bot doesn't offer this model with this effort."),
+  modelsNotRead: failure(409, "models_not_read", "The app is reading the models of this agent. Try again in a few seconds."),
   alreadyUses: failure(409, "already_uses", "This bot already uses this model and this effort."),
   requestReused: failure(409, "request_reused", "This request was already used for another change."),
   wouldStopWork: failure(409, "would_stop_work", "The change would stop a work in the background, or the app doesn't know if there is one."),
@@ -45,14 +47,15 @@ function changeIn(body: unknown): ChangeModelRequest | null {
 
 const answerTo = (asked: Asked): Answer => (asked.kind === "saved" ? { status: 202, body: { change: asked.change } satisfies ChangeModelAnswer } : refusals[asked.kind]);
 
-function numbered(method: "GET" | "POST", pattern: string, missing: Answer, answer: (id: number, body: unknown) => Answer): Route {
+function numbered(method: "GET" | "POST", pattern: string, missing: Answer, answer: (id: number, body: unknown) => Answer | Promise<Answer>): Route {
   return { method, pattern, answer: ({ parameters: { id = "" }, body }) => (wholeNumber.test(id) ? answer(Number(id), body) : missing) };
 }
 
 export function modelRoutes(models: ModelChanges): readonly Route[] {
   return [
-    numbered("GET", "/api/team/bots/:id/models", botNotFound, (id) => {
-      const answer = models.optionsOf(id);
+    numbered("GET", "/api/team/bots/:id/models", botNotFound, async (id) => {
+      const answer = await models.optionsOf(id);
+      if (answer.kind === "modelsNotKnown") return modelsNotKnown;
       if (answer.kind !== "options") return refusals[answer.kind];
       return { status: 200, body: { options: answer.options, present: answer.present } satisfies ModelOptionsAnswer };
     }),

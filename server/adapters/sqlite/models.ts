@@ -166,6 +166,8 @@ export function createModelStore(database: DatabaseSync): ModelStore {
         return change("update bot set (model, effort) = (select model, effort from model_change where id = ?1) where id = (select bot from model_change where id = ?1)", id) > 0;
       }),
 
+    usedBefore: (id, { model, effort }) => void change("update model_change set from_model = ?1, from_effort = ?2 where id = ?3 and state = 'opening' and from_model is null and (model <> ?1 or effort is not ?2)", model, effort, id),
+
     waitAgain: (id, nowMilliseconds) =>
       inTransaction(database, () => {
         if (!one("select 1 from model_change where id = ? and state = 'opening' and closes is null and opens is null", id)) return false;

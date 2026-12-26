@@ -45,11 +45,19 @@ test("the choice arrives whole, and each refusal has its own code", async () => 
   }, undo: () => answers.change });
   assert.deepEqual(await send("POST", "/api/team/bots/3/model", { ...asked, background: { kind: "stop", keys: ["a"] } }), { status: 202, body: { change: 7 } });
   assert.deepEqual(calls, [[3, { request: asked.request, to: { model: asked.model, effort: asked.effort }, accepts: { kind: "stop", keys: ["a"] } }]]);
-  const codes = { botNotFound: "404 bot_not_found", changeNotFound: "404 change_not_found", modelChanging: "409 model_changing", botCantChange: "409 bot_cant_change", changeReplaced: "409 change_replaced", worksChanged: "409 works_changed", optionNotFound: "400 option_not_found", alreadyUses: "409 already_uses", requestReused: "409 request_reused", wouldStopWork: "409 would_stop_work" } as const;
+  const codes = { botNotFound: "404 bot_not_found", changeNotFound: "404 change_not_found", modelChanging: "409 model_changing", botCantChange: "409 bot_cant_change", changeReplaced: "409 change_replaced", worksChanged: "409 works_changed", optionNotFound: "400 option_not_found", modelsNotRead: "409 models_not_read", alreadyUses: "409 already_uses", requestReused: "409 request_reused", wouldStopWork: "409 would_stop_work" } as const;
   for (const [kind, code] of Object.entries(codes)) {
     answers.change = { kind } as Asked;
     assert.deepEqual([codeOf(await send("POST", "/api/team/bots/3/model", asked)), codeOf(await send("POST", "/api/team/model-changes/3/undo", { request: asked.request }))], [code, code]);
   }
+});
+
+test("the list of models arrives, or the answer says that the agent didn't give it", async () => {
+  const answers = [{ kind: "options", options: [], present: null }, { kind: "modelsNotKnown" }, { kind: "botCantChange" }] as const;
+  const send = routes({ optionsOf: async (id) => answers[id - 1] ?? { kind: "botNotFound" } });
+  const sent = await Promise.all([1, 2, 3, 4].map((id) => send("GET", `/api/team/bots/${id}/models`)));
+  assert.deepEqual(sent[0], { status: 200, body: { options: [], present: null } });
+  assert.deepEqual(sent.slice(1).map(codeOf), ["503 models_not_known", "409 bot_cant_change", "404 bot_not_found"]);
 });
 
 test("cancel and close say what happened", async () => {

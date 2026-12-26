@@ -597,7 +597,17 @@ The model in use comes from the last answer in the conversation, read together w
 - **The first answer after a new model reads the whole conversation without the cache,** [as documented](https://code.claude.com/docs/en/prompt-caching). It can cost more.
 - **A bot changes the model of another only with a permission of the user,** and [inside limits](#a-bot-that-changes-the-model-of-another).
 - **Two bots of the same agent that wait for the same model at once share one question.**
-- **Devin and Droid aren't supported,** and the state of their bots says so.
+- **Devin isn't supported,** and the state of its bots says so.
+
+**Droid keeps the model in the conversation,** and Droid 1.41.0 ignores another one in `--settings` when it opens that conversation again. So the core has two ways, and the adapter of each agent says which one it uses: Claude Code gets options in the command that opens it, and Droid has a step in `opening`, after the terminal ended and before the next one opens. Two programs never write in the same conversation.
+
+- **The step runs `droid acp`,** the server of the [Agent Client Protocol](https://agentclientprotocol.com/protocol/session-config-options) in Droid. It loads the conversation, sets the model and then the effort, and compares what Droid answers with the choice. No model is asked, and the settings of the user don't change. The MCP servers and the hooks of a conversation that opens run, as in the terminal.
+- **It has 30 seconds.** The app closes the input of the process, ends it by its number after 2 more seconds, and waits for its end. If the change failed or stopped in the middle, the app sets the model of before, which has 15 seconds. The bot then opens with it, and the page says why. If this return fails too, the conversation can have either model.
+- **It can be repeated.** A server that stopped in this step does it again with the same model, so `opening` needs no other step.
+- **A new conversation** has no place for a model before its first message. It begins with `--settings` and a small file in the folder `droid-models` of the team, with only the model and the effort.
+- **The list comes from the same protocol,** in about 4 seconds, when somebody opens the choice or a bot asks for it. It is kept for 10 minutes, and never read by a timer or when the page opens. A change that arrives before the list is read is refused, and begins the reading.
+- **The question** is `droid exec` in an empty temporary folder, with reading as its only tool. Droid keeps each question as a conversation, so the app deletes the folder of conversations with that temporary name. After an answer 429, Droid 1.41.0 goes on trying, and the page only says that no answer came.
+- **The model in use isn't read from the conversation.** After a change it is the one that Droid confirmed. One that the user chose in the terminal isn't seen.
 
 ## Queue of the team
 

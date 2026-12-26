@@ -44,11 +44,12 @@ function chosenIn<Item>(items: readonly Item[], keyFor: (item: Item) => string, 
 }
 
 export function createSetupCreation({ setup, files, home, programs, store, writeInstructions, newRequest, now }: SetupCreationParts): (choice: SetupChoice) => Promise<SetupCreation> {
-  function problemWith({ project, name, agent, model }: FileBot): Extract<SetupCreation, { readonly kind: "refused" }> | null {
+  async function problemWith({ project, name, agent, model }: FileBot): Promise<Extract<SetupCreation, { readonly kind: "refused" }> | null> {
     const program = programs.get(agent);
     const part = { kind: "bot", project, name } as const;
     if (!program) return { kind: "refused", part, reason: "agentNotSupported" };
-    if (model && !optionOf(program.models?.options ?? [], { model: model.name, effort: model.effort })) return { kind: "refused", part, reason: "modelNotOffered" };
+    const options = model && (program.models?.options ?? (await program.models?.read?.()));
+    if (model && !optionOf(options ?? [], { model: model.name, effort: model.effort })) return { kind: "refused", part, reason: "modelNotOffered" };
     return null;
   }
 
@@ -60,7 +61,7 @@ export function createSetupCreation({ setup, files, home, programs, store, write
     const categories = chosenIn(file.projects.flatMap(({ name: project, categories: names }) => names.map((name) => ({ project, name }))), keyOf, choice.categories.map(keyOf));
     const bots = chosenIn(file.bots, keyOf, choice.bots.map(keyOf));
     if (!projects || !categories || !bots) return { kind: "notInFile" };
-    const problem = bots.map(problemWith).find((each) => each !== null);
+    const problem = (await Promise.all(bots.map(problemWith))).find((each) => each !== null);
     if (problem) return problem;
     const shown = new Map(choice.bots.map((bot) => [keyOf(bot), bot]));
     const chosenBots = bots.map((bot): ChosenBot => {

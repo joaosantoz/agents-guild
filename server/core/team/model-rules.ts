@@ -55,12 +55,15 @@ export function optionOf(options: readonly ModelOption[], pair: ModelAndEffort |
 }
 
 // Only a model of the list comes back: the app can't know if an older one had a larger window.
-export function beforeOf(options: readonly ModelOption[], { lastDone }: ModelState): (ChosenModel & { readonly change: number }) | null {
-  const choice = optionOf(options, lastDone?.from ?? null);
+// While the list isn't read, the one that the agent said counts, and the agent refuses it if it is gone.
+export function beforeOf(options: readonly ModelOption[] | null, { lastDone }: ModelState): (ChosenModel & { readonly change: number }) | null {
+  const from = lastDone?.from ?? null;
+  const said = from && from.effort !== null ? { model: from.model, effort: from.effort } : null;
+  const choice = options === null ? said : optionOf(options, from);
   return lastDone && choice && { ...choice, change: lastDone.id };
 }
 
-export type ChangeRefusal = "botNotFound" | "worksChanged" | "modelChanging" | "botCantChange" | "optionNotFound" | "alreadyUses" | "requestReused" | "wouldStopWork" | "changeReplaced" | "changeNotFound";
+export type ChangeRefusal = "botNotFound" | "worksChanged" | "modelChanging" | "botCantChange" | "optionNotFound" | "modelsNotRead" | "alreadyUses" | "requestReused" | "wouldStopWork" | "changeReplaced" | "changeNotFound";
 
 export function refusalOfWorks(accepts: AcceptedWorks, background: BackgroundView): "worksChanged" | null {
   if (accepts.kind === "wait" || background.kind === "notKnown") return null;
