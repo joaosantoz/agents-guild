@@ -1,4 +1,4 @@
-import { type BoardAction, type BoardAnswer, cardPlaces, cardPriorities, cardTypes, type CommandCard, type CommandCardChange, type CommandCardLine, type CommandEpic, type CommandPullRequest, type CommandRecordedApproval } from "../../contract/board.ts";
+import { type BoardAction, type BoardAnswer, cardPlaces, cardPriorities, cardTypes, type CommandCard, type CommandCardChange, type CommandCardLine, type CommandEpic, type CommandConflict, type CommandPullRequest, type CommandRecordedApproval } from "../../contract/board.ts";
 import { pullRequestText } from "./pull-request-words.ts";
 import { fromInput, inputRule } from "./input.ts";
 
@@ -217,6 +217,8 @@ const recordLines = ({ recordedBy, message, writtenAtMilliseconds, words, questi
 
 const waitedText = (waitsFor: CommandPullRequest["waitsFor"]) => (waitsFor.step === "merge" ? "the merge" : `the ${waitsFor.step}${waitsFor.bot === null ? "" : ` of ${waitsFor.bot}`}`);
 
+const conflictLines = ({ card, bot, files, more }: CommandConflict) => [`  ${card}, of ${bot}:`, ...files.flatMap((file) => block(file, "    ")), ...(more > 0 ? [`    and ${more} more`] : [])];
+
 const pullRequestLine = ({ link, last, waitsFor }: CommandPullRequest) => `  ${link}  ${last.action} by ${last.bot}, waits for ${waitedText(waitsFor)}`;
 
 function cardText(card: CommandCard): string {
@@ -241,6 +243,7 @@ function cardText(card: CommandCard): string {
     ...(check === null ? [] : [`Check ${check.id} of the user, a command that must end with 0:`, ...block(check.command, "  "), check.allowsWorktree ? "It looks at this folder, or at the worktree that you say with --worktree, if the message of the card shows it:" : "It looks only at this folder, and not at a worktree:", ...block(check.folder, "  ")]),
     ...(approval?.changedSince.length ? ["Changed since the approval:", ...approval.changedSince.flatMap(changedOf)] : []),
     ...(card.pullRequests ? ["Open pull requests, by what the bots said:", ...card.pullRequests.map(pullRequestLine)] : []),
+    ...(card.conflicts ? ["Files that would conflict in a merge with another card, by what is in commits:", ...card.conflicts.flatMap(conflictLines)] : []),
     "History, in UTC:",
     ...history.flatMap(historyOf),
   ].join("\n");

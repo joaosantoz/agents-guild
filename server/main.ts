@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAntigravity } from "./adapters/antigravity/agent.ts";
 import { createAntigravityConversations } from "./adapters/antigravity/conversations.ts";
@@ -21,6 +21,7 @@ import { createFiles } from "./adapters/files/files.ts";
 import { createImageFiles } from "./adapters/files/images.ts";
 import { createSetupFiles } from "./adapters/files/setup-files.ts";
 import { createFolders } from "./adapters/files/folders.ts";
+import { createConflictReader } from "./adapters/git/conflicts.ts";
 import { createWorktrees } from "./adapters/git/worktrees.ts";
 import { createTerminals } from "./adapters/hc/terminals.ts";
 import { createMacAwake } from "./adapters/macos/awake.ts";
@@ -110,6 +111,7 @@ import { restoreRoutes } from "./http/restores.ts";
 import { createCheckRunner, environmentOf } from "./adapters/checks/runner.ts";
 import { createRepositoryLinks } from "./adapters/git/repository-links.ts";
 import { createCardChecks } from "./core/team/card-checks.ts";
+import { createConflictWatch } from "./core/team/conflict-watch.ts";
 import { type CheckWorktrees, createCheckWorktrees } from "./core/team/check-worktrees.ts";
 import { createCardWaits } from "./core/team/card-waits.ts";
 import { createCheckRuns, type CheckRuns } from "./core/team/check-runs.ts";
@@ -463,6 +465,10 @@ async function start(path: string, development: Development | null): Promise<voi
   const images = team && createImages({ store: team.images, files: createImageFiles({ folder: team.imagesFolder, ofBots: team.botImagesFolder, files, longest: longestPicture }), now: Date.now, onError: (error) => writeLog(`An image of a message had a problem: ${codeOf(error) ?? "unknown error"}`) });
   await images?.start();
   const runningTeam = configuration.team && team && checkWorktrees && createTeam({ setup: read.setup, keepUsage: async (bot) => usageReader?.keepFilesOf(bot), onImagesDeleted: () => void images?.clean(), permissionReaders: permissionReadersOf(configured, hook), answers, checkRunner, checkWorktrees, folder: configuration.team.folder, team, teamCommand, terminals, agents, programs, menus, live: shownTerminals, messages, pageUse, isConnected: () => isConnected(), onChange: source.changed });
+  const conflictWatch = team && runningTeam && configuration.team && createConflictWatch({
+    store: team.cardConflicts, reader: createConflictReader({ environment: environmentOf(process.env), folder: join(configuration.team.folder, "comparisons") }), repositories, team: teamCommand, now: Date.now, after,
+    onTold: runningTeam.queue.changed, onChange: source.changed, onError: (error) => writeLog(`The work of two cards wasn't compared: ${problemOf(error)}`),
+  });
   const startQuestionsFollower = team && followStartQuestions({ startQuestions, sessions: team.sessions, programs, terminals, listed: () => listedTerminals(), after, onChange: source.changed, onError: (bot, error) => writeLog(`The screen of the bot ${bot} couldn't be read: ${problemOf(error)}`) });
   const awake = team && runningTeam && configuration.team && keepAwakeOf(configuration.team.keepsAwake, () => needsAwake(workOf(team, runningTeam), Date.now()), source.changed);
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
@@ -609,6 +615,7 @@ async function start(path: string, development: Development | null): Promise<voi
   usageReader?.start();
   longWaits = runningTeam?.followLongWaits() ?? null;
   runningTeam?.silences.start();
+  conflictWatch?.start();
   const botFiles = team && followBotFiles({ bots: () => team.store.projects().flatMap(({ id }) => team.store.bots(id)), files, copies: team.botCopies, now: Date.now, after, tell: (notice) => console.error(textOfFiles(notice)) });
   const copyDaily = async (day: string, { store }: OpenTeam) => {
     const copy = await store.copyDaily(day);
@@ -624,6 +631,7 @@ async function start(path: string, development: Development | null): Promise<voi
     awake?.stop();
     longWaits?.stop();
     runningTeam?.silences.stop();
+    conflictWatch?.stop();
     search?.stop();
     usageReader?.stop();
     runningTeam?.rooms.stop();

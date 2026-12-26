@@ -38,6 +38,8 @@ import { createWaitStore } from "./card-waits.ts";
 import { createBoardPageStore } from "./board-page.ts";
 import { copyBeforeMigration, copyDaily, hasCopies, lastGoodCopy, removeUnfinishedCopies } from "./copies.ts";
 import { createCreations } from "./creations.ts";
+import { createCardConflictStore } from "./card-conflicts.ts";
+import type { CardConflictStore } from "../../core/ports/card-conflicts.ts";
 import { createSetupCreationStore } from "./setup-creation.ts";
 import { createDeliveries } from "./deliveries.ts";
 import { byteAt, entryAt, messageOf, preparePrivateFile, preparePrivateFolder, TeamDatabaseError } from "./files.ts";
@@ -89,6 +91,7 @@ export type OpenTeam = {
   readonly board: BoardStore & ResultStore & CheckRunStore;
   readonly boardPage: BoardPageStore;
   readonly works: WorkStore;
+  readonly cardConflicts: CardConflictStore;
   readonly checks: CheckStore;
   readonly waits: WaitStore;
   readonly rooms: RoomStore;
@@ -268,6 +271,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       board,
       boardPage: createBoardPageStore(database),
       works: createWorkStore(database),
+      cardConflicts: createCardConflictStore(database),
       checks: createCheckStore(database),
       waits: createWaitStore(database, board.letGo),
       rooms: createRooms(database, deliveries, rules.rooms),
