@@ -5,10 +5,10 @@ export type Placing = { readonly root: string; readonly folderName: (folder: str
 
 export type ConversationFile = { readonly conversation: string; readonly path: string };
 
-// Where an agent keeps the conversations of a folder.
+// Where an agent keeps the conversations of a folder. The last one of the bot can be in another place.
 export interface Places {
-  fileOf(folder: string, conversation: string): Promise<string>;
-  filesOf(folder: string): Promise<readonly ConversationFile[]>;
+  fileOf(folder: string, conversation: string, looksAgain?: boolean): Promise<string>;
+  filesOf(folder: string, last?: string | null): Promise<readonly ConversationFile[]>;
 }
 
 export const ending = ".jsonl";
