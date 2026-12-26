@@ -1,0 +1,120 @@
+<script setup lang="ts">
+import { computed, nextTick, onUnmounted, shallowRef, useTemplateRef } from "vue";
+import { holdPlace } from "../holding.ts";
+import { draggedTo, keyedTo, type ListSize, longest, onlyPictures, sizeText, usual } from "./width.ts";
+
+const { size, most } = defineProps<{ readonly size: ListSize; readonly most: number }>();
+// `small` is for the middle of a drag, and isn't saved.
+const emit = defineEmits<{ small: [isSmall: boolean]; choose: [size: ListSize]; toggle: [] }>();
+
+const millisecondsAfterKeys = 300;
+
+const edge = useTemplateRef("edge");
+const inHand = shallowRef<ListSize | null>(null);
+const shown = computed(() => inHand.value ?? size);
+const page = (): HTMLElement | null => edge.value?.closest<HTMLElement>(".app") ?? null;
+
+// The terminal and the file keep their size until the end, so a program in a terminal draws again only once.
+let app: HTMLElement | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+function holdBeside(): void {
+  clearTimeout(timer);
+  app = page();
+  if (!app || "holds" in app.dataset) return;
+  const beside = [...app.querySelectorAll<HTMLElement>(":scope > :is(.terminals, .file)")].find((one) => one.checkVisibility());
+  if (!beside) return;
+  app.style.setProperty("--beside", `${beside.getBoundingClientRect().width}px`);
+  app.dataset["holds"] = "";
+}
+function letGo(): void {
+  clearTimeout(timer);
+  delete app?.dataset["holds"];
+  app?.style.removeProperty("--beside");
+}
+
+let drag: { readonly pointer: number; readonly from: number; readonly before: ListSize; at: number; frame: number } | null = null;
+
+function follow(): void {
+  if (!drag) return;
+  drag.frame = 0;
+  const last = shown.value;
+  const next = draggedTo(drag.at - drag.from, last, most);
+  if (next.isSmall === last.isSmall && next.width === last.width) return;
+  inHand.value = next;
+  app?.style.setProperty("--hand", `${next.width}px`);
+  if (next.isSmall !== last.isSmall) emit("small", next.isSmall);
+}
+
+function take(event: PointerEvent): void {
+  if (event.button !== 0 || drag || !edge.value) return;
+  edge.value.setPointerCapture(event.pointerId);
+  holdBeside();
+  if (app) app.dataset["dragged"] = "";
+  drag = { pointer: event.pointerId, from: event.clientX - (size.isSmall ? onlyPictures : size.width), before: size, at: event.clientX, frame: 0 };
+  document.addEventListener("keydown", press, { capture: true });
+  window.addEventListener("blur", giveUp);
+}
+
+function move({ pointerId, clientX }: PointerEvent): void {
+  if (drag?.pointer !== pointerId) return;
+  drag.at = clientX;
+  drag.frame ||= requestAnimationFrame(follow);
+}
+
+function end(isKept: boolean): void {
+  if (!drag) return;
+  const { before, frame } = drag;
+  cancelAnimationFrame(frame);
+  if (isKept) follow();
+  const last = inHand.value;
+  drag = null;
+  inHand.value = null;
+  document.removeEventListener("keydown", press, { capture: true });
+  window.removeEventListener("blur", giveUp);
+  const finish = (): Promise<void> => {
+    delete app?.dataset["dragged"];
+    // The page gives the new width in the same frame.
+    app?.style.removeProperty("--hand");
+    if (last && isKept) emit("choose", last.isSmall ? { ...last, width: before.width } : last);
+    else if (last) emit("small", before.isSmall);
+    letGo();
+    return nextTick();
+  };
+  // The messages outside the view get their new height only now.
+  const area = [...(app?.querySelectorAll<HTMLElement>("main .entries") ?? [])].find((one) => one.checkVisibility());
+  if (!area) return void finish();
+  const isAtEnd = area.scrollHeight - area.scrollTop - area.clientHeight < 1;
+  void holdPlace(area, isAtEnd, () => (area.scrollTop = area.scrollHeight), finish);
+}
+const giveUp = (): void => end(false);
+const release = ({ pointerId }: PointerEvent): void => {
+  if (drag?.pointer === pointerId) end(true);
+};
+
+function press(event: KeyboardEvent): void {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  giveUp();
+}
+
+function key(event: KeyboardEvent): void {
+  if (drag || event.ctrlKey || event.metaKey || event.altKey) return;
+  const next = event.key === "Enter" ? null : keyedTo(event.key, event.shiftKey, size, most);
+  if (!next && event.key !== "Enter") return;
+  event.preventDefault();
+  holdBeside();
+  timer = setTimeout(letGo, millisecondsAfterKeys);
+  if (next) emit("choose", next);
+  else emit("toggle");
+}
+
+onUnmounted(() => {
+  giveUp();
+  letGo();
+});
+</script>
+
+<template>
+  <div ref="edge" class="edge" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the list" :aria-valuemin="onlyPictures" :aria-valuemax="longest" :aria-valuenow="shown.isSmall ? onlyPictures : shown.width" :aria-valuetext="sizeText(shown)" @mousedown.prevent @pointerdown="take" @pointermove="move" @pointerup="release" @pointercancel="giveUp" @lostpointercapture="giveUp" @dblclick="emit('choose', { isSmall: false, width: Math.min(usual, most) })" @keydown="key"></div>
+</template>

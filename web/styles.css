@@ -2755,10 +2755,76 @@ kbd {
 
 .side {
   position: relative;
+  /* The hand changes only its own width. The page can be drawn again in the middle of a drag, with the one from before. */
+  width: var(--hand, var(--list, 300px));
+  container: side / inline-size;
   z-index: 3;
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+.edge {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: -6px;
+  bottom: 0;
+  width: 8px;
+  outline: 0;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.edge::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 1px;
+  width: 2px;
+}
+
+.edge:hover::after {
+  background: var(--on);
+  transition: background-color 0s 150ms;
+}
+
+.app[data-dragged] .edge::after {
+  background: var(--quiet);
+  transition: none;
+}
+
+.edge:focus-visible::after {
+  background: var(--text);
+}
+
+.app[data-dragged],
+.app[data-dragged] * {
+  cursor: col-resize !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* A long conversation breaks its lines again in each frame of a drag. Only what is in view does it, and the rest keeps the height that it had. */
+.entries .entry {
+  contain-intrinsic-size: auto 100px;
+}
+
+.app[data-dragged] .entries .entry {
+  content-visibility: auto;
+}
+
+.app[data-holds] > :is(.terminals, .file) {
+  flex: none;
+  width: var(--beside);
+}
+
+@container side (max-width: 249px) {
+  .seek kbd,
+  .dock .named span {
+    display: none;
+  }
 }
 
 .top,

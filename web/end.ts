@@ -55,10 +55,9 @@ export function createEnd<Shown extends Area>(area: () => Shown | null, box: (va
       wasHidden = !element?.clientHeight;
       if (isAtEnd) return toEnd();
       if (!element?.clientHeight) return;
-      if (isBack) {
-        element.scrollTop = top;
-        element.scrollTop += moved();
-      }
+      if (isBack) element.scrollTop = top;
+      // Another width breaks the lines in other places, so what is above what is read has another height.
+      element.scrollTop += moved();
       moved = hold(element);
     },
   };

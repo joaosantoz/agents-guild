@@ -64,13 +64,15 @@ test("who reads in the middle finds the same line when an entry above grew while
   }
 });
 
-test("a list that changed its width in view comes back as it was after that", async () => {
-  const { area, grow, leave, comeBack: resize } = hidden(90);
+test("a list that changed its width in view keeps the same line, and comes back to it", async () => {
+  const { area, entries, grow, leave, comeBack: resize } = hidden(90);
+  const before = entries[1]?.getBoundingClientRect().top;
   await grow();
   resize();
+  assert.deepEqual([entries[1]?.getBoundingClientRect().top, area.scrollTop], [before, 120]);
   leave();
   resize();
-  assert.equal(area.scrollTop, 90);
+  assert.equal(area.scrollTop, 120);
 });
 
 test("a list whose entry in view was taken away while it was hidden comes back where it was", async () => {
