@@ -6,6 +6,7 @@ import type { WaitReason } from "./queue.ts";
 import { stateOfWaited } from "./card-waits.ts";
 import { reasonOfEndedWait } from "./run-work.ts";
 import type { BotQueue, HeldBox, LimitOfAgent } from "./team-queue.ts";
+import type { Silence } from "../ports/silences.ts";
 import { cutAroundCall } from "./user-calls.ts";
 import { endedText, waitText } from "./wait-text.ts";
 
@@ -29,6 +30,7 @@ export type InboxLine =
   | (Common & { readonly kind: "failed"; readonly failures: readonly Ended[]; readonly lastFailureAtMilliseconds: number | null })
   | (Common & { readonly kind: "pair"; readonly other: number })
   | (Common & { readonly kind: "waits"; readonly messages: number; readonly why: string })
+  | (Common & { readonly kind: "silent"; readonly doing: Silence["doing"] })
   | (Common & { readonly kind: "limit"; readonly agent: string; readonly bots: readonly number[]; readonly nextTryAtMilliseconds: number | null });
 
 export type InboxView = {
@@ -39,7 +41,7 @@ export type InboxView = {
 
 export type Question = { readonly bot: number; readonly address: string; readonly sinceMilliseconds: number };
 export type TeamSeen = { readonly bots: readonly LiveBot[]; readonly queue: { readonly bots: readonly BotQueue[]; readonly limits?: readonly LimitOfAgent[] } };
-type Given = { readonly team: TeamSeen; readonly calls: readonly UserCall[]; readonly runQuestions: readonly RunQuestion[]; readonly pendingChecks: readonly PendingCheck[]; readonly waiting: readonly WaitingCard[]; readonly endedWaits: readonly EndedWait[]; readonly troubles: SavedTroubles; readonly questions: readonly Question[]; readonly areQuestionsKnown: boolean; readonly shown: (call: UserCall) => string; readonly hasEnded?: ((bot: number) => boolean) | undefined; readonly willClose?: ((bot: number) => boolean) | undefined };
+type Given = { readonly team: TeamSeen; readonly calls: readonly UserCall[]; readonly runQuestions: readonly RunQuestion[]; readonly pendingChecks: readonly PendingCheck[]; readonly waiting: readonly WaitingCard[]; readonly endedWaits: readonly EndedWait[]; readonly troubles: SavedTroubles; readonly silences?: readonly Silence[]; readonly questions: readonly Question[]; readonly areQuestionsKnown: boolean; readonly shown: (call: UserCall) => string; readonly hasEnded?: ((bot: number) => boolean) | undefined; readonly willClose?: ((bot: number) => boolean) | undefined };
 type Line<Kind extends InboxLine["kind"]> = Extract<InboxLine, { readonly kind: Kind }>;
 
 const earliest = (times: readonly number[]): number => Math.min(...times);
@@ -116,7 +118,7 @@ function linesOfWaiting({ number, title, bot, startedAtMilliseconds, waitsFor }:
 
 const lineOfEndedWait = ({ number, title, bot, reason, endedAtMilliseconds, owner }: EndedWait): WaitLine => ({ kind: "waitEnded", bot, sinceMilliseconds: endedAtMilliseconds, card: { number, title }, reason: reasonOfEndedWait(reason), owner });
 
-const order: Readonly<Record<InboxLine["kind"], number>> = { asks: 0, needsUser: 0, checkFailed: 0, checkNeedsUser: 0, waitedCardRemoved: 0, confirmDone: 0, waitEnded: 0, question: 1, off: 1, oldTerminal: 1, stopped: 1, failed: 2, pair: 2, waits: 2, limit: 2 };
+const order: Readonly<Record<InboxLine["kind"], number>> = { asks: 0, needsUser: 0, checkFailed: 0, checkNeedsUser: 0, waitedCardRemoved: 0, confirmDone: 0, waitEnded: 0, question: 1, off: 1, oldTerminal: 1, stopped: 1, failed: 2, pair: 2, waits: 2, silent: 2, limit: 2 };
 const rankOf = (line: InboxLine): number => (line.kind === "failed" && line.lastFailureAtMilliseconds !== null ? 1 : order[line.kind]);
 
 // With an hour, nobody has something to decide: the bots go on by themselves, and the page tells when.
@@ -150,7 +152,7 @@ export function linesOf(given: Given): readonly InboxLine[] {
     const withPairs = [...lines, ...troubles.pairs.filter(({ other }) => other === id).map((pair) => ({ kind: "pair", ...pair }) as const)];
     return [...lines, ...waitsOf(id, queue, troubles, withPairs, given.hasEnded?.(id) ?? false)];
   });
-  return [...linesOfCalls(given), ...given.runQuestions.map(({ project: _project, ...line }) => ({ kind: "needsUser", ...line }) as const), ...given.pendingChecks, ...given.waiting.flatMap(linesOfWaiting), ...given.endedWaits.map(lineOfEndedWait), ...ofBots, ...linesOfLimits(team)].toSorted((one, other) => rankOf(one) - rankOf(other) || one.sinceMilliseconds - other.sinceMilliseconds);
+  return [...linesOfCalls(given), ...given.runQuestions.map(({ project: _project, ...line }) => ({ kind: "needsUser", ...line }) as const), ...given.pendingChecks, ...given.waiting.flatMap(linesOfWaiting), ...given.endedWaits.map(lineOfEndedWait), ...ofBots, ...(given.silences ?? []).map(({ progress: _progress, ...silence }) => ({ kind: "silent", ...silence }) as const), ...linesOfLimits(team)].toSorted((one, other) => rankOf(one) - rankOf(other) || one.sinceMilliseconds - other.sinceMilliseconds);
 }
 
 export type InboxLinesOptions = {
@@ -160,11 +162,12 @@ export type InboxLinesOptions = {
   readonly isConnected: () => boolean;
   readonly agents: () => readonly Pick<LiveAgent, "address" | "statusChangedAtMilliseconds">[];
   readonly hasEnded?: (bot: number) => boolean;
+  readonly silences?: () => readonly Silence[];
   readonly willClose?: (bot: number) => boolean;
   readonly now: () => number;
 };
 
-export function createInboxLines({ store, waits, user, isConnected, agents, hasEnded, willClose, now }: InboxLinesOptions): (team: TeamSeen) => InboxView {
+export function createInboxLines({ store, waits, user, isConnected, agents, hasEnded, silences, willClose, now }: InboxLinesOptions): (team: TeamSeen) => InboxView {
   let questions: readonly Question[] = [];
   let cuts: ReadonlyMap<string, string> = new Map();
 
@@ -189,7 +192,7 @@ export function createInboxLines({ store, waits, user, isConnected, agents, hasE
       cutsNow.set(key, cut);
       return cut;
     };
-    const lines = linesOf({ team, calls: store.calls(), runQuestions: store.questions(), pendingChecks: store.pendingChecks(), waiting: waits.waiting(null), endedWaits: waits.endedWaits(), troubles: store.troubles(now()), questions, areQuestionsKnown, shown, hasEnded, willClose });
+    const lines = linesOf({ team, calls: store.calls(), runQuestions: store.questions(), pendingChecks: store.pendingChecks(), waiting: waits.waiting(null), endedWaits: waits.endedWaits(), troubles: store.troubles(now()), questions, areQuestionsKnown, shown, hasEnded, silences: silences?.() ?? [], willClose });
     cuts = cutsNow;
     return {
       lines,

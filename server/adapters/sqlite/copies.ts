@@ -13,8 +13,8 @@ const dailyName = /^team-\d{4}-\d{2}-\d{2}\.db$/;
 const anyCopyName = /^(?:team-\d{4}-\d{2}-\d{2}|before-\d+(?:-\d{8}T\d{9}Z)?)\.db$/;
 const unfinishedName = /^copying-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.part(?:-journal|-wal|-shm)?$/;
 
-// They lose rows in normal use between two days, as when the user takes a permission back or a bot leaves a room, and the oldest record of a send. Any other table counts, and a new copy is compared with the database in all of them.
-export const tablesThatLoseRows: ReadonlySet<string> = new Set(["permission", "member", "category", "bot_category", "unproved_send"]);
+// They lose rows in normal use between two days, as when the user takes a permission back or a bot leaves a room, the silence of a bot that writes again, and the oldest record of a send. Any other table counts, and a new copy is compared with the database in all of them.
+export const tablesThatLoseRows: ReadonlySet<string> = new Set(["permission", "member", "category", "bot_category", "unproved_send", "silence"]);
 
 type Content = { readonly team: string; readonly counts: Counts };
 

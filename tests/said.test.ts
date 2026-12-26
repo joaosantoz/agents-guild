@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createClaudeBackground } from "../server/adapters/claude/background.ts";
@@ -7,7 +7,7 @@ import { newsIn, turnAfter } from "../server/adapters/claude/steps.ts";
 import { readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { TurnRead } from "../server/core/ports/background.ts";
-import { inOneLine } from "../server/core/ports/one-line.ts";
+import { inLines, inOneLine } from "../server/core/ports/one-line.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
 import { followBackground } from "../server/core/team/background.ts";
 import { turnOfBot } from "../server/core/team/bot-turn.ts";
@@ -109,6 +109,11 @@ test("the last message is one line without control or direction characters, cut 
   assert.equal(inOneLine(" \n\u202e "), "");
 });
 
+test("the text for the page keeps one break for several, with the same limit and without the same characters", () => {
+  assert.equal(inLines("\n ## Done\r\n\r\n \n- a\t b\u001b[31m\u202e\n"), "## Done\n- a b [31m");
+  assert.equal(inLines("a\n".repeat(300)), "a\n".repeat(100).trimEnd());
+});
+
 test("the news of the lines are the last text of the bot, what came after it, and an answer that ended well", () => {
   const news = newsIn([typed("first", 1), reply("half", 2, "tool_use"), typed("second", 3), reply("whole", 4), typed("third", 5), typed("<command-name>/clear</command-name>", 6)]);
   assert.deepEqual(news, { written: [{ kind: "reply", atMilliseconds: at(4), text: "whole" }, { kind: "received", atMilliseconds: at(5), text: "third" }], answer: { entry: "reply-4/0", atMilliseconds: at(4) } });
@@ -193,6 +198,27 @@ test("an answer seen in one tab is seen in all, also after a restart, and a late
   again.said.see(1, at(6));
   assert.equal(again.said.viewOf(1).unseenAnswer, null);
   assert.equal((await reopen()).said.viewOf(1).unseenAnswer, null);
+});
+
+test("the progress changes with each new line, stays in silence and after a restart, and isn't known without the file", async (context) => {
+  const { start, begin, add, reopen, root } = await world(context);
+  const live = start();
+  await begin(live, "one");
+  const progressAfter = async (one: ReturnType<typeof start>) => {
+    await one.look();
+    return one.follower.progressOf(1);
+  };
+  add("one", typed("go"), started("a", "Bash"));
+  const first = await progressAfter(live);
+  assert.ok(first !== null && !first.includes("go"));
+  assert.equal(await progressAfter(live), first);
+  add("one", result("a"));
+  const second = await progressAfter(live);
+  assert.notEqual(second, first);
+  const again = await reopen();
+  assert.equal(await progressAfter(again), second);
+  rmSync(join(root, ".claude"), { recursive: true });
+  assert.equal(await progressAfter(again), null);
 });
 
 test("a time from the future hides no answer that comes later", async (context) => {
