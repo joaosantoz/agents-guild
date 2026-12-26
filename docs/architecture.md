@@ -2780,7 +2780,7 @@ The database and its daily copies are in the folder that `team.folder` names. On
 
 After a good copy of today, the server deletes the daily copies of the same team that are older than the last 7. It deletes none if one of them has more rows than today's in a table, has a date after today or can't be read, because the database may have lost data. The tables `permission`, `member`, `category` and `bot_category` don't count here, because they lose rows in normal use, as when the user takes a permission back or a bot leaves a room. A new copy is compared with the database in every table before it is accepted. Lost rows aren't noticed when as many new ones were written before the next copy. The copies made before a migration are never deleted, so the user removes them by hand.
 
-When a copy fails, the server tries again every 30 minutes, and the state of the page has `failedCopy` until a copy works, with the reason and the day of the newest copy of this team that opens and passes the check. If the folder can't be read either, it is the day of the last copy since the server started. The server reads the old copies one at a time and answers the page between two of them.
+When a copy fails, the server tries again every 30 minutes, and the state of the page has `failedCopy` until a copy works, with the reason and the day of the newest copy of this team that opens and passes the check. If the folder can't be read either, it is the day of the last copy since the server started. The check and the count of the rows of each copy run in another thread, `copy-reader.ts`, one copy at a time, so the server goes on meanwhile.
 
 ### The copy of the files of the bots
 

@@ -95,5 +95,5 @@ export interface Store extends CategoryStore, TeamChangeStore {
   cancelMessage(session: number, message: number, nowMilliseconds: number): { readonly kind: "cancelled"; readonly bots: readonly string[] } | { readonly kind: "notFound" };
   copyDaily(day: string): Promise<DailyCopy>;
   // The day of the newest daily copy of this team that can be put back. It reads the files.
-  lastGoodCopy(today: string): string | null;
+  lastGoodCopy(today: string): Promise<string | null>;
 }
