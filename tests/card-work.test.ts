@@ -32,6 +32,7 @@ const shown = (work: Parameters<typeof statusOf>[0]) => {
   const { text, time, said, notes } = statusOf(work, null, now);
   return [text, time, said, ...notes];
 };
+const plain = (text: string | null | undefined) => text?.replaceAll("\u00a0", " ") ?? null;
 const step = (work: CardWork | null, changes: Partial<CardDetailsView> = {}) => stepOf(card(changes), work);
 const approval = (author: "user" | "bot", ...fields: readonly CardChangeView["field"][]) => ({ author: author === "user" ? ({ kind: "user" } as const) : ({ kind: "bot", bot: 1 } as const), createdAtMilliseconds: 1, changedSince: fields.map((field, id) => line(id, { field })) });
 const texts = (id: number | null, view: BotView | null, work: CardWork | null = null) => {
@@ -60,6 +61,19 @@ test("the section says who works, since when, what the bot wrote and what happen
   assert.deepEqual(shown({ ...removed, reason: "stopped by the user", wasBotRemoved: false, wasStoppedByUser: true }), ["Stopped by you", "14:32", null]);
   const background = statusOf({ ...by, kind: "inBackground", works, untilMilliseconds: now + 48 * minute }, null, now);
   assert.deepEqual([background.works, background.notes], [[{ name: "npm test", since: "Command · 2 min" }, { name: "Subagent", since: "1 min" }], ["maple answered without a result, and this work goes on. The app waits for it until 15:20, and then asks maple for the result."]]);
+});
+
+test("a run that waits for a reminder says when the bot comes back, and not while the team is paused", () => {
+  const back = { comesBackAtMilliseconds: now + 20 * minute };
+  const [stoppedLine, stopped] = [{ kind: "working", sinceMilliseconds: now, ...back }, { ...working, ...back }] as const;
+  assert.deepEqual([stoppedLine, { kind: "afterFailedCheck", now: stoppedLine } as const].map((work) => plain(lineText(work, now)?.text)), ["Back at 14:52", "Back at 14:52"]);
+  assert.match(String(plain(lineText({ ...stoppedLine, comesBackAtMilliseconds: now + 1440 * minute }, now)?.text)), /^Back [A-Z][a-z]{2} \d+, 14:32$/);
+  assert.deepEqual(lineText(stoppedLine, now, true), { text: "Waits for its reminder", tone: "waits" });
+  assert.equal(lineText(stoppedLine, now + 20 * minute)?.text, "Working · 20 min");
+  assert.deepEqual(shown(stopped).map(plain), ["Back at 14:52", null, null, "maple ended its turn and set a reminder for this hour. The app waits for it before it asks for the result.", "What changes on the card now doesn't reach maple in this run."]);
+  assert.equal(statusOf(stopped, null, now, true).notes[0], "The team is paused, so maple comes back after you resume it.");
+  const background = { ...by, kind: "inBackground", works, untilMilliseconds: now + 48 * minute, ...back } as const;
+  assert.deepEqual([statusOf(background, null, now).text, plain(statusOf(background, null, now).notes[1]), statusOf(background, null, now, true).notes.length], ["In the background", "maple also comes back at 14:52.", 1]);
 });
 
 test("the next step depends on the result, the column and the bot of the card", () => {

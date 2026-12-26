@@ -10,7 +10,7 @@ import { type Direction, type Move, neighbour, stepped } from "./moves.ts";
 import { type Names, placeNames } from "./text.ts";
 import { useCardDrag } from "./useCardDrag.ts";
 
-const { model, list, epics, prefix, bots, botName } = defineProps<{ readonly model: BoardModel; readonly list: BoardListAnswer; readonly epics: readonly EpicView[]; readonly prefix: string; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names; readonly limited: ReadonlyMap<number, string> }>();
+const { model, list, epics, prefix, bots, botName } = defineProps<{ readonly model: BoardModel; readonly list: BoardListAnswer; readonly epics: readonly EpicView[]; readonly prefix: string; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names; readonly limited: ReadonlyMap<number, string>; readonly isPaused: boolean }>();
 
 const emit = defineEmits<{ open: [number: number] }>();
 
@@ -150,7 +150,7 @@ function press(event: KeyboardEvent, number: number): void {
       <section v-for="{ place, all, lines, count } in columns" :key="place" :aria-label="placeNames[place]" :data-place="place" class="column">
         <h3>{{ placeNames[place] }} <span>({{ count }})</span></h3>
         <p v-if="!lines.length" class="empty">No cards.</p>
-        <ColumnCards :lines="all" :visible="visible" :prefix="prefix" :bot-name="botName" :epic-names="epicNames" :limited="limited" @open="(number) => emit('open', number)" @press="press" @take="take" />
+        <ColumnCards :lines="all" :visible="visible" :prefix="prefix" :bot-name="botName" :epic-names="epicNames" :limited="limited" :is-paused="isPaused" @open="(number) => emit('open', number)" @press="press" @take="take" />
         <button v-if="place === 'done' && doneLeft > 0" type="button" class="link" @click="model.showMoreDone()">Show more ({{ doneLeft }} older)</button>
       </section>
       <div ref="outline" class="outline" hidden aria-hidden="true"></div>
