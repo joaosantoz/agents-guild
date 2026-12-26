@@ -1322,7 +1322,7 @@ A wait ends without a text in these cases:
 - **While that message waits, the agent can still go on by itself.** Then its text enters, and the message is cancelled in the same transaction.
 - **A decision of the user ends the wait, and cancels a message that still waits:** a Stop after the limit, a bot that was turned off, or another conversation. So does another message that reached the conversation first.
 - **No message is made while the bot has another one open or a run of a card without a result.** The reminder of the run, or that other message, makes the bot go on.
-- **When the message ends without an answer,** because it failed or was cancelled, the wait ends without a text.
+- **When the message ends without an answer,** because it failed or was cancelled, the wait ends without a text. After a crash, the wait opens again only if the user [goes on with that turn](#going-on-after-a-crash). Then the new answer enters the room.
 - **At a limit that ends in days, the question of Claude Code stays open,** and [the app closes it](#the-question-about-a-limit) as it does for a message, also when a message of the user waits or a run of a card is open. `later_limit` has the last refusal of each bot. A delivery at a limit comes before it, so only one of the two asks for the close.
 - **The page has the hour in `laterLimit`,** because no message has it, until the bot goes on.
 
