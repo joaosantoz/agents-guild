@@ -92,14 +92,33 @@ test("one question with one answer is sent by one click, once, and closes to wha
   expect(presses).toHaveLength(1);
 });
 
+// A click of the test itself can come after the half second in a slow computer.
+async function clickAsSoonAsShown(page: Page, name: string): Promise<() => Promise<unknown>> {
+  await page.evaluate((text) => {
+    const click = (): boolean => {
+      const found = [...document.querySelectorAll(".option")].find((element) => element.textContent?.includes(text));
+      return found?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })) ?? false;
+    };
+    const watcher = new MutationObserver(() => {
+      if (!click()) return;
+      watcher.disconnect();
+      document.body.dataset.clicked = text;
+    });
+    watcher.observe(document.body, { childList: true, subtree: true });
+  }, name);
+  return () => page.waitForFunction((text) => document.body.dataset.clicked === text, name);
+}
+
 test("a click in the first half second does nothing, also when a question takes the place of another", async ({ page, team }) => {
   const { show, presses } = await withQuestions(page, team);
+  const early = await clickAsSoonAsShown(page, "Keep the oldest");
   show({ open: openOf(one) }, contentOf(one, lists));
-  await option(page, "Keep the oldest").click();
+  await early();
   await expect(option(page, "Keep the oldest")).toBeEnabled();
   await ready(page);
+  const next = await clickAsSoonAsShown(page, "Monday");
   show({ open: openOf(two) }, contentOf(two, day));
-  await option(page, "Monday").click();
+  await next();
   await expect(option(page, "Monday")).toBeEnabled();
   expect(presses).toEqual([]);
   await ready(page);
