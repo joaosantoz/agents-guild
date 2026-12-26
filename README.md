@@ -168,11 +168,12 @@ Work in the background ends with the terminal. The page lists it before the chan
 
 ### What a bot can do
 
-Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow three things. Only you can give them, and the page asks you to confirm first.
+Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow four things. Only you can give them, and the page asks you to confirm first.
 
 - `Manage the board`: the bot approves the ideas of other bots and changes any card of the project.
 - `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started and make 40 starts in 24 hours, and the profile shows how many it used. After 3 failures in a row, only you can start that card. A bot that stops to wait for something, such as a review, didn't fail. After 5 of these waits without a finished card, only you can start it.
 - `Turn other bots on and off`: the bot turns the other bots of its project on and off. It can turn one off in the middle of its work, and has to say why. It never turns on a bot that you turned off. The conversation, the profile and the Inbox show who turned a bot off, when and why. In the conversation and the Inbox, `Keep it off` makes the choice yours, and from then on only you turn that bot on.
+- `Organize the team`: the bot changes the job, the class, the color and the category of the bots of its project, its own too, and creates, renames and orders the categories. It can't remove a category, a bot or a permission. The profile shows who changed the job, the look or the category and when, and `Undo` brings back what was there before. The changes of the categories themselves are in their dialog. If a bot changes the job while you edit it, your text stays in the dialog, and nothing is saved until you choose.
 
 To take `Start cards` back, unmark it. The cards that this bot started and that still wait are cancelled, and the ones that run go on.
 
@@ -194,7 +195,7 @@ A reload opens the last conversation that you opened in this browser. Two tabs c
 
 ### Categories of bots
 
-A category groups the bots of a project in the list. It changes nothing in the work of a bot, and no bot reads it. To make the first one, press `New` (+) and then `New category`. In the same dialog you name, order and remove the categories, and choose the one of each bot. The profile of a bot also has its category, under `In the list`.
+A category groups the bots of a project in the list. It changes nothing in the work of a bot, and a bot reads it only with `guild team show`. To make the first one, press `New` (+) and then `New category`. In the same dialog you name, order and remove the categories, and choose the one of each bot. The profile of a bot also has its category, under `In the list`.
 
 The bots without a category come last, under `No category`. While no bot of a project has one, its list has no such headings, and a category without bots is only in the dialog and in the profile. If you remove a category, its bots stay, without one.
 
