@@ -70,6 +70,20 @@ test("a change that fails opens the bot with the model of before, and says why",
   }
 });
 
+test("a bot that doesn't open with the new model gets the one of before in its conversation, once", async (context) => {
+  const world = await place(context);
+  world.ask(sonnet);
+  await world.pass(2000);
+  world.terminals.finish(world.addressOf(), { reason: "exited", exitCode: 1 });
+  await world.live().look(1);
+  await world.ready();
+  const { change } = world.view();
+  assert.deepEqual([change?.kind === "failed" && change.reason, world.changed.map(({ to }) => to), world.terminals.live().length], ["notOpened", [sonnet, opus], 1]);
+  world.terminals.finish(world.addressOf(), { reason: "exited", exitCode: 1 });
+  await world.live().look(1);
+  assert.deepEqual([world.changed.length, world.terminals.live().length], [2, 1]);
+});
+
 test("a server that stopped in the middle of the change does it again, and opens one terminal", async (context) => {
   const world = await place(context);
   const { promise, resolve } = Promise.withResolvers<ConversationChange>();

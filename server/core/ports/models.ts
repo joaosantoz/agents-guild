@@ -100,6 +100,8 @@ export interface ModelStore {
   chooseForStart(change: number, nowMilliseconds: number): boolean;
   // What the agent says that the conversation used, when the app didn't know it.
   usedBefore(change: number, from: ModelAndEffort): void;
+  // The model of before a change whose terminal didn't open, while no other session began. The conversation can still have the new one.
+  toPutBack(bot: number): ChosenModel | null;
   // Undoes chooseForStart when the start was refused and no session began.
   waitAgain(change: number, nowMilliseconds: number): boolean;
   end(change: number, end: ChangeEnd, nowMilliseconds: number): boolean;
