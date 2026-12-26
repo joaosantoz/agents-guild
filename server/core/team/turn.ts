@@ -31,14 +31,16 @@ export function turnOf(entries: readonly Entry[], mark: string, endsBeforeTypedT
   return outcomeOf(entries.slice(start, next === -1 ? undefined : next));
 }
 
-export const otherMarksIn = (entries: readonly Entry[], mark: string): readonly string[] => [...new Set(entries.flatMap(marksOf))].filter((other) => other !== mark);
+export const allMarksIn = (entries: readonly Entry[]): readonly string[] => [...new Set(entries.flatMap(marksOf))];
 
-// Who began the turn doesn't matter, because the result names its run. A message of ours before the end leaves it open: the end that comes later can be of that message, in an agent that was opened again.
-export function turnOfReceipt(entries: readonly Entry[], receipt: string): ReceiptTurn {
+export const otherMarksIn = (entries: readonly Entry[], mark: string): readonly string[] => allMarksIn(entries).filter((other) => other !== mark);
+
+// Who began the turn doesn't matter, because the result names its run. A message of ours before the end leaves it open: the end that comes later can be of that message, in an agent that was opened again. Any other header is a quote, and `isLater` tells which ones aren't.
+export function turnOfReceipt(entries: readonly Entry[], receipt: string, isLater: (mark: string) => boolean = () => true): ReceiptTurn {
   const start = entries.findIndex((entry) => entry.kind === "receipt" && entry.receipt === receipt);
   if (start === -1) return { turn: { kind: "absent" }, receipts: [], isPast: false };
   const firstEnd = entries.findIndex(({ kind }, index) => index > start && kind === "ended");
-  const next = entries.findIndex((entry, index) => (index > start && marksOf(entry).length > 0) || (firstEnd !== -1 && index > firstEnd && (entry.kind === "began" || entry.kind === "received")));
+  const next = entries.findIndex((entry, index) => (index > start && marksOf(entry).some(isLater)) || (firstEnd !== -1 && index > firstEnd && (entry.kind === "began" || entry.kind === "received")));
   const part = entries.slice(start, next === -1 ? undefined : next);
   const turn = outcomeOf(part);
   const isPast = next !== -1 && (turn.kind !== "open" || entries.slice(next).some(({ kind }) => kind === "ended"));
