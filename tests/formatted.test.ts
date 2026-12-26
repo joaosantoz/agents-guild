@@ -171,3 +171,25 @@ test("no part of the page writes HTML from a text", () => {
   assert.ok(files.length > 100);
   assert.deepEqual(files.filter((name) => /v-html|innerHTML|outerHTML|insertAdjacentHTML|DOMParser|createContextualFragment/.test(readFileSync(`web/${name}`, "utf8"))), []);
 });
+
+// Counting the letters that are looked at with a pattern doesn't depend on how fast the computer is.
+test("a long word of signs is read about once, and a path after signs still opens", (context) => {
+  const original = RegExp.prototype.test;
+  let looks = 0;
+  let most = Infinity;
+  context.mock.method(RegExp.prototype, "test", function count(this: RegExp, letters: string): boolean {
+    looks += 1;
+    assert.ok(looks <= most, "a word was read once for each of its signs");
+    return original.call(this, letters);
+  });
+  for (const signs of ["*~~", "~*", "_~", ".*"]) {
+    const long = signs.repeat(Math.floor(16_000 / signs.length));
+    for (const text of [long, `a${long}`]) {
+      looks = 0;
+      most = 20 * text.length;
+      partsOf(text, true);
+    }
+  }
+  most = Infinity;
+  for (const text of ["*~~*~~ docs/a.md", "**docs/a.md**", "~~~\ndocs/a.md"]) assert.match(JSON.stringify(partsOf(text, true)), /"kind":"path"/, text);
+});
