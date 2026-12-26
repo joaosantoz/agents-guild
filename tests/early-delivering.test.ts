@@ -373,7 +373,6 @@ test("in another conversation, a message that was in the line isn't given back, 
 test("one transaction ends the turn and the message that entered it, and one in doubt then has its record", async (context) => {
   const world = await working(context);
   await world.send();
-  world.enters();
   const { queue } = world.team();
   const { change } = queue;
   const after: unknown[] = [];
@@ -382,11 +381,10 @@ test("one transaction ends the turn and the message that entered it, and one in 
     after.push(world.states());
     return result;
   } });
+  world.enters();
   world.tell(1, { kind: "reply", text: "answer" }, complete);
-  world.status(1, "done");
-  world.clock.now += 3000;
+  world.terminals.change("t1", { isLive: false, end: { reason: "killed", exitCode: null } });
   await world.look(1);
-  await world.advance(3000);
   assert.deepEqual(after, [["finished", "finished"]]);
   const other = await working(context);
   await other.send();
