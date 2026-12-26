@@ -51,6 +51,11 @@ test("a message between bots doesn't offer to go to the new text", () => {
   assert.equal(moveAfter(conversation(reply("a")), conversation(reply("a"), reply("b")), false), "offer");
 });
 
+test("an older part that brings the first text above a turn of only steps keeps the line", () => {
+  const step: ConversationEntry = { kind: "step", id: "step", atMilliseconds: now, title: "ls" };
+  assert.equal(moveAfter(conversation(step), conversation(reply("a"), step), false), "keepLine");
+});
+
 test("the names of a message are one text", () => {
   assert.deepEqual([["a"], ["a", "b"], ["a", "b", "c"]].map(namesText), ["a", "a and b", "a, b and c"]);
 });

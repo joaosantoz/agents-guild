@@ -13,6 +13,7 @@ const to = (bot: number, state: SentState = "finished", changes: Partial<Receive
 const sent = (id: string, ...receivers: readonly Receiver[]): Sending => ({ kind: "sent", id, atMilliseconds: noon, text: `the words of ${id}`, cutFrom: null, message: 7, to: receivers });
 const from = (id: string, bot: number, state: SentState = "finished"): ConversationEntry => ({ kind: "message", id, atMilliseconds: noon, text: `the words of ${id}`, cutFrom: null, author: { kind: "bot", bot, name: names[bot] ?? "" }, delivery: 4, state, message: 9, quote: null });
 const reply = (id: string): ConversationEntry => ({ kind: "reply", id, atMilliseconds: noon, text: id, cutFrom: null, message: 1 });
+const step = (id: string): ConversationEntry => ({ kind: "step", id, atMilliseconds: noon, title: id });
 const rows = (entries: readonly ConversationEntry[], before?: readonly Row[], firstNew: string | null = null) => rowsOf(linesOf(shownOf(entries, "maple", noon), firstNew, noon), before);
 const placesOf = (all: readonly Row[]) => all.map(({ entry }) => (entry.kind === "sign" ? entry.messages.map(({ id }) => id).join("+") : entry.id));
 const idsOf = (all: readonly Row[]) => all.map(({ entry }) => entry.id);
@@ -43,10 +44,9 @@ test("a message that is normal again, or that was cancelled, says nothing in the
 });
 
 test("a text, a step, a message or an answer of the user, the first new one and another day end a sign", () => {
-  const step: ConversationEntry = { kind: "step", id: "step", atMilliseconds: noon, title: "ls" };
   const typed: ConversationEntry = { kind: "typed", id: "typed", atMilliseconds: noon, text: "hello", cutFrom: null };
   const answered: ConversationEntry = { kind: "answered", id: "answered", atMilliseconds: noon, from: "page", parts: [] };
-  for (const middle of [reply("reply"), step, typed, answered]) assert.deepEqual(placesOf(rows([sent("a", to(1)), from("b", 1), middle, sent("c", to(1))])), ["a+b", middle.id, "c"]);
+  for (const middle of [reply("reply"), step("step"), typed, answered]) assert.deepEqual(placesOf(rows([sent("a", to(1)), from("b", 1), middle, sent("c", to(1))])), ["a+b", middle.id, "c"]);
   assert.deepEqual(placesOf(rows([sent("a", to(1)), from("b", 1)], undefined, "b")), ["a", "b"]);
   assert.deepEqual(placesOf(rows([{ ...sent("a", to(1)), atMilliseconds: noon - 24 * 60 * 60_000 }, sent("b", to(1))])), ["a", "b"]);
 });
@@ -58,6 +58,16 @@ test("a sign keeps its id when a message joins it at its end or with an older pa
   assert.deepEqual(placesOf(older), ["o", "a+b", "r"]);
   assert.deepEqual(idsOf(older), ["o", "b", "r"]);
   assert.deepEqual(idsOf(rows([reply("o"), sent("a", to(1)), from("b", 1), sent("c", to(2)), reply("r")], older)), ["o", "b", "r"]);
+});
+
+test("a group of steps keeps its id when a step joins it at its end or with an older part, and two groups never have the same one", () => {
+  const first = rows([step("c"), step("d"), reply("r")]);
+  assert.deepEqual(idsOf(first), ["c", "r"]);
+  const older = rows([reply("o"), step("a"), step("b"), step("c"), step("d"), reply("r")], first);
+  assert.deepEqual(older.map(({ entry }) => (entry.kind === "steps" ? entry.titles.length : 0)), [0, 4, 0]);
+  assert.deepEqual(idsOf(older), ["o", "c", "r"]);
+  assert.deepEqual(idsOf(rows([reply("o"), step("a"), step("b"), step("c"), step("d"), step("e"), reply("r"), step("f")], older)), ["o", "c", "r", "f"]);
+  assert.equal(new Set(idsOf(rows([step("b"), reply("m"), step("c"), step("d")], older))).size, 3);
 });
 
 test("two parts of one sign never have the same id", () => {

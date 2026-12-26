@@ -54,7 +54,7 @@ const waitsBecause = computed(() => {
   if (work?.kind !== "waitsForBot" && work?.kind !== "answerWaits") return null;
   return delivery.value?.waitsBecause ?? null;
 });
-const status = computed(() => statusOfCard(card.work, waitsBecause.value, now.value, limited.value));
+const status = computed(() => statusOfCard(card.work, waitsBecause.value, now.value, limited.value, queue.pause !== null));
 const check = computed(() => waitText({ ...card, nowMilliseconds: now.value }, prefix) ?? checkText(card.work, now.value));
 const main = computed(() => status.value ?? (check.value && { text: check.value.title, tone: check.value.tone, time: check.value.time }));
 const starter = computed(() => card.work && startedByText(card.work));

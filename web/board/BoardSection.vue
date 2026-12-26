@@ -102,7 +102,7 @@ watch(() => wanted, (next) => next && void find(next), { immediate: true, flush:
     <template v-if="list">
       <p v-if="!list.lines.length" class="empty">This project has no cards.</p>
       <p v-if="moveProblem" class="problem" role="alert">{{ moveProblem }}</p>
-      <BoardColumns ref="columns" :key="project ?? 0" :model="model" :list="list" :epics="epics" :prefix="prefix" :bots="bots" :bot-name="botName" :limited="limited" @open="(number) => project !== null && emit('openCard', { project, number })" />
+      <BoardColumns ref="columns" :key="project ?? 0" :model="model" :list="list" :epics="epics" :prefix="prefix" :bots="bots" :bot-name="botName" :limited="limited" :is-paused="known?.queue.pause != null" @open="(number) => project !== null && emit('openCard', { project, number })" />
     </template>
     <div v-else-if="project !== null && !listProblem" class="shapes" aria-hidden="true">
       <div v-for="column in 4" :key="column"><span></span><span></span></div>

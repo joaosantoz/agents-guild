@@ -25,16 +25,23 @@ function grouped(lines: readonly Line[]): readonly Row[] {
   return rows;
 }
 
-// Each sign takes the id of the one before that has one of its messages.
+// What a row that opens and closes is made of.
+function partsOf({ entry }: Row): readonly { readonly id: string }[] {
+  if (entry.kind === "sign") return entry.messages;
+  return entry.kind === "steps" ? entry.titles : [];
+}
+
+// Each sign, and each group of steps, takes the id of the one before that has one of its parts, so an open one stays open.
 export function rowsOf(lines: readonly Line[], before: readonly Row[] = []): readonly Row[] {
-  const known = new Map(before.flatMap(({ entry }) => (entry.kind === "sign" ? entry.messages.map(({ id }) => [id, entry.id] as const) : [])));
+  const known = new Map(before.flatMap((row) => partsOf(row).map(({ id }) => [id, row.entry.id] as const)));
   const taken = new Set<string>();
   return grouped(lines).map((row) => {
-    if (row.entry.kind !== "sign") return row;
-    const ids = row.entry.messages.map(({ id }) => id);
-    const id = [...ids.flatMap((one) => known.get(one) ?? []), ...ids].find((one) => !taken.has(one)) ?? `${row.entry.id} again`;
+    const { entry } = row;
+    if (entry.kind !== "sign" && entry.kind !== "steps") return row;
+    const ids = partsOf(row).map(({ id }) => id);
+    const id = [...ids.flatMap((one) => known.get(one) ?? []), ...ids].find((one) => !taken.has(one)) ?? `${entry.id} again`;
     taken.add(id);
-    return { ...row, entry: { ...row.entry, id } };
+    return { ...row, entry: { ...entry, id } };
   });
 }
 
