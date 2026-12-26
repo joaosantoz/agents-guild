@@ -1,23 +1,18 @@
 <script setup lang="ts">
 import { keepSame } from "../same.ts";
 import { limitedCards } from "../limits/text.ts";
-import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
-import type { CardLabel } from "../../contract/board.ts";
+import { computed, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
-import { lastChoice } from "../last-choice.ts";
 import BoardColumns from "./BoardColumns.vue";
 import { byName } from "./epics.ts";
 import EpicsDialog from "./EpicsDialog.vue";
 import { createBoardModel } from "./model.ts";
 import NewCardDialog from "./NewCardDialog.vue";
-import OpenedCard from "./OpenedCard.vue";
 import { boardRequests } from "./requests.ts";
-import { focusWork } from "./open-dialog.ts";
-import { changeAnchor } from "./text.ts";
 
-const { team, project: chosenProject, mark, ask, isShown, isConnected, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly isConnected: boolean; readonly wanted: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly isLast: () => boolean } | null }>();
-const emit = defineEmits<{ openCard: [label: CardLabel] }>();
+const { team, project: chosenProject, mark, ask, isShown } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean }>();
+const emit = defineEmits<{ openCard: [card: { readonly project: number; readonly number: number }] }>();
 
 const requests = boardRequests(ask);
 const model = createBoardModel(requests, () => crypto.randomUUID(), shallowRef);
@@ -28,7 +23,6 @@ const columns = useTemplateRef("columns");
 const isListingEpics = ref(false);
 const listProblem = computed(() => model.listProblem.value);
 const moveProblem = computed(() => model.moveProblem.value);
-const prefixes = computed(() => projects.value.map(({ cardPrefix }) => cardPrefix));
 const isCreating = ref(false);
 const known = computed<TeamView | null>((previous) => (team.kind === "ready" ? team : (previous ?? null)));
 const projects = computed(() => known.value?.projects ?? []);
@@ -39,21 +33,9 @@ const limited = computed((before?: ReadonlyMap<number, string>) => keepSame(befo
 const prefix = computed(() => projects.value.find(({ id }) => id === project.value)?.cardPrefix ?? "");
 const botName = (id: number) => known.value?.bots.find((bot) => bot.id === id)?.name ?? "a removed bot";
 
-async function openWanted(card: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly isLast: () => boolean }): Promise<void> {
-  await model.follow(card.project, card.number, card.isLast);
-  await nextTick();
-  if (!card.isLast()) return;
-  if (card.isToAnswer) focusWork(model.opened.value?.work?.kind === "waitsForCards");
-  if (!card.comment) return;
-  document.getElementById(changeAnchor("change", card.comment))?.scrollIntoView({ block: "center" });
-}
-
-// A hidden board waits. Coming back to a project opens the card that was left open there, and an open dialog blocks the page also when nobody sees it.
+// A hidden board waits.
 watch(() => [chosenProject, isShown, mark] as const, () => {
-  if (isShown && chosenProject !== null) void model.show(chosenProject, lastChoice.hold());
-}, { immediate: true });
-watch(() => wanted, (card) => {
-  if (card) void openWanted(card);
+  if (isShown && chosenProject !== null) void model.show(chosenProject);
 }, { immediate: true });
 </script>
 
@@ -72,12 +54,11 @@ watch(() => wanted, (card) => {
     <template v-if="list">
       <p v-if="!list.lines.length" class="empty">This project has no cards.</p>
       <p v-if="moveProblem" class="problem" role="alert">{{ moveProblem }}</p>
-      <BoardColumns ref="columns" :key="project ?? 0" :model="model" :list="list" :epics="epics" :prefix="prefix" :bots="bots" :bot-name="botName" :limited="limited" />
+      <BoardColumns ref="columns" :key="project ?? 0" :model="model" :list="list" :epics="epics" :prefix="prefix" :bots="bots" :bot-name="botName" :limited="limited" @open="(number) => project !== null && emit('openCard', { project, number })" />
     </template>
     <div v-else-if="project !== null && !listProblem" class="shapes" aria-hidden="true">
       <div v-for="column in 4" :key="column"><span></span><span></span></div>
     </div>
-    <OpenedCard v-if="known" :queue="known.queue" :is-connected="isConnected" :ask="ask" :model="model" :prefix="prefix" :prefixes="prefixes" :bots="bots" :epics="epics" :bot-name="botName" @open-card="(label) => emit('openCard', label)" />
     <EpicsDialog v-if="isListingEpics && project !== null" :key="project" :project="project" :requests="requests" :epics="epics" :refresh="model.refresh" @show="columns?.showEpic($event)" @close="isListingEpics = false" />
     <NewCardDialog v-if="isCreating" :model="model" :bots="bots" :epics="epics" @close="isCreating = false" />
   </section>

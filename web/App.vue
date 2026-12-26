@@ -6,6 +6,7 @@ import type { SearchResult } from "../contract/search.ts";
 import type { ApplicationState } from "../contract/state.ts";
 import type { TeamView } from "../contract/team.ts";
 import { closeOpenCard, focusWork, isOpenCard } from "./board/open-dialog.ts";
+import type { WantedCard } from "./board/wanted-card.ts";
 import { attentionText, receivedTimes, rowsOf, type AgentRow, type ReceivedTimes } from "./agents/rows.ts";
 import { saveSeenTurns, storedTurns, type SeenTurns } from "./agents/seen.ts";
 import { provideLooks } from "./bots/looks.ts";
@@ -61,6 +62,7 @@ import TeamQuestion from "./team/TeamQuestion.vue";
 import { opened as withOpened, panelOf, replaced, type Layout, type OpenTerminal } from "./terminals/open.ts";
 
 const TerminalGrid = defineAsyncComponent(() => import("./terminals/TerminalGrid.vue"));
+const CardWindow = defineAsyncComponent(() => import("./board/CardWindow.vue"));
 const BoardSection = defineAsyncComponent(() => import("./board/BoardSection.vue"));
 const NotesSection = defineAsyncComponent(() => import("./notes/NotesSection.vue"));
 const UsageSection = defineAsyncComponent(() => import("./usage/UsageSection.vue"));
@@ -88,7 +90,7 @@ const usedPages = shallowRef<ReadonlySet<PageKind>>(new Set());
 const forms = shallowRef<readonly { readonly form: FormKind; readonly project: number | null }[]>([]);
 const createdBots = shallowRef<readonly CreatedBot[]>([]);
 const createdTexts = computed(() => [...new Set(createdBots.value.flatMap(({ text }) => text ?? []))]);
-const wantedCard = shallowRef<{ readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly isLast: () => boolean } | null>(null);
+const wantedCard = shallowRef<WantedCard | null>(null);
 const wantedRestore = shallowRef<{ readonly id: number } | null>(null);
 const isSearching = ref(false);
 const shownCategories = shallowRef<{ readonly project: number; readonly isFromBot: boolean } | null>(null);
@@ -656,7 +658,7 @@ onUnmounted(() => {
       <div v-if="state" v-show="middle.kind !== 'conversation'" class="page">
         <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" />
         <OthersSection v-if="usedPages.has('others')" v-show="isShown('others')" :state="state" :team="known" :rows="otherRows" :are-agents-live="areAgentsLive" :now="now" :wanted-restore="wantedRestore" :ask="ask" @open="openTerminal" />
-        <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedCard" :is-connected="isConnected" :ask="ask" @open-card="openCard" />
+        <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :ask="ask" @open-card="openCard" />
         <NotesSection v-if="usedPages.has('notes') && state.team" v-show="isShown('notes')" class="narrowPage" :team="state.team" :project="project" :mark="state.notes" :is-shown="isShown('notes')" :now="now" :ask="ask" />
         <UsageSection v-if="usedPages.has('usage') && state.team" v-show="isShown('usage')" class="narrowPage" :project="project" :mark="state.usage" :is-shown="isShown('usage')" :ask="ask" />
         <div v-for="one in forms" v-show="isFormShown(one)" :key="`${one.form} ${one.project}`" class="narrowPage form">
@@ -679,6 +681,7 @@ onUnmounted(() => {
     <FilePane v-if="shownSide === 'file' && openedFile" :key="openedFile.id" :opened="openedFile" @again="files.readAgain" @close="closeFile" />
     <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />
   </div>
+  <CardWindow v-if="known && wantedCard" :team="known" :mark="state?.board ?? null" :wanted="wantedCard" :is-connected="isConnected" :ask="ask" @open-card="openCard" />
   <SpokenItems :inbox="state?.inbox ?? null" :team="readyTeam" />
   <PictureDialog v-if="openedPicture" :key="openedPicture.id" :opened="openedPicture" @close="closePicture" @turn="files.turn" />
   <CategoriesDialog v-if="openedCategories" :key="openedCategories.view.project" :view="openedCategories.view" :project="projectNamed(openedCategories.view.project)?.name ?? ''" :bots="bots.filter((bot) => bot.project === openedCategories?.view.project)" :is-from-bot="openedCategories.isFromBot" :is-connected="isConnected" :ask="ask" @close="shownCategories = null" />
