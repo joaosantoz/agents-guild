@@ -244,3 +244,44 @@ test("the focus goes to the card after a drop, but not when the user already put
   await page.waitForTimeout(500);
   await expect(search).toBeFocused();
 });
+
+const names = ["Backlog", "To do", "Doing", "Done"];
+const headings = (page: Page) => Promise.all(names.map(async (name) => (await boxOf(column(page, name).getByRole("heading"))).y));
+const manyCards = (count: number) => Array.from({ length: count }, (_, index) => `Card ${index + 1} of the board`);
+
+test("in a long board the names stay at the top, and a card dragged far down shows its column and lands there", async ({ page, team }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openBoard(page, team, manyCards(80));
+  const atRest = await headings(page);
+  expect(new Set(atRest).size).toBe(1);
+  expect(atRest[0]).toBeGreaterThan(60);
+  for (const top of [1000, 100_000, 4000]) {
+    await page.locator(".page").evaluate((element, to) => element.scrollTo(0, to), top);
+    await expect.poll(() => headings(page), `at ${top}`).toEqual([60, 60, 60, 60]);
+  }
+
+  // The card that gets the focus with the arrows is below the names, on the way up too.
+  const first = await page.locator(".card").evaluateAll((cards) => cards.map((one) => ({ card: (one as HTMLElement).dataset["card"], top: one.getBoundingClientRect().top })).find(({ top }) => top > 300)?.card);
+  await page.locator(`[data-card="${first}"]`).focus();
+  for (let step = 1; step <= 12; step++) {
+    await page.keyboard.press("ArrowUp");
+    expect(await page.evaluate(() => document.activeElement?.getBoundingClientRect().top), `after ${step} steps`).toBeGreaterThanOrEqual(94);
+  }
+
+  const one = page.locator(".card:focus");
+  const title = (await one.locator(".name").textContent()) ?? "";
+  await dragTo(page, page.locator(`[data-card="${await one.getAttribute("data-card")}"]`), { x: (await insideOf(page, "Doing")).x, y: 500 });
+  await expect(column(page, "Doing")).toHaveCSS("outline-style", "solid");
+  await expect(column(page, "To do")).toHaveCSS("outline-style", "none");
+  expect(await headings(page)).toEqual([60, 60, 60, 60]);
+  await page.mouse.up();
+  await expect.poll(() => titles(page, "Doing")).toEqual([title]);
+  await expect(column(page, "Doing")).toHaveCSS("outline-style", "none");
+});
+
+test("in a narrow window the columns scroll to the side, and their names go with the page", async ({ page, team }) => {
+  await page.setViewportSize({ width: 420, height: 800 });
+  await openBoard(page, team, manyCards(12));
+  await expect(column(page, "Backlog").getByRole("heading")).toHaveCSS("position", "static");
+  await expect(page.locator(".board .columns")).toHaveCSS("overflow-x", "auto");
+});
