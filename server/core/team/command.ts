@@ -11,6 +11,7 @@ import { createResultCommand, type ResultAction, type ResultAnswer } from "./res
 import type { createResults } from "./run-results.ts";
 import { createStartBotCommand, noteOfState, type StartBotAction, type StartBotAnswer } from "./start-bot-command.ts";
 import { createStopCommand, type StopAction, type StopAnswer } from "./stop-command.ts";
+import { createTeamChangeCommand, type TeamAction, type TeamAnswer } from "./team-command.ts";
 import { createStartCommand, type StartAction, type StartAnswer } from "./start-command.ts";
 import { createNoteCommand, type NoteAction, type NoteAnswer } from "./notes.ts";
 import { createRoomCommand, type RoomAction, type RoomAnswer } from "./room-command.ts";
@@ -26,7 +27,7 @@ type MessageAction =
   | { readonly kind: "list" }
   | { readonly kind: "cancel"; readonly message: number };
 
-export type Action = MessageAction | BoardAction | ResultAction | StartAction | StartBotAction | StopAction | NoteAction | RoomAction | UsageAction;
+export type Action = MessageAction | BoardAction | ResultAction | StartAction | StartBotAction | StopAction | TeamAction | NoteAction | RoomAction | UsageAction;
 
 export type Answer =
   | { readonly kind: "bots"; readonly bots: readonly { readonly name: string; readonly agent: string; readonly description: string; readonly isOn: boolean; readonly note?: string }[] }
@@ -38,12 +39,13 @@ export type Answer =
   | StartAnswer
   | StartBotAnswer
   | StopAnswer
+  | TeamAnswer
   | NoteAnswer
   | RoomAnswer
   | UsageCommandAnswer;
 
 export type CommandParts = {
-  readonly store: Pick<Store, "botsBeside" | "saveMessage" | "messagesOf" | "cancelMessage">;
+  readonly store: Pick<Store, "botsBeside" | "rolesFor" | "saveMessage" | "messagesOf" | "cancelMessage">;
   readonly board: BoardStore;
   readonly notes: NoteStore;
   readonly results: Pick<ReturnType<typeof createResults>, "give">;
@@ -54,8 +56,8 @@ export type CommandParts = {
   // The command as a bot runs it, with its path in quotes.
   readonly team: string;
   readonly now: () => number;
-  // Without them, no bot starts another, and without the first one none stops another.
-  readonly live?: Pick<LiveTeam, "startAsBot" | "stopAsBot" | "bots">;
+  // Without them, no bot starts or describes another, and without the first one none stops another.
+  readonly live?: Pick<LiveTeam, "startAsBot" | "stopAsBot" | "describeAsBot" | "bots">;
   readonly wait?: (milliseconds: number) => Promise<void>;
   readonly queue?: Pick<TeamQueue, "whyWaits"> & { readonly changed: () => void };
 };
@@ -73,6 +75,7 @@ export function createTeamCommand({ store, board, notes, rooms, results, starts,
   const onStart = createStartCommand(board, starts, team);
   const onStartBot = live && wait ? createStartBotCommand({ store, live, wait }) : null;
   const onStop = live ? createStopCommand({ store, live }) : null;
+  const onTeam = createTeamChangeCommand({ store, live, team });
   const onNotes = createNoteCommand(notes, now, team);
   const inRooms = createRoomCommand(rooms, now, team);
 
@@ -129,6 +132,7 @@ export function createTeamCommand({ store, board, notes, rooms, results, starts,
     if (action.kind === "startCard") return startCard(session, action);
     if (action.kind === "startBot") return onStartBot ? ((await onStartBot(session, action)) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was started.");
     if (action.kind === "stopBot") return onStop ? ((await onStop(session, action)) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was stopped.");
+    if (action.kind === "showTeam" || action.kind === "describeBot") return onTeam(session, action) ?? notABot;
     if (action.kind === "listRooms" || action.kind === "writeInRoom") return inRooms(session, action) ?? notABot;
     if (action.kind === "readUsage") return (await usage(session, action)) ?? notABot;
     return action.kind === "message" ? send(session, action.to, action.text) : (onBoard(session, action) ?? notABot);

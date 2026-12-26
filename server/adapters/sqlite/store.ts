@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { areNested } from "../../core/ports/folders.ts";
 import { isValidName, normalName } from "../../core/ports/names.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
-import { type Bot, longestDescription, type NewBot, type NewProject, type Store } from "../../core/ports/store.ts";
+import { type Bot, type NewBot, type NewProject, type Store } from "../../core/ports/store.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { leaveCards } from "./board.ts";
 import { createCategories } from "./categories.ts";
@@ -12,8 +12,7 @@ import { createMessages } from "./messages.ts";
 import { inTransaction } from "./rows.ts";
 import { endRuns } from "./runs.ts";
 import { startAndStopBots } from "./sessions.ts";
-
-const isTooLong = (description: string): boolean => [...description].length > longestDescription;
+import { createTeamChanges, isTooLong, organizeTheTeam } from "./team-changes.ts";
 
 function realFolder(folder: string): string | null {
   const isFolder = isAbsolute(folder) && statSync(folder, { throwIfNoEntry: false })?.isDirectory();
@@ -29,6 +28,7 @@ const botOf = (row: Readonly<Record<string, unknown>>): Bot => ({
   agent: String(row["agent"]),
   folder: String(row["folder"]),
   description: String(row["description"]),
+  descriptionVersion: Number(row["description_version"]),
   look: { version: Number(row["look_version"]), class: nameIn(row["class"]), color: nameIn(row["color"]) },
   isOn: row["is_on"] === 1,
   createdAtMilliseconds: Number(row["created_ms"]),
@@ -86,12 +86,6 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
         return "renamed";
       }),
 
-    describeBot: (id, description) => {
-      if (isTooLong(description)) return "descriptionTooLong";
-      const { changes } = database.prepare("update bot set description = ? where id = ? and removed_ms is null").run(description, id);
-      return changes ? "described" : "notFound";
-    },
-
     chooseLook: (id, version, { class: chosenClass, color }) =>
       inTransaction(database, () => {
         if (!exists("select 1 from bot where id = ? and removed_ms is null", id)) return { kind: "notFound" };
@@ -115,7 +109,7 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
         if (!exists("select 1 from bot where id = ? and removed_ms is null", id)) return "notFound";
         if (exists("select 1 from delivery where bot = ? and state = 'sending'", id)) return "sending";
         takeStartsBack(id, nowMilliseconds);
-        database.prepare("delete from permission where bot = ? and name = ?").run(id, startAndStopBots);
+        database.prepare("delete from permission where bot = ? and name in (?, ?)").run(id, startAndStopBots, organizeTheTeam);
         deliveries.changeAll("delivery.bot = ? and delivery.ended_ms is null", id, rules.botRemoved, nowMilliseconds);
         database.prepare("update session set ended_ms = ? where bot = ? and ended_ms is null").run(nowMilliseconds, id);
         endRuns(database, "bot", id, rules.runs.endWithBot, nowMilliseconds);
@@ -128,6 +122,7 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
       }),
 
     ...createCategories(database),
+    ...createTeamChanges(database),
     ...createMessages(database, deliveries, rules),
     ...copies,
   };

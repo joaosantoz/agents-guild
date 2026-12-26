@@ -92,6 +92,7 @@ export function teamOf(page: Page, folder: string, url: string) {
       return id;
     },
     offBot,
+    describe: (bot: number, description: string) => post(`team/bots/${bot}/describe`, { description }),
     category: async (project: number, version: number, name: string): Promise<number> => (await post(`team/projects/${project}/categories`, { version, name })).id,
     removeCategory: (category: number, version: number) => post(`team/categories/${category}/remove`, { version }),
     chooseCategory: (bot: number, version: number, category: number | null) => post(`team/bots/${bot}/category`, { version, category }),

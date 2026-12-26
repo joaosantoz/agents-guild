@@ -782,6 +782,24 @@ While [the model of the bot changes](#model-of-a-bot), a stop can't close the te
 
 There is no limit on how many bots a bot can stop, because a stop may be an emergency. A program can't lie about its bot in the command, but without a sandbox it can still [act as another by other paths](#how-a-bot-writes-to-another), so the permission doesn't hold a bot that looks for them.
 
+### A bot that organizes the team
+
+The description of a bot is what the others read about it, in `guild bots` and in the rooms. A bot with the permission `organize the team` can change the one of any bot of its project, also its own:
+
+| Command | Who can run it |
+| --- | --- |
+| `guild team show`, with the description of each bot and its version | any bot of the project |
+| `guild team describe BOT --version VERSION "TEXT"` | a bot with the permission |
+
+Only a request with the token and the origin of the page gives the permission, `POST /api/board/bots/:id/organizer`, and the page has no button for it yet. No command gives it, and no other permission includes it. It stays through a restart and an update, leaves with the bot, and a restored copy opens without it.
+
+One transaction reads that the session of the author is open, its permission, the bot in the same project and the version, and saves the change. An old version is refused, so of two changes at once only one is saved. The text of a bot becomes one line, without the characters that can't be seen, and has the same limit of 300 characters as the one of the page. It can't be empty.
+
+- **`team_change` keeps what bots changed,** with the author, the time and the text of before. That text is only for the page: no bot and no log receives it.
+- **The state of a bot brings `descriptionChange`, the newest change that is still open.** `POST /api/team/changes/ID/undo`, only of the page, brings the text of before back and closes the change. Then the one before it shows. The request has the version that the page showed. The transaction that writes the text also reads the version and that this is the newest open change, so two clicks undo once.
+- **A new text of the user closes all the open changes of that bot,** so an undo never takes back what the user wrote later.
+- **`POST /api/team/bots/ID/describe` takes the version that the page showed.** If a bot changed the description while the user was writing, the answer is `description_changed` and nothing is saved. The page doesn't send the version yet, and without it the text of the user replaces the one of the bot.
+
 ### A bot that turns another on
 
 `guild start BOT` needs the same permission. Why the bot is off decides if another one can turn it on:
@@ -1275,7 +1293,7 @@ Every change says the `version` of the card that it read, except a comment and a
 | Take back an approval | the user. A bot with `manage the board` takes back only the ones that bots gave |
 | Create, rename or remove an epic, put a card in one or take it out | the user, and a bot with `manage the board` |
 | Start a card | the user, and a bot with `start cards`, within [its limits](#a-bot-that-starts-cards) |
-| Fix a card in its place, remove one, or give `manage the board`, `start cards` or `start and stop bots` | only the user |
+| Fix a card in its place, remove one, or give `manage the board`, `start cards`, `start and stop bots` or `organize the team` | only the user |
 | Save or remove [the Check of a card](#the-check-of-a-card), or move a card that has one to Done | only the user |
 | Change [the cards that a card waits for](#cards-that-wait-for-others), or confirm the Done of a bot | only the user |
 
@@ -1876,6 +1894,7 @@ erDiagram
   BOT |o--o{ CARD_CHANGE : makes
   BOT ||--o{ PERMISSION : has
   BOT ||--o{ BOT_ORDER : "is stopped by another in"
+  BOT ||--o{ TEAM_CHANGE : "is changed by another in"
   BOT ||--o{ USER_CALL : "calls the user in"
   DELIVERY |o--o{ USER_CALL : "asks in its answer"
   CARD_CHANGE |o--o| USER_CALL : "asks in a comment"
@@ -1919,6 +1938,7 @@ erDiagram
     text agent
     text folder
     text description "how the other bots see it"
+    int description_version "changes with the description"
     int removed_ms
     int went_on_ms "failures after it count"
     int off_by FK "the stop of another bot, or null"
@@ -2256,7 +2276,7 @@ erDiagram
   }
   PERMISSION {
     int bot PK
-    text name PK "manage the board, start cards, or start and stop bots"
+    text name PK "manage the board, start cards, start and stop bots, or organize the team"
   }
   BOT_ORDER {
     int id PK
@@ -2265,6 +2285,17 @@ erDiagram
     text kind "stop. start isn't used yet"
     text reason "of a stop"
     int created_ms
+  }
+  TEAM_CHANGE {
+    int id PK
+    int author FK "the bot that made it"
+    text kind "description"
+    int bot FK "the one that was changed"
+    text before "what the undo brings back"
+    text after
+    int created_ms
+    int closed_ms
+    text closed_by "undo or user, null while it can be undone"
   }
   USAGE_FILE {
     int id PK
