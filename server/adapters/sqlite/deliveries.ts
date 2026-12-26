@@ -17,6 +17,7 @@ import { createRoomTurnsStore } from "./room-turns.ts";
 import { shownRoom, shownRoomName } from "./threads.ts";
 import { createMessageImages, ImageNotCopied, type MessageImages, shownImages } from "./message-images.ts";
 import { createQuotes, type Quotes, shownQuotes } from "./quotes.ts";
+import { joinReminder, reminderColumns, sentReminderOf } from "./own-reminders.ts";
 import { inTransaction } from "./rows.ts";
 import { createUsageLimits, limitColumns, savedLimitOf, valuesOfLimit } from "./usage-limits.ts";
 import { createUserCalls, type UserCalls } from "./user-calls.ts";
@@ -82,6 +83,7 @@ function sentOf(row: Row): Sent {
     message: Number(row["message"]),
     room: row["room"] === null ? null : { id: Number(row["room"]), name: String(row["room_name"]) },
     parts: [row["command_text"], row["instructions_text"], row["notes_text"], row["cards_text"], row["quote_text"], row["images_text"]].map(textOrNull).join("") || null,
+    ...sentReminderOf(row),
     ...stateOf(row),
   };
 }
@@ -488,7 +490,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
       sentWith: (bot, marks) =>
         all(
-          `select mark.text as mark, mark.kind, mark.command_text, mark.instructions_text, mark.notes_text, mark.cards_text, mark.quote_text, mark.images_text, delivery.id as delivery, delivery.state, delivery.reason, delivery.limit_of, delivery.ended_ms, message.id as message, message.text, message.author, message.author_bot, bot.name, ${shownRoom} as room, ${shownRoomName} as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))`,
+          `select mark.text as mark, mark.kind, mark.command_text, mark.instructions_text, mark.notes_text, mark.cards_text, mark.quote_text, mark.images_text, delivery.id as delivery, delivery.state, delivery.reason, delivery.limit_of, delivery.ended_ms, message.id as message, message.text, message.author, message.author_bot, bot.name, ${reminderColumns}, ${shownRoom} as room, ${shownRoomName} as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room ${joinReminder} where delivery.bot = ? and mark.text in (select value from json_each(?))`,
           bot, JSON.stringify(marks),
         ).map(sentOf),
 
@@ -576,9 +578,9 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
       listed: (bot, most) =>
         all(
-          `select delivery.*, message.author, message.author_bot, substr(message.text, 1, ${longestListed}) as text, message.created_ms, author.name as author_name, ${shownRoomName} as room_name, card.number as card_number, (select 1 from message_image where message_image.message = message.id limit 1) as images
+          `select delivery.*, message.author, message.author_bot, substr(message.text, 1, ${longestListed}) as text, message.created_ms, ${reminderColumns}, author.name as author_name, ${shownRoomName} as room_name, card.number as card_number, (select 1 from message_image where message_image.message = message.id limit 1) as images
             from delivery join message on message.id = delivery.message left join bot as author on author.id = message.author_bot left join room on room.id = delivery.room
-              left join card_run on card_run.id = message.run and card_run.ended_ms is null left join card on card.id = card_run.card
+              left join card_run on card_run.id = message.run and card_run.ended_ms is null left join card on card.id = card_run.card ${joinReminder}
             where delivery.bot = ? and delivery.ended_ms is null order by delivery.state = 'waiting', message.author <> 'user', delivery.id limit ?`,
           bot, most,
         ).map((row) => ({
@@ -590,6 +592,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           ...(row["images"] !== null && { images: shownImages(database, [Number(row["message"])]).get(Number(row["message"])) ?? [] }),
           createdAtMilliseconds: Number(row["created_ms"]),
           cardOfOpenRun: numberOrNull(row["card_number"]),
+          ...sentReminderOf(row),
         })),
 
       waitingOf: (message) =>
