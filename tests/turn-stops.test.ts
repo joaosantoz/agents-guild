@@ -430,3 +430,51 @@ test("false hc: the page sees the turn, stops it once, and an old click doesn't 
   await new Promise((resolve) => setTimeout(resolve, pressAgainAfter));
   assert.deepEqual([await (await post("bots/1/stop-turn", { turn })).json(), keys()], [{ kind: "anotherTurn" }, 1]);
 });
+
+test("a second click right after a stop without an answer presses no other key", async (context) => {
+  const { world, turn, stop, hc, keys } = await working(context);
+  hc.answers = false;
+  const shown = turn();
+  await stop(1, shown);
+  world.clock.now += pressAgainAfter - 1;
+  assert.equal(await stop(1, shown), "unconfirmed");
+  assert.deepEqual(keys, ["t1"]);
+});
+
+test("the next turn that begins during the reading, in hc and in the list, gets no key", async (context) => {
+  const { world, turn, stop, keys, hc, follow } = await working(context);
+  let isNext = false;
+  hc.onRead = () => {
+    if (isNext) return;
+    isNext = true;
+    world.clock.now += 5;
+    world.status(1, "working");
+    world.terminals.change("t1", { turn: 2 });
+    follow();
+  };
+  const stopped = stop(1, turn());
+  await world.advance(100);
+  assert.deepEqual([await stopped, keys], ["anotherTurn", []]);
+});
+
+// Its card waits for a work in the background, so no message is open.
+const finished = async (context: TestContext) => {
+  const world = await started(context, 1, { reminds: true });
+  world.works.startedAtMilliseconds = world.clock.now;
+  world.works.running.set(1, ["tests"]);
+  await world.ends(complete);
+  return world;
+};
+
+test("a stop of another bot, outside a message, isn't of the card of this one", async (context) => {
+  const world = await finished(context);
+  world.team().turnStops.save({ bot: 2, session: 2, askedAtMilliseconds: 9 });
+  assert.deepEqual(world.rows("select run from turn_stop"), [[null]]);
+});
+
+test("a stop after the card ended, outside a message, is of no card", async (context) => {
+  const world = await finished(context);
+  world.write("update card_run set state = 'interrupted', ended_ms = 9, reason = 'stopped by the user', ended_by = 'user', after_change = (select max(id) from card_change), step = 0");
+  world.team().turnStops.save({ bot: 1, session: 1, askedAtMilliseconds: 9 });
+  assert.deepEqual(world.rows("select run from turn_stop"), [[null]]);
+});
