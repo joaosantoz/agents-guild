@@ -1325,10 +1325,11 @@ Every change says the `version` of the card that it read, except a comment and a
 | Create a card, or comment on one | the user and any bot of the project |
 | Edit, move or assign a card | the user, a bot with `manage the board`, and the bot that created the card or has it |
 | Approve | the user, and a bot with `manage the board` if the idea isn't its own and the user hasn't approved the card yet |
+| Record [an approval that the user gave in a message](#an-approval-that-a-bot-records) | a bot with `record approvals` |
 | Take back an approval | the user. A bot with `manage the board` takes back only the ones that bots gave |
 | Create, rename or remove an epic, put a card in one or take it out | the user, and a bot with `manage the board` |
 | Start a card | the user, and a bot with `start cards`, within [its limits](#a-bot-that-starts-cards) |
-| Fix a card in its place, remove one, or give `manage the board`, `start cards`, `start and stop bots` or `organize the team` | only the user |
+| Fix a card in its place, remove one, or give `manage the board`, `start cards`, `start and stop bots`, `organize the team` or `record approvals` | only the user |
 | Save or remove [the Check of a card](#the-check-of-a-card), or move a card that has one to Done | only the user |
 | Change [the cards that a card waits for](#cards-that-wait-for-others), or confirm the Done of a bot | only the user |
 
@@ -1346,6 +1347,35 @@ The order of a column is a whole number for each card. A move writes again only 
 In a server with a team, the page reads and changes the board through routes under `/api/board`. The server takes every request to them as the user's, so it asks for the token and the origin of the page. The command of the bots has neither. Any program that has the token can call these routes, even to give `manage the board`. A card or a comment sent twice with the same identifier is written once. The server keeps the last 1,000 identifiers, and a restart of the server forgets them.
 
 The state of the page carries a mark of the board, made of a number that grows with every change of a card or an epic, and the list of permissions. When the mark changes, the page reads again what it shows. The server reads the database for the mark only while a page is open, and reads it once for many writes close together.
+
+### An approval that a bot records
+
+The user often approves a card in a chat. A bot with the permission `record approvals` writes that on the card with the number of the message, and the app takes the words, the date and the question from the database. No option of the command accepts words.
+
+| Command | What it does |
+| --- | --- |
+| `guild message from-user [--room ROOM]` | shows the last 10 messages of the user to this bot, or in a room of it and its threads, with their numbers. Any bot can run it |
+| `guild board record-approval CARD --version V --message MESSAGE` | records the approval |
+
+The message has to be of the user, written in the page, and either arrived in the conversation of this bot or be in a room where the bot was when the user wrote it. A text typed in a terminal has no number, so nobody can record it. Messages of an [imported team](#how-a-team-enters-from-a-file) are refused, because they have no identifier of the page. A message that failed and was sent again keeps the date of the first time.
+
+The question is the message that the user quoted. Without a quote, it is the last answer of the bot before the message, with the ones that it gave after work in the background, or, in a room, the last message of any bot there. In a thread where no bot wrote yet, it is the message that began the thread, if a bot wrote it. If the bot was still answering an earlier message when the user wrote, there is no question, because the user could be reading a text that wasn't saved yet.
+
+A recorded approval counts at once if both of these are true. If one of them isn't, it waits, the card stays without this approval, and the command says what is missing:
+
+- The user wrote after the last change of the title, the details, "done when" or the approval. Taking an approval back is such a change, so an old yes never brings it back.
+- The message has the key of the card. If the message has no key at all, a question that has this key and no other is enough.
+
+The user ends the wait with `confirmApproval` in the page. Any newer decision about the approval ends it too. It makes no line in the Inbox and no notice. One message approves a second card only if it has the keys of all the cards that it approves.
+
+- **The approval counts as the one of the user.** No bot replaces it or takes it back. The author in the history is the bot that recorded it, and that bot can't start the card.
+- **`user_approval` keeps the numbers of the message and of the question.** The text of a saved message never changes, so it isn't copied.
+- **`GET /api/board/PROJECT/cards/NUMBER` brings it** in `approval.recorded`, or in `waitingApproval` with the reasons in `waitsBecause`. The room, the thread or the bot in it say where the message is.
+- **Only the page gives the permission,** with `POST /api/board/bots/:id/recorder`. The page doesn't have the button, or the one of `confirmApproval`, yet. The permission isn't part of any other one. It leaves with the bot, and a restored copy opens without it.
+
+The app checks who wrote the words and where. It doesn't check what they mean, so a "no" recorded as a yes is on the card with its question until the user takes it back. A program that writes in `team.db` by itself can also make up a record.
+
+The app doesn't see everything that the user read before a short answer. A turn typed in the terminal isn't saved, a turn that began after work in the background may not be saved yet, and in a room another bot may have written just before the user did. The question on the card shows which one was used.
 
 ### Epics
 
@@ -1404,6 +1434,7 @@ These cards are refused, each with its reason:
 
 - one without an approval, changed after it, or approved only by the bot that wants to start it
 - one whose approval the user took back, until the user approves it again. A bot that manages the board can still approve it, but that doesn't open it to a start by a bot
+- one whose approval the same bot [recorded](#an-approval-that-a-bot-records), also after the user confirmed it
 - one that is fixed, in Done, already started, or with a run that needs the user
 - one with a Check that the user hasn't confirmed, or with another Check than the one in the command
 - one whose last run the user cancelled, stopped or gave up, until the user starts it
@@ -1727,7 +1758,7 @@ The question is saved in the transaction that ends the turn or saves the comment
 | --- | --- |
 | the chat of a bot | a later message of the user to that bot |
 | a room, in an answer or in a message that [the bot wrote by itself](#how-a-bot-writes-in-a-room-by-itself) | a later message of the user in that room, whichever bot it calls |
-| a card | a later comment or approval of the user. An edit or a move doesn't answer it |
+| a card | a later comment or approval of the user. An edit, a move or an approval that a bot recorded doesn't answer it |
 
 A bot can ask in a message that it writes by itself and repeat the question in its answer. If the first one is still open, the same paragraph in the same turn makes no second question. Another paragraph does, and so does the same one in another turn.
 
@@ -1942,6 +1973,8 @@ erDiagram
   CARD_RESULT ||--o{ CHECK_RUN : "is proved in"
   CARD ||--o{ CARD_CHANGE : "keeps every"
   CARD |o--o| CARD_CHANGE : "is approved by"
+  CARD_CHANGE |o--o| USER_APPROVAL : "records"
+  MESSAGE ||--o{ USER_APPROVAL : "has the words of"
   BOT |o--o{ CARD_CHANGE : makes
   BOT ||--o{ PERMISSION : has
   BOT ||--o{ BOT_ORDER : "is stopped by another in"
@@ -2350,6 +2383,16 @@ erDiagram
     int position PK "1 to 5"
     text image FK
   }
+  USER_APPROVAL {
+    int change PK, FK "the CARD_CHANGE of the bot that recorded it"
+    int card FK
+    int message FK "the one that the bot named"
+    int written_as FK "the same message, the first time"
+    int question FK "a MESSAGE, or empty"
+    int is_older "the card changed after the message"
+    int lacks_key "no key says that it is about this card"
+    int confirmed_by FK "the CARD_CHANGE of the user, or empty"
+  }
   TEAM_CHANGE {
     int id PK
     int project FK "the same for both bots"
@@ -2739,7 +2782,7 @@ The server keeps the images that the user sends to a bot or a room. A message ca
 | --- | --- |
 | `POST /api/team/images/ID` | saves the image. The body is its bytes, as `application/octet-stream`, and the answer has its type, width, height and size |
 | `GET /api/team/images/ID` | gives the bytes, with the type, the size headers and the policy of [the files that open](#files-that-a-message-names) |
-| `POST /api/team/images/ID/delete` | deletes the file and keeps the line in the database |
+| `POST /api/team/images/ID/delete` | deletes the file and keeps the line in the database. With `{"onlyUnsent": true}`, for an image that leaves a draft, an image that a message has stays, and the answer is `image_in_message` |
 | `GET /api/team/bots/BOT/images` | says how many images the messages of the bot have, their bytes, and how many would be deleted with the bot |
 | `GET /api/rooms/ROOM/images` | the same for a room with its threads |
 

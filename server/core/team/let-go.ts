@@ -1,6 +1,6 @@
 import { type LetGo, type LetGoView, runReasons } from "../ports/runs.ts";
 import { problemToLetGo } from "./bot-starts.ts";
-import { valuesOf, written } from "./board.ts";
+import { valuesOf, written } from "./card-writes.ts";
 import { stateOfWaited } from "./card-waits.ts";
 
 export function letGo({ card: { card, column, presenceOf }, bot, goesOn, waitsFor, start }: LetGoView): LetGo {

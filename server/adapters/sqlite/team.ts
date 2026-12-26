@@ -176,7 +176,7 @@ function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: numb
     database.prepare("update delivery set state = 'cancelled', reason = 'restored from a copy, may have been sent', ended_ms = ? where state = 'waiting' or (ended_ms is null and message in (select id from message where run is not null))").run(nowMilliseconds);
     database.exec("update delivery set state = 'unconfirmed', reason = 'restored from a copy' where state = 'sending'");
     database.prepare("update session set ended_ms = ? where ended_ms is null").run(nowMilliseconds);
-    database.exec("delete from permission where name in ('start cards', 'start and stop bots', 'organize the team')");
+    database.exec("delete from permission where name in ('start cards', 'start and stop bots', 'organize the team', 'record approvals')");
     database.prepare("update card_run set starter_told_ms = ? where started_by <> bot and starter_told_ms is null").run(nowMilliseconds);
     cancelModelChanges(database, nowMilliseconds);
     forgetSaid(database);

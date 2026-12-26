@@ -20,6 +20,7 @@ export type BoardAction =
   | (Changing & { readonly kind: "assignCard"; readonly bot: string | null })
   | (Changing & { readonly kind: "approveCard"; readonly reason: string })
   | (Changing & { readonly kind: "unapproveCard"; readonly reason: string })
+  | (Changing & { readonly kind: "recordApproval"; readonly message: number })
   | { readonly kind: "commentCard"; readonly card: string; readonly text: string }
   | { readonly kind: "listEpics" }
   | { readonly kind: "createEpic"; readonly name: string }
@@ -51,6 +52,8 @@ export type CommandCardChange = {
   readonly startedBy?: string;
 };
 
+export type CommandRecordedApproval = { readonly recordedBy: string; readonly message: number; readonly writtenAtMilliseconds: number; readonly words: string; readonly question: { readonly author: string; readonly text: string } | null };
+
 export type CommandCard = Omit<CommandCardLine, "approval"> & {
   readonly details: string;
   readonly doneWhen: string;
@@ -58,7 +61,8 @@ export type CommandCard = Omit<CommandCardLine, "approval"> & {
   readonly isFixed: boolean;
   readonly createdBy: string;
   readonly ideaOf: string;
-  readonly approval: { readonly author: string; readonly createdAtMilliseconds: number; readonly changedSince: readonly CommandCardChange[] } | null;
+  readonly approval: { readonly author: string; readonly createdAtMilliseconds: number; readonly changedSince: readonly CommandCardChange[]; readonly recorded?: CommandRecordedApproval } | null;
+  readonly waitingApproval?: CommandRecordedApproval;
   readonly history: readonly CommandCardChange[];
 };
 
@@ -66,6 +70,7 @@ export type BoardAnswer =
   | { readonly kind: "cards"; readonly cards: readonly CommandCardLine[]; readonly leftOut: number }
   | { readonly kind: "card"; readonly card: CommandCard }
   | { readonly kind: "cardSaved"; readonly change: "created" | "changed" | "unchanged"; readonly key: string; readonly version: number }
+  | { readonly kind: "approvalRecorded"; readonly key: string; readonly version: number; readonly waitsBecause: readonly ("cardChanged" | "noKey")[] }
   | { readonly kind: "commented"; readonly key: string }
   | { readonly kind: "epics"; readonly epics: readonly CommandEpic[] }
   | { readonly kind: "epicSaved"; readonly change: "created" | "renamed" | "removed" | "unchanged"; readonly name: string }
@@ -113,10 +118,26 @@ type CardShared = {
 
 export type CardLineView = CardShared & { readonly approval: { readonly author: CardAuthor; readonly hasChangedSince: boolean } | null; readonly work: LineWork | null };
 
+// An approval that the user gave in a message, and that a bot recorded. The author of the approval is the user.
+export type RecordedApprovalView = {
+  readonly change: number;
+  readonly recordedBy: number;
+  readonly recordedAtMilliseconds: number;
+  readonly message: number;
+  // Without a room, the message is in the conversation of the bot that recorded it. `thread` is the first message of the thread.
+  readonly room: number | null;
+  readonly thread: number | null;
+  readonly words: string;
+  readonly writtenAtMilliseconds: number;
+  readonly question: { readonly message: number; readonly author: CardAuthor; readonly text: string } | null;
+};
+
 export type CardDetailsView = CardShared & {
   readonly details: string;
   readonly doneWhen: string;
-  readonly approval: { readonly author: CardAuthor; readonly createdAtMilliseconds: number; readonly changedSince: readonly CardChangeView[] } | null;
+  readonly approval: { readonly author: CardAuthor; readonly createdAtMilliseconds: number; readonly changedSince: readonly CardChangeView[]; readonly recorded?: RecordedApprovalView } | null;
+  // The user confirms it with `confirmApproval` and its `change`. Until then it isn't an approval.
+  readonly waitingApproval?: RecordedApprovalView & { readonly waitsBecause: readonly ("cardChanged" | "noKey")[] };
 };
 
 export type EpicView = { readonly id: number; readonly name: string; readonly cardCount: number; readonly doneCount: number };
@@ -171,6 +192,7 @@ export type CardActionRequest = { readonly version: number } & (
   | { readonly action: "move"; readonly place: CardPlace; readonly before: number | null }
   | { readonly action: "fix"; readonly isFixed: boolean }
   | { readonly action: "approve" | "unapprove"; readonly reason?: string }
+  | { readonly action: "confirmApproval"; readonly change: number }
   | { readonly action: "remove" }
 );
 
@@ -195,6 +217,8 @@ export type BotPermissionsAnswer = {
   readonly isOperator: boolean;
   // It may change the descriptions of the bots of its project.
   readonly isOrganizer: boolean;
+  // It may record on a card an approval that the user gave in a message.
+  readonly isRecorder: boolean;
   // The last bot that it turned on or off, or null.
   readonly lastOrder: { readonly kind: "start" | "stop"; readonly on: { readonly bot: number; readonly name: string }; readonly atMilliseconds: number } | null;
   readonly starts: { readonly open: number; readonly mostOpen: number; readonly inADay: number; readonly mostInADay: number; readonly nextStartAtMilliseconds: number | null; readonly waiting: number; readonly running: number };
