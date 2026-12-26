@@ -3,6 +3,9 @@ import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { keptDraft, notKeptText } from "../drafts.ts";
+import { seeingOf } from "../images/seeing.ts";
+import { useImages } from "../images/useImages.ts";
+import type { Given } from "../images/attached.ts";
 import type { Quoted } from "../quote.ts";
 import { noteSending } from "../motion/page.ts";
 import QuoteLine from "../QuoteLine.vue";
@@ -19,14 +22,25 @@ const kept = keptDraft({ team, kind: "bot", id: bot.id }, () => localStorage, Da
 const draft = ref(kept.first.text);
 const actions = createLetter(ask, bot, kept, () => crypto.randomUUID(), (next) => {
   letter.value = next;
-  if (next.kind === "saved") draft.value = "";
+  if (next.kind === "saved") {
+    draft.value = "";
+    images.forget(images.shown.value.map(({ id }) => id));
+  }
   quote.value = actions.quoted();
 });
 const quote = shallowRef<Quoted | null>(actions.quoted());
 const letter = shallowRef<Letter>(actions.first);
 const isFixed = computed(() => letter.value.kind === "sending" || letter.value.kind === "unknown");
 const isProblem = computed(() => letter.value.kind === "refused" || letter.value.kind === "unknown");
-const canSend = computed(() => isConnected && letter.value.kind !== "sending" && draft.value.trim() !== "");
+const images = useImages({
+  ask,
+  first: kept.first.images ?? [],
+  isConnected: () => isConnected,
+  isFixed: () => isFixed.value,
+  seeing: () => seeingOf([bot]),
+  keep: (next) => actions.attach(draft.value, next),
+});
+const canSend = computed(() => isConnected && letter.value.kind !== "sending" && (draft.value.trim() !== "" || images.has.value) && images.canSend.value);
 const field = useTemplateRef("field");
 const focus = () => field.value?.focus();
 window.addEventListener("storage", kept.followOtherTab);
@@ -66,10 +80,14 @@ watch(
   },
   { immediate: true },
 );
-defineExpose({ focus });
+function addImages(files: readonly Given[]): void {
+  if (images.add(files)) focus();
+}
+defineExpose({ focus, addImages });
 
 function send(): void {
   noteSending();
+  images.name();
   void actions.send(draft.value);
 }
 </script>
@@ -85,6 +103,8 @@ function send(): void {
       </template>
     </div>
     <p v-if="!isKept" role="status" class="details">{{ notKeptText }}</p>
-    <WriteField ref="field" :value="draft" :project="project" :ask="ask" :name="`Message to ${bot.name}`" :placeholder="isConnected ? `Message ${bot.name}` : 'Nothing is sent until the connection is back'" :can-send="canSend" :is-fixed="isFixed" @write="write" @send="send" />
+    <p v-if="images.problem.value" role="alert" class="problem">{{ images.problem.value }}</p>
+    <p v-if="images.note.value" role="status" class="details">{{ images.note.value }}</p>
+    <WriteField ref="field" :value="draft" :project="project" :ask="ask" :name="`Message to ${bot.name}`" :placeholder="isConnected ? `Message ${bot.name}` : 'Nothing is sent until the connection is back'" :can-send="canSend" :is-fixed="isFixed" :images="images" @write="write" @send="send" />
   </form>
 </template>

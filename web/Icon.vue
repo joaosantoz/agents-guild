@@ -6,6 +6,7 @@ const paths = {
   close: "M7 7l10 10M17 7L7 17",
   down: "M6 9l6 6 6-6",
   forward: "M9 5l7 7-7 7",
+  image: "M5 5h14v14H5zM5 16l4-4 4 4 2-2 4 4M14.5 9.5h.01",
   inbox: "M5 5h14v14H5zM5 14h4l1.5 2h3l1.5-2h4",
   list: "M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M9.5 5v14",
   notes: "M7 4h7l4 4v12H7zM10 12h5M10 16h5",

@@ -5359,7 +5359,8 @@ button.cap {
   flex: 1 1 240px;
 }
 
-.foot .quoteLine {
+.foot .quoteLine,
+.letter > p {
   margin-bottom: 8px;
 }
 
@@ -5398,6 +5399,106 @@ button.cap {
   background: none;
   field-sizing: content;
   resize: none;
+}
+
+.write.withImages {
+  flex-wrap: wrap;
+}
+
+.isDropping .write {
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+
+.imagesToSend {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 6px 4px;
+  list-style: none;
+}
+
+.imagesToSend li {
+  position: relative;
+  height: 72px;
+  margin: 0;
+  border-radius: 12px;
+  background: var(--chosen);
+}
+
+/* Over the image, so a white one has an edge too. */
+.imagesToSend li::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  content: "";
+  pointer-events: none;
+}
+
+.imagesToSend :is(img, .noImage) {
+  display: block;
+  min-width: 48px;
+  max-width: 128px;
+  height: 72px;
+  border-radius: 12px;
+  object-fit: contain;
+}
+
+.imagesToSend .noImage {
+  width: 72px;
+}
+
+.imagesToSend .isSaving :is(img, .noImage) {
+  opacity: 0.4;
+}
+
+.imagesToSend button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  min-width: 0;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--text);
+  background: var(--float);
+}
+
+.imagesToSend button .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.write .addImages {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--quiet);
+  background: none;
+}
+
+.write .addImages:not([aria-disabled="true"]):hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.write .addImages[aria-disabled="true"] {
+  opacity: 0.6;
+}
+
+@media (prefers-color-scheme: dark) {
+  .write .addImages[aria-disabled="true"] {
+    opacity: 0.65;
+  }
 }
 
 .write .send {

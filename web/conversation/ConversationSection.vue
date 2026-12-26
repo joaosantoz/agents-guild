@@ -10,6 +10,7 @@ import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
 import { provideArea } from "../files/area.ts";
 import { holdPlace } from "../holding.ts";
+import { useDrop } from "../images/useDrop.ts";
 import { lastChoice } from "../last-choice.ts";
 import type { Item } from "../motion/arrivals.ts";
 import { useArrivals } from "../motion/useArrivals.ts";
@@ -96,6 +97,7 @@ const stand = computed(() => {
 });
 const area = useTemplateRef("area");
 const letter = useTemplateRef("letter");
+const { isOver, on: drops } = useDrop((files) => letter.value?.addImages(files));
 const permission = useTemplateRef("permission");
 const question = useTemplateRef("question");
 const { hasNewBelow, isAtEnd, toEnd, toTop, measure, placed } = followEnd(area);
@@ -322,7 +324,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
 </script>
 
 <template>
-  <section v-if="conversation" class="conversation" aria-label="Conversation" :class="{ ofChalk: lookOfBot.color === 'chalk' }" :style="{ '--bot': cssColorOf(lookOfBot.color) }">
+  <section v-if="conversation" class="conversation" aria-label="Conversation" :class="{ ofChalk: lookOfBot.color === 'chalk', isDropping: isOver }" v-on="drops" :style="{ '--bot': cssColorOf(lookOfBot.color) }">
     <div ref="area" class="entries" tabindex="0" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @toggle.capture="measure">
       <div class="talkCover">
         <div class="talk">

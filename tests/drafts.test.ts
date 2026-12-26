@@ -13,6 +13,7 @@ const open = (storage: Storage, changes: Changes = {}, now = 0) => {
   return { ...keptDraft({ ...owner, ...changes }, () => storage, () => now, (isKept) => kept.push(isKept)), kept };
 };
 const typed = (text: string) => ({ text, request: null });
+const pictured = (id: string, wasNamed = false) => ({ ...typed(""), images: [{ id, type: "image/png", width: 10, height: 10, bytes: 90, ...(wasNamed && { wasNamed }) }] }) as const;
 const refused = () => {
   throw new DOMException("refused", "SecurityError");
 };
@@ -70,6 +71,24 @@ test("a text that another tab replaced is kept again when that tab sends its own
   storage.removeItem(key);
   first.followOtherTab({ key, oldValue: same, newValue: null });
   assert.equal(textIn(storage), "");
+});
+
+test("a draft of only images that another tab replaced is kept again when that tab sends its own, unless they are the ones that were sent", () => {
+  const storage = memory();
+  const [first, second] = [open(storage), open(storage)];
+  first.keep(pictured("x"));
+  second.keep(pictured("y"));
+  const key = storage.key(0) ?? assert.fail();
+  const replaced = storage.getItem(key);
+  second.drop();
+  first.followOtherTab({ key, oldValue: replaced, newValue: null });
+  assert.deepEqual(open(storage).first.images?.map(({ id }) => id), ["x"]);
+  const third = open(storage);
+  third.keep(pictured("x", true));
+  const sent = storage.getItem(key);
+  third.drop();
+  first.followOtherTab({ key, oldValue: sent, newValue: null });
+  assert.equal(storage.length, 0);
 });
 
 test("a full or refused storage says that the text isn't kept, and leaves no older text behind", () => {

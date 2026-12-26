@@ -60,7 +60,7 @@ const isQuiet = (name: string) => name.startsWith(".isLost") || name.startsWith(
 
 test("in the dark theme, what is turned off and what lost the connection can still be read", () => {
   const rules = Array.from(styles.matchAll(/@media \(prefers-color-scheme: dark\) \{\n {2}(\S[^{]*) \{\n {4}opacity: ([\d.]+);/g), ([, name = "", opacity]) => ({ name, opacity: Number(opacity) }));
-  assert.equal(rules.length, 6);
+  assert.equal(rules.length, 7);
   assert.deepEqual(rules.filter(({ name, opacity }) => (isQuiet(name) ? contrastIn("quiet", "chosen", "side", opacity) : contrastIn("text", "control", "panel", opacity)) < 4.5), []);
 });
 

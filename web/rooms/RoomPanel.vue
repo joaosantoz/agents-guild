@@ -11,6 +11,7 @@ import type { OpenedRoom } from "../conversation/open.ts";
 import { provideArea } from "../files/area.ts";
 import { followEnd } from "../following.ts";
 import { hold, holdPlace } from "../holding.ts";
+import { useDrop } from "../images/useDrop.ts";
 import { lastChoice } from "../last-choice.ts";
 import { useArrivals } from "../motion/useArrivals.ts";
 import { quotedOf } from "../quote.ts";
@@ -77,6 +78,7 @@ const alreadyCalled = shallowRef<{ readonly bot: number; readonly name: string }
 const answer = computed(() => alreadyCalled.value && alreadyCalledText(messages.value, alreadyCalled.value.bot, alreadyCalled.value.name));
 const problem = ref("");
 const composer = useTemplateRef("composer");
+const { isOver, on: drops } = useDrop((files) => composer.value?.addImages(files));
 const found = ref<number | null>(null);
 const finding = ref<Finding | null>(null);
 const notFound = computed(() => notFoundText(finding.value));
@@ -221,7 +223,7 @@ watch(
 </script>
 
 <template>
-  <section class="roomPanel conversation" :class="{ isLost: !isConnected }" :style="{ '--bot': 'var(--on)' }" :aria-label="thread === null ? `Room ${room.name}` : `Thread in ${room.name}`">
+  <section class="roomPanel conversation" :class="{ isLost: !isConnected, isDropping: isOver }" v-on="drops" :style="{ '--bot': 'var(--on)' }" :aria-label="thread === null ? `Room ${room.name}` : `Thread in ${room.name}`">
     <div ref="area" class="entries" tabindex="0" :aria-label="thread === null ? `Messages of ${room.name}` : `Messages of a thread in ${room.name}`" @scroll.passive="scrolled">
       <div class="talkCover">
         <div class="talk">
@@ -244,7 +246,7 @@ watch(
       <p v-if="answer" class="details" role="status">{{ answer }}</p>
       <p v-if="notFound" class="notice" role="status">{{ notFound }}</p>
       <RoomQueue :turns="busy.turns" :name-of="nameOf" :rows="rows" :notice="notice" :calls="composer?.preview || ''" @to-field="composer?.focus()" @answer="(bot) => showConversationOf(bot, { isToWrite: true, isToAnswer: true })" />
-      <RoomComposer ref="composer" :is-connected="isConnected" :team="team" :place="place" :project="project" :ask="ask" :members="members" :name-of="nameOf" :is-off="isOff" @sent="history?.hasNewer ? model.showNewest() : model.refresh(busy.openCalls)" />
+      <RoomComposer ref="composer" :is-connected="isConnected" :team="team" :place="place" :project="project" :ask="ask" :members="members" :name-of="nameOf" :is-off="isOff" :bots="bots" @sent="history?.hasNewer ? model.showNewest() : model.refresh(busy.openCalls)" />
     </div>
   </section>
 </template>
