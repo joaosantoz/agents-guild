@@ -157,6 +157,8 @@ for (const [question, screen] of [["folderTrust", trust], ["login", login]] as c
     assert.deepEqual([seen(), changes(), world.terminals.sent], [{ kind: "asking", question }, 1, []]);
     world.terminals.screens.set(address, empty);
     world.status(1, "idle");
+    // What hc says counts at once, before the screen is read again.
+    assert.equal(seen()?.kind, "ready");
     await world.look(1);
     await world.advance(6 * second);
     assert.deepEqual([seen(), world.terminals.sent.length], [{ kind: "ready" }, 1]);
