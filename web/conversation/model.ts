@@ -1,4 +1,4 @@
-import type { ConversationAnswer, ConversationEntry } from "../../contract/conversation.ts";
+import { type ConversationAnswer, type ConversationEntry, mostSentAsked, type SentStatesAnswer } from "../../contract/conversation.ts";
 
 import { hasTarget, type Target } from "./target.ts";
 
@@ -8,6 +8,7 @@ export type Read =
   | { readonly kind: "refused"; readonly message: string }
   | { readonly kind: "noAnswer" };
 export type ReadPart = (bot: number, position: Position) => Promise<Read>;
+export type ReadSent = (bot: number, messages: readonly number[]) => Promise<SentStatesAnswer["sent"] | null>;
 
 export type Conversation = {
   readonly bot: number;
@@ -27,10 +28,8 @@ export const mostPartsBack = 10;
 const unsettled: readonly string[] = ["waiting", "sending", "arrived", "unconfirmed"];
 const noAnswer = "The server didn't answer. What is below can be old.";
 
-function isUnsettled(entry: ConversationEntry): boolean {
-  if (entry.kind === "sent") return entry.to.some(({ state }) => unsettled.includes(state));
-  return "state" in entry && unsettled.includes(entry.state);
-}
+const isUnsettled = (entry: ConversationEntry) => "state" in entry && unsettled.includes(entry.state);
+const isSentUnsettled = (entry: ConversationEntry) => entry.kind === "sent" && entry.to.some(({ state }) => unsettled.includes(state));
 
 const empty = (bot: number): Conversation => ({ bot, entries: [], older: null, newer: null, isLoaded: false, startedAgain: false, replacements: 0, problem: "" });
 
@@ -50,7 +49,7 @@ function joined(earlier: readonly ConversationEntry[], later: readonly Conversat
 
 export type ConversationModel = ReturnType<typeof createConversationModel>;
 
-export function createConversationModel(read: ReadPart, box: <Value>(value: Value) => Box<Value>) {
+export function createConversationModel(read: ReadPart, readSent: ReadSent, box: <Value>(value: Value) => Box<Value>) {
   const conversation = box<Conversation | null>(null);
   let shown = 0;
   let newerReading: Promise<void> | null = null;
@@ -94,9 +93,23 @@ export function createConversationModel(read: ReadPart, box: <Value>(value: Valu
     change({ entries: now.entries.map((entry) => (isUnsettled(entry) ? (fresh.get(entry.id) ?? entry) : entry)) });
   }
 
+  // A message can wait for days for a bot that is off, long after it left the last part, so only the states are asked for.
+  async function readSentStates(): Promise<void> {
+    const current = shown;
+    const before = conversation.value;
+    const waiting = before?.entries.flatMap((entry) => (entry.kind === "sent" && isSentUnsettled(entry) ? [entry.message] : [])) ?? [];
+    if (!before) return;
+    const sent = await readSent(before.bot, waiting.slice(-mostSentAsked));
+    const now = conversation.value;
+    if (current !== shown || !now || !sent) return;
+    const fresh = new Map(sent.map(({ message, to }) => [message, to]));
+    change({ entries: now.entries.map((entry) => (entry.kind === "sent" ? { ...entry, to: fresh.get(entry.message) ?? entry.to } : entry)) });
+  }
+
   async function pollOnce(): Promise<void> {
     const current = shown;
     if (conversation.value?.entries.some(isUnsettled)) await readStates();
+    if (current === shown && conversation.value?.entries.some(isSentUnsettled)) await readSentStates();
     if (current === shown) await readNewer();
     if (current === shown) newerReading = null;
   }

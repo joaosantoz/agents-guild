@@ -1,7 +1,7 @@
-import type { ConversationAnswer } from "../../contract/conversation.ts";
+import type { ConversationAnswer, SentStatesAnswer } from "../../contract/conversation.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Ask } from "../connection.ts";
-import type { ReadPart } from "./model.ts";
+import type { ReadPart, ReadSent } from "./model.ts";
 
 export function conversationRequests(ask: Ask): ReadPart {
   return async (bot, position) => {
@@ -12,6 +12,18 @@ export function conversationRequests(ask: Ask): ReadPart {
       return { kind: "refused", message: (answer as ErrorAnswer).error.message };
     } catch {
       return { kind: "noAnswer" };
+    }
+  };
+}
+
+// Without an answer the states stay as they are until the next look.
+export function sentRequests(ask: Ask): ReadSent {
+  return async (bot, messages) => {
+    try {
+      const response = await ask(`/api/team/bots/${bot}/sent?messages=${messages.join(",")}`);
+      return response.ok ? ((await response.json()) as SentStatesAnswer).sent : null;
+    } catch {
+      return null;
     }
   };
 }
