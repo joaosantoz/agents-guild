@@ -1,4 +1,4 @@
-import type { BotDescriptionChange, BotLookChange, CategoryChangeView } from "../../contract/team.ts";
+import type { BotDescriptionChange, BotLeadChange, BotLookChange, CategoryChangeView } from "../../contract/team.ts";
 import { lookOf } from "../bots/choice.ts";
 import { shades } from "../bots/colors.ts";
 import { drawings } from "../bots/drawings.ts";
@@ -22,6 +22,8 @@ export function lookChange({ id, author, before, atMilliseconds }: BotLookChange
   return { id, text: `Changed from ${drawings[look.class].name}, ${shades[look.color].name.toLowerCase()}, by ${authorText(author, bot)} ${atText(atMilliseconds, now)}.`, before: null };
 }
 
+export const leadChangeText = ({ id, author, atMilliseconds }: BotLeadChange, bot: number, now: number): ShownChange => ({ id, text: `${authorText(author, bot)} changed who this bot answers to ${atText(atMilliseconds, now)}.`, before: null });
+
 function categoryText(change: CategoryChangeView): string {
   const { name } = change.author;
   if (change.kind === "moved") return `Moved from ${change.before ?? "no category"} by ${name}`;
@@ -40,10 +42,10 @@ export const undoRefusal = ({ code, message }: Refusal, lookAt: string): string 
 
 export const organizerQuestion = (name: string, project: string) => ({
   title: `Let ${name} organize the team?`,
-  text: `It will be able to change, by itself, the job, the look and the category of each bot of ${project}, its own too. It can also create, rename and order the categories, and edit, remove and bring back the notes of the project, except your decisions.`,
+  text: `It will be able to change, by itself, the job, the look, the category and the lead of each bot of ${project}, its own too. It can also create, rename and order the categories, and edit, remove and bring back the notes of the project, except your decisions.`,
   points: ["The other bots read the job of a bot in their messages.", "You see who made the last change of a bot or of the categories and when, and you can undo it.", "It can't remove a category, a bot or a permission."],
 });
 
-export const organizerText = (isOrganizer: boolean, project: string): string => (isOrganizer ? `Only the bots, the categories and the notes of ${project}.` : "It can't change the job, the look or the category of a bot, nor the notes of others.");
+export const organizerText = (isOrganizer: boolean, project: string): string => (isOrganizer ? `Only the bots, the categories and the notes of ${project}.` : "It can't change the job, the look, the category or the lead of a bot, nor the notes of others.");
 
 export const organizerTakenBackText = "Taken back. What it changed stays.";

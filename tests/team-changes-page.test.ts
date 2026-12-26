@@ -3,7 +3,7 @@ import test from "node:test";
 import type { BotLookChange, CategoryChangeView } from "../contract/team.ts";
 import { lookOf } from "../web/bots/choice.ts";
 import { shades } from "../web/bots/colors.ts";
-import { changeOfCategories, jobChange, lookChange, moveOf, organizerText } from "../web/team/changes.ts";
+import { changeOfCategories, jobChange, leadChangeText, lookChange, moveOf, organizerText } from "../web/team/changes.ts";
 import { conflictText, createDetails } from "../web/team/details.ts";
 import type { BotDetails, Sent } from "../web/team/requests.ts";
 import { createUndo } from "../web/team/undo.ts";
@@ -33,6 +33,12 @@ test("the line of a look has the class and the color of before, also the ones th
   assert.equal(lookText({ class: null, color: null }, 1), `Changed from Apprentice, ${shades[lookOf(1, null).color].name.toLowerCase()}, by Walter at 14:26.`);
 });
 
+const leadText = (bot: number) => plain(leadChangeText({ id: 4, author: walter, before: 3, atMilliseconds: at }, bot, at).text);
+
+test("the line of a lead says who changed it and when", () => {
+  assert.deepEqual([leadText(1), leadText(2)], ["Walter changed who this bot answers to at 14:26.", "Walter itself changed who this bot answers to at 14:26."]);
+});
+
 test("a move is said in the profile of its bot, and the other changes in the dialog of their project", () => {
   const shared = { project: 1, author: walter, atMilliseconds: at };
   const moves: readonly CategoryChangeView[] = [{ ...shared, id: 1, kind: "moved", bot: 5, before: "Shop" }, { ...shared, id: 2, kind: "moved", bot: 6, before: null }];
@@ -43,7 +49,7 @@ test("a move is said in the profile of its bot, and the other changes in the dia
 });
 
 test("the permission says what it reaches", () => {
-  assert.deepEqual([organizerText(false, "Orchard"), organizerText(true, "Orchard")], ["It can't change the job, the look or the category of a bot, nor the notes of others.", "Only the bots, the categories and the notes of Orchard."]);
+  assert.deepEqual([organizerText(false, "Orchard"), organizerText(true, "Orchard")], ["It can't change the job, the look, the category or the lead of a bot, nor the notes of others.", "Only the bots, the categories and the notes of Orchard."]);
 });
 
 function undoing(answers: Sent<null>[], onWait = () => {}) {

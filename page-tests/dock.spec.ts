@@ -11,7 +11,7 @@ test("each button of the bar shows its name at the smallest width, and only its 
   await openRow(page, "maple");
   const bar = page.locator(".dock");
   const buttons = bar.getByRole("button");
-  await expect(buttons).toHaveText(["Board", "Notes", "Usage", "Pause"]);
+  await expect(buttons).toHaveText(["Board", "Team", "Notes", "Usage", "Pause"]);
   for (const name of await buttons.locator("span").all()) {
     await expect(name).toBeVisible();
     expect(await name.evaluate((element) => element.scrollWidth <= (element.parentElement?.clientWidth ?? 0))).toBe(true);
