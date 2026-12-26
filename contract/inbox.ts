@@ -1,4 +1,5 @@
 import type { HeldBox } from "./queue.ts";
+import type { BotDoing } from "./team.ts";
 import type { EndedWaitReason } from "./work.ts";
 
 export type RepeatMessageRequest = { readonly mayRepeatWork: true };
@@ -26,6 +27,8 @@ export type InboxLineView =
   | (LineOfBot & { readonly kind: "failed"; readonly failures: readonly EndedMessage[]; readonly lastFailureAtMilliseconds: number | null })
   | (LineOfBot & { readonly kind: "pair"; readonly other: number })
   | (LineOfBot & { readonly kind: "waits"; readonly messages: number; readonly why: string })
+  // Its turn runs, and its conversation has nothing new for 20 minutes. `doing` is the last step that the app saw.
+  | (LineOfBot & { readonly kind: "silent"; readonly doing: BotDoing | null })
   // One for each agent, with the first of the bots that wait.
   | (LineOfBot & { readonly kind: "limit"; readonly agent: string; readonly bots: readonly number[]; readonly nextTryAtMilliseconds: number | null });
 
