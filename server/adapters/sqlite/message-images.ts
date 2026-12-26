@@ -1,9 +1,8 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
-import { endingOf, type ImageRow, type ImagesRefusal, type SentImage, type ShownImage } from "../../core/ports/images.ts";
-import { copyTo } from "../files/own-copy.ts";
+import { endingOf, type ImageRow, type ImagesRefusal, type SentImage, type ShownImage, unfinishedCopy } from "../../core/ports/images.ts";
 import { imageOf } from "./images.ts";
 
 type Row = Record<string, SQLOutputValue>;
@@ -28,6 +27,22 @@ export function shownImages(database: DatabaseSync, messages: readonly number[])
 }
 
 export class ImageNotCopied extends Error {}
+
+// A disk that can share the space of equal files does it, where Node has it. The bot can write in this folder, so a copy never goes through a link that is there.
+const howToCopy = constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL;
+const withAllInIt = { recursive: true, force: true };
+
+export function copyTo(from: string, to: string): void {
+  const unfinished = `${to}${unfinishedCopy.ofMessage}`;
+  try {
+    rmSync(unfinished, withAllInIt);
+    copyFileSync(from, unfinished, howToCopy);
+    renameSync(unfinished, to);
+  } catch (error) {
+    rmSync(unfinished, withAllInIt);
+    throw error;
+  }
+}
 
 // The bot can have changed its copy. An earlier version gave it a second name of the saved file, which isn't a copy.
 function isOwnCopy(path: string, { bytes, sha256 }: ImageRow): boolean {

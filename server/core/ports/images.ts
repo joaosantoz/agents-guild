@@ -16,6 +16,9 @@ export const mostImages = 5;
 
 export const endingOf: Readonly<Record<ImageType, string>> = { "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp" };
 
+// Each writer has its own unfinished name, because a message can go out while a start still separates the same file.
+export const unfinishedCopy = { ofMessage: ".part", ofStart: ".start.part" };
+
 export type ShownImage = Image & { readonly isDeleted: boolean };
 
 // What a bot receives for an image. `notSeen`: its terminal opened without the rule to read images.

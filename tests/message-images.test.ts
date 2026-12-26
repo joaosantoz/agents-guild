@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
 import { createFiles } from "../server/adapters/files/files.ts";
-import { copyTo } from "../server/adapters/files/own-copy.ts";
+import { copyTo } from "../server/adapters/sqlite/message-images.ts";
 import { createImageFiles } from "../server/adapters/files/images.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import { mostImages } from "../server/core/ports/images.ts";
@@ -97,6 +97,11 @@ test("a bot changes only its own copy of an image, and a new send puts the origi
   assert.equal(statSync(pathOf(1)).ino, ino, "an equal copy stays");
 });
 
+function folderWithFile(path: string): void {
+  mkdirSync(path);
+  writeFileSync(join(path, "file"), "");
+}
+
 test("a link, a folder or a file without permission in the place of a copy never reaches another file, and is replaced", async (context) => {
   const { write, claim, end, pathOf, opened, images, files } = await team(context);
   const saved = join(opened.imagesFolder, one);
@@ -104,10 +109,6 @@ test("a link, a folder or a file without permission in the place of a copy never
   const mine = join(opened.imagesFolder, "..", "mine.txt");
   writeFileSync(mine, "mine");
   mkdirSync(join(path, ".."), { recursive: true });
-  const folderWithFile = (at: string) => {
-    mkdirSync(at);
-    writeFileSync(join(at, "file"), "");
-  };
   const obstacles: readonly (() => void)[] = [
     () => symlinkSync(mine, `${path}.part`),
     () => symlinkSync(saved, `${path}.part`),
