@@ -62,9 +62,9 @@ const stops: readonly (readonly [string, string, (world: Awaited<ReturnType<type
     const other = create();
     writeIn(path, `insert into card_run (card, project, bot, card_version, request, left_place, left_position, was_fixed, started_ms, started_by) select id, project, bot, version, '${crypto.randomUUID()}', 'backlog', 1, 0, 1, ${biscuit} from card where number = ${other}`);
   }],
-  ["the bot started 20 other cards in the day", "the bot started 20 cards in the last 24 hours", ({ clock, create, started, end, path, run }) => {
+  ["the bot started 40 other cards in the day", "the bot started 40 cards in the last 24 hours", ({ clock, create, started, end, path, run }) => {
     clock.now += day;
-    Array.from({ length: 20 }).forEach(() => end(started(create()), "done", "bot"));
+    Array.from({ length: 40 }).forEach(() => end(started(create()), "done", "bot"));
     writeIn(path, `update card_run set started_ms = 1 where id = ${run}`);
   }],
 ];
@@ -88,9 +88,9 @@ test("a wait that is let go doesn't count itself among the 8 open cards", async 
   assert.ok(line("doing").includes(2));
 });
 
-test("a wait that is let go doesn't count itself among the 20 starts of the day", async (context) => {
+test("a wait that is let go doesn't count itself among the 40 starts of the day", async (context) => {
   const { create, started, end, finish, line } = await waiting(context);
-  Array.from({ length: 19 }).forEach(() => end(started(create()), "done", "bot"));
+  Array.from({ length: 39 }).forEach(() => end(started(create()), "done", "bot"));
   finish();
   assert.ok(line("doing").includes(2));
 });
