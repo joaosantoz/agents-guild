@@ -163,6 +163,7 @@ test("the user lets a bot change the model of others after the question, and tak
   await model.click();
   const question = page.getByRole("dialog", { name: "Let maple change the model of other bots?" });
   await expect(question).toContainText("the model and the effort of the other bots of Orchard");
+  await expect(question).toContainText("maple can make up to 10 changes in 1 hour.");
   await expect(model).not.toBeChecked();
   expect(sent).toEqual([]);
   await question.getByRole("button", { name: "Give" }).click();
@@ -209,4 +210,20 @@ test("the profile says which bot changed the model, why, and until when an undo 
   push();
   await expect(line).toContainText("You undid the last change, so no bot can change it until");
   await expect(line).not.toContainText("clover");
+});
+
+test("the text of each permission has the same space above it at 320 px, also below a name in two lines", async ({ page, team }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await openProfile(page, team);
+  await expect(box(page, "Start cards")).toBeEnabled();
+  const labels = await page.locator(".boardPermissions .check").evaluateAll((all) =>
+    all.map((label) => {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const words = [...range.getClientRects()].filter(({ height }) => height > 0);
+      return { below: Math.round(label.getBoundingClientRect().bottom - Math.max(...words.map(({ bottom }) => bottom))), height: label.getBoundingClientRect().height };
+    }),
+  );
+  expect(labels.some(({ height }) => height > 60)).toBe(true);
+  expect(new Set(labels.map(({ below }) => below)).size).toBe(1);
 });

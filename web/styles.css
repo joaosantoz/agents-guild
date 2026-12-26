@@ -6251,10 +6251,14 @@ button.cap {
   border-top: 1px solid var(--line);
 }
 
+/* A name in two lines has the same space below it as a short one. */
 .boardPermissions .check {
+  box-sizing: border-box;
   min-height: 44px;
   margin: 0;
+  padding-block: 12px;
   font-size: 14px;
+  line-height: 20px;
   cursor: pointer;
 }
 

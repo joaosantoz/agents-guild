@@ -85,7 +85,7 @@ export const modelChangerQuestion = (name: string, project: string) => ({
   text: `It will be able to choose, by itself, the model and the effort of the other bots of ${project}.`,
   points: [
     "A change waits until the bot ends its turn and its work in the background.",
-    "Before each change, the app asks the new model for one word, which spends a little of your plan. There are up to 2 changes of the same bot in 1 hour, and 10 by this bot.",
+    `Before each change, the app asks the new model for one word, which spends a little of your plan. Each bot can be changed up to 2 times in 1 hour, and ${name} can make up to 10 changes in 1 hour.`,
     "The profile says who changed it and why, and you can undo it. After an undo, no bot changes that model for 24 hours.",
   ],
 });
