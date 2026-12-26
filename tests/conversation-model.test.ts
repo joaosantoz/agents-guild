@@ -379,3 +379,23 @@ test("a question is at the last answer of its turn, and a message at itself", ()
   assert.deepEqual([entryOf(entries, target), entryOf(entries, { delivery: 7, what: "message" }), entryOf(entries, { delivery: 8, what: "answer" })], ["c", "a", "e"]);
   assert.deepEqual([entryOf([received("a", 7)], target), entryOf(entries, { delivery: 9, what: "answer" })], ["a", null]);
 });
+
+const at = (id: string, atMilliseconds: number): ConversationEntry => ({ ...reply(id), atMilliseconds });
+const answer = (entries: readonly ConversationEntry[], changes: Partial<ConversationAnswer> = {}): Read => ({ kind: "done", answer: { entries, older: null, newer: "c/n", hasNewer: false, startsAgain: false, ...changes } });
+
+test("a message that the bot sent goes to its time, and its state is read again until each receiver is done", async () => {
+  const { model, last, ids, shown, opened } = world();
+  const receiver = { bot: 2, name: "pebble", delivery: 1, reason: null } as const;
+  const sent = (id: string, atMilliseconds: number, state: "waiting" | "finished" = "finished"): ConversationEntry => ({ kind: "sent", id, atMilliseconds, text: id, cutFrom: null, message: 1, to: [{ ...receiver, state: "finished" }, { ...receiver, delivery: 2, state }] });
+  await opened();
+  void model.poll();
+  await last().answer(answer([at("d", 10), sent("s", 30, "waiting")]));
+  void model.poll();
+  assert.equal(last().position, null);
+  await last().answer(answer([sent("s", 30)]));
+  assert.deepEqual(shown().entries.at(-1), sent("s", 30));
+  await last().answer(answer([at("e", 20), sent("t", 5), at("f", 40)]));
+  assert.deepEqual(ids(), ["b", "c", "t", "d", "e", "s", "f"]);
+  void model.poll();
+  assert.deepEqual(last().position, { after: "c/n" });
+});

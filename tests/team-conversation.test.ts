@@ -10,7 +10,7 @@ import { chooseDelivery, deliveryRules } from "../server/core/team/queue.ts";
 import { goOnText, textToSend } from "../server/core/team/text.ts";
 import { conversationRoute } from "../server/http/conversation.ts";
 import { writeInRoom } from "./room-messages.ts";
-import { temporaryFolder, writeIn } from "./team-folders.ts";
+import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
 const received = (text: string, id = "r"): Entry => ({ kind: "received", id, atMilliseconds: 1, text });
 const last: Page = { entries: [], older: "older", newer: "newer", hasNewer: false, startsAgain: false };
@@ -43,6 +43,7 @@ async function place(context: TestContext) {
   return {
     folder, sessions, queue, store, rooms, asked, files, read, claim,
     path: join(folder, "team", "team.db"),
+    showPage: (changes: Partial<Page>) => void (page = { ...last, ...changes }),
     show: (...entries: readonly Entry[]) => void (page = { ...last, entries }),
     entries: async (...given: readonly Entry[]): Promise<readonly PageEntry[]> => {
       page = { ...last, entries: given };
@@ -141,13 +142,13 @@ test("a long text is cut and says its size, and the answer stays below 1 MB", as
 test("a position is only of its conversation, and never becomes a path", async (context) => {
   const { read, asked, sessions, folder } = await place(context);
   const first = await read(1, null, "back");
-  assert.deepEqual(first, { ...last, older: "talk-ant/older", newer: "talk-ant/newer" });
-  await read(1, "talk-ant/older", "back");
-  await read(1, "talk-ant/newer", "on");
+  assert.deepEqual(first, { ...last, older: "talk-ant/older@", newer: "talk-ant/newer@0" });
+  await read(1, "talk-ant/older@", "back");
+  await read(1, "talk-ant/newer@0", "on");
   assert.deepEqual(asked, [[`${folder}/ant`, "talk-ant", null, "back"], [`${folder}/ant`, "talk-ant", "older", "back"], [`${folder}/ant`, "talk-ant", "newer", "on"]]);
   asked.length = 0;
   sessions.saveConversation(1, "after-clear", 5);
-  assert.deepEqual(await read(1, "talk-ant/older", "back"), { entries: [], older: null, newer: null, hasNewer: false, startsAgain: true });
+  assert.deepEqual(await read(1, "talk-ant/older@", "back"), { entries: [], older: null, newer: null, hasNewer: false, startsAgain: true });
   assert.deepEqual(asked, []);
 });
 
@@ -155,11 +156,11 @@ test("the position of an older conversation, of another bot or of a path starts 
   const { read, asked, files, sessions, folder } = await place(context);
   files.add("after-clear");
   sessions.saveConversation(1, "after-clear", 5);
-  for (const position of ["talk-ant/older", "talk-bay/older", "../talk-bay/older", "older", ""]) {
+  for (const position of ["talk-ant/older@", "talk-bay/older@5", "../talk-bay/older@", "after-clear/older", "older", ""]) {
     const part = await read(1, position, "back");
     assert.equal(typeof part !== "string" && part.startsAgain, true, position);
   }
-  assert.deepEqual(asked, Array.from({ length: 5 }, () => [`${folder}/ant`, "after-clear", null, "back"]));
+  assert.deepEqual(asked, Array.from({ length: 6 }, () => [`${folder}/ant`, "after-clear", null, "back"]));
 });
 
 test("a bot that is off shows its last conversation, and one without a conversation shows an empty one", async (context) => {
@@ -189,4 +190,92 @@ test("the route refuses a wrong bot and two positions, and hides why a conversat
   assert.deepEqual([await answerOf("1", ""), await answerOf("1", "before=a%2Fb"), await answerOf("1", "after=c")], [[200, undefined], [200, undefined], [200, undefined]]);
   assert.deepEqual(asked, [[1, null, "back"], [1, "a/b", "back"], [1, "c", "on"]]);
   assert.deepEqual([await answerOf("1", "", "notFound"), await answerOf("1", "", "agentNotConfigured"), await answerOf("1", "", null)], [[404, "bot_not_found"], [409, "agent_not_configured"], [503, "conversation_unreadable"]]);
+});
+
+const step = (atMilliseconds: number): Entry => ({ kind: "step", id: `step ${atMilliseconds}`, atMilliseconds, title: "Bash" });
+const reply = (atMilliseconds: number): Entry => ({ kind: "reply", id: `reply ${atMilliseconds}`, atMilliseconds, text: "ok" });
+
+async function writer(context: TestContext) {
+  const world = await place(context);
+  const { store, read, showPage } = world;
+  const ids = async (position: string | null, direction: "back" | "on", page: Partial<Page>) => {
+    showPage(page);
+    const part = await read(1, position, direction);
+    return typeof part === "string" ? assert.fail(part) : { ids: part.entries.map(({ id }) => id), older: part.older, newer: part.newer };
+  };
+  const send = (text: string, at: number, to: readonly string[] = ["bay"], session = 1) => void assert.equal(store.saveMessage({ session, to, text }, at).kind, "saved");
+  return { ...world, ids, send };
+}
+
+test("what a bot sent is at its time, with each receiver and the state of its delivery", async (context) => {
+  const { store, sessions, folder, queue, claim, entries, send, rooms, path } = await writer(context);
+  ["cedar", "dale"].forEach((name, index) => {
+    mkdirSync(join(folder, name));
+    store.createBot({ project: 1, name, agent: "claude", folder: join(folder, name), description: "", reusesFolder: false }, 1);
+    sessions.begin(index + 3, `talk-${name}`, 1);
+  });
+  send("to three", 5, ["dale", "bay", "cedar"]);
+  claim("m", 2);
+  claim("n", 3);
+  send("from another bot", 5, ["ant"], 2);
+  queue.saveUserMessage({ project: 1, to: [2], text: "from the user" }, 5);
+  rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 5);
+  assert.equal(rooms.writeAsBot({ session: 1, room: "plans", text: "in a room", after: null }, 5).kind, "saved");
+  writeIn(path, "update delivery set state = 'failed', reason = 'the bot was removed', reason_detail = 'today', ended_ms = 6 where id = 3; update delivery set state = 'cancelled', ended_ms = 6 where id = 1");
+  const shown = await entries(step(2), reply(9));
+  assert.deepEqual(shown.map(({ id }) => id), ["step 2", "sent/1", "reply 9"]);
+  assert.deepEqual(shown[1], {
+    kind: "sent", id: "sent/1", atMilliseconds: 5, text: "to three", cutFrom: null, message: 1,
+    to: [{ bot: 4, name: "dale", delivery: 1, state: "cancelled", reason: null }, { bot: 2, name: "bay", delivery: 2, state: "sending", reason: null }, { bot: 3, name: "cedar", delivery: 3, state: "failed", reason: "the bot was removed: today" }],
+  });
+});
+
+test("a long text with HTML that a bot sent goes to the page as it was written, and one over the limit is cut", async (context) => {
+  const { entries, send } = await writer(context);
+  const text = "<script>alert(1)</script>\n".repeat(800);
+  send(text, 5);
+  send("é".repeat(70_000), 6);
+  const shown = (await entries(step(2))).flatMap((entry) => (entry.kind === "sent" ? [[entry.text.length, entry.cutFrom, entry.text === text]] : []));
+  assert.deepEqual(shown, [[text.length, null, true], [32 * 1024, 70_000, false]]);
+});
+
+test("a message that was sent again shows its last delivery, and an answer of the bot isn't something that it sent", async (context) => {
+  const { entries, send, path } = await writer(context);
+  send("hello", 5);
+  writeIn(path, "update delivery set state = 'cancelled', ended_ms = 6; insert into delivery (message, project, bot) values (1, 1, 2); insert into message (project, author, author_bot, text, created_ms) values (1, 'bot', 1, 'an answer', 7)");
+  const shown = await entries(step(2), reply(9));
+  assert.deepEqual(shown.map((entry) => entry.kind === "sent" && entry.to), [false, [{ bot: 2, name: "bay", delivery: 2, state: "waiting", reason: null }], false]);
+});
+
+test("each message that was sent is in one part only, read back or forward", async (context) => {
+  const { ids, send } = await writer(context);
+  [1, 10, 19, 20, 30].forEach((at) => send(`at ${at}`, at));
+  const first = await ids(null, "back", { entries: [step(20), reply(25)], older: "o1", newer: "n1" });
+  assert.deepEqual(first, { ids: ["step 20", "sent/4", "reply 25", "sent/5"], older: "talk-ant/o1@20", newer: "talk-ant/n1@5" });
+  const empty = await ids(first.older, "back", { entries: [], older: "o2" });
+  assert.deepEqual([empty.ids, empty.older], [[], "talk-ant/o2@20"]);
+  const second = await ids(empty.older, "back", { entries: [step(5), reply(15)], older: null });
+  assert.deepEqual([second.ids, second.older], [["step 5", "sent/2", "reply 15", "sent/3"], null]);
+
+  assert.deepEqual((await ids(first.newer, "on", { entries: [] })).ids, []);
+  [40, 50, 60].forEach((at) => send(`at ${at}`, at));
+  const next = await ids(first.newer, "on", { entries: [step(35), reply(50)], newer: "n2", hasNewer: true });
+  assert.deepEqual(next, { ids: ["step 35", "sent/6", "reply 50"], older: "talk-ant/older@35", newer: "talk-ant/n2@6" });
+  const nothing = await ids(next.newer, "on", { entries: [step(50)], newer: "n3", hasNewer: true });
+  assert.deepEqual([nothing.ids, nothing.newer], [["step 50"], "talk-ant/n3@6"]);
+  const end = await ids(nothing.newer, "on", { entries: [reply(55)], newer: "n4" });
+  assert.deepEqual([end.ids, end.newer], [["sent/7", "reply 55", "sent/8"], "talk-ant/n4@8"]);
+});
+
+test("a file that starts again brings what was sent since its first entry", async (context) => {
+  const { ids, send } = await writer(context);
+  [10, 30].forEach((at) => send(`at ${at}`, at));
+  assert.deepEqual((await ids("talk-ant/gone@2", "on", { entries: [step(20)], startsAgain: true })).ids, ["step 20", "sent/2"]);
+});
+
+test("the messages of a bot are found by an index, in a stretch of time and after a message", async (context) => {
+  const { path } = await place(context);
+  const plan = (sql: string) => rowsIn(path, `explain query plan ${sql}`).map((row) => String((row as readonly unknown[]).at(-1))).join();
+  assert.match(plan("select id from message where author_bot = 1 and created_ms >= 1 and created_ms < 2 and room is null order by id"), /message_of_bot \(author_bot=\? AND created_ms>\? AND created_ms<\?\)/);
+  assert.match(plan("select id from message where id > 1 and +author_bot = 1 and created_ms < 2 and room is null order by id"), /PRIMARY KEY \(rowid>\?\)/);
 });
