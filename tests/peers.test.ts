@@ -137,6 +137,20 @@ test("a client that doesn't read a long answer doesn't stop the server", async (
   silent.kill("SIGKILL");
 });
 
+test("a request that is arriving when its connection gets its turn arrives whole", async (context) => {
+  const folder = temporaryFolder(context);
+  const peers = createPeers({ perl: perlThat(context, '/bin/sleep 0.3; exec /usr/bin/perl "$@"'), most: 1 });
+  const socket = await openCommandSocket({ ...nobody, folder, client, peers, command: async () => ({ kind: "refused", reason: "it arrived" }), log: () => undefined });
+  context.after(socket.close);
+  const body = JSON.stringify({ action: { kind: "bots" } });
+  // The check of the server has the first turn. This one waits, with half of its body already read.
+  const sent = connect(socketPathOf(folder));
+  sent.write(`POST /command HTTP/1.1\r\nHost: a\r\nConnection: close\r\nContent-Length: ${body.length}\r\n\r\n${body.slice(0, 9)}`);
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  sent.write(body.slice(9));
+  assert.match(await text(sent), /it arrived/);
+});
+
 test("a socket that finds itself stays open, and one that another process answers for closes", async (context) => {
   const closed: string[] = [];
   const open = async (name: string, lineOf: () => Promise<readonly number[]>) => {
