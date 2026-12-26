@@ -1,6 +1,6 @@
 import { constants } from "node:fs";
 import { type FileHandle, lstat, open, readlink, realpath } from "node:fs/promises";
-import type { FileProblem, Files, FileSizes, ReadFile, SizedFile } from "../../core/ports/files.ts";
+import type { FileProblem, Files, FileSizes, FileStarts, ReadFile, SizedFile, StartOfFile } from "../../core/ports/files.ts";
 import { isInside } from "../../core/ports/folders.ts";
 
 const codeOf = (error: unknown) => (error instanceof Error && "code" in error ? error.code : null);
@@ -45,6 +45,11 @@ async function bytesOf(file: FileHandle, longestOf: (start: Uint8Array) => numbe
   throw new Problem("tooLarge");
 }
 
+async function startOf(file: FileHandle, length: number): Promise<Uint8Array> {
+  const bytes = Buffer.alloc(length);
+  return bytes.subarray(0, (await file.read(bytes, 0, length, 0)).bytesRead);
+}
+
 async function openIn<Value>(folder: string, path: string, onChecked: () => void, refusalOf: (realPath: string) => string | null, use: (file: FileHandle, size: number) => Promise<Value>): Promise<{ readonly path: string; readonly value: Value }> {
   if ((await orProblem(realpath(folder), missingOr("folderGone"))) !== folder) throw new Problem("folderGone");
   const real = await orProblem(realpath(path), missingOr("notFound"));
@@ -78,7 +83,7 @@ export type FilesOptions = {
   readonly read?: typeof readIn;
 };
 
-export function createFiles({ waitAtMost = longestWait, onChecked = () => undefined, read = readIn }: FilesOptions = {}): Files & FileSizes {
+export function createFiles({ waitAtMost = longestWait, onChecked = () => undefined, read = readIn }: FilesOptions = {}): Files & FileSizes & FileStarts {
   const waiting = new Set<() => void>();
   let readings = 0;
 
@@ -112,6 +117,11 @@ export function createFiles({ waitAtMost = longestWait, onChecked = () => undefi
   return {
     read: <Refusal extends string = never>(folder: string, path: string, longestOf: (start: Uint8Array) => number, refusalOf: (realPath: string) => Refusal | null = () => null) =>
       queued<Refusal, ReadFile<Refusal>>(async () => ({ kind: "read", ...(await read(folder, path, longestOf, onChecked, refusalOf)) })),
+    start: <Refusal extends string = never>(folder: string, path: string, length: number, refusalOf: (realPath: string) => Refusal | null) =>
+      queued<Refusal, StartOfFile<Refusal>>(async () => {
+        const { path: real, value } = await openIn(folder, path, onChecked, refusalOf, (file) => startOf(file, length));
+        return { kind: "started", path: real, start: value };
+      }),
     size: (folder, path) => queued<never, SizedFile>(async () => ({ kind: "sized", bytes: (await openIn(folder, path, onChecked, () => null, async (_file, size) => size)).value })),
   };
 }
