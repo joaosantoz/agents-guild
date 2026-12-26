@@ -56,7 +56,7 @@ export type WaitState =
   | { readonly kind: "waitedCardRemoved"; readonly removed: readonly { readonly number: number; readonly title: string }[]; readonly changedAfterStart: boolean }
   | { readonly kind: "waitEnded"; readonly endedAtMilliseconds: number; readonly reason: EndedWaitReason };
 
-export type EndedWaitReason = "botRemoved" | "botBeingRemoved" | "botChanged" | "approvalTaken" | "startNotAllowed" | "waitNotSaved" | "notStarted";
+export type EndedWaitReason = "botRemoved" | "botBeingRemoved" | "botChanged" | "approvalTaken" | "startNotAllowed" | "startTakenBack" | "waitNotSaved" | "notStarted";
 
 export type CardWork = Work & (BotState | EndState | CheckState | WaitState);
 

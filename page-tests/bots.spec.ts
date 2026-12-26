@@ -86,6 +86,21 @@ test("a class and a color appear at once in every place, only the last ones are 
   await expect.poll(() => color(inRow(page, "pebble"))).toBe("var(--bot-green)");
 });
 
+test("Healer is in the choice between Rogue and Apprentice, and stays after a reload", async ({ page, team }) => {
+  await twoBots(team);
+  await team.open();
+  await openChoice(page);
+  const names = await page.getByRole("radio").evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value));
+  expect(names.slice(names.indexOf("rogue"), names.indexOf("apprentice") + 1)).toEqual(["rogue", "healer", "apprentice"]);
+  const saved = page.waitForResponse((response) => response.url().endsWith("/look"));
+  await radio(page, "Healer").click();
+  await expect(page.getByText("Support and recovery")).toBeVisible();
+  await saved;
+  await page.reload();
+  await openChoice(page);
+  await expect(radio(page, "Healer")).toBeChecked();
+});
+
 test("the arrows of the keyboard pass by the colors, and one choice is sent", async ({ page, team }) => {
   await twoBots(team);
   const sent = looksSent(page);

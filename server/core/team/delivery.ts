@@ -1,5 +1,5 @@
 import type { RoomClosing } from "../ports/rooms.ts";
-import { type Author, type Change, type Delivery, isWaitingAtLimit, type Mark, type Reason, type Retries, type SavedLimit } from "../ports/deliveries.ts";
+import { type Author, type Change, type Delivery, isTryAskedFor, isWaitingAtLimit, type Mark, type Reason, type Retries, type SavedLimit } from "../ports/deliveries.ts";
 import type { SendReport } from "../ports/terminals.ts";
 import { noticeOf } from "./notices.ts";
 import { afterFailure, noRetries } from "./retries.ts";
@@ -17,7 +17,7 @@ export type DeliveryEvent =
   | { readonly kind: "terminalEnded"; readonly mark: string; readonly turn: Turn; readonly isStoppedOnPage?: boolean }
   | { readonly kind: "cancelled"; readonly by: "user" | "author" }
   | { readonly kind: "sendDoubted" }
-  | { readonly kind: "sentAgain" }
+  | { readonly kind: "sentAgain"; readonly isKnown: boolean }
   | { readonly kind: "triedNow" }
   | { readonly kind: "startTakenBack" }
   | { readonly kind: "gaveUp" }
@@ -29,7 +29,7 @@ export type DeliveryEvent =
   | { readonly kind: "questionLeft" }
   | { readonly kind: "botRemoved" };
 
-type Step = Pick<Change, "delivery"> & Partial<Pick<Change, "holds" | "sendsAgain" | "arrivedLate">>;
+type Step = Pick<Change, "delivery"> & Partial<Pick<Change, "holds" | "sendsAgain" | "triesAgain" | "arrivedLate">>;
 type EventOf<Kind extends DeliveryEvent["kind"]> = Extract<DeliveryEvent, { readonly kind: Kind }>;
 type Rules = { readonly [Kind in DeliveryEvent["kind"]]: (delivery: Delivery, event: EventOf<Kind>, now: number) => Step | null };
 
@@ -88,6 +88,12 @@ const isNewer = ({ limit }: Delivery, { atMilliseconds }: FailedTurn): boolean =
 
 const triedNow = ({ retries, limit }: Delivery, now: number): Pick<Delivery, "retries" | "limit"> => ({ retries: { ...retries, nextAtMilliseconds: now }, limit: limit && { ...limit, next: "now" } });
 
+// The mark in doubt stays, without its arrival, so it is looked for until the try goes out.
+function askedAgain(delivery: Delivery, now: number): Delivery {
+  const marks = delivery.marks.map((mark, index) => (index === delivery.marks.length - 1 ? { ...mark, arrivedAtMilliseconds: null } : mark));
+  return { ...delivery, ...triedNow(delivery, now), state: "arrived", marks };
+}
+
 const rules: Rules = {
   claimed: (delivery, { session, mark }, now) => {
     const { state, marks, retries } = delivery;
@@ -102,11 +108,12 @@ const rules: Rules = {
   },
   markFound: (delivery, { mark }, now) => {
     if ((delivery.state === "sending" || delivery.state === "unconfirmed") && isPresent(delivery, mark)) return { delivery: arrived(delivery, now) };
+    if (isTryAskedFor(delivery) && isPresent(delivery, mark)) return { delivery: arrived({ ...delivery, retries: withoutNext(delivery.retries) }, now) };
     if (delivery.state !== "cancelled" || !delivery.marks.some(({ text, arrivedAtMilliseconds }) => text === mark && arrivedAtMilliseconds === null)) return null;
     return { delivery: { ...delivery, marks: delivery.marks.map((known) => (known.text === mark ? { ...known, arrivedAtMilliseconds: now } : known)) }, arrivedLate: true };
   },
   markMissing: (delivery, { mark }, now) => {
-    if (!isPresent(delivery, mark)) return null;
+    if (!isPresent(delivery, mark) || isTryAskedFor(delivery)) return null;
     if (delivery.state === "arrived") return { delivery: doubted(delivery, because("markGone")) };
     const waitedFor = now - (delivery.marks.at(-1)?.sendingAtMilliseconds ?? now);
     return delivery.state === "sending" && waitedFor >= proofMilliseconds ? { delivery: doubted(delivery, because("noProof")) } : null;
@@ -132,8 +139,9 @@ const rules: Rules = {
     if (delivery.state !== "unconfirmed" || by !== "user") return null;
     return { delivery: ended(delivery, "cancelled", because("cancelledByUser"), now), holds: "unconfirmed message" };
   },
-  sentAgain: (delivery, _event, now) => {
+  sentAgain: (delivery, { isKnown }, now) => {
     if (delivery.state !== "unconfirmed") return null;
+    if (isKnown) return { delivery: askedAgain(delivery, now), holds: "unconfirmed message", triesAgain: true };
     return { delivery: ended(delivery, "cancelled", because("sentAgain"), now), holds: "unconfirmed message", sendsAgain: true };
   },
   triedNow: (delivery, _event, now) => (isWaitingToTryAgain(delivery) || delivery.state === "waiting" ? { delivery: { ...delivery, ...triedNow(delivery, now), reason: delivery.state === "waiting" ? null : delivery.reason } } : null),
@@ -147,7 +155,7 @@ const rules: Rules = {
     return { delivery: { ...delivery, retries: { ...retries, nextAtMilliseconds: now }, limit: { ...limit, next: "ended" } } };
   },
   // The bot opened again in the same conversation, so its turn goes on there.
-  moved: (delivery, { session }) => (isWaitingAtLimit(delivery) && session !== delivery.session ? { delivery: { ...delivery, session } } : null),
+  moved: (delivery, { session }) => ((isWaitingAtLimit(delivery) || isTryAskedFor(delivery)) && session !== delivery.session ? { delivery: { ...delivery, session } } : null),
   questionClosing: (delivery, { session }) => {
     const { limit } = delivery;
     if (!limit || limit.question || !isWaitingAtLimit(delivery) || session !== delivery.session) return null;
@@ -171,8 +179,8 @@ export function newDelivery(id: number, author: Author): Delivery {
 export function afterEvent<Kind extends DeliveryEvent["kind"]>(delivery: Delivery, event: EventOf<Kind> & { readonly kind: Kind }, now: number): Change | null {
   const step = rules[event.kind](delivery, event, now);
   if (!step) return null;
-  const { holds = null, sendsAgain = false, arrivedLate = false } = step;
+  const { holds = null, sendsAgain = false, triesAgain = false, arrivedLate = false } = step;
   const answer = step.delivery.state === "finished" && "turn" in event && event.turn.kind === "finished" ? event.turn.answer : "";
   const works = answer && "turn" in event && event.turn.kind === "finished" ? (event.turn.works ?? []) : [];
-  return { delivery: step.delivery, answer: answer || null, ...(works.length ? { works } : {}), holds, sendsAgain, arrivedLate, notice: noticeOf(delivery, step.delivery, arrivedLate) };
+  return { delivery: step.delivery, answer: answer || null, ...(works.length ? { works } : {}), holds, sendsAgain, ...(triesAgain && { triesAgain }), arrivedLate, notice: noticeOf(delivery, step.delivery, arrivedLate) };
 }

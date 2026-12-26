@@ -2,7 +2,7 @@ import { join } from "node:path";
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { isDeepStrictEqual as isDeepEqual } from "node:util";
 import type { ImagesRefusal } from "../../core/ports/images.ts";
-import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent, type SentByBot, type SentStretch, stopTexts } from "../../core/ports/deliveries.ts";
+import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, isTryAskedFor, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent, type SentByBot, type SentStretch, stopTexts } from "../../core/ports/deliveries.ts";
 import { runStartTakenBack } from "../../core/ports/runs.ts";
 import type { AppOffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
@@ -83,8 +83,8 @@ function sentOf(row: Row): Sent {
   };
 }
 
-// A turn that waits for a limit is still the one of the bot when its terminal ended.
-const openIn = (open: readonly Delivery[], session: number | null): Delivery | null => open.find((delivery) => delivery.session === session) ?? open.find(isWaitingAtLimit) ?? null;
+// A turn that waits for a limit, or for a try that the user asked for, is still the one of the bot when its terminal ended.
+const openIn = (open: readonly Delivery[], session: number | null): Delivery | null => open.find((delivery) => delivery.session === session) ?? open.find(isWaitingAtLimit) ?? open.find(isTryAskedFor) ?? null;
 
 export const sentQueries = {
   // The plus sign keeps the other index away: what came after a message is always little.
@@ -270,7 +270,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   function changeAll(where: string, value: number, decide: Decide, nowMilliseconds: number): readonly SavedChange[] {
     return deliveriesWhere(where, value).flatMap((delivery) => {
       const change = decide(delivery, nowMilliseconds);
-      return change && !(change.sendsAgain && isOfEndedRun(delivery.id)) ? [save(delivery, change, nowMilliseconds)] : [];
+      return change && !((change.sendsAgain || change.triesAgain) && isOfEndedRun(delivery.id)) ? [save(delivery, change, nowMilliseconds)] : [];
     });
   }
 
@@ -532,6 +532,11 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           usageLimits.woke(bot, nowMilliseconds);
           return true;
         }),
+
+      canGoOn: (delivery) => {
+        const room = roomOf(delivery);
+        return room === null || rooms.membersOf(room).some(({ bot }) => bot === botOf(delivery));
+      },
 
       botOf: (delivery) => numberOrNull(one("select bot from delivery where id = ?", delivery)?.["bot"]),
 

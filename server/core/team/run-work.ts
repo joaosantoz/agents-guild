@@ -42,11 +42,12 @@ function endStateOf({ state, result, reason, question, place, hadCheckAtStart, c
   return { kind: "notFinished", endedAtMilliseconds, result } as const;
 }
 
-const endedWaits: Readonly<Record<string, "botRemoved" | "botBeingRemoved" | "botChanged" | "approvalTaken">> = {
+const endedWaits: Readonly<Record<string, "botRemoved" | "botBeingRemoved" | "botChanged" | "approvalTaken" | "startTakenBack">> = {
   [runReasons.botRemoved]: "botRemoved",
   [runReasons.botBeingRemoved]: "botBeingRemoved",
   [runReasons.botChanged]: "botChanged",
   [runReasons.approvalTaken]: "approvalTaken",
+  [runReasons.startTakenBack]: "startTakenBack",
 };
 
 export function reasonOfEndedWait(reason: string) {
