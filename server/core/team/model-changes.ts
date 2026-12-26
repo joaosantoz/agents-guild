@@ -382,7 +382,9 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
 
   async function openWith<Result extends { readonly kind: string }>(id: number, turnOn: () => Promise<Result>, notOpened: (open: SavedModelChange) => void, choice?: Choice): Promise<Result | ChoiceRefusal | { readonly kind: "modelChanging" }> {
     if (running.has(id) || isChanging(models.state(id)?.open ?? null)) return { kind: "modelChanging" };
-    if (sessions.bot(id)?.isOn !== false) return turnOn();
+    const bot = sessions.bot(id);
+    // An archived bot is refused before the model is asked, and its choice goes on waiting.
+    if (bot?.isOn !== false || bot.archivedAtMilliseconds !== null) return turnOn();
     running.add(id);
     try {
       // A choice that is refused says nothing about the model, which goes on waiting.
