@@ -4,7 +4,7 @@ import type { BotLookChange, CategoryChangeView } from "../contract/team.ts";
 import { lookOf } from "../web/bots/choice.ts";
 import { shades } from "../web/bots/colors.ts";
 import { changeOfCategories, jobChange, leadChangeText, lookChange, moveOf, organizerText } from "../web/team/changes.ts";
-import { conflictText, createDetails } from "../web/team/details.ts";
+import { conflictSince, conflictText, createDetails } from "../web/team/details.ts";
 import type { BotDetails, Sent } from "../web/team/requests.ts";
 import { createUndo } from "../web/team/undo.ts";
 
@@ -133,6 +133,14 @@ test("a change that was there when the dialog opened isn't told as a new one", a
     wait: async () => void (state.version = 3),
   });
   assert.deepEqual(await details.save({ name: "Ant", description: "Mine" }), { kind: "conflict", conflict: { text: "x", author: null, isNameSaved: false } });
+});
+
+test("a text that waited in a closed window is told as changed only when it isn't the one that was seen", () => {
+  const seen = { descriptionVersion: 1, descriptionChange: null };
+  const present = (descriptionVersion: number, change: number | null) => ({ name: "Ant", description: "Now", descriptionVersion, descriptionChange: change === null ? null : changeOf(change) });
+  assert.equal(conflictSince(seen, present(1, null)), null);
+  assert.deepEqual(conflictSince(seen, present(2, 5)), { text: "Now", author: changeOf(5).author.name, isNameSaved: false });
+  assert.equal(conflictSince({ descriptionVersion: 2, descriptionChange: changeOf(5) }, present(3, 5))?.author, null);
 });
 
 test("without the present text the dialog says only what the server said", async () => {

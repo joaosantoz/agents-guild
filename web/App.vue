@@ -32,6 +32,7 @@ import { destinationOf, isIn, isNextKey, type LastOpened, type Need, nextOf, ste
 import NeedsLine from "./inbox/NeedsLine.vue";
 import SpokenItems from "./inbox/SpokenItems.vue";
 import { asksUser, waitsIn } from "./inbox/waits.ts";
+import { unsavedOfTeam } from "./unsaved-page.ts";
 import { provideQuestions } from "./questions/models.ts";
 import { beginsToWrite, lastChoice } from "./last-choice.ts";
 import { createOpening, type Way } from "./motion/opening.ts";
@@ -135,6 +136,7 @@ const ask = (path: string, body?: unknown) => askServer(path, token ?? "", body)
 const requestsOfRooms = roomRequests(ask);
 
 const known = computed<TeamView | null>((previous) => (state.value?.team?.kind === "ready" ? state.value.team : (previous ?? null)));
+watch(() => known.value?.id, (id) => id !== undefined && unsavedOfTeam(id), { immediate: true });
 const projects = computed(() => known.value?.projects ?? []);
 const categories = computed(() => known.value?.categories ?? []);
 const categoriesOf = (id: number) => categories.value.find((one) => one.project === id) ?? null;
