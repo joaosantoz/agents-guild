@@ -35,3 +35,11 @@ test("a run of the tests with the real hc is replaced only by a newer one of the
   assert.deepEqual([...group.matchAll(/\$\{\{ (.*?) \}\}/g)].map(([, value]) => value), ["github.ref", "inputs.system"]);
   assert.doesNotMatch(workflow, /cancel-in-progress/);
 });
+
+test("on GitHub, the tests of the page print only the failures and keep the times beside the traces", () => {
+  const config = readFileSync(new URL("../page-tests/playwright.config.ts", import.meta.url), "utf8");
+  const [, onGitHub = "", onComputer] = /reporter: process\.env\["GITHUB_ACTIONS"\] \? (.*) : (.*),$/m.exec(config) ?? [];
+  assert.equal(onGitHub, '[["failures"], ["json", { outputFile: "test-results/results.json" }]]');
+  assert.equal(onComputer, '"list"');
+  assert.match(jobOf("page"), /^ {10}path: page-tests\/test-results$/m);
+});
