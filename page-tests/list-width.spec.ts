@@ -196,7 +196,8 @@ for (const { what, place, answer, texts, large, ...rest } of cases) {
       expect(await wentBy(page), `at ${part}, after the drag`).toBeLessThanOrEqual(oneLine);
       // The release holds the line of now, which can begin with another letter.
       const last = await markRead(area, texts);
-      await page.setViewportSize({ width: 1200, height: 700 });
+      // The hour goes from below the message to its side.
+      await page.setViewportSize({ width: 1400, height: 700 });
       await stays("wider window", last);
       await page.setViewportSize({ width: 860, height: 700 });
       await stays("narrower window", last);
