@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { png } from "./png.ts";
 import { conversationOf, expect, openRow, type Team, test } from "./team.ts";
 
 const text = "# Notes\n\nOne **bold** word and <img src=x onerror=alert(1)>\n";
@@ -127,4 +128,19 @@ test("a file that arrives after the user began to write opens nothing", async ({
   await page.waitForTimeout(200);
   await expect(pane(page)).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Message to maple" })).toBeFocused();
+});
+
+test("the profile counts the files with the images, and one less after a deletion", async ({ page, team }) => {
+  await sendFiles(page, team, [notes, pdf, { name: "field.png", mimeType: "image/png", buffer: png(200, 100) }]);
+  const profile = page.locator(".profile");
+  await page.getByRole("button", { name: "maple, profile" }).click();
+  await expect(profile.getByRole("heading", { name: "Files and images" })).toBeVisible();
+  await expect(profile).toContainText(/3 files and images, \d+ KB/);
+  await profile.getByRole("button", { name: /^Remove/ }).click();
+  await expect(page.getByRole("dialog", { name: "Remove maple?" })).toContainText("Its 3 files and images are deleted too.");
+  await page.keyboard.press("Escape");
+  await piece(page).click();
+  await pane(page).getByRole("button", { name: "Delete…" }).click();
+  await page.getByRole("dialog", { name: "Delete this file?" }).getByRole("button", { name: "Delete" }).click();
+  await expect(profile).toContainText(/2 files and images, \d+ KB/);
 });

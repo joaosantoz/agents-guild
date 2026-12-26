@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { removedImagesText, spaceOf, spaceText, stayText } from "../web/images/space.ts";
+import { removedPiecesText, spaceOf, spaceText, stayText } from "../web/images/space.ts";
 
-const shownText = (images: number, bytes: number) => spaceText({ images, bytes, onlyHere: 0 });
-const removedText = (kind: "bot" | "room", images: number, onlyHere: number) => removedImagesText({ images, bytes: 1, onlyHere }, kind);
+const none = { files: 0, bytes: 0, onlyHere: 0 };
+const shownText = (images: number, bytes: number) => spaceText({ images, bytes, onlyHere: 0, files: none });
+const removedText = (kind: "bot" | "room", images: number, onlyHere: number) => removedPiecesText({ images, bytes: 1, onlyHere, files: none }, kind);
 
 test("the space of the images is asked for the bot or the room, and a lost answer isn't zero", async () => {
   const asked: string[] = [];
-  const space = { images: 2, bytes: 10, onlyHere: 1 };
+  const space = { images: 2, bytes: 10, onlyHere: 1, files: none };
   const ask = async (path: string) => {
     asked.push(path);
     return Response.json(space);
@@ -44,6 +45,19 @@ test("the question before removing says how many images are deleted, why others 
     " The image of the room is deleted too.",
     " 3 of the 12 images of the room are deleted too. The others are also in another place, and stay.",
   ]);
-  assert.equal(removedImagesText(null, "bot"), " It isn't known if it has images. If it does, they are deleted too.");
-  assert.equal(removedImagesText(null, "room"), " It isn't known if the room has images. If it does, they are deleted too.");
+  assert.equal(removedPiecesText(null, "bot"), " It isn't known if it has files or images. If it does, they are deleted too.");
+  assert.equal(removedPiecesText(null, "room"), " It isn't known if the room has files or images. If it does, they are deleted too.");
+});
+
+const spaceWith = (images: number, files: number, onlyHere = files) => ({ images, bytes: images * 1024, onlyHere: images, files: { files, bytes: files * 2048, onlyHere } });
+
+test("files count alone and with the images, with one word for both", () => {
+  assert.deepEqual([spaceWith(0, 1), spaceWith(0, 3), spaceWith(5, 7)].map(spaceText), ["1 file, 2 KB", "3 files, 6 KB", "12 files and images, 19 KB"]);
+  assert.deepEqual([spaceWith(0, 1), spaceWith(0, 3), spaceWith(5, 7), spaceWith(5, 7, 6)].map((one) => removedPiecesText(one, "bot")), [
+    " Its file is deleted too.",
+    " Its 3 files are deleted too.",
+    " Its 12 files and images are deleted too.",
+    " 11 of its 12 files and images are deleted too. The other one is also in another place, and stays.",
+  ]);
+  assert.equal(removedPiecesText(spaceWith(0, 1), "room"), " The file of the room is deleted too.");
 });
