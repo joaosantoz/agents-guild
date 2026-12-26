@@ -90,7 +90,7 @@ test("every shade is declared in one place, and only a bot has a color of its ow
 test("every shade that a rule uses is declared", () => {
   const declared = new Set(Array.from(styles.matchAll(/^ {2}--(\w+):/gm), ([, name]) => name));
   const used = new Set(Array.from(styles.matchAll(/var\(--(\w+)\)/g), ([, name]) => name));
-  // The page gives these two to an element: the color of its bot and the size of a picture.
-  assert.deepEqual([...used].filter((name) => !declared.has(name)).toSorted(), ["bot", "size"]);
+  // The page gives these to an element: the color of a bot, the size of a picture, and how much of the color goes in the text of who works.
+  assert.deepEqual([...used].filter((name) => !declared.has(name)).toSorted(), ["bot", "own", "share", "size"]);
   assert.deepEqual([...declared].filter((name) => !used.has(name)), []);
 });
