@@ -37,9 +37,9 @@ const isOfUser = (delivery: string): string => `exists (select 1 from message wh
 // The conversation already has a message to go on. The agent doesn't go on by itself anymore, so only the end of that message ends its waits.
 const isPastWaiting = (delivery: string): string => `(${delivery}.state <> 'waiting' or ${isOfUser(delivery)})`;
 
-// The crash that cut the message to go on ended its waits, at the same moment. The one that goes on in its place opens them again.
+// The crash that cut the message to go on ended its waits, at the same moment. The one that goes on in its place opens them again. The limit was over before that, so the bot isn't at it anymore.
 export const takeUpGoOn = (database: DatabaseSync, cut: number, next: number): void =>
-  void database.prepare("update left_work set goes_on = ?1, done_ms = null where goes_on = ?2 and done_ms = (select ended_ms from delivery where id = ?2)").run(next, cut);
+  void database.prepare("update left_work set goes_on = ?1, done_ms = null, refused_ms = null where goes_on = ?2 and done_ms = (select ended_ms from delivery where id = ?2)").run(next, cut);
 
 export function waitingLaterTexts(database: DatabaseSync): readonly LaterWait[] {
   return database

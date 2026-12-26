@@ -391,6 +391,7 @@ test("the text to go on after a crash isn't cancelled while it waits", async (co
     if (restarts) await world.restart();
     await world.advance(part);
     assert.deepEqual([world.states().at(-1), world.open(), world.cutTexts()], ["waiting", ["a"], 0]);
+    assert.deepEqual(world.team().queue.atLimit(), [], "the limit is over");
     world.team().queue.endPause(world.clock.now);
     await world.look(1);
     await world.advance(30_000);
