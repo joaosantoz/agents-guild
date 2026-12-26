@@ -136,6 +136,19 @@ select {
   padding-right: 8px;
 }
 
+/* The gray of the browser is hard to read on the dark page. */
+@media (prefers-color-scheme: dark) {
+  ::placeholder {
+    color: var(--quiet);
+    opacity: 1;
+  }
+}
+
+.terminal ::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+
 @media (prefers-contrast: more) {
   input,
   select,

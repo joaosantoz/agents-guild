@@ -64,6 +64,11 @@ test("in the dark theme, what is turned off and what lost the connection can sti
   assert.deepEqual(rules.filter(({ name, opacity }) => (isQuiet(name) ? contrastIn("quiet", "chosen", "side", opacity) : contrastIn("text", "control", "panel", opacity)) < 4.5), []);
 });
 
+test("the text of an empty field is the quiet one wherever the dark colors are, and not the gray of the browser", () => {
+  assert.match(styles, /@media \(prefers-color-scheme: dark\) \{\n {2}::placeholder \{\n {4}color: var\(--quiet\);/);
+  assert.match(styles, /\n\.terminal ::placeholder \{\n {2}color: var\(--quiet\);/);
+});
+
 test("the dark text of a message can be read on the color of every bot, in both themes", () => {
   const [, text = assert.fail()] = /--on-bot: (#\w{6});/.exec(styles) ?? [];
   const bots = Array.from(styles.matchAll(/^ {2}--(bot-[a-z]+): light-dark/gm), ([, name]) => name ?? assert.fail());
