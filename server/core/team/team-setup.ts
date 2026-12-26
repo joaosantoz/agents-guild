@@ -42,8 +42,9 @@ function teamHere({ store, models }: Pick<TeamSetupParts, "store" | "models">): 
     bots: projects.flatMap((project) =>
       store.bots(project.id).map(({ id, name, description, agent, folder, look }) => {
         const state = models.state(id);
-        // A choice that still waits is the last one of the user.
-        const chosen = state?.open?.to ?? state?.chosen ?? null;
+        // A choice of the user that still waits is the last one. A change that a bot asked for isn't a choice of the user.
+        const waiting = state?.open?.by === null ? state.open.to : null;
+        const chosen = waiting ?? state?.chosen ?? null;
         const category = project.categories.find(({ bots }) => bots.includes(id))?.name ?? null;
         return { id, project: project.name, name, category, description, agent, folder, model: chosen && { name: chosen.model, effort: chosen.effort }, class: look.class, color: look.color };
       }),

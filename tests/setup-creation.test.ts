@@ -20,7 +20,7 @@ import { socketPathOf } from "../server/http/command.ts";
 import { teamSetupRoutes } from "../server/http/team-setup.ts";
 import { cedar, place, user } from "./bot-start-world.ts";
 import { teamIn } from "./command-team.ts";
-import { rowsIn, withDatabase } from "./team-folders.ts";
+import { rowsIn, withDatabase, writeIn } from "./team-folders.ts";
 
 const bot = (name: string, changes: object = {}) => ({ project: "one", name, category: null, description: "", agent: "claude", folder: `~/${name}`, model: null, class: null, color: null, ...changes });
 const one = { name: "one", cardPrefix: "ONE", categories: [] as readonly string[] };
@@ -90,6 +90,8 @@ test("what the user chose is created whole, and the file then has no difference"
   assert.deepEqual([...projects.flatMap(({ state, categories }) => [state, ...categories.map((category) => category.state)]), ...statesOf(after)], ["same", "same", "same", "same", "same", "same", "same", "same", "same"]);
   assert.deepEqual([open().models.state(4)?.chosen, open().models.state(4)?.open?.kind, open().models.state(4)?.open?.to], [null, "waiting", { model: "large", effort: "high" }]);
   assert.deepEqual(rowsIn(path, "select name from category order by position"), [["Builders"], ["Helpers"]]);
+  writeIn(path, "update model_change set author = 1, author_reason = 'because' where bot = 4");
+  assert.deepEqual(statesOf((await shown()).bots), ["same", "same", "same", "different", "same"]);
 });
 
 test("only what was chosen is created", async (context) => {
