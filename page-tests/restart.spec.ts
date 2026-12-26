@@ -130,6 +130,26 @@ test("a new task that was sent without an answer says after a reload that it may
   await expect(page.getByText("Not sent yet")).toHaveCount(0);
 });
 
+test("a task without an answer that the user left to write another one still says that it may have started", async ({ page, own }) => {
+  await own.team.project("Orchard", "ORC");
+  await page.route("**/api/tasks/options", (route) => route.fulfill({ json: { runsOnThisComputer: true, repositories: [{ name: "example", defaultBase: "main" }], agents: ["claude"] } }));
+  await page.route("**/api/tasks", (route) => route.abort());
+  await own.team.open();
+  await openForm(page, "New task");
+  await page.getByLabel("Prompt").fill("Paint the door");
+  await page.getByLabel("New branch").fill("door");
+  await page.getByRole("button", { name: "Start task" }).click();
+  await page.getByRole("button", { name: "Write another task" }).click();
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await openForm(page, "New task");
+  await expect(page.getByLabel("Prompt")).toHaveValue("Paint the door");
+  await expect(page.getByText("This task was sent, and may have started.")).toBeVisible();
+  await page.getByLabel("Prompt").fill("Paint the roof");
+  await expect(page.getByText("Not sent yet, only kept in this browser.")).toBeVisible();
+  await expect(page.getByText("This task was sent, and may have started.")).toHaveCount(0);
+});
+
 test("the texts of a new bot come back after a reload, and leave with Discard, with Cancel and when it is created", async ({ page, own }) => {
   await own.team.project("Orchard", "ORC");
   own.team.makeFolder("maple");

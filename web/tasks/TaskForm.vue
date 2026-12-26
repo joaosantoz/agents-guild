@@ -29,7 +29,7 @@ const sender = createSender(ask, () => crypto.randomUUID(), (next) => {
   if (next.kind === "started") return end();
   // A page that is opened again doesn't know how a sending ended.
   if (next.kind === "sending") wasTried.value = true;
-  if (next.kind === "failed" || next.kind === "writing") wasTried.value = false;
+  if (next.kind === "failed") wasTried.value = false;
 });
 const places = computed(() => (options.value ? placesFor(options.value, workspaces) : []));
 const place = computed(() => places.value.find(({ name }) => name === fields.place) ?? null);
