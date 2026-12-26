@@ -8,7 +8,8 @@ export type Picture = { readonly kind: "picture"; readonly type: PictureType; re
 type Content =
   | Picture
   | { readonly kind: "text"; readonly bytes: Uint8Array };
-type Refusal = { readonly kind: FileProblem | ClosedFile | "botNotFound" | "invalidPath" | "notInFolders" | "folderOfRemovedBot" | "notShown" | "pictureDamaged" | "tooManyPoints" };
+export type PlaceRefusal = ClosedFile | "botNotFound" | "invalidPath" | "notInFolder" | "notInFolders" | "folderOfRemovedBot";
+type Refusal = { readonly kind: FileProblem | PlaceRefusal | "notShown" | "pictureDamaged" | "tooManyPoints" };
 
 // The real path, and the bot that has the folder. Without a bot, the folder is one of the configuration.
 export type OpenedFile = (Content & { readonly path: string; readonly bot: number | null }) | Refusal;
@@ -20,12 +21,13 @@ export type OpenFile = (bot: number, path: string, folders: SearchedFolders) => 
 // The user can write a folder by a path with links.
 export type OpenFolder = { readonly written: string; readonly real: string };
 
-export type OpenFileOptions = {
+export type FoldersOptions = {
   readonly store: Pick<Store, "folderOf" | "foldersBeside">;
-  readonly files: Files;
   readonly openFolders: readonly OpenFolder[];
   readonly foldersOfApp: readonly string[];
 };
+
+export type OpenFileOptions = FoldersOptions & { readonly files: Files };
 
 export const longestPicture = 10 * 1024 * 1024;
 export const longestText = 1024 * 1024;
@@ -43,9 +45,9 @@ const pictures: readonly { readonly type: PictureType; readonly matches: (bytes:
   { type: "image/webp", matches: (bytes) => startsWith(bytes, lettersOf("RIFF")) && startsWith(bytes, lettersOf("WEBP"), 8) },
 ];
 
-const pictureTypeOf = (bytes: Uint8Array): PictureType | null => pictures.find(({ matches }) => matches(bytes))?.type ?? null;
+export const pictureTypeOf = (bytes: Uint8Array): PictureType | null => pictures.find(({ matches }) => matches(bytes))?.type ?? null;
 
-function isText(bytes: Uint8Array): boolean {
+export function isText(bytes: Uint8Array): boolean {
   if (bytes.includes(0)) return false;
   try {
     new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -58,7 +60,7 @@ function isText(bytes: Uint8Array): boolean {
 type Folder = { readonly bot: number | null; readonly folder: string; readonly isRemoved: boolean };
 type Place = { readonly path: string; readonly bot: number | null; readonly folder: string };
 
-function placeIn(own: Folder, others: readonly Folder[], openFolders: readonly OpenFolder[], path: string): Place | Refusal["kind"] {
+function placeIn(own: Folder, others: readonly Folder[], openFolders: readonly OpenFolder[], path: string): Place | PlaceRefusal {
   if (path === "" || path.includes("\0") || new TextEncoder().encode(path).length > longestPath) return "invalidPath";
   if (path.split("/").includes("..")) return "notInFolder";
   const whole = path.startsWith("/") ? path : `${own.folder}/${path}`;
@@ -85,8 +87,9 @@ function contentOf(bytes: Uint8Array): Content | Refusal {
   return picture.kind === "notShown" && isText(bytes) ? { kind: "text", bytes } : picture;
 }
 
-export function createOpenFile({ store, files, openFolders, foldersOfApp }: OpenFileOptions): OpenFile {
-  return async (bot, path, folders) => {
+// The place where the file has to be, and the names that never open. The real path goes through closedNow again, right before the file is opened.
+export function createPlaceOf({ store, openFolders, foldersOfApp }: FoldersOptions) {
+  return (bot: number, path: string, folders: SearchedFolders): (Place & { readonly kind: "place"; readonly closedNow: (realPath: string) => ClosedFile | null }) | { readonly kind: PlaceRefusal } => {
     const ownFolder = store.folderOf(bot);
     if (ownFolder === null) return { kind: "botNotFound" };
     // Its messages stay after it is removed, and so do the files that they name.
@@ -95,7 +98,16 @@ export function createOpenFile({ store, files, openFolders, foldersOfApp }: Open
     if (typeof place === "string") return { kind: folders === "own" && place === "notInFolders" ? "notInFolder" : place };
     const closed = closedFileOf(place.folder, place.path, foldersOfApp);
     if (closed) return { kind: closed };
-    const file = await files.read(place.folder, place.path, (start) => (pictureTypeOf(start) ? longestPicture : longestText), (real) => closedFileOf(place.folder, real, foldersOfApp));
+    return { kind: "place", ...place, closedNow: (real) => closedFileOf(place.folder, real, foldersOfApp) };
+  };
+}
+
+export function createOpenFile({ files, ...options }: OpenFileOptions): OpenFile {
+  const placeOf = createPlaceOf(options);
+  return async (bot, path, folders) => {
+    const place = placeOf(bot, path, folders);
+    if (place.kind !== "place") return place;
+    const file = await files.read(place.folder, place.path, (start) => (pictureTypeOf(start) ? longestPicture : longestText), place.closedNow);
     if (file.kind !== "read") return file;
     const content = contentOf(file.bytes);
     return "bytes" in content ? { ...content, path: file.path, bot: place.bot } : content;

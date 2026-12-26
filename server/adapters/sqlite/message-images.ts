@@ -96,7 +96,7 @@ export function createMessageImages(database: DatabaseSync, folder: string): Mes
     of,
     refusalOf: (images) => {
       for (const id of images) {
-        const row = database.prepare("select * from image where id = ?").get(id);
+        const row = database.prepare("select * from image where id = ? and name is null").get(id);
         if (!row) return { kind: "imageRefused", because: "notFound" };
         if (imageOf(row).isDeleted) return { kind: "imageRefused", because: "deleted" };
         if (!existsSync(join(saved, id))) return { kind: "imageRefused", because: "notHere" };
@@ -106,7 +106,7 @@ export function createMessageImages(database: DatabaseSync, folder: string): Mes
     waitingForRule: (bots, seenBy) => botsWhere("bot.agent in (select value from json_each(?2)) and exists (select 1 from session where session.bot = bot.id and session.ended_ms is null and session.reads_images = 0)", bots, seenBy),
     blind: (bots, seenBy) => botsWhere("bot.agent not in (select value from json_each(?2))", bots, seenBy),
     beyondLimits: (bots, images, limitsOfAgents) => {
-      const given = images.flatMap((id) => database.prepare("select * from image where id = ?").all(id).map(imageOf));
+      const given = images.flatMap((id) => database.prepare("select * from image where id = ? and name is null").all(id).map(imageOf));
       for (const [agent, limits] of Object.entries(limitsOfAgents)) {
         const isOpened = given.every(({ type, bytes }) => limits.types.includes(type) && bytes <= limits.mostBytes);
         const reached = isOpened ? [] : botsWhere("bot.agent in (select value from json_each(?2))", bots, [agent]);
