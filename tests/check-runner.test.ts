@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { CheckProcess } from "../server/core/ports/checks.ts";
+import { lowerPriorityTo } from "../server/adapters/checks/priority.ts";
 import { createCheckRunner, environmentOf } from "../server/adapters/checks/runner.ts";
 import { isAlive } from "./processes.ts";
 import { until } from "./sessions.ts";
@@ -85,6 +86,31 @@ test("a command and an output with a separator of lines of Unicode are whole", a
   const { run } = world(context);
   const separator = String.fromCodePoint(0x2028);
   assert.deepEqual(await run(`printf 'a${separator}b\\342\\200\\251c'`).ended, { end: { kind: "passed" }, output: `a${separator}b${String.fromCodePoint(0x2029)}c`, left: 0 });
+});
+
+test("a Check runs with priority 10, or with the lower one that the server already has", (context) => {
+  const { home, folder } = world(context);
+  const runner = new URL("../server/adapters/checks/runner.ts", import.meta.url).href;
+  const script = `import { getPriority } from "node:os";
+    import { createCheckRunner } from ${JSON.stringify(runner)};
+    const runner = createCheckRunner({ environment: ${JSON.stringify(environmentIn(home))} });
+    const folder = ${JSON.stringify(folder)};
+    const result = await runner.run({ command: ${JSON.stringify(`"${process.execPath}" -p 'require("node:os").getPriority()'`)}, folder, folderIdentity: runner.identityOf(folder) }, () => undefined).ended;
+    console.log(JSON.stringify({ server: getPriority(), result }));`;
+  for (const added of [0, 11, 15]) {
+    const { stdout, stderr } = spawnSync("nice", ["-n", String(added), process.execPath, "--input-type=module", "-e", script], { encoding: "utf8", timeout: 15_000 });
+    const { server, result } = JSON.parse(stdout || assert.fail(stderr)) as { readonly server: number; readonly result: unknown };
+    assert.deepEqual(result, { end: { kind: "passed" }, output: `${Math.max(10, server)}\n`, left: 0 }, `added ${added}`);
+  }
+});
+
+const failing = (code: string) => () => {
+  throw Object.assign(new Error(code), { info: { code } });
+};
+
+test("only a refusal to change the priority is passed over", () => {
+  for (const code of ["EACCES", "EPERM"]) assert.doesNotThrow(() => lowerPriorityTo(10, failing(code)));
+  assert.throws(() => lowerPriorityTo(10, failing("ESRCH")), /ESRCH/);
 });
 
 test("if the keeper is killed, the server ends the command and never says that it passed", async (context) => {

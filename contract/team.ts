@@ -1,3 +1,4 @@
+import type { ReminderView } from "./reminders.ts";
 import type { BotImages } from "./images.ts";
 import type { BotModel } from "./model.ts";
 import type { ConversationHolder } from "./old-conversations.ts";
@@ -30,7 +31,8 @@ export type BotState =
 
 export type BackgroundWorkView = { readonly kind: "command" | "subagent"; readonly name: string | null; readonly startedAtMilliseconds: number };
 
-export type BackgroundView = { readonly kind: "notKnown" } | { readonly kind: "known"; readonly total: number; readonly works: readonly BackgroundWorkView[]; readonly keys: readonly string[] };
+// With "whenStopped", the agent doesn't tell its works, and the app knows that there is none when the agent stops.
+export type BackgroundView = { readonly kind: "notKnown"; readonly whenStopped?: true } | { readonly kind: "known"; readonly total: number; readonly works: readonly BackgroundWorkView[]; readonly keys: readonly string[] };
 
 // The step of a turn. Never the command, the path or the content.
 export type BotDoing = "thinking" | "command" | "reading" | "editing" | "searching" | "web" | "message" | "tool";
@@ -115,6 +117,8 @@ export type BotView = {
   // The user can still choose the conversation of the bot, on or off. False when a message begins to go to it.
   readonly canChooseConversation: boolean;
   readonly background: BackgroundView;
+  // The reminders that the bot set for itself and that wait, the next one first. Absent when there is none.
+  readonly reminders?: readonly ReminderView[];
   readonly turn: BotTurn;
   readonly lastMessage: LastMessage | null;
   readonly unseenAnswer: UnseenAnswer | null;

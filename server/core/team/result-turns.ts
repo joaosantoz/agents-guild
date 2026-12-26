@@ -8,7 +8,7 @@ import type { TeamProgram } from "./sessions.ts";
 import { stillnessIn, type StillnessOptions } from "./stillness.ts";
 import { hasStopped, isTurnOver, type Stillness } from "./turn-end.ts";
 import { createTurnReader } from "./turn-reader.ts";
-import { turnOfReceipt } from "./turn.ts";
+import { allMarksIn, turnOfReceipt } from "./turn.ts";
 
 const searchedWhileWorking = 60_000;
 
@@ -22,7 +22,7 @@ export const dropReasons = {
 
 export type ResultTurnsOptions = StillnessOptions & {
   readonly sessions: Pick<SessionStore, "lastConversation">;
-  readonly store: Pick<ResultStore, "waitingResults" | "settleResult">;
+  readonly store: Pick<ResultStore, "waitingResults" | "marksAfterResult" | "settleResult">;
   readonly team: string;
   readonly programs: ReadonlyMap<string, Pick<TeamProgram, "conversations">>;
   readonly after: (milliseconds: number, run: () => void) => () => void;
@@ -30,15 +30,15 @@ export type ResultTurnsOptions = StillnessOptions & {
   readonly onError: (bot: number, error: unknown) => void;
 };
 
-type Seen = { readonly entries: readonly Entry[] | null; readonly still: Stillness | null; readonly later: readonly string[]; readonly now: number };
+type Seen = { readonly entries: readonly Entry[] | null; readonly still: Stillness | null; readonly later: readonly string[]; readonly laterMarks: readonly string[]; readonly now: number };
 
 const dropped = (reason: keyof typeof dropReasons): Ending => ({ kind: "dropped", reason: dropReasons[reason] });
 
 // The end of the delivery is saved first, because it may end the run, and because its answer may ask the user the same thing.
 const isDeliveryOpen = ({ delivery }: Pick<ResultWait, "delivery">): boolean => delivery?.state === "arrived" || delivery?.state === "sending";
 
-export function endingInTurn(wait: Pick<ResultWait, "receipt" | "delivery">, { entries, still, later, now }: Seen): Ending | null {
-  const { turn, receipts, isPast } = turnOfReceipt(entries ?? [], wait.receipt);
+export function endingInTurn(wait: Pick<ResultWait, "receipt" | "delivery">, { entries, still, later, laterMarks, now }: Seen): Ending | null {
+  const { turn, receipts, isPast } = turnOfReceipt(entries ?? [], wait.receipt, (mark) => laterMarks.includes(mark));
   if (turn.kind === "absent") return !still || isTurnOver({ kind: "open" }, still, now) ? dropped("notFound") : null;
   if (!isPast && still && !isTurnOver(turn, still, now)) return null;
   if (turn.kind !== "finished") return dropped(turn.kind);
@@ -72,7 +72,9 @@ export function followResults({ store, team, programs, after, onSettled, onError
     if (!mayFind) return { ending: null, isSoon };
     const read = await reader.read({ delivery: id, bot, mark: receipt, folder, conversations, find: () => findReceipt(folder, receipt, givenAtMilliseconds, sight.sessions.lastConversation(bot)) });
     const still = seen && read ? stillnessOf(wait, read.changedAtMilliseconds) : seen;
-    return { ending: endingInTurn(wait, { entries: read?.entries ?? null, still, later: laterThan(wait).map((other) => other.receipt), now: now() }), isSoon };
+    const marks = allMarksIn(read?.entries ?? []);
+    const laterMarks = marks.length ? store.marksAfterResult(id, marks) : [];
+    return { ending: endingInTurn(wait, { entries: read?.entries ?? null, still, later: laterThan(wait).map((other) => other.receipt), laterMarks, now: now() }), isSoon };
   }
 
   async function look(wait: ResultWait): Promise<boolean> {

@@ -1,6 +1,7 @@
 import { labels } from "../agents/view.ts";
 import { formatAddress } from "../ports/address.ts";
 import { type AgentLimit, type Delivery, type Held, type Line, type Listed, type Paused, type QueueStore, reasonTexts, type SavedChange, type SavedLimit, type UserMessage } from "../ports/deliveries.ts";
+import type { SentReminder } from "../ports/own-reminders.ts";
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Session, Terminal } from "../ports/terminals.ts";
 import { afterEvent, type DeliveryEvent, isWaitingToTryAgain } from "./delivery.ts";
@@ -60,6 +61,7 @@ export type OpenDelivery = {
   readonly waysOut: readonly ("cancel" | "newTerminal" | "sendAgain" | "tryNow" | "giveUp")[];
   readonly limit?: LimitOfDelivery;
   readonly card?: number;
+  readonly reminder?: SentReminder;
 };
 
 export type HeldBox = { readonly because: Held; readonly address: string; readonly createdAtMilliseconds: number; readonly seen: string };
@@ -133,7 +135,7 @@ function limitOf(delivery: Delivery, { limit: ofAgent }: Line, waitsBecause: Wai
 }
 
 function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Delivery) => WaitReason | null, isWorking: boolean, now: number): OpenDelivery {
-  const { delivery, message, roomName, text, images, createdAtMilliseconds, cardOfOpenRun } = listed;
+  const { delivery, message, roomName, text, images, createdAtMilliseconds, cardOfOpenRun, reminder } = listed;
   const { id, state, reason, retries } = delivery;
   const waitsBecause = whyWaits(delivery);
   const limit = limitOf(delivery, line, waitsBecause, isWorking, now);
@@ -149,6 +151,7 @@ function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Deliver
     waysOut,
     ...(limit && { limit }),
     ...(canCancel && cardOfOpenRun !== null && { card: cardOfOpenRun }),
+    ...(reminder && { reminder }),
   };
 }
 

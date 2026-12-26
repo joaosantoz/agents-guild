@@ -44,7 +44,11 @@ export type Page = {
   readonly startsAgain: boolean;
 };
 
-export const pageLimits = { characters: 150_000, scanned: 8 * 1024 * 1024 };
+export type PageLimits = { readonly characters: number; readonly scanned: number };
+
+export const pageLimits: PageLimits = { characters: 150_000, scanned: 8 * 1024 * 1024 };
+
+export type Sought = { readonly atMilliseconds: number } | { readonly mark: string };
 
 function sizeOf(entry: Entry): number {
   if (entry.kind === "answered") return entry.parts.reduce((total, { question, answer }) => total + question.length + (answer?.length ?? 0), 500);
@@ -63,7 +67,9 @@ export interface Conversations {
   // It fails when nobody can know. What was found is kept, and an opening looks again.
   exists(folder: string, conversation: string, looksAgain?: boolean): Promise<boolean>;
   read(folder: string, conversation: string, position: string | null): Promise<Reading>;
-  readPage(folder: string, conversation: string, position: string | null, direction: Direction): Promise<Page>;
+  readPage(folder: string, conversation: string, position: string | null, direction: Direction, limits?: PageLimits): Promise<Page>;
+  // The position of a page before the first entry from a time on, or before the message with a mark. Null is a mark that isn't there.
+  positionOf(folder: string, conversation: string, sought: Sought): Promise<string | null>;
 }
 
 export function marksIn(text: string): readonly string[] {

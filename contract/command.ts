@@ -1,5 +1,6 @@
 import type { BoardAction, BoardAnswer } from "./board.ts";
 import type { NoteAction, NoteAnswer } from "./notes.ts";
+import type { ReminderAction, ReminderAnswer } from "./reminders.ts";
 import type { RoomAction, RoomAnswer } from "./room-command.ts";
 import type { UsageAction, UsageAnswer } from "./usage.ts";
 
@@ -41,6 +42,7 @@ export type CommandAction =
   | ModelAction
   | TeamAction
   | NoteAction
+  | ReminderAction
   | RoomAction
   | UsageAction;
 
@@ -88,6 +90,7 @@ export type CommandAnswer =
   | { readonly kind: "lookChosen"; readonly bot: string; readonly version: number }
   | { readonly kind: "categoriesChanged"; readonly version: number }
   | { readonly kind: "botDescribed"; readonly bot: string; readonly version: number }
+  | ReminderAnswer
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "cardStarted"; readonly key: string; readonly bot: string; readonly version: number; readonly waits: boolean }
   | { readonly kind: "resultSaved"; readonly receipt: string }

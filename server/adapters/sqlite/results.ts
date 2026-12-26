@@ -20,7 +20,9 @@ export function resultViewOf(database: DatabaseSync, session: number, run: numbe
     .get(session);
   if (!row) return null;
   const asked = database.prepare(`select card.number, card_run.bot, card_run.ended_ms, ${wasSent} as was_sent, ${isInCheck} as is_in_check, ${worktreeBase} as worktree_base from card_run join card on card.id = card_run.card where card_run.id = ? and card.project = ?`).get(run, Number(row["project"]));
-  const found: AskedRun | null = asked ? { card: Number(asked["number"]), bot: Number(asked["bot"]), hasEnded: asked["ended_ms"] !== null, wasSent: asked["was_sent"] === 1, isInCheck: asked["is_in_check"] === 1, worktreeBase: typeof asked["worktree_base"] === "string" ? asked["worktree_base"] : null } : null;
+  const open = asked && asked["ended_ms"] !== null ? database.prepare(`select id, ${wasSent} as was_sent, ${isInCheck} as is_in_check from card_run where card = (select card from card_run where id = ?) and bot = ? and ended_ms is null`).get(run, Number(row["id"])) : undefined;
+  const openRun = open ? { id: Number(open["id"]), wasSent: open["was_sent"] === 1, isInCheck: open["is_in_check"] === 1 } : null;
+  const found: AskedRun | null = asked ? { card: Number(asked["number"]), bot: Number(asked["bot"]), hasEnded: asked["ended_ms"] !== null, wasSent: asked["was_sent"] === 1, isInCheck: asked["is_in_check"] === 1, worktreeBase: typeof asked["worktree_base"] === "string" ? asked["worktree_base"] : null, openRun } : null;
   return { bot: Number(row["id"]), agent: String(row["agent"]), openDelivery: typeof row["delivery"] === "number" ? row["delivery"] : null, run: found };
 }
 
@@ -48,6 +50,18 @@ export function waitingResults(database: DatabaseSync): readonly ResultWait[] {
       givenAtMilliseconds: Number(row["given_ms"]),
       delivery: row["delivery"] === null ? null : { id: Number(row["delivery"]), state: stateOf(row["state"]) },
     }));
+}
+
+// A message that began to be sent before the result can still enter after it, when nobody saw it arrive. The one that was open at the result had entered.
+export function marksAfterResult(database: DatabaseSync, result: number, marks: readonly string[]): readonly string[] {
+  return database
+    .prepare(
+      `select mark.text from card_result join card_run on card_run.id = card_result.run join delivery on delivery.bot = card_run.bot join mark on mark.delivery = delivery.id
+      where card_result.id = ?1 and mark.text in (select value from json_each(?2))
+        and (mark.sending_ms >= card_result.given_ms or (mark.refused_ms is null and delivery.id is not card_result.delivery and coalesce(mark.arrived_ms, card_result.given_ms) >= card_result.given_ms))`,
+    )
+    .all(result, JSON.stringify(marks))
+    .map(({ text }) => String(text));
 }
 
 export type SavedResult = RunResult & { readonly run: number; readonly bot: number; readonly givenAtMilliseconds: number; readonly isLate: boolean; readonly isInCheck: boolean; readonly waitsFor: number | null };

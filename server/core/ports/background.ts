@@ -64,6 +64,8 @@ export type BackgroundStep = ({ readonly kind: "read"; readonly reading: Backgro
 export type NewConversation = { readonly conversation: string; readonly createdAtMilliseconds: number };
 
 export interface Background {
+  // False for an agent whose files don't say which works are running. For it the app knows only that nothing runs, when the agent is stopped.
+  readonly tellsWorks?: false;
   endOf(folder: string, conversation: string): Promise<string | null>;
   read(folder: string, from: BackgroundReading): Promise<BackgroundStep>;
   createdAfter(folder: string, milliseconds: number): Promise<readonly NewConversation[]>;

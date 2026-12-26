@@ -20,6 +20,7 @@ const dialog = useTemplateRef("dialog");
 const cancel = useTemplateRef("cancel");
 const select = useTemplateRef("select");
 const options = shallowRef<ModelOptionsAnswer | "reading" | "failed">("reading");
+const notRead = ref<string | null>(null);
 const chosen = shallowRef<Choice>({ model: "", effort: "" });
 const seen = shallowRef(bot.background);
 const isSending = ref(false);
@@ -37,8 +38,10 @@ const costsMore = computed(() => verdict.value === "another" && mayCostMore(mode
 
 async function read(): Promise<void> {
   options.value = "reading";
-  options.value = (await readModels(ask, bot.id)) ?? "failed";
-  if (typeof options.value === "string") return;
+  const answer = await readModels(ask, bot.id);
+  notRead.value = "reason" in answer ? answer.reason : null;
+  options.value = "reason" in answer ? "failed" : answer;
+  if ("reason" in answer) return;
   chosen.value = firstChoice(entries.value, model.now, wanted ?? (model.change?.kind === "waiting" ? model.change.to : null));
   await nextTick();
   if (document.activeElement === cancel.value) select.value?.focus();
@@ -117,6 +120,7 @@ async function undo(): Promise<void> {
       <p v-if="options === 'reading'" class="details" role="status">Reading the models of {{ bot.agent }}…</p>
       <div v-else-if="options === 'failed'" class="unread">
         <p class="problem" role="alert">The app can't read the models of {{ bot.agent }} now.</p>
+        <p v-if="notRead" class="details">{{ notRead }}</p>
         <button type="button" @click="read">Try again</button>
       </div>
       <template v-else>
