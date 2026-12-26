@@ -1,7 +1,15 @@
-import { realpath } from "node:fs/promises";
+import { readdir, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 export type Placing = { readonly root: string; readonly folderName: (folder: string) => string };
+
+export type ConversationFile = { readonly conversation: string; readonly path: string };
+
+// Where an agent keeps the conversations of a folder.
+export interface Places {
+  fileOf(folder: string, conversation: string): Promise<string>;
+  filesOf(folder: string): Promise<readonly ConversationFile[]>;
+}
 
 export const ending = ".jsonl";
 const isMissing = (error: unknown) => error instanceof Error && "code" in error && error.code === "ENOENT";
@@ -20,5 +28,11 @@ export function createPlaces({ root, folderName }: Placing) {
     return join(await placeOf(folder), `${conversation}${ending}`);
   };
 
-  return { placeOf, fileOf };
+  const filesOf = async (folder: string): Promise<readonly ConversationFile[]> => {
+    const place = await placeOf(folder);
+    const names = await unlessMissing(readdir(place), []);
+    return names.filter((name) => name.endsWith(ending)).map((name) => ({ conversation: basename(name, ending), path: join(place, name) }));
+  };
+
+  return { placeOf, fileOf, filesOf };
 }

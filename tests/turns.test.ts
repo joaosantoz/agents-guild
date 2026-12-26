@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { createConversations } from "../server/adapters/lines/conversations.ts";
+import { conversationsIn, createConversations } from "../server/adapters/lines/conversations.ts";
 import { inTurn } from "../server/adapters/lines/turns.ts";
 import { createTurnReader } from "../server/core/team/turn-reader.ts";
 import { temporaryFolder } from "./team-folders.ts";
@@ -63,4 +63,27 @@ test("a conversation whose file is gone is searched again, and an error of a mom
   rmSync(file);
   await assert.rejects(read);
   assert.equal(await read(), null);
+});
+
+test("an agent can keep each conversation in a place that its folder doesn't tell", async (context) => {
+  const root = temporaryFolder(context);
+  const pathOf = (conversation: string) => join(root, conversation, "log.jsonl");
+  const asked: string[] = [];
+  for (const [conversation, text] of [["one", "first"], ["two", '<guild id="m" from="user">\nx\n</guild>']] as const) {
+    mkdirSync(join(root, conversation));
+    writeFileSync(pathOf(conversation), `${JSON.stringify({ text })}\n`);
+  }
+  const conversations = conversationsIn(
+    {
+      fileOf: async (_folder, conversation) => pathOf(conversation),
+      filesOf: async (folder) => {
+        asked.push(folder);
+        return ["one", "two"].map((conversation) => ({ conversation, path: pathOf(conversation) }));
+      },
+    },
+    { uselessWhenLong: [], isSubagent: () => false, entriesOf: (line, atMilliseconds) => [{ kind: "received", id: "1", atMilliseconds, text: String(line["text"]) }] },
+  );
+  assert.deepEqual([(await conversations.find("/bots/ant", "m", 0))?.conversation, await conversations.find("/bots/ant", "other", 0), asked], ["two", null, ["/bots/ant", "/bots/ant"]]);
+  assert.deepEqual([await conversations.exists("/bots/ant", "one"), await conversations.exists("/bots/ant", "three")], [true, false]);
+  assert.deepEqual((await conversations.read("/bots/ant", "one", null)).entries, [{ kind: "received", id: "1", atMilliseconds: 0, text: "first" }]);
 });
