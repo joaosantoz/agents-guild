@@ -91,7 +91,7 @@ async function mapleAndBiscuit(context: TestContext) {
     await first.isReady(index + 1);
   }
   const keys = (bot: BotView | null, ...pressed: readonly string[]) => session.run("keys", "--json", bot?.address ?? "", ...pressed);
-  return { folder, session, first, start, states, reach, keys };
+  return { folder, session, first, start, states, reach, keys, screenOf };
 }
 
 const textsOf = (entries: ConversationAnswer["entries"], kind: string) => entries.flatMap((entry) => (entry.kind === kind && "text" in entry ? [entry.text] : []));
@@ -134,17 +134,26 @@ test("real Antigravity: a bot writes to another one with the command of the team
 });
 
 test("real Antigravity: nothing is typed while a menu is open or the box has text, and the message goes out once after it", { skip, timeout: 120_000 }, async (context) => {
-  const { session, first, states, reach, keys } = await mapleAndBiscuit(context);
+  const { session, first, states, reach, keys, screenOf } = await mapleAndBiscuit(context);
   await first.write("one");
   await reach("finished");
   const address = first.bot(1)?.address ?? "";
   session.run("send", "--json", "--", address, "/model");
-  await eventually("the menu", () => session.run("read", "--json", "--lines", "0", "--", address).includes("enter Select"));
+  await eventually("the menu", () => screenOf(address).includes("enter Select"));
   await first.write("two");
   await eventually("the reason", () => first.bot(1)?.state.kind === "asking");
   await pause(6000);
   assert.deepEqual(states(), ["finished", "waiting"]);
   keys(first.bot(1), "esc");
   await reach("finished", "finished");
-  assert.deepEqual(textsOf(await first.conversation(), "message"), ["one", "two"]);
+
+  keys(first.bot(1), ..."draft");
+  await eventually("the draft", () => screenOf(address).includes("> draft"));
+  await first.write("three");
+  await eventually("the reason again", () => first.bot(1)?.state.kind === "asking");
+  await pause(6000);
+  assert.deepEqual(states(), ["finished", "finished", "waiting"]);
+  keys(first.bot(1), ...Array.from("draft", () => "backspace"));
+  await reach("finished", "finished", "finished");
+  assert.deepEqual(textsOf(await first.conversation(), "message"), ["one", "two", "three"]);
 });
