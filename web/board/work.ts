@@ -126,7 +126,7 @@ export function statusOf(work: BotWork, waitsBecause: WaitReason | null, now: nu
       return { ...plain, text: "In the background", tone: "working", works: work.works.map((one) => lineOf(one, now)), notes: [`${name} answered without a result, and this work goes on. The app waits for it until ${timeText(work.untilMilliseconds, now)}, and then asks ${name} for the result.`, ...(back === null || isPaused ? [] : [`${name} also comes ${backAtText(back, now)}.`])] };
     case "needsUser":
       if (work.text === null) return { ...plain, text: `${name} ended without a result`, tone: "needsYou", time: `since ${timeText(work.sinceMilliseconds, now)}`, ...lastWordsOf(work.lastWords, name, now) };
-      return { ...plain, text: `${name} needs you`, tone: "needsYou", time: `since ${timeText(work.sinceMilliseconds, now)}`, said: work.text, isFromBot: work.text !== null };
+      return { ...plain, text: `${name} needs you`, tone: "needsYou", time: `since ${timeText(work.sinceMilliseconds, now)}`, said: work.text, isFromBot: true };
     case "done":
       return { ...plain, text: `Done by ${name}`, tone: "done", time: timeText(work.endedAtMilliseconds, now), said: work.result, isFromBot: true };
     case "notFinished":
