@@ -19,7 +19,7 @@ const toggle = () => keepPlace(button.value, () => (isOpen.value = !isOpen.value
 </script>
 
 <template>
-  <article class="startedCard" :class="{ ofBot: card.startedBy.kind === 'bot' }" :aria-label="startedLabel(card, prefix, time)">
+  <article class="startedCard" :aria-label="startedLabel(card, prefix, time)">
     <p class="startedKey">{{ key }}{{ card.isRemoved ? " · Removed" : "" }}</p>
     <p v-if="card.isRemoved" class="startedTitle">{{ card.title }}</p>
     <button v-else type="button" class="startedTitle" @click="emit('openCard', card)">{{ card.title }}</button>
