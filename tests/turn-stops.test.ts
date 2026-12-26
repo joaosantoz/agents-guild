@@ -106,15 +106,24 @@ test("Stop ends the turn of a bot, never sends its message again, and the next o
   }
 });
 
+// With the team paused no reading of the box is due, so the page has the notice with its button.
+function boxInPause({ queue }: Pick<Awaited<ReturnType<typeof deliveringWorld>>, "queue">) {
+  queue().pause();
+  const box = queue().view().bots.find(({ bot }) => bot === 1)?.box ?? assert.fail("the box isn't held");
+  queue().goOn();
+  return box;
+}
+
 test("with its box seen empty, the next message goes without a click, a new Stop holds it again, and an old click releases nothing", async (context) => {
   const { world, turn, stop, is, messages } = await working(context);
   const box = () => world.queue().view().bots.find(({ bot }) => bot === 1)?.box ?? null;
   await stop(1, turn());
   world.tell(1, interrupted);
   is("idle");
+  const old = boxInPause(world);
   await world.look(1);
   await world.advance(1500);
-  const old = box() ?? assert.fail("the box isn't held");
+  assert.equal(box(), null);
   await world.advance(4000);
   assert.deepEqual([world.states(), world.held(1), box(), messages.boxOf({ address: { machine: null, terminal: "t1" }, createdAtMilliseconds: 1000 }).wasStopped], [["interrupted", "sending"], null, null, false]);
   assert.deepEqual(world.team().inbox.troubles(world.clock.now).ended, []);
@@ -143,8 +152,9 @@ test("a user who says that the box is empty during the last reading releases it,
   await stop(1, turn());
   world.tell(1, interrupted);
   is("idle");
+  const box = boxInPause(world);
   world.terminals.onScreen = () => {
-    if (world.terminals.screensRead === 2) assert.equal(world.queue().emptyBox(1, world.queue().view().bots.find(({ bot }) => bot === 1)?.box ?? assert.fail()), "emptied");
+    if (world.terminals.screensRead === 2) assert.equal(world.queue().emptyBox(1, box), "emptied");
   };
   await world.look(1);
   await world.advance(5000);

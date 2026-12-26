@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
 import type { SendReport } from "../server/core/ports/terminals.ts";
+import { createInboxLines, type TeamSeen } from "../server/core/team/inbox-lines.ts";
 import { complete, deliveringWorld, interrupted } from "./delivering-world.ts";
 
 const rule = "─".repeat(60);
@@ -230,11 +231,14 @@ test("a key, a new Stop or a turn between the two readings begins them again", a
 
 test("one message goes when the user says that the box is empty during a reading", async (context) => {
   for (const reading of [1, 2]) {
-    const { next, later, advance, during, queue, held } = await stopped(context, empty);
+    const { next, later, advance, show, during, queue, held, terminals } = await stopped(context, screenWith("draft"));
+    await next();
+    show(empty);
+    terminals.screensRead = 0;
     during(reading, () => assert.equal(queue().emptyBox(1, queue().view().bots.find(({ bot }) => bot === 1)?.box ?? assert.fail()), "emptied"));
     await next();
     await advance(5000);
-    assert.deepEqual([later(), held(1)], [["next"], null], `reading ${reading}`);
+    assert.deepEqual([later(), held(1), terminals.screensRead], [["next"], null, reading], `reading ${reading}`);
   }
 });
 
@@ -310,4 +314,182 @@ test("an agent without a proof of the empty box asks after each Stop", async (co
   await world.look(1);
   await world.advance(60_000);
   assert.deepEqual([world.terminals.sent.length, world.terminals.screensRead], [0, 0]);
+});
+
+type World = Pick<Awaited<ReturnType<typeof deliveringWorld>>, "queue" | "team" | "clock">;
+
+// What the page has about the box: the notice, why each message waits, and how many lines the Inbox has.
+function shownIn({ queue, team, clock }: World) {
+  const view = queue().view();
+  const line = view.bots.find(({ bot }) => bot === 1);
+  const inbox = createInboxLines({ store: team().inbox, waits: team().waits, user: null, isConnected: () => true, agents: () => [], now: () => clock.now });
+  const { lines } = inbox({ bots: [{ id: 1, oldTerminal: null, state: { kind: "ready" } } as TeamSeen["bots"][number]], queue: view });
+  return [line?.box?.because ?? null, line?.deliveries.filter(({ state }) => state === "waiting").map(({ waitsBecause }) => waitsBecause?.kind ?? null), lines.filter(({ kind }) => kind === "stopped").length];
+}
+
+const onlyWaits = [null, [null], 0];
+const notice = ["stopped", ["boxMayHaveText"], 1];
+
+test("while the box is read after a Stop, the next message only waits", async (context) => {
+  const world = await stopped(context, empty);
+  const seen: unknown[] = [];
+  world.during(1, () => seen.push(shownIn(world)));
+  world.queue().write({ project: 1, to: [1], text: "next" });
+  seen.push(shownIn(world));
+  await world.settle();
+  seen.push(shownIn(world));
+  await world.advance(999);
+  seen.push(shownIn(world));
+  world.during(2, () => seen.push(shownIn(world)));
+  await world.advance(1);
+  assert.deepEqual([seen, world.later()], [Array.from({ length: 5 }, () => onlyWaits), ["next"]]);
+});
+
+test("the message of a bot behind the one of the user also only waits, and alone it has the notice", async (context) => {
+  const world = await stopped(context, empty);
+  world.fromBot(2, 1, "other");
+  await world.look(1);
+  assert.deepEqual(shownIn(world), notice);
+  await world.next();
+  assert.deepEqual(shownIn(world), [null, [null, "inLine"], 0]);
+});
+
+test("the notice comes with the reading that finds something or fails, and the page is told", async (context) => {
+  for (const screen of [screenWith("draft"), menu, null]) {
+    for (const reading of [1, 2]) {
+      const world = await stopped(context, reading === 1 ? screen : empty);
+      await world.next();
+      if (reading === 2) {
+        assert.deepEqual(shownIn(world), onlyWaits);
+        world.show(screen);
+      }
+      const before = world.changes();
+      if (reading === 2) await world.advance(1000);
+      assert.deepEqual([shownIn(world), reading === 1 || world.changes() > before], [notice, true], `${screen} ${reading}`);
+      await world.advance(60_000);
+      assert.deepEqual(shownIn(world), notice);
+    }
+  }
+});
+
+test("a notice stays while the box is read again for another message", async (context) => {
+  const world = await stopped(context, screenWith("draft"));
+  await world.next();
+  world.show(empty);
+  await world.next();
+  assert.deepEqual([shownIn(world), world.terminals.screensRead], [["stopped", ["boxMayHaveText", "boxMayHaveText"], 1], 2]);
+  await world.advance(1000);
+  assert.deepEqual([shownIn(world)[0], world.later()], [null, ["next"]]);
+});
+
+test("a new Stop after a notice begins without it", async (context) => {
+  const world = await stopped(context, screenWith("draft"));
+  await world.next();
+  world.clock.now += 1000;
+  world.show(empty);
+  world.status(1, "working");
+  await world.look(1);
+  assert.deepEqual(shownIn(world), [null, ["working"], 0]);
+  world.clock.now += 1000;
+  world.status(1, "idle");
+  await world.look(1);
+  assert.deepEqual(shownIn(world), onlyWaits);
+});
+
+test("a message written before the stopped turn ends has no notice, also while that turn ends", async (context) => {
+  const world = await deliveringWorld(context, ["maple", "biscuit"]);
+  world.fromUser("first", 1);
+  await world.look(1);
+  world.receives(1);
+  await world.look(1);
+  world.fromUser("next", 1);
+  world.boxes.of = () => ({ wasStopped: true, hasTypedText: false, uses: 1 });
+  assert.deepEqual(shownIn(world), [null, ["inAnotherTurn"], 0]);
+  world.tell(1, interrupted);
+  world.status(1, "idle");
+  await world.look(1);
+  const seen = [shownIn(world)];
+  for (let step = 0; step < 100 && world.terminals.sent.length === 1; step += 1) {
+    seen.push(shownIn(world));
+    await world.advance(100);
+  }
+  assert.deepEqual([world.terminals.sent.length, seen.filter(([box, , lines]) => box !== null || lines !== 0), seen.at(-1)], [2, [], onlyWaits]);
+});
+
+test("a terminal that can't be read brings the notice, and the page is told", async (context) => {
+  const world = await stopped(context, empty);
+  const { terminals } = world;
+  const read = terminals.read.bind(terminals);
+  terminals.read = async () => Promise.reject(new Error("hc didn't answer"));
+  const before = world.changes();
+  await world.next();
+  assert.deepEqual([shownIn(world), world.changes() - before], [notice, 1]);
+  terminals.read = read;
+  await world.advance(10_000);
+  assert.deepEqual(world.later(), ["next"]);
+});
+
+test("the notice comes at once when no reading is due", async (context) => {
+  const ready = await stopped(context, empty);
+  ready.status(1, "done");
+  const typed = await stopped(context, empty);
+  typed.typed.add(typed.terminalOf(1));
+  const forgotten = await stopped(context, empty);
+  forgotten.fromUser("next", 1);
+  for (const world of [ready, typed]) world.queue().write({ project: 1, to: [1], text: "next" });
+  for (const world of [ready, typed, forgotten]) assert.deepEqual(shownIn(world), notice);
+
+  const { hasEmptyBox: _proof, ...agent } = createClaude(["claude"]);
+  const other = await deliveringWorld(context, ["maple"], undefined, agent);
+  other.write("update session set held = 'stopped' where bot = 1");
+  other.queue().write({ project: 1, to: [1], text: "next" });
+  assert.deepEqual(shownIn(other), notice);
+});
+
+test("a look that doesn't end in 5 seconds brings the notice, and the page is told then", async (context) => {
+  for (const isHung of ["terminal", "screen"] as const) {
+    const world = await stopped(context, empty);
+    const answer = Promise.withResolvers<never>();
+    answer.promise.catch(() => undefined);
+    if (isHung === "terminal") world.terminals.read = () => answer.promise;
+    else world.terminals.screen = () => answer.promise;
+    await world.next();
+    assert.deepEqual(shownIn(world), onlyWaits);
+    await world.advance(4999);
+    assert.deepEqual(shownIn(world), onlyWaits, isHung);
+    const before = world.changes();
+    await world.advance(1);
+    assert.deepEqual([shownIn(world), world.changes() - before], [notice, 1], isHung);
+  }
+});
+
+test("the 5 seconds begin with the idle that comes after the message", async (context) => {
+  const world = await stopped(context, empty);
+  world.status(1, "working");
+  await world.look(1);
+  await world.next();
+  await world.advance(10_000);
+  assert.deepEqual(shownIn(world), [null, ["working"], 0]);
+  world.terminals.screen = () => new Promise(() => undefined);
+  world.status(1, "idle");
+  await world.look(1);
+  await world.advance(4999);
+  assert.deepEqual(shownIn(world), onlyWaits);
+  await world.advance(1);
+  assert.deepEqual(shownIn(world), notice);
+});
+
+test("a restart looks again with 5 new seconds", async (context) => {
+  const world = await stopped(context, empty);
+  await world.next();
+  await world.stop();
+  world.clock.now += 60_000;
+  await world.start();
+  await world.lookAtAll();
+  assert.deepEqual(shownIn(world), onlyWaits);
+  world.terminals.screen = () => new Promise(() => undefined);
+  await world.advance(4999);
+  assert.deepEqual(shownIn(world), onlyWaits);
+  await world.advance(1);
+  assert.deepEqual(shownIn(world), notice);
 });
