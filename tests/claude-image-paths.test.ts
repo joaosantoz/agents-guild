@@ -32,7 +32,8 @@ test("real Claude Code: a line with only the path of an image arrives with its m
   mkdirSync(at(""));
   writeFileSync(at("small one.png"), png(40, 30));
   writeFileSync(at("large.png"), png(1900, 1840));
-  const texts = [`first\n${at("large.png")}\nlast`, `first\n  ${at("small one.png")}\n"${at("large.png")}"\n${at("large.png")} ${at("small one.png")}\nlast`, at("small one.png"), "the next message"];
+  writeFileSync(`${folder}/notes.txt`, "words");
+  const texts = [`first\n${at("large.png")}\nlast`, `first\n  ${at("small one.png")}\n"${at("large.png")}"\n${at("large.png")} ${at("small one.png")}\n${at("large.png")} ${folder}/notes.txt\n${folder}/notes.txt ${at("large.png")} ${folder}/notes.txt\nlast`, at("small one.png"), "the next message"];
   assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
   await ready();
   const { write } = startQueue();

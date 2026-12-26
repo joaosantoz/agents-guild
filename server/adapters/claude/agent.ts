@@ -24,7 +24,8 @@ function isLimitQuestion(screen: string): boolean {
 const startsShellCommand = "!";
 
 // Claude Code 2.1.358 takes a line that is only the path of an image out of the text and attaches the image. A large one holds the message in the box.
-const imageLine = /^([^\S\n]*)(["']?\/.*\.(?:png|jpe?g|gif|webp)["']?)([^\S\n]*)$/gimu;
+// A space before a "/" begins another path in the same line. A line that begins with a command, as in "/review /a/one.png", isn't one of these.
+const imageLine = /^([^\S\r\n\u2028\u2029]*)(["']?\/(?![\w:-]+\s).*\.(?:png|jpe?g|gif|webp)["']?(?: +["']?\/.*)?)([^\S\r\n\u2028\u2029]*)$/gimu;
 
 // The last option wins, so the choice of the user wins over the command of the configuration.
 const optionsFor = (choice?: ChosenModel | null): readonly string[] => (choice ? ["--model", choice.model, "--effort", choice.effort] : []);

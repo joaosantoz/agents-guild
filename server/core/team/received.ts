@@ -13,7 +13,7 @@ const oldEnding = "</hc>";
 
 const withPlainLines = (text: string) => text.replaceAll(/\r\n?/g, "\n");
 // An agent can get the line of a path between backticks, which the saved text doesn't have.
-const withPlainPaths = (text: string) => text.replaceAll(/^([^\S\n]*)`(["']?\/.*)`([^\S\n]*)$/gm, "$1$2$3");
+const withPlainPaths = (text: string) => text.replaceAll(/^([^\S\r\n\u2028\u2029]*)`(["']?\/.*)`([^\S\r\n\u2028\u2029]*)$/gm, "$1$2$3");
 const linesOf = (text: string) => text.split("\n");
 const withoutParts = (body: string, { parts }: Sent) => (parts !== null && withPlainPaths(body).startsWith(withPlainPaths(parts)) ? linesOf(body).slice(linesOf(parts).length - 1).join("\n") : body);
 const isSame = (body: string, { kind, text }: Sent) => withPlainPaths(body).trimEnd() === withPlainPaths(cleaned(kind === "goOn" ? goOnText : text)).trimEnd();

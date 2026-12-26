@@ -36,8 +36,8 @@ test("a path that the agent got between backticks is the one of the delivery, al
   assert.deepEqual(receivedIn(textToSend(quoted.text, { mark: "one", from: "bay" }), from([quoted])), [{ text: quoted.text, sent: quoted }]);
   const other = typedIn(text).replace("two", "four");
   assert.deepEqual(receivedIn(other, from([picture])), [typed(other)]);
-  const words = textToSend("look at `this`", { mark: "one", from: "bay" });
-  assert.deepEqual(receivedIn(words, from([sent("one", "look at this")])), [typed(words)]);
+  const words = textToSend("look at\n`this`", { mark: "one", from: "bay" });
+  assert.deepEqual(receivedIn(words, from([sent("one", "look at\nthis")])), [typed(words)]);
   const room = sent("plan", "", { room: { id: 1, name: "plans" }, parts });
   assert.deepEqual(receivedIn(inRoom(typedIn(parts)), from([room])), [{ text: inRoom(""), sent: room }]);
 });

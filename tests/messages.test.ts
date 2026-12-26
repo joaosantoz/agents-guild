@@ -76,8 +76,8 @@ test("a text that begins with ! gets the space when two agents start with the sa
 });
 
 test("a line that is only the path of an image goes between backticks in Claude Code, and any other line is typed as it is", async () => {
-  const images = ["/a/one.png", "/a b/one.PNG", "/a/one.jpg", "/a/one.jpeg", "/a/one.gif", "/a/one.webp", "/a/one.png /a/two.png", "/a/notes.txt /a/one.png", '"/a/one.png"', "'/a/one.png'"];
-  const same = ["see /a/one.png", "/a/one.png now", "/a/one.png.", "- /a/one.png", "`/a/one.png`", "a/one.png", "./one.png", "~/one.png", "file:///a/one.png", "/a/notes.txt", "/a/onepng", "/a/one.svg", "/cost"];
+  const images = ["/a/one.png", "/a/b c/one.PNG", "/a/one.jpg", "/a/one.jpeg", "/a/one.gif", "/a/one.webp", "/a/one.png /a/two.png", "/a/notes.txt /a/one.png", "/a/one.png /a/notes.txt", "/a/notes.txt /a/one.png /a/notes.txt", '"/a/one.png"', "'/a/one.png'"];
+  const same = ["see /a/one.png", "/a/one.png now", "/a/one.png and/or", "see /a/one.png /a/notes.txt", "/a/one.png.", "- /a/one.png", "`/a/one.png`", "a/one.png", "./one.png", "~/one.png", "file:///a/one.png", "/a/notes.txt", "/a/onepng", "/a/one.svg", "/cost", "/cost /a/one.png", "/some:review-it look at one.png"];
   const texts = [...images, ...same, "first\n/a/one.png\n\t /a/two.png  \n\nlast", "!ls\n/a/one.png", "/a/one\n.png"];
   const { now, send, sent } = world({ agents: [createClaude(["claude"])] });
   now.terminal = { ...idle, command: ["claude"] };
