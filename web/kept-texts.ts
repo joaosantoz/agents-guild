@@ -118,6 +118,8 @@ export type CardText = {
 // "sent" is the last try to create it, so another try with the same texts has the same identifier.
 export type NewCardText = Fields & { readonly bot: number | null; readonly epic: number | null; readonly sent: Written | null; readonly writtenAt: number };
 export type NoteText = { readonly text: string; readonly isDecision: boolean; readonly writtenAt: number };
+// "wasTried": it was sent, and no answer said that it failed.
+export type FormText = { readonly texts: Readonly<Record<string, string>>; readonly writtenAt: number; readonly wasTried: boolean };
 export type QuestionText = { readonly at: number; readonly parts: string; readonly choices: readonly Choice[]; readonly writtenAt: number; readonly wasTried: boolean };
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
@@ -128,6 +130,8 @@ const isChoice = (value: unknown): boolean => isObject(value) && Array.isArray(v
 
 export const cardName = (project: number, number: number | "") => `card.${project}.${number}`;
 export const newCardName = (project: number) => `new-card.${project}`;
+export const newBotName = (project: number) => `new-bot.${project}`;
+export const newTaskName = "new-task";
 export const noteName = (project: number) => `note.${project}`;
 export const questionName = (bot: number, request: string) => `question.${bot}.${request}`;
 
@@ -143,6 +147,12 @@ export function newCardIn(value: unknown): NewCardText | null {
   const isNew = isObject(value) && isOneOf(cardPriorities, "priority") && isOneOf(cardTypes, "cardKind") && [value["bot"], value["epic"]].every((id) => id === null || Number.isInteger(id)) && isWritten(value["sent"]) && typeof value["writtenAt"] === "number" && areFields(value);
   return isNew ? (value as NewCardText) : null;
 }
+export function formTextIn(value: unknown, names: readonly string[]): FormText | null {
+  if (!isObject(value) || typeof value["writtenAt"] !== "number" || typeof value["wasTried"] !== "boolean") return null;
+  const { texts } = value;
+  return isObject(texts) && names.every((name) => typeof texts[name] === "string") ? (value as FormText) : null;
+}
+export const formTextOf = (texts: FormText["texts"], writtenAt: number, wasTried = false): FormText | null => (Object.values(texts).some((text) => text.trim()) ? { texts: { ...texts }, writtenAt, wasTried } : null);
 export const noteTextIn = (value: unknown): NoteText | null => (isObject(value) && typeof value["text"] === "string" && typeof value["isDecision"] === "boolean" && typeof value["writtenAt"] === "number" ? (value as NoteText) : null);
 export const questionTextIn = (value: unknown): QuestionText | null =>
   isObject(value) && Number.isInteger(value["at"]) && typeof value["parts"] === "string" && Array.isArray(value["choices"]) && value["choices"].every(isChoice) && typeof value["wasTried"] === "boolean" && typeof value["writtenAt"] === "number" ? (value as QuestionText) : null;

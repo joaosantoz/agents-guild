@@ -82,6 +82,86 @@ test("a new card comes back after a restart, and leaves when it is discarded or 
   await expect(form.getByLabel("Title")).toHaveValue("");
 });
 
+const openForm = async (page: Page, name: "New bot" | "New task") => {
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name }).click();
+};
+
+test("the prompt of a new task comes back after a restart, and leaves when the task starts", async ({ page, own }) => {
+  await own.team.project("Orchard", "ORC");
+  await page.route("**/api/tasks/options", (route) => route.fulfill({ json: { runsOnThisComputer: true, repositories: [{ name: "example", defaultBase: "main" }], agents: ["claude"] } }));
+  const sent: string[] = [];
+  await page.route("**/api/tasks", async (route) => {
+    sent.push(route.request().postDataJSON().prompt);
+    await route.fulfill({ status: 201, json: { address: "t9", worktreePath: "/work/door" } });
+  });
+  await own.team.open();
+  await openForm(page, "New task");
+  const prompt = page.getByLabel("Prompt");
+  await prompt.fill("Paint the door\nin two coats");
+  await page.getByLabel("New branch").fill("door");
+  await page.waitForTimeout(1000);
+  await (await own.restart()).open();
+  await openForm(page, "New task");
+  await expect(prompt).toHaveValue("Paint the door\nin two coats");
+  await expect(page.getByText("Not sent yet, only kept in this browser.")).toBeVisible();
+  await page.getByRole("button", { name: "Start task" }).click();
+  await expect(page.getByText("The agent started in t9.")).toBeVisible();
+  await page.reload();
+  await openForm(page, "New task");
+  await expect(prompt).toHaveValue("");
+  expect(sent).toEqual(["Paint the door\nin two coats"]);
+});
+
+test("a new task that was sent without an answer says after a reload that it may have started", async ({ page, own }) => {
+  await own.team.project("Orchard", "ORC");
+  await page.route("**/api/tasks/options", (route) => route.fulfill({ json: { runsOnThisComputer: true, repositories: [{ name: "example", defaultBase: "main" }], agents: ["claude"] } }));
+  await page.route("**/api/tasks", () => undefined);
+  await own.team.open();
+  await openForm(page, "New task");
+  await page.getByLabel("Prompt").fill("Paint the door");
+  await page.getByLabel("New branch").fill("door");
+  await page.getByRole("button", { name: "Start task" }).click();
+  await expect(page.getByText("Creating the worktree and starting the agent…")).toBeVisible();
+  await page.reload();
+  await openForm(page, "New task");
+  await expect(page.getByLabel("Prompt")).toHaveValue("Paint the door");
+  await expect(page.getByText("This task was sent, and may have started. Look at the list of agents before you start it again.")).toBeVisible();
+  await expect(page.getByText("Not sent yet")).toHaveCount(0);
+});
+
+test("the texts of a new bot come back after a reload, and leave with Discard, with Cancel and when it is created", async ({ page, own }) => {
+  await own.team.project("Orchard", "ORC");
+  own.team.makeFolder("maple");
+  await own.team.open();
+  const [name, folder, job] = [page.getByLabel("Name"), page.getByLabel("Folder"), page.getByLabel("What it does")];
+  const write = async () => {
+    await name.fill("maple");
+    await folder.fill(`${own.team.folder}/maple`);
+    await job.fill("Paints the doors");
+    await page.waitForTimeout(1000);
+    await page.reload();
+    await openForm(page, "New bot");
+    await expect(job).toHaveValue("Paints the doors");
+  };
+  await openForm(page, "New bot");
+  await write();
+  await expect(page.getByText("Not saved yet, only kept in this browser.")).toBeVisible();
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect(name).toBeFocused();
+  await expect(job).toHaveValue("");
+  await write();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await openForm(page, "New bot");
+  await expect(job).toHaveValue("");
+  await write();
+  await page.getByRole("button", { name: "Create bot" }).click();
+  await expect(page.getByRole("button", { name: "Create bot" })).toHaveCount(0);
+  await page.reload();
+  await openForm(page, "New bot");
+  await expect(job).toHaveValue("");
+});
+
 test("the reason of an approval comes back after a restart, and leaves when the card is approved", async ({ page, own }) => {
   const project = await own.team.project("Orchard", "ORC");
   await own.team.card(project, "Paint the door");

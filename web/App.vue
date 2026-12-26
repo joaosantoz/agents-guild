@@ -851,11 +851,11 @@ onUnmounted(() => {
         <NotesSection v-if="usedPages.has('notes') && state.team" v-show="isShown('notes')" class="narrowPage" :team="state.team" :project="project" :mark="state.notes" :is-shown="isShown('notes')" :now="now" :ask="ask" />
         <UsageSection v-if="usedPages.has('usage') && state.team" v-show="isShown('usage')" class="narrowPage" :project="project" :mark="state.usage" :is-shown="isShown('usage')" :ask="ask" />
         <div v-for="one in forms" v-show="isFormShown(one)" :key="`${one.form} ${one.project}`" class="narrowPage form" :class="{ isWide: one.form === 'setup' }">
-          <TaskForm v-if="one.form === 'task'" :ask="ask" :workspaces="state.workspaces" :now="now" @close="closeForm(one)" />
+          <TaskForm v-if="one.form === 'task'" :team="known?.id ?? null" :ask="ask" :workspaces="state.workspaces" :now="now" @close="closeForm(one)" />
           <ProjectForm v-else-if="one.form === 'project'" :ask="ask" @created="(id, isLast) => projectCreated(one, id, isLast)" @close="closeForm(one)" />
           <SetupPage v-else-if="one.form === 'setup' && known" :team="known" :is-shown="isFormShown(one)" :is-connected="isConnected" :ask="ask" @open-profile="openProfileOf" />
           <template v-for="ofForm in projects.filter(({ id }) => id === one.project)" :key="ofForm.id">
-            <BotForm v-if="one.form === 'bot' && known" :project="ofForm" :agents="known.agents" :next-number="Math.max(0, ...bots.map(({ id }) => id)) + 1" :ask="ask" @close="(notice, created) => closeBotForm(one, notice, created)" />
+            <BotForm v-if="one.form === 'bot' && known" :team="known.id" :now="now" :project="ofForm" :agents="known.agents" :next-number="Math.max(0, ...bots.map(({ id }) => id)) + 1" :ask="ask" @close="(notice, created) => closeBotForm(one, notice, created)" />
             <RoomForm v-else-if="one.form === 'room'" :project="ofForm" :bots="bots" :requests="requestsOfRooms" @created="(id, isLast) => roomCreated(one, id, isLast)" @close="closeForm(one)" />
           </template>
         </div>
