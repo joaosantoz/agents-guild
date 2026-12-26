@@ -76,9 +76,12 @@ function fromUserOf([option, room, ...others]: readonly string[]): { readonly ki
 
 const deliveryText = ({ bot, state, reason }: CommandDelivery) => `${bot}: ${state}${reason === null ? "" : ` (${reason})`}`;
 
+const characters = new Intl.Segmenter("en", { granularity: "grapheme" });
+
 const firstWords = (text: string) => {
   const line = text.trim().replaceAll(/\s+/g, " ");
-  return line.length > 60 ? `${line.slice(0, 60)}...` : line;
+  const start = [...characters.segment(line)[Symbol.iterator]().take(60)].map(({ segment }) => segment).join("");
+  return start.length < line.length ? `${start}...` : line;
 };
 
 const messageText = ({ id, text, createdAtMilliseconds, deliveries }: CommandMessage) => `${id}  ${new Date(createdAtMilliseconds).toISOString()}  ${deliveries.map(deliveryText).join(", ")}  "${firstWords(text)}"`;
@@ -96,7 +99,7 @@ export function textOf(answer: CommandAnswer, words: readonly string[] = []): st
   if (answer.kind === "refused") return visible(answer.reason);
   if (answer.kind === "saved") return `Message ${answer.message} is saved. ${answer.deliveries.map(deliveryText).join(", ")}`;
   if (answer.kind === "cancelled") return `Cancelled for ${answer.bots.join(", ")}.`;
-  if (answer.kind === "messages") return answer.messages.map(messageText).join("\n") || "You sent no message.";
+  if (answer.kind === "messages") return visible(answer.messages.map(messageText).join("\n") || "You sent no message.");
   if (answer.kind === "messagesOfUser") return visible(answer.messages.map(messageOfUser).join("\n") || "There is no message of the user here.");
   if (answer.kind === "resultSaved") return resultText(answer);
   if (answer.kind === "notes" || answer.kind === "removedNotes" || "note" in answer) return visible(noteText(answer));

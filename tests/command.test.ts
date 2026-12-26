@@ -57,6 +57,16 @@ test("the list has the last 20 messages of the bot, the newest first", async (co
   assert.equal(store.saveMessage({ session: 1, to: ["jose\u0301"], text: "x" }, 60).kind, "saved");
 });
 
+test("the list shows the characters that change the direction, and cuts no emoji or letter with an accent", async (context) => {
+  const team = await teamIn(context);
+  writeIn(team.path, sessions);
+  const family = "\u{1F469}\u200D\u{1F469}\u200D\u{1F467}";
+  const texts = ["abc\u202egnp.exe", ...[family, "e\u0301"].map((letter) => `${"x".repeat(59)}${letter} and more`), `${family} é`];
+  for (const text of texts) assert.equal((await runAs(team, "t1", ["message", "bay", text])).code, 0);
+  const { output } = await runAs(team, "t1", ["message", "list"]);
+  assert.deepEqual(output.trimEnd().split("\n").map((line) => line.split("  ")[3]).toReversed(), ['"abc\\u{202e}gnp.exe"', `"${"x".repeat(59)}${family}..."`, `"${"x".repeat(59)}e\u0301..."`, `"${family} é"`]);
+});
+
 test("a refused receiver leaves nothing saved, not even for the others", async (context) => {
   const team = await teamIn(context);
   writeIn(team.path, sessions);
