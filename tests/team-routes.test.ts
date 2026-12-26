@@ -8,7 +8,7 @@ import type { NewBotAnswer, TeamView } from "../contract/team.ts";
 import type { UsageView } from "../contract/usage.ts";
 import type { ErrorAnswer } from "../contract/requests.ts";
 import { noLook, noModel, noPermissions, noQuestions } from "./models.ts";
-import { png } from "./pictures.ts";
+import { png, webp } from "./pictures.ts";
 import { run } from "./running.ts";
 import { writeIn } from "./team-folders.ts";
 import { fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
@@ -235,6 +235,23 @@ test("Droid is offered for a new task and for a bot, Claude Code only for a bot,
   assert.equal(other.states.at(-1)?.team, null);
   const response = await fetch(`${other.origin}/api/team/projects`, { method: "POST", headers: { Authorization: `Bearer ${other.token}`, Origin: other.origin, "Content-Type": "application/json" }, body: "{}" });
   assert.equal(response.status, 404);
+});
+
+test("a bot of Droid receives a PNG, and a WebP is refused with the types and the size that Droid opens", async (context) => {
+  const { origin, token, folder, post, team, bot } = await teamServer(context, fakeSession(context));
+  const save = async (bytes: Buffer) => {
+    const id = randomUUID();
+    const answer = await fetch(`${origin}/api/team/images/${id}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, Origin: origin, "Content-Type": "application/octet-stream" }, body: new Uint8Array(bytes) });
+    assert.equal(answer.status, 200);
+    return id;
+  };
+  await post("bots", bot("ant", { agent: "droid", folder: `${folder}/ant` }));
+  await until(() => team().bots[0]?.images === "seen");
+  const [good, other] = [await save(png(6, 4)), await save(webp.lossy(6, 4))];
+  const send = (images: readonly string[]) => post("messages", { request: randomUUID(), project: 1, to: [1], text: "look", images });
+  const { status, code, answer } = await send([good, other]);
+  assert.deepEqual([status, code, answer.error?.message], [409, "images_not_seen", "Can't open one of these images: ant. The agent opens only PNG, JPEG and GIF of up to 5 MB. Nothing was sent."]);
+  assert.equal((await send([good])).status, 201);
 });
 
 test("the server keeps the name of the user from the bots, and has the routes of the questions", async (context) => {

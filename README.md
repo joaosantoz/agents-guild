@@ -85,7 +85,11 @@ A bot can use Droid with the same `"droid": ["droid"]` in `agents` that "New tas
 - Before each message, the app reads the screen and types only if the message box is empty. With an open menu, a permission, a text in the box or a screen that the app doesn't know, the message waits and the page says why. A new version of Droid can change that screen. If you type in the terminal between that look and the message, both texts can go out together.
 - After a Stop, the next message waits until you say that the box is empty. The app doesn't erase what is there.
 
-You answer permissions in the terminal. The page doesn't show the tokens, the limits or the work in the background of this agent, can't choose its model and can't send it images. A conversation that began outside the app can't be chosen.
+You answer permissions in the terminal. The page doesn't show the tokens, the limits or the work in the background of this agent, and can't choose its model. A conversation that began outside the app can't be chosen.
+
+Droid opens the images of a message without asking, also with every action on approval. It takes PNG, JPEG and GIF of up to 5 MB. With another type or size, nothing is sent, the page says why, and the message stays in the field. Droid makes a large image smaller before the model sees it. When it can't, the conversation says that the image wasn't opened.
+
+The app can't know if the model of a bot sees images, because Droid says that only to the model. For a model of your own that sees them, write `"noImageSupport": false` in its entry of [`customModels`](https://docs.factory.com/model-independence/byok): without it, Droid 1.41.0 hid the images from a model of the type `generic-chat-completion-api`.
 
 ## Bringing a team from a file
 
@@ -328,7 +332,7 @@ After you send them, the images are above the text of the message. A GIF doesn't
 
 The profile of a bot or a room shows how many images it has and their size. They stay on this computer until you delete them or remove the bot or the room, and the question before removing says how many go with it. The daily copy doesn't have them.
 
-Only Claude Code opens the images. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
+Claude Code and [Droid](#droid-in-a-team) open the images. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
 
 When you write to a bot or to a room, type `#` to choose a card or a room of the project. Go on with part of the title, the key or the name of the room, choose with the arrows, and press Enter. The field gets the key of the card, such as `WEB-12`, or the name of the room, such as `#design`. Esc closes the list and keeps what you typed. The list has the open cards and up to 50 done cards.
 

@@ -7,7 +7,7 @@ import { createFiles } from "../server/adapters/files/files.ts";
 import { copyTo } from "../server/adapters/sqlite/message-images.ts";
 import { createImageFiles } from "../server/adapters/files/images.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
-import { mostImages } from "../server/core/ports/images.ts";
+import { type LimitsOfAgents, mostImages } from "../server/core/ports/images.ts";
 import { createConversation } from "../server/core/team/conversation.ts";
 import { afterEvent, type DeliveryEvent } from "../server/core/team/delivery.ts";
 import { createImageRules, imagesPartOf } from "../server/core/team/images-text.ts";
@@ -17,7 +17,7 @@ import { receivedIn } from "../server/core/team/received.ts";
 import { createRoomMessages } from "../server/core/team/room-messages.ts";
 import { createSaid } from "../server/core/team/said.ts";
 import { bytesOf, longestText } from "../server/core/team/text.ts";
-import { imagesIn } from "../server/http/images.ts";
+import { imagesIn, imagesRefused } from "../server/http/images.ts";
 import { png } from "./pictures.ts";
 import { rowsIn, temporaryFolder } from "./team-folders.ts";
 
@@ -56,7 +56,7 @@ async function team(context: TestContext) {
     end, files,
     opened, queue, rooms, roomsPage, inbox, images, sessions, change,
     pathOf: (bot: number, id = one) => join(opened.botImagesFolder, String(bot), `${id}.png`),
-    write: (given: readonly string[], { to = [1], text = "look", ...more }: { to?: readonly number[]; text?: string; request?: string; quoted?: number } = {}) => queue.saveUserMessage({ project: 1, to, text, images: given, seenBy, ...more }, now),
+    write: (given: readonly string[], { to = [1], text = "look", ...more }: { to?: readonly number[]; text?: string; request?: string; quoted?: number; seenBy?: readonly string[]; limitsOfAgents?: LimitsOfAgents } = {}) => queue.saveUserMessage({ project: 1, to, text, images: given, seenBy, ...more }, now),
     writeInRoom: (text: string, given: readonly string[], expected: readonly number[], request = uuid((requests += 1))) => rooms.saveMessage({ room: 1, text, request, expected, images: given, seenBy }, now),
     claim: (mark: string, bot = 1) => {
       now += 10_000;
@@ -226,6 +226,30 @@ test("a bot that opened without the rule, or can't open images, is refused befor
   assert.equal(write([one], { to: [3] }).kind, "saved", "a bot that is off opens with the rule");
   sessions.begin(3, "talk of pebble", 6, "", false, { command: null, isNew: false, readsImages: true });
   assert.ok(claim("b", 3).text.includes(pathOf(3)));
+});
+
+test("an image that the agent of a bot doesn't open is refused before anything is saved, and the other bots go on", async (context) => {
+  const { opened, write, writeInRoom, rows, sessions, rooms } = await team(context);
+  const more = { seenBy: ["claude", "plain"], limitsOfAgents: { plain: { types: ["image/jpeg" as const], mostBytes: 5 * 1024 * 1024 } } };
+  sessions.end(4, 5, null);
+  const refused = { kind: "imagesNotSeen", because: "limits", limits: more.limitsOfAgents.plain, bots: [{ bot: 4, name: "willow" }] };
+  const large = uuid(3);
+  opened.images.add({ id: large, type: "image/jpeg", width: 1, height: 1, bytes: 5 * 1024 * 1024 + 1 }, "x".repeat(64), 1);
+  const exact = uuid(4);
+  opened.images.add({ id: exact, type: "image/jpeg", width: 1, height: 1, bytes: 5 * 1024 * 1024 }, "x".repeat(64), 1);
+  [large, exact].forEach((id) => writeFileSync(join(opened.imagesFolder, id), ""));
+  assert.deepEqual(write([exact, one], { to: [1, 4], ...more }), refused, "the type of one of them");
+  assert.deepEqual(write([large], { to: [4], ...more }), refused, "the size");
+  const inRoom = createRoomMessages(rooms, () => 20, createImageRules("/t", more.seenBy, more.limitsOfAgents));
+  assert.deepEqual(inRoom.save({ room: 1, text: "@maple @willow look", expected: [1, 4], request: uuid(80), images: [one] }), refused);
+  assert.deepEqual(rows(messages), [[0]]);
+  assert.equal(writeInRoom("@maple look", [one], [1]).kind, "saved");
+  assert.equal(inRoom.saveInThread({ first: 1, text: "@willow look", expected: [4], request: uuid(81), images: [one] }).kind, "imagesNotSeen");
+  assert.equal(write([exact], { to: [4], ...more }).kind, "saved");
+  assert.equal(write([one, large], { to: [1], ...more }).kind, "saved", "the limits are only of the agent that has them");
+  const answer = imagesRefused(refused as never);
+  assert.deepEqual([answer.status, (answer.body as { error: { because: string; message: string } }).error.because], [409, "limits"]);
+  assert.equal((answer.body as { error: { message: string } }).error.message, "Can't open one of these images: willow. The agent opens only JPEG of up to 5 MB. Nothing was sent.");
 });
 
 test("an image that wasn't saved, was deleted or has no file is refused", async (context) => {
