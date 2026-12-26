@@ -83,8 +83,8 @@ test("the undo goes back one change at a time, once for two clicks, and never ov
   describe("one", { version: 2 });
   describe("two", { version: 3 });
   const undo = routeOf(store, "/api/team/changes/:id/undo");
-  assert.deepEqual([undo(1, { version: 4 }), undo(2, { version: 3 }), undo(2, {}), undo(9, { version: 4 }), undo("x", { version: 4 })], ["409 description_changed", "409 description_changed", "400 invalid_body", "404 change_not_found", "404 change_not_found"]);
-  assert.deepEqual([undo(2, { version: 4 }), undo(2, { version: 4 }), undo(2, { version: 5 }), now()], ["204", "409 description_changed", "409 description_changed", ["one", 5]]);
+  assert.deepEqual([undo(1, { version: 4 }), undo(2, { version: 3 }), undo(2, {}), undo(9, { version: 4 }), undo("x", { version: 4 })], ["409 change_not_newest", "409 change_not_newest", "400 invalid_body", "404 change_not_found", "404 change_not_found"]);
+  assert.deepEqual([undo(2, { version: 4 }), undo(2, { version: 4 }), undo(2, { version: 5 }), now()], ["204", "409 change_not_newest", "409 change_not_newest", ["one", 5]]);
   assert.deepEqual([store.descriptionChanges()[0]?.before, undo(1, { version: 5 }), now(), store.descriptionChanges()], ["of the user", "204", ["of the user", 6], []]);
   assert.deepEqual(rows().map((row) => Object.values(row as object)[4]), ["undo", "undo"]);
 });

@@ -29,7 +29,7 @@ const descriptionChanged = failure(409, "description_changed", "The description 
 const undoAnswers = {
   undone: done,
   notFound: failure(404, "change_not_found", "This change doesn't exist, or its bot was removed."),
-  changed: failure(409, "description_changed", "The description of this bot changed after the page showed it. Nothing was undone."),
+  changed: failure(409, "change_not_newest", "The team changed after the page showed it. Nothing was undone."),
 } as const satisfies Readonly<Record<string, Answer>>;
 const beingRemoved = failure(409, "being_removed", "This bot is being removed.");
 const terminalsUnavailable = failure(503, "terminals_unavailable", "The terminals didn't answer. Look at the state of the bot before you try again.");
