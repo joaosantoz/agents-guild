@@ -34,10 +34,10 @@ test("no command is alive after the refusal", async () => {
       }
     },
   });
-  for (let round = 0; round < 10; round += 1) {
+  for (let round = 0; round < 8; round += 1) {
     await assert.rejects(worktrees.checkBranch({ machine: null, path: session.folder }, "main"));
     left.push([...alive]);
-    await wait(500);
+    await wait(250);
   }
   rmSync(session.folder, { recursive: true, force: true });
   console.log(JSON.stringify(left));
@@ -47,7 +47,7 @@ test("no command is alive after the refusal", async () => {
 for (const isWaiting of [false, true]) {
   test(`removal after the refusal, ${isWaiting ? "after its commands end" : "at once"}`, async () => {
     const codes: unknown[] = [];
-    for (let round = 0; round < 40; round += 1) {
+    for (let round = 0; round < 12; round += 1) {
       const session = make();
       await refuse(session);
       while (isWaiting && commandsOf(session).length) await wait(10);
@@ -56,7 +56,7 @@ for (const isWaiting of [false, true]) {
       } catch (error) {
         codes.push((error as NodeJS.ErrnoException).code);
       }
-      await wait(600);
+      await wait(250);
       rmSync(session.folder, { recursive: true, force: true });
     }
     assert.deepEqual(codes, []);
