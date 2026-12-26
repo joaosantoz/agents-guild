@@ -82,6 +82,51 @@ test("the user reads the job of before and undoes each change, the newest first"
   expect(sent).toEqual([{ path: "/api/team/changes/2/undo", body: { version: 3 } }, { path: "/api/team/changes/1/undo", body: { version: 4 } }]);
 });
 
+async function withThreeJobs(page: Page, team: Team) {
+  await withOrganizer(team);
+  team.willAnswer("maple", ...["First job", "Second job", "Third job"].map((text, index) => ({ describes: "walter", version: index + 1, text })));
+  const sent = undosOf(page);
+  await team.open();
+  for (const text of ["First job", "Second job", "Third job"]) {
+    await writeTo(page, "maple", `write ${text}`);
+    if (text === "First job") await openProfile(page);
+    else await openRow(page, "walter");
+    await expect(profile(page).getByText(text, { exact: true })).toBeVisible();
+  }
+  return { sent, undo: profile(page).getByRole("button", { name: "Undo the change of the job of walter" }) };
+}
+
+for (const pause of [80, 250]) test(`a double click with ${pause} ms between its clicks undoes one change, and another click the next one`, async ({ page, team }) => {
+  const { sent, undo } = await withThreeJobs(page, team);
+  await undo.hover();
+  for (const clickCount of [1, 2]) {
+    await page.mouse.down({ clickCount });
+    await page.mouse.up({ clickCount });
+    await page.waitForTimeout(pause);
+  }
+  await expect(profile(page).getByText("Second job", { exact: true })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(sent.map(({ body }) => body)).toEqual([{ version: 4 }]);
+  await undo.click();
+  await expect(profile(page).getByText("First job", { exact: true })).toBeVisible();
+  expect(sent.map(({ body }) => body)).toEqual([{ version: 4 }, { version: 5 }]);
+});
+
+test("a held Enter undoes one change, and never presses the button that has the focus after the last one", async ({ page, team }) => {
+  const { sent, undo } = await withThreeJobs(page, team);
+  await undo.focus();
+  for (const count of [1, 2, 3]) {
+    for (let times = 0; times < 12; times += 1) {
+      await page.keyboard.down("Enter");
+      await page.waitForTimeout(50);
+    }
+    await page.keyboard.up("Enter");
+    expect(sent).toHaveLength(count);
+  }
+  await expect(page.getByRole("button", { name: "Edit walter" })).toBeFocused();
+  await expect(page.getByRole("dialog", { name: "Edit walter" })).toHaveCount(0);
+});
+
 test("a refused undo says why, and one without an answer asks to look at the text", async ({ page, team }) => {
   await withOrganizer(team);
   team.willAnswer("maple", { describes: "walter", version: 1, text: "First job" });
