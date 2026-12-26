@@ -23,9 +23,11 @@ import type { SaidStore } from "../../core/ports/said.ts";
 import type { SearchStore } from "../../core/ports/search.ts";
 import type { SessionStore } from "../../core/ports/sessions.ts";
 import type { SetupCreationStore } from "../../core/ports/setup-creation.ts";
+import type { BotFolderStore } from "../../core/ports/bot-folders.ts";
 import type { Store } from "../../core/ports/store.ts";
 import type { UsageStore } from "../../core/ports/usage.ts";
 import { createBackgroundStore } from "./background.ts";
+import { createBotFolderStore } from "./bot-folders.ts";
 import { createBoardStore } from "./board.ts";
 import { createCheckStore } from "./card-checks.ts";
 import { createWaitStore } from "./card-waits.ts";
@@ -97,6 +99,7 @@ export type OpenTeam = {
   readonly usage: UsageStore;
   readonly models: ModelStore;
   readonly setupCreation: SetupCreationStore;
+  readonly botFolders: BotFolderStore;
   readonly teamImport: TeamImport;
   readonly close: () => Promise<void>;
 };
@@ -264,6 +267,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       usage: createUsageStore(database),
       models: createModelStore(database),
       setupCreation: createSetupCreationStore(database, creations, now),
+      botFolders: createBotFolderStore(database, realpathSync.native(folder)),
       teamImport: createTeamImport(database),
       close: async () => {
         search.close();

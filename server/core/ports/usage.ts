@@ -2,7 +2,8 @@ export type UsageTokens = { readonly input: number; readonly cacheWritten: numbe
 
 export type UsageAnswer = { readonly id: string; readonly atMilliseconds: number; readonly model: string; readonly tokens: UsageTokens };
 
-export type UsageFile = { readonly path: string; readonly size: number };
+// A file of a subagent has the file of its conversation in "of", and belongs to the same bot.
+export type UsageFile = { readonly path: string; readonly size: number; readonly of?: string };
 
 export type UsageStep = {
   readonly answers: readonly UsageAnswer[];
@@ -12,7 +13,8 @@ export type UsageStep = {
 };
 
 export interface UsageFiles {
-  list(folder: string): Promise<readonly UsageFile[]>;
+  // The files of the folder, and the known ones that are in the place of an older folder.
+  list(folder: string, known: readonly string[]): Promise<readonly UsageFile[]>;
   isOf(folder: string, path: string): Promise<boolean>;
   isRead(file: UsageFile, position: string | null): boolean;
   // Null means that the file is gone, because the agent deletes its old ones.
@@ -51,6 +53,7 @@ export interface UsageStore {
   bots(): readonly UsedBot[];
   hasProject(project: number): boolean;
   file(path: string): KnownFile | null;
+  filesOf(bot: number): readonly string[];
   save(path: string, bot: number, position: string | null, answers: readonly DatedAnswer[]): void;
   saveReadings(readings: ReadonlyMap<number, number>): void;
   firstDay(project: number): string | null;
