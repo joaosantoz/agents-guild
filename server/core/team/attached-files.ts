@@ -16,7 +16,8 @@ const isOtherEncoding = (bytes: Uint8Array) => otherStarts.some((start) => start
 // Only the bytes say what it is. The name doesn't count.
 export function attachedContentOf(bytes: Uint8Array): AttachedContent {
   if (bytes.length === 0) return { kind: "empty" };
-  if (pictureIn(bytes).kind !== "notShown") return { kind: "isImage" };
+  // A text can begin with the letters of a GIF.
+  if (pictureIn(bytes).kind !== "notShown" && !isText(bytes)) return { kind: "isImage" };
   if (startsWith(bytes, pdfStart)) return bytes.length > longestPdf ? { kind: "tooLarge" } : { kind: "file", type: "application/pdf" };
   if (isText(bytes)) return bytes.length > longestText ? { kind: "tooLarge" } : { kind: "file", type: "text/plain" };
   return { kind: isOtherEncoding(bytes) ? "otherEncoding" : "notAccepted" };
@@ -38,8 +39,12 @@ function shortened(name: string): string {
   return `${letters.slice(0, longestName - end.length - 1).join("")}…${end}`;
 }
 
-// The last part of a path, without the characters that hide or turn the text. Null if nothing is left.
+// The two joiners stay, because an emoji or a word can need them.
+const hidden = /(?![\u200C\u200D])[\p{Cc}\p{Cf}\u2028\u2029]/gu;
+const showsNothing = /^[.\p{Z}\p{Default_Ignorable_Code_Point}]*$/u;
+
+// The last part of a path, without the characters that hide or turn the text. Null if nothing is left to see.
 export function fileNameOf(given: string): string | null {
-  const name = (given.toWellFormed().split(/[/\\]/).at(-1) ?? "").replaceAll(/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu, "").trim();
-  return /^\.*$/.test(name) ? null : shortened(name);
+  const name = (given.toWellFormed().split(/[/\\]/).at(-1) ?? "").replaceAll(hidden, "").trim();
+  return showsNothing.test(name) ? null : shortened(name);
 }

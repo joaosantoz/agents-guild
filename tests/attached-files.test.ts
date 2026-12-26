@@ -84,7 +84,7 @@ test("a text and a PDF are saved with their names, and open with the type of the
 });
 
 test("the content decides what is accepted, and each refusal has its own reason", () => {
-  assert.deepEqual([notes, pdf, Buffer.from("\t\u001B[1mlog\r\n")].map(kindOf), ["file", "file", "file"]);
+  assert.deepEqual([notes, pdf, Buffer.from("\t\u001B[1mlog\r\n"), Buffer.from("GIF89a is a format.\n")].map(kindOf), ["file", "file", "file", "file"]);
   assert.equal(kindOf(Buffer.alloc(0)), "empty");
   assert.equal(kindOf(png(6, 4)), "isImage");
   assert.equal(kindOf(png(6, 4).subarray(0, 20)), "isImage");
@@ -98,7 +98,7 @@ test("a text can have 1 MB and a PDF 10 MB", () => {
 });
 
 test("a name is only shown: it has no path, no hidden character and at most 120 characters", () => {
-  const cases = [["notes.md", "notes.md"], ["../../.ssh/notes.md", "notes.md"], ["C:\\notes\\a.txt", "a.txt"], ["a\u0000\n\u202Egpj.md", "agpj.md"], ["<img src=x>.md", "<img src=x>.md"], [" ção.md ", "ção.md"], ["..", null], ["a/", null], ["\u202E", null], ["", null]] as const;
+  const cases = [["notes.md", "notes.md"], ["../../.ssh/notes.md", "notes.md"], ["C:\\notes\\a.txt", "a.txt"], ["a\u0000\n\u202Egpj.md", "agpj.md"], ["<img src=x>.md", "<img src=x>.md"], [" ção.md ", "ção.md"], ["..", null], ["a/", null], ["\u202E", null], ["\u200B", null], ["\u200D", null], ["\u3164", null], ["a\u{E0041}\u00AD.md", "a.md"], ["👩\u200D💻.md", "👩\u200D💻.md"], ["", null]] as const;
   for (const [given, name] of cases) assert.equal(fileNameOf(given), name, JSON.stringify(given));
   const long = fileNameOf(`${"😀".repeat(200)}.md`) ?? "";
   assert.deepEqual([Array.from(long).length, long.endsWith("😀….md"), long.isWellFormed()], [120, true, true]);
