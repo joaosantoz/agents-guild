@@ -142,9 +142,9 @@ test("the keys go from row to row and stop at the ends", () => {
   assert.deepEqual([nextKey(keys, "inbox", "ArrowUp"), nextKey(keys, "others", "ArrowDown")], ["inbox", "others"]);
 });
 
-test("the list has the rooms and the bots of each project, also of an empty one, and what is folded stays so", () => {
+test("the list has the bots of each project, also of an empty one, and what is folded stays so", () => {
   const storage = memory();
-  const groups = groupsOf([{ id: 1, name: "one" }, { id: 2, name: "two" }], [], [bot({ id: 3 }), bot({ id: 1 })]);
+  const groups = groupsOf([{ id: 1, name: "one" }, { id: 2, name: "two" }], [bot({ id: 3 }), bot({ id: 1 })]);
   assert.deepEqual(groups.map(({ project, bots }) => [project.name, bots.map(({ id }) => id)]), [["one", [3, 1]], ["two", []]]);
   assert.deepEqual([...storedFolded(storage)], []);
   saveFolded(new Set([2, 5]), storage);

@@ -55,7 +55,7 @@ function browser(...first: readonly Entry[]) {
 }
 
 test("each place has an address of known words and whole numbers, and it opens the same place", () => {
-  for (const hash of ["#bot/3", "#room/2", "#room/2/thread/7", "#inbox", "#others", "#board/1", "#notes/1", "#usage/12"]) assert.equal(hashOf(spotOf(hash)), hash);
+  for (const hash of ["#bot/3", "#room/2", "#room/2/thread/7", "#inbox", "#others", "#board/1", "#rooms/1", "#notes/1", "#usage/12"]) assert.equal(hashOf(spotOf(hash)), hash);
   for (const hash of ["", "#", "#bot/", "#bot/0", "#bot/-1", "#bot/1.5", "#bot/3/", "#bot/3\n", "#bot/1e3", "#bot/9999999999999999", "#board", "#room/2/thread/", "#inbox/1", "#token=abc", "#token/1", "#bot/3#token=abc", "#<b>"]) assert.deepEqual(spotOf(hash), { kind: "start" }, hash);
 });
 

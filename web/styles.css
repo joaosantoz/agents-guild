@@ -132,7 +132,9 @@ textarea {
   font-weight: 400;
 }
 
+/* Safari ignores the smallest height of a list, but not its height. */
 select {
+  height: 36px;
   padding-right: 8px;
 }
 
@@ -3462,6 +3464,33 @@ button.listRow.last {
   font-variant-numeric: tabular-nums;
 }
 
+.newRooms {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Only the pictures: the number is in the tip, and to a screen reader. */
+.isSmall .newRooms {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.rooms ul {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rooms > .details {
+  margin-top: 12px;
+}
+
 .listRow.isBold .name {
   font-weight: 600;
 }
@@ -3753,13 +3782,13 @@ button.listRow.last {
   scrollbar-width: none;
 }
 
-.isSmall .listRow {
+.isSmall .rows .listRow {
   justify-content: center;
   height: 52px;
   padding: 0;
 }
 
-.isSmall .listRow.short {
+.isSmall .rows .listRow.short {
   height: 44px;
   padding: 0;
 }

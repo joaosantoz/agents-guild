@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { png } from "./png.ts";
-import { conversationOf, expect, messagesOf, openRow, settle, test, type Team, writeTo } from "./team.ts";
+import { conversationOf, expect, messagesOf, openRoom, openRow, settle, type Team, test, writeTo } from "./team.ts";
 
 const words = "The boat goes out in the morning and comes back at night. ";
 const table = `| Port | ${Array.from({ length: 14 }, (_, at) => `Column ${at}`).join(" | ")} |\n|${" --- |".repeat(15)}\n| North |${" 1234567 |".repeat(14)}`;
@@ -102,7 +102,7 @@ test("in a room and in a thread the message has the edges of the field, and the 
   const room = await team.room(project, "plans", [maple]);
   team.willAnswer("maple", large, "Done");
   await team.open();
-  await openRow(page, "plans");
+  await openRoom(page, "plans");
   await team.writeInRoom(room, "@maple Tell me", [maple]);
   const area = messagesOf(page, "plans");
   await expect(area).toContainText("Port");

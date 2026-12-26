@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { conversationOf, expect, messagesOf, openRow, test, type Team, writeTo } from "./team.ts";
+import { conversationOf, expect, messagesOf, openRoom, test, type Team, writeTo } from "./team.ts";
 
 const cardOf = (page: Page) => page.getByRole("dialog", { name: "Card ORC-1", exact: true });
 const approvalOf = (page: Page) => cardOf(page).getByRole("region", { name: "Approval" });
@@ -197,7 +197,7 @@ test("the message of a room opens in its room, and a short answer without a ques
   await team.writeInRoom(room, "@maple ORC-1 yes", [maple]);
   await expect.poll(() => team.delivered().arrived).toBe(1);
   team.goOn("arrived 1");
-  await openRow(page, "garden");
+  await openRoom(page, "garden");
   await expect(messagesOf(page, "garden").getByText("I gave the result.")).toBeVisible();
   await messagesOf(page, "garden").getByRole("button", { name: "ORC-1", exact: true }).first().click();
   await expect(approvalOf(page)).toContainText("There was no question before it.");

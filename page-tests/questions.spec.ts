@@ -1,6 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import type { AnswerQuestionRequest, BotQuestions, ClosedQuestion, OpenQuestion, QuestionContent, QuestionPart } from "../contract/question.ts";
-import { conversationOf, expect, inbox, openInbox, openRow, row, test, type Team } from "./team.ts";
+import { conversationOf, expect, inbox, openInbox, openRoom, openRow, row, type Team, test } from "./team.ts";
 
 const one = "11111111-1111-4111-8111-111111111111";
 const two = "22222222-2222-4222-8222-222222222222";
@@ -284,7 +284,7 @@ test("a held Command and Enter in the answer never sends what the message field 
 test("a room says that a bot asks something, and leads to its question", async ({ page, team }) => {
   const { show } = await withQuestions(page, team);
   show({ open: openOf(one) }, contentOf(one, tables));
-  await openRow(page, "Harvest");
+  await openRoom(page, "Harvest");
   await expect(page.locator(".roomQueue")).toContainText("maple asks you something.");
   await page.getByRole("button", { name: "Answer maple" }).click();
   await expect(heading(page, tables.question)).toBeFocused();

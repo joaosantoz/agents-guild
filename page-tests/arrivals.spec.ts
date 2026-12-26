@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { conversationOf, expect, messagesOf, openRow, test, type Team } from "./team.ts";
+import { conversationOf, expect, messagesOf, openRoom, openRow, type Team, test } from "./team.ts";
 
 type Frame = { readonly down: number; readonly bottom: number; readonly opacity: number };
 
@@ -104,7 +104,7 @@ test("in a room the message of a bot moves, and with less movement it only fades
   const maple = await team.bot(project, "maple");
   const plans = await team.room(project, "plans", [maple]);
   await team.open();
-  await openRow(page, "plans");
+  await openRoom(page, "plans");
   await expect(page.getByText("No messages in this room.")).toBeVisible();
   await page.waitForTimeout(settling);
   const frames = await watchFrames(page);

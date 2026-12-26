@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { png } from "./png.ts";
-import { conversationOf, expect, openRow, test } from "./team.ts";
+import { conversationOf, expect, openRoom, openRow, test } from "./team.ts";
 
 const field = (page: Page, name: string) => page.getByRole("textbox", { name });
 const row = (page: Page) => page.getByRole("list", { name: "Images to send" });
@@ -16,6 +16,8 @@ const give = (target: Locator, kind: "paste" | "drop", bytes: Buffer, text = "")
     element.dispatchEvent(event);
     return event.defaultPrevented;
   }, { bytes: bytes.toString("base64"), kind, text });
+
+const open = (page: Page, name: string) => (name === "Harvest" ? openRoom(page, name) : openRow(page, name));
 
 test("images enter by paste, drag and button, stay after a reload, and go in a message without text", async ({ page, team }) => {
   const project = await team.project("garden", "GAR");
@@ -72,7 +74,7 @@ test("in a room, images without text go to who answers, and a lost answer sends 
   const maple = await team.bot(project, "maple");
   await team.room(project, "Harvest", [maple]);
   await team.open();
-  await openRow(page, "Harvest");
+  await openRoom(page, "Harvest");
   await choose(page, ["one.png"]);
   const send = page.getByRole("button", { name: "Send" });
   await expect(send).toBeEnabled();
@@ -98,7 +100,7 @@ test("an image that another tab sent stays with its message when it is taken out
   await team.room(project, "Harvest", [maple]);
   await team.open();
   for (const [name, label] of [["maple", "Message to maple"], ["Harvest", "Message to the room"]] as const) {
-    await openRow(page, name);
+    await open(page, name);
     const saved = page.waitForResponse((one) => one.url().includes("/api/team/images/") && one.request().method() === "POST");
     await choose(page, ["one.png"]);
     const image = await saved;
@@ -106,7 +108,7 @@ test("an image that another tab sent stays with its message when it is taken out
     await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
     const other = await context.newPage();
     await team.open(other);
-    await openRow(other, name);
+    await open(other, name);
     await expect(field(other, label)).toBeVisible();
     await expect(row(other).getByRole("listitem")).toHaveCount(1);
     await other.getByRole("button", { name: "Send" }).click();
@@ -195,7 +197,7 @@ test("in a room, an image without text has its place before it arrives, and one 
   await team.room(project, "Harvest", [maple]);
   await page.setViewportSize({ width: 320, height: 640 });
   await team.open();
-  await openRow(page, "Harvest");
+  await openRoom(page, "Harvest");
   await page.locator(".imageChooser").setInputFiles({ name: "wide.png", mimeType: "image/png", buffer: png(1600, 800) });
   await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
   const empty = await height(field(page, "Message to the room"));
@@ -232,7 +234,7 @@ test("the profile of a bot and of a room says how many images it has, and the qu
   await page.setViewportSize({ width: 1280, height: 800 });
   await team.open();
   for (const [name, count, title] of [["maple", 2, "Remove maple?"], ["Harvest", 1, "Remove Harvest?"]] as const) {
-    await openRow(page, name);
+    await open(page, name);
     const profile = page.locator(".profile");
     await page.getByRole("button", { name: `${name}, profile` }).click();
     await expect(profile.getByRole("heading", { name, exact: true })).toBeVisible();
@@ -242,7 +244,7 @@ test("the profile of a bot and of a room says how many images it has, and the qu
     await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByRole("button", { name: `Open image 1 of ${count}` })).toBeVisible();
     await page.reload();
-    await openRow(page, name);
+    await open(page, name);
     await page.getByRole("button", { name: `${name}, profile` }).click();
     await expect(profile).toContainText(count === 1 ? /1 image, \d+ KB/ : /2 images, \d+ KB/);
     await profile.getByRole("button", { name: /^Remove/ }).click();

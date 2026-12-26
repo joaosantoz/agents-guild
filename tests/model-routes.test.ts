@@ -16,7 +16,7 @@ const asked = { request: randomUUID(), model: "claude-opus-5-6", effort: "high",
 const unused = () => assert.fail("not used");
 
 function routes(changes: Partial<ModelChanges> = {}) {
-  const all = modelRoutes({ viewOf: unused, optionsOf: unused, change: unused, changeAsBot: unused, modelsFor: unused, undo: unused, cancel: unused, hide: unused, turnOn: unused, turnOff: unused, startAsBot: unused, stopAsBot: unused, remove: unused, start: unused, stop: unused, ...changes });
+  const all = modelRoutes({ viewOf: unused, readOptions: async () => ({ kind: "read" }), readOptionsFor: unused, optionsOf: unused, change: unused, changeAsBot: unused, modelsFor: unused, undo: unused, cancel: unused, hide: unused, turnOn: unused, turnOff: unused, startAsBot: unused, stopAsBot: unused, remove: unused, start: unused, stop: unused, ...changes });
   return async (method: "GET" | "POST", path: string, body: unknown = null) => {
     for (const route of all) {
       const parameters = route.method === method ? parametersOf(route.pattern, path) : null;
@@ -72,4 +72,11 @@ test("without its permission a bot has no way to change a model: not by its comm
     for (const kind of ["model", "changeModel", "undoModel", "cancelModel"]) assert.equal(await post(commandPath, { action: { kind, bot: 1, ...asked } }), 400);
   }
   assert.deepEqual(rowsIn(team.path, "select (select count(*) from model_change), (select count(*) from bot where model is not null)"), [[0, 0]]);
+});
+
+test("a list that the agent didn't give is said with its reason, and no change begins", async () => {
+  const send = routes({ readOptions: async () => ({ kind: "notRead", words: "Please log in" }) });
+  const answers = [await send("GET", "/api/team/bots/3/models"), await send("POST", "/api/team/bots/3/model", asked)];
+  assert.deepEqual(answers.map(codeOf), ["503 models_not_read", "503 models_not_read"]);
+  assert.match(JSON.stringify(answers[0]?.body), /Please log in/);
 });
