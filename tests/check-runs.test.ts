@@ -280,13 +280,15 @@ test("a result is refused until the failure leaves the queue of the bot, so it i
 });
 
 test("a failure that the bot already received isn't its last result in another start", async (context) => {
-  const world = await checking(context);
-  await world.failsAndReturns(1);
-  world.gives("not finished", "It needs a server");
-  await world.ends(complete);
-  assert.equal(startAgain(world).kind, "started");
-  assert.match(lastMessage(world), /<card-last-result bot="maple" result="not finished">\nIt needs a server\n/);
-  assert.doesNotMatch(lastMessage(world), /<card-check/);
+  for (const kind of ["not finished", "waiting"] as const) {
+    const world = await checking(context);
+    await world.failsAndReturns(1);
+    world.gives(kind, "It needs a server");
+    await world.ends(complete);
+    assert.equal(startAgain(world).kind, "started");
+    assert.match(lastMessage(world), new RegExp(`<card-last-result bot="maple" result="${kind}">\nIt needs a server\n`));
+    assert.doesNotMatch(lastMessage(world), /<card-check/);
+  }
 });
 
 test("a command begins once, and one that ended with nothing left holds no folder", async (context) => {
