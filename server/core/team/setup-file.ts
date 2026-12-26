@@ -40,9 +40,10 @@ function once(keys: readonly string[], placeOf: (index: number) => string, probl
   });
 }
 
+const keyOf = (project: string, name: string): string => JSON.stringify([project, name]);
+
 // The places of the bots that lead themselves, directly or through others.
 function leadingThemselves(bots: SetupFile["bots"]): readonly number[] {
-  const keyOf = (project: string, name: string): string => JSON.stringify([project, name]);
   const leads = new Map(bots.map(({ project, name, lead }) => [keyOf(project, name), lead ? keyOf(project, lead) : null]));
   return bots.flatMap(({ project, name }, index) => {
     const own = keyOf(project, name);
@@ -57,7 +58,7 @@ function checkSetup({ projects, bots }: SetupFile, problems: FileProblems): void
   once(projects.map(({ name }) => name), (index) => `projects[${index}].name`, "is the name of another project", problems);
   once(projects.map(({ cardPrefix }) => cardPrefix), (index) => `projects[${index}].cardPrefix`, "is the prefix of another project", problems);
   projects.forEach(({ categories }, project) => once(categories.map(comparedCategoryName), (index) => `projects[${project}].categories[${index}]`, "is the name of another category of this project", problems));
-  once(bots.map(({ project, name }) => JSON.stringify([project, name])), (index) => `bots[${index}].name`, "is the name of another bot of this project", problems);
+  once(bots.map(({ project, name }) => keyOf(project, name)), (index) => `bots[${index}].name`, "is the name of another bot of this project", problems);
   once(bots.map(({ folder }) => folder), (index) => `bots[${index}].folder`, "is the folder of another bot", problems);
   leadingThemselves(bots).forEach((index) => problems.add(`bots[${index}].lead`, "makes the bot lead itself, directly or through others"));
   const known = new Map(projects.map(({ name, categories }) => [name, new Set(categories.map(comparedCategoryName))]));

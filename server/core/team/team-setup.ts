@@ -37,10 +37,10 @@ export async function readSetupAt({ written, path }: SetupPlace, files: Pick<Set
 export function teamHere({ store, models }: Pick<TeamSetupParts, "store" | "models">): TeamHere {
   const categories = new Map(store.categories().map((each) => [each.project, each.categories]));
   const projects = store.projects().map(({ id, name, cardPrefix }) => ({ id, name, cardPrefix, categories: categories.get(id) ?? [] }));
-  const bots = projects.map((project) => ({ project, own: store.bots(project.id) }));
+  const teams = projects.map((project) => ({ project, own: store.bots(project.id) }));
   return {
     projects: projects.map(({ name, cardPrefix, categories: own }) => ({ name, cardPrefix, categories: own.map((category) => category.name) })),
-    bots: bots.flatMap(({ project, own }) =>
+    bots: teams.flatMap(({ project, own }) =>
       own.map(({ id, name, description, agent, folder, look, lead }) => {
         const state = models.state(id);
         // A choice of the user that still waits is the last one. A change that a bot asked for isn't a choice of the user.
