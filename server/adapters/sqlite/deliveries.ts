@@ -79,6 +79,12 @@ function sentOf(row: Row): Sent {
 // A turn that waits for a limit is still the one of the bot when its terminal ended.
 const openIn = (open: readonly Delivery[], session: number | null): Delivery | null => open.find((delivery) => delivery.session === session) ?? open.find(isWaitingAtLimit) ?? null;
 
+export const sentQueries = {
+  // The plus sign keeps the other index away: what came after a message is always little.
+  afterMessage: "select id, text, created_ms from message where id > ? and +author_bot = ? and created_ms < ? and room is null order by id",
+  sinceTime: "select id, text, created_ms from message where author_bot = ? and created_ms >= ? and created_ms < ? and room is null order by id",
+} as const;
+
 export function createDeliveries(database: DatabaseSync, rules: TeamRules, folder: string): Deliveries {
   const quotes = createQuotes(database, rules);
   const rooms = createRoomQueue(database, rules.rooms, quotes);
@@ -276,10 +282,9 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
   function sentBy(bot: number, { since, beforeMilliseconds }: SentStretch): readonly SentByBot[] {
     const before = beforeMilliseconds ?? Number.MAX_SAFE_INTEGER;
-    // The plus sign keeps the other index away: what came after a message is always little.
     const messages = "message" in since
-      ? all("select id, text, created_ms from message where id > ? and +author_bot = ? and created_ms < ? and room is null order by id", since.message, bot, before)
-      : all("select id, text, created_ms from message where author_bot = ? and created_ms >= ? and created_ms < ? and room is null order by id", bot, since.atMilliseconds, before);
+      ? all(sentQueries.afterMessage, since.message, bot, before)
+      : all(sentQueries.sinceTime, bot, since.atMilliseconds, before);
     if (!messages.length) return [];
     const receivers = receiversOf(messages.map(({ id }) => Number(id)));
     // An answer to a message is saved as a message too, and has no delivery.

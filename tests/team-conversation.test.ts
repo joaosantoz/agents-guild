@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { join } from "node:path";
 import { mkdirSync } from "node:fs";
+import { sentQueries } from "../server/adapters/sqlite/deliveries.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { Conversations, Entry, Page } from "../server/core/ports/conversations.ts";
 import { createConversation, type PageEntry } from "../server/core/team/conversation.ts";
@@ -291,6 +292,6 @@ test("a file that starts again brings what was sent since its first entry", asyn
 test("the messages of a bot are found by an index, in a stretch of time and after a message", async (context) => {
   const { path } = await place(context);
   const plan = (sql: string) => rowsIn(path, `explain query plan ${sql}`).map((row) => String((row as readonly unknown[]).at(-1))).join();
-  assert.match(plan("select id from message where author_bot = 1 and created_ms >= 1 and created_ms < 2 and room is null order by id"), /message_of_bot \(author_bot=\? AND created_ms>\? AND created_ms<\?\)/);
-  assert.match(plan("select id from message where id > 1 and +author_bot = 1 and created_ms < 2 and room is null order by id"), /PRIMARY KEY \(rowid>\?\)/);
+  assert.match(plan(sentQueries.sinceTime), /message_of_bot \(author_bot=\? AND created_ms>\? AND created_ms<\?\)/);
+  assert.match(plan(sentQueries.afterMessage), /PRIMARY KEY \(rowid>\?\)/);
 });
