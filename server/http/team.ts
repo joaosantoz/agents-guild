@@ -10,7 +10,7 @@ import { imagesIn, imagesRefused } from "./images.ts";
 import type { Answer, Route } from "./routes.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
-type Refusals<Kind extends string> = Readonly<Record<Kind, Answer>>;
+export type Refusals<Kind extends string> = Readonly<Record<Kind, Answer>>;
 type CreationRefusal = Exclude<Awaited<ReturnType<LiveTeam["create"]>>["kind"], "created">;
 type CategoryResult = ReturnType<LiveTeam["createCategory" | "renameCategory" | "orderCategories" | "removeCategory" | "chooseCategory"]>;
 type OpeningRefusal = Exclude<Awaited<ReturnType<LiveTeam["turnOn"]>>["kind"], "turnedOn">;
@@ -37,7 +37,7 @@ const undoAnswers = {
   categoryInUse: failure(409, "category_in_use", "This category has bots now, so its creation can't be undone. Remove it, or move them first."),
 } as const satisfies Readonly<Record<string, Answer>>;
 const beingRemoved = failure(409, "being_removed", "This bot is being removed.");
-const terminalsUnavailable = failure(503, "terminals_unavailable", "The terminals didn't answer. Look at the state of the bot before you try again.");
+export const terminalsUnavailable = failure(503, "terminals_unavailable", "The terminals didn't answer. Look at the state of the bot before you try again.");
 
 export const modelChanging = failure(409, "model_changing", "The model of this bot is being changed. Wait for its end.");
 
@@ -67,7 +67,7 @@ export const creationRefusals: Refusals<CreationRefusal> = {
   agentNotSupported: failure(400, "agent_not_supported", "This agent can't be in a team. For now, only Claude Code can."),
 };
 
-const openingRefusals: Refusals<OpeningRefusal> = {
+export const openingRefusals: Refusals<OpeningRefusal> = {
   notFound: botNotFound,
   modelChanging,
   alreadyOn: done,

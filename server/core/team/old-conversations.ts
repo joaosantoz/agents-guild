@@ -28,6 +28,11 @@ export type ChoicesOptions = {
   readonly exists: (bot: SessionBot, conversation: string) => Promise<boolean>;
 };
 
+// A bot that changed its folder leaves its conversation in the place of the old one, where another bot can be now.
+export const offeredTo = (bot: number, list: OldList, ownerOf: (conversation: string) => number | null): OldList => ({ ...list, conversations: list.conversations.filter(({ id }) => [null, bot].includes(ownerOf(id))) });
+
+export const hasSomethingToChoose = ({ conversations, unreadable, hasMore }: OldList): boolean => conversations.length > 0 || unreadable > 0 || hasMore;
+
 export function createChoices({ sessions, filesOf, exists }: ChoicesOptions): Choices {
   // Without this second case, a bot whose chosen conversation was deleted could never open again.
   async function lostItsChoice(bot: SessionBot): Promise<boolean> {
@@ -44,7 +49,7 @@ export function createChoices({ sessions, filesOf, exists }: ChoicesOptions): Ch
     const files = filesOf(bot.agent);
     try {
       if (!files || !(await canChoose(bot))) return { kind: "conversationNotOffered" };
-      const list = await files.list(bot.folder);
+      const list = offeredTo(bot.id, await files.list(bot.folder), sessions.ownerOf);
       const id = bot.session?.conversation ?? null;
       const present = id === null ? null : { id, isNew: sessions.isBegun(bot.id, id) };
       return { kind: "offered", present, list: present?.isNew ? { ...list, conversations: list.conversations.filter((one) => one.id !== id) } : list };
@@ -70,16 +75,15 @@ export function createChoices({ sessions, filesOf, exists }: ChoicesOptions): Ch
     isNeeded: async (bot) => {
       const files = filesOf(bot.agent);
       if (!files || sessions.lastConversation(bot.id) !== null) return false;
-      const { conversations, unreadable, hasMore } = await files.list(bot.folder);
-      return conversations.length > 0 || unreadable > 0 || hasMore;
+      return hasSomethingToChoose(offeredTo(bot.id, await files.list(bot.folder), sessions.ownerOf));
     },
     refusalOf: async (bot, { conversation, isConfirmed }) => {
       const offered = await look(bot);
       if (offered.kind !== "offered") return { kind: offered.kind };
       if (conversation === null) return null;
-      if (!offered.list.conversations.some(({ id }) => id === conversation)) return { kind: "conversationNotFound" };
       const owner = sessions.ownerOf(conversation);
       if (owner !== null && owner !== bot.id) return { kind: "conversationOfBot", bot: owner };
+      if (!offered.list.conversations.some(({ id }) => id === conversation)) return { kind: "conversationNotFound" };
       const holder = await holderOf(bot, conversation);
       if (holder) return { kind: "conversationOpen", ...holder };
       return isConfirmed ? null : { kind: "confirmationNeeded" };

@@ -37,6 +37,7 @@ import { createKeepAwake, type KeepAwake } from "./core/team/keep-awake.ts";
 import { type BackgroundFollower, followBackground } from "./core/team/background.ts";
 import { createBotStarts } from "./core/team/bot-starts.ts";
 import { announced, createBoardPage } from "./core/team/board-page.ts";
+import { type BotFolders, createBotFolders } from "./core/team/bot-folders.ts";
 import { createBotCreation, createInstructionsWriter } from "./core/team/bots.ts";
 import { createTeamCommand } from "./core/team/command.ts";
 import { createModelChanges, type ModelChanges } from "./core/team/model-changes.ts";
@@ -108,6 +109,7 @@ import { createCheckRuns, type CheckRuns } from "./core/team/check-runs.ts";
 import { checkRoutes } from "./http/checks.ts";
 import { waitRoutes } from "./http/waits.ts";
 import { boardRoutes } from "./http/board.ts";
+import { botFolderRoutes } from "./http/bot-folders.ts";
 import { botOperatorRoutes, botOrganizerRoutes, botModelChangerRoutes, botRecorderRoutes, botPermissionRoutes, botStartRoutes } from "./http/bot-starts.ts";
 import { modelRoutes } from "./http/models.ts";
 import { usageRoute } from "./http/usage.ts";
@@ -152,9 +154,10 @@ type TeamParts = {
   readonly isConnected: () => boolean;
   readonly onChange: () => void;
   readonly onImagesDeleted: () => void;
+  readonly keepUsage: (bot: number) => Promise<void>;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly workingTurns: WorkingTurns; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
+type RunningTeam = { readonly botFolders: BotFolders; readonly workingTurns: WorkingTurns; readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const antigravityKinds = ["antigravity", "agy"];
@@ -258,7 +261,7 @@ function usageSourcesOf(configured: readonly ConfiguredAgent[]): Parameters<type
   return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry }) => [entry, source]));
 }
 
-function createTeam({ folder, setup, team, teamCommand, permissionReaders, answers, checkRunner, checkWorktrees, terminals, agents, programs, menus, live, messages, isConnected, onChange: tellPage, onImagesDeleted }: TeamParts): RunningTeam {
+function createTeam({ folder, setup, team, teamCommand, permissionReaders, answers, checkRunner, checkWorktrees, terminals, agents, programs, menus, live, messages, isConnected, onChange: tellPage, onImagesDeleted, keepUsage }: TeamParts): RunningTeam {
   const folders = createFolders();
   const said = createSaid({ store: team.said, sentWith: team.queue.sentWith, imagesOf: team.queue.imagesOf });
   const background = followBackground({ store: team.background, programs, said, working: () => workingSessions(live(), team.id), now: Date.now, after, onChange: tellPage, onRest: (bot) => {
@@ -336,6 +339,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
   const turnStops = createTurnStops({ sessions: team.sessions, store: team.turnStops, programs, terminals: live, turns: workingTurns, background, permissions, questions, press: messages.stopTurn, now: Date.now, after });
   return {
     workingTurns,
+    botFolders: createBotFolders({ store: team.botFolders, sessions: team.sessions, live: sessions, programs, terminals, agents, oldTeams: team.oldTeams, folders, runner: checkRunner, keepUsage, onChange }),
     createFromSetup: (choice) => createFromSetup(choice).finally(onChange),
     images,
     permissions,
@@ -434,7 +438,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const files = createFiles();
   const images = team && createImages({ store: team.images, files: createImageFiles({ folder: team.imagesFolder, ofBots: team.botImagesFolder, files, longest: longestPicture }), now: Date.now, onError: (error) => writeLog(`An image of a message had a problem: ${codeOf(error) ?? "unknown error"}`) });
   await images?.start();
-  const runningTeam = configuration.team && team && checkWorktrees && createTeam({ setup: read.setup, onImagesDeleted: () => void images?.clean(), permissionReaders: permissionReadersOf(configured, hook), answers, checkRunner, checkWorktrees, folder: configuration.team.folder, team, teamCommand, terminals, agents, programs, menus, live: shownTerminals, messages, isConnected: () => isConnected(), onChange: source.changed });
+  const runningTeam = configuration.team && team && checkWorktrees && createTeam({ setup: read.setup, keepUsage: async (bot) => usageReader?.keepFilesOf(bot), onImagesDeleted: () => void images?.clean(), permissionReaders: permissionReadersOf(configured, hook), answers, checkRunner, checkWorktrees, folder: configuration.team.folder, team, teamCommand, terminals, agents, programs, menus, live: shownTerminals, messages, isConnected: () => isConnected(), onChange: source.changed });
   const startQuestionsFollower = team && followStartQuestions({ startQuestions, sessions: team.sessions, programs, terminals, listed: () => listedTerminals(), after, onChange: source.changed, onError: (bot, error) => writeLog(`The screen of the bot ${bot} couldn't be read: ${problemOf(error)}`) });
   const awake = team && runningTeam && configuration.team && keepAwakeOf(configuration.team.keepsAwake, () => needsAwake(workOf(team, runningTeam), Date.now()), source.changed);
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
@@ -506,6 +510,8 @@ async function start(path: string, development: Development | null): Promise<voi
       ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []),
 
       ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models), ...permissionRoutes(runningTeam.permissions), ...questionRoutes(runningTeam.questions)] : []),
+
+      ...(runningTeam ? botFolderRoutes(runningTeam.botFolders) : []),
 
       ...(restores ? restoreRoutes(restores) : []),
 

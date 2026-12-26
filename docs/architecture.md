@@ -482,6 +482,28 @@ A bot has at most one live terminal, because two agents in one folder would writ
 
 Devin wasn't tested as a bot, so only Claude Code, Antigravity and Droid can be one.
 
+### The folder of a bot
+
+The user can change the folder of a bot that is off, for example after moving it outside the app. Only the path in the database changes. The app moves, copies, writes and deletes nothing in the two folders or in `~/.claude`.
+
+`POST /api/team/bots/ID/folder/look` takes `folder` and `reusesFolder`, changes nothing, and gives the real path, what happens to the conversation, the cards whose Check has to be confirmed again and if there is an `AGENTS.md`. `POST /api/team/bots/ID/folder` makes the change. It also takes `from` and `conversation`, which are what the user saw. If one of them is different now, the answer is `folder_changed`. No command of a bot does this.
+
+| `conversation` | What happens when the bot is turned on |
+|---|---|
+| `goesOn` | it goes on with its conversation, which was found by its id |
+| `choose` | the file isn't in any place and the new folder has old conversations, so the user chooses [as for a new bot](#an-old-conversation-of-a-bot) |
+| `beginsNew` | the file isn't in any place and there is nothing to choose, so a new conversation begins |
+| `none` | the bot had no conversation yet |
+| `unknown` | a file or a folder can't be read now. The bot doesn't open until it can be read |
+
+- **The new folder follows the rules of a new bot,** without counting the bot itself. The transaction that saves the path reads them again, together with the state of the bot.
+- **The change is refused while something still depends on the old folder.** That is the case when the bot is on, closing or being removed, when its model is changing, when a message is being sent, and when a result or a later text of its last turn is still being read. A message that waits stays in the queue and goes to the bot in the new folder.
+- **It is also refused when the conversation is open elsewhere,** in another program or in the old terminal of a restored copy. Otherwise two programs would write in one conversation.
+- **A lost conversation stops counting.** `bot.conversations_after` keeps the last session from before the change, and only later sessions tell the conversation of the bot. The page then shows no old messages of that conversation, because they are only in its file. The cards and the messages of the queue and the rooms stay.
+- **A bot that gets the old folder isn't offered the conversations of the one that left.** The list leaves out each conversation that another bot has in the app.
+- **The tokens stay with the bot that used them.** Before the change, the app saves which files of the old folder are of this bot, also the ones that it hasn't read yet. If the user then moves one of these files by hand, what is written in it later doesn't count, because its first folder is the old one.
+- **The permissions don't change,** and a Check is [compared with the new folder](#the-check-of-a-card).
+
 ### An old conversation of a bot
 
 A bot that worked outside the app has its conversations in the folder of Claude Code. The user chooses one of them, or a new conversation, when the bot is turned on for the first time, and can choose again until the first message begins to go to the bot.

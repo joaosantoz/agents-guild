@@ -1,13 +1,13 @@
 import type { InboxLineView, InboxView } from "../../contract/inbox.ts";
 import type { OpenPermission } from "../../contract/permission.ts";
-import type { OpenDelivery } from "../../contract/queue.ts";
+import type { HeldBox, OpenDelivery } from "../../contract/queue.ts";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import type { Target } from "../conversation/target.ts";
-import { boxText, cancelText, emptyText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
+import { boxText, cancelText, emptyText, heldDelivery, heldText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
 import { cancelDelivery, changeBot, closeOldTerminal, goOnAfterFailures, keepOff, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
-import { goingOn } from "../limits/text.ts";
+import { cardEndText, goingOn } from "../limits/text.ts";
 import { atText, momentText } from "../list/time.ts";
 import { agentName } from "../usage/names.ts";
 import { listedKeys } from "../board/wait-list.ts";
@@ -88,6 +88,9 @@ function endedItem(ended: Ended, bot: BotView, what: string, known: Known): Item
   };
 }
 
+const cancelOf = (delivery: OpenDelivery, name: string, cardEnd = ""): readonly Action[] =>
+  delivery.waysOut.includes("cancel") ? [{ text: "Cancel…", label: `Cancel: ${delivery.text}`, question: { title: `Cancel this message to ${name}?`, warning: `${cancelText(delivery)}${cardEnd}`, text: delivery.text, action: "Cancel message" }, send: (ask) => cancelDelivery(ask, delivery.id) }] : [];
+
 function doubtItem(delivery: OpenDelivery, name: string): Item {
   const { id, text, waysOut } = delivery;
   return {
@@ -98,7 +101,7 @@ function doubtItem(delivery: OpenDelivery, name: string): Item {
     note: "Not confirmed. The bot may have received it. Look at its terminal.",
     actions: [
       ...(waysOut.includes("sendAgain") ? [{ text: "Send again…", label: `Send again: ${text}`, question: { title: `Send this message to ${name} again?`, warning: sendAgainText(delivery), text, action: "Send again" }, send: (ask: Ask) => sendAgainAfterWarning(ask, id) }] : []),
-      ...(waysOut.includes("cancel") ? [{ text: "Cancel…", label: `Cancel: ${text}`, question: { title: `Cancel this message to ${name}?`, warning: cancelText(delivery), text, action: "Cancel message" }, send: (ask: Ask) => cancelDelivery(ask, id) }] : []),
+      ...cancelOf(delivery, name),
     ],
   };
 }
@@ -207,16 +210,24 @@ function showOldTerminal({ address, createdAtMilliseconds }: Line<"oldTerminal">
   };
 }
 
+function boxNotes(box: HeldBox | null, hasMessage: boolean, name: string): readonly string[] {
+  if (!box) return [];
+  return hasMessage ? Object.values(heldText(box.because, name)) : [`${boxText(box.because)} ${emptyText(box.address)}`];
+}
+
 function showStopped({ inDoubt, interrupted, box, waiting }: Line<"stopped">, bot: BotView, known: Known): Shown {
   const open = known.team.queue.bots.find((queue) => queue.bot === bot.id)?.deliveries ?? [];
   const { items, notes } = limited([...open.filter(({ id }) => inDoubt.includes(id)).map((delivery) => doubtItem(delivery, bot.name)), ...interrupted.map((ended) => endedItem(ended, bot, "Interrupted", known))]);
+  const held = box && heldDelivery(open);
+  const prefix = known.team.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "";
   return {
     ...plain,
+    text: held?.text || null,
     state: inDoubt.length ? "Not confirmed" : "Stopped",
     tone: "error",
     items,
-    notes: [...(waiting ? [`${messagesText(waiting)} ${waiting === 1 ? "waits" : "wait"} for this bot.`] : []), ...(box ? [`${boxText(box.because)} ${emptyText(box.address)}`] : []), ...notes],
-    actions: box ? [simple("The box is empty", `The box of ${bot.name} is empty`, (ask) => sayBoxIsEmpty(ask, bot.id, box))] : [],
+    notes: [...(waiting ? [`${messagesText(waiting)} ${waiting === 1 ? "waits" : "wait"} for this bot.`] : []), ...boxNotes(box, held !== null, bot.name), ...notes],
+    actions: box ? [simple("The box is empty", `The box of ${bot.name} is empty`, (ask) => sayBoxIsEmpty(ask, bot.id, box)), ...(held ? cancelOf(held, bot.name, cardEndText("cancel", held, prefix)) : [])] : [],
     ...at(bot.address),
   };
 }
