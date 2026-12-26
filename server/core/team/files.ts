@@ -1,14 +1,30 @@
 import type { FileProblem, Files } from "../ports/files.ts";
 import { isInside } from "../ports/folders.ts";
 import type { Store } from "../ports/store.ts";
+import { type ClosedFile, closedFileOf } from "./closed-files.ts";
 import { type PictureSize, pictureSizeOf, type PictureType } from "./picture-size.ts";
 
-export type OpenedFile =
+type Content =
   | { readonly kind: "picture"; readonly type: PictureType; readonly size: PictureSize; readonly bytes: Uint8Array }
-  | { readonly kind: "text"; readonly bytes: Uint8Array }
-  | { readonly kind: FileProblem | "botNotFound" | "invalidPath" | "notShown" | "pictureDamaged" | "tooManyPoints" };
+  | { readonly kind: "text"; readonly bytes: Uint8Array };
+type Refusal = { readonly kind: FileProblem | ClosedFile | "botNotFound" | "invalidPath" | "notInFolders" | "folderOfRemovedBot" | "notShown" | "pictureDamaged" | "tooManyPoints" };
 
-export type OpenFile = (bot: number, path: string) => Promise<OpenedFile>;
+// The real path, and the bot that has the folder. Without a bot, the folder is one of the configuration.
+export type OpenedFile = (Content & { readonly path: string; readonly bot: number | null }) | Refusal;
+
+// "own" is only the folder of the bot that wrote the path. "all" has also the ones of the other bots of its project and the ones of the configuration.
+export type SearchedFolders = "own" | "all";
+export type OpenFile = (bot: number, path: string, folders: SearchedFolders) => Promise<OpenedFile>;
+
+// The user can write a folder by a path with links.
+export type OpenFolder = { readonly written: string; readonly real: string };
+
+export type OpenFileOptions = {
+  readonly store: Pick<Store, "folderOf" | "foldersBeside">;
+  readonly files: Files;
+  readonly openFolders: readonly OpenFolder[];
+  readonly foldersOfApp: readonly string[];
+};
 
 export const longestPicture = 10 * 1024 * 1024;
 export const longestText = 1024 * 1024;
@@ -38,30 +54,44 @@ function isText(bytes: Uint8Array): boolean {
   }
 }
 
-function placeOf(folder: string, path: string): { readonly path: string } | "invalidPath" | "notInFolder" {
+type Folder = { readonly bot: number | null; readonly folder: string; readonly isRemoved: boolean };
+type Place = { readonly path: string; readonly bot: number | null; readonly folder: string };
+
+function placeIn(own: Folder, others: readonly Folder[], openFolders: readonly OpenFolder[], path: string): Place | Refusal["kind"] {
   if (path === "" || path.includes("\0") || new TextEncoder().encode(path).length > longestPath) return "invalidPath";
   if (path.split("/").includes("..")) return "notInFolder";
-  const whole = path.startsWith("/") ? path : `${folder}/${path}`;
-  return isInside(whole, folder) ? { path: whole } : "notInFolder";
+  const whole = path.startsWith("/") ? path : `${own.folder}/${path}`;
+  const ofBot = [own, ...others].find(({ folder }) => isInside(whole, folder));
+  if (ofBot && !ofBot.isRemoved) return { path: whole, bot: ofBot.bot, folder: ofBot.folder };
+  const listed = openFolders.flatMap(({ written, real }) => [written, real].filter((folder) => isInside(whole, folder)).map((folder) => ({ path: `${real}${whole.slice(folder.length)}`, bot: null, folder: real })))[0];
+  return listed ?? (ofBot ? "folderOfRemovedBot" : "notInFolders");
 }
 
-function pictureOf(type: PictureType, bytes: Uint8Array): OpenedFile {
+function pictureOf(type: PictureType, bytes: Uint8Array): Content | Refusal {
   const size = pictureSizeOf(type, bytes);
   if (!size) return { kind: "pictureDamaged" };
   return size.width * size.height > mostPoints ? { kind: "tooManyPoints" } : { kind: "picture", type, size, bytes };
 }
 
-export function createOpenFile({ store, files }: { readonly store: Pick<Store, "folderOf">; readonly files: Files }): OpenFile {
-  return async (bot, path) => {
-    const folder = store.folderOf(bot);
-    if (folder === null) return { kind: "botNotFound" };
-    const place = placeOf(folder, path);
-    if (typeof place === "string") return { kind: place };
-    const file = await files.read(folder, place.path, (start) => (pictureTypeOf(start) ? longestPicture : longestText));
+function contentOf(bytes: Uint8Array): Content | Refusal {
+  const type = pictureTypeOf(bytes);
+  if (type) return pictureOf(type, bytes);
+  return isText(bytes) ? { kind: "text", bytes } : { kind: "notShown" };
+}
+
+export function createOpenFile({ store, files, openFolders, foldersOfApp }: OpenFileOptions): OpenFile {
+  return async (bot, path, folders) => {
+    const ownFolder = store.folderOf(bot);
+    if (ownFolder === null) return { kind: "botNotFound" };
+    // Its messages stay after it is removed, and so do the files that they name.
+    const own = { bot, folder: ownFolder, isRemoved: false };
+    const place = folders === "own" ? placeIn(own, [], [], path) : placeIn(own, store.foldersBeside(bot), openFolders, path);
+    if (typeof place === "string") return { kind: folders === "own" && place === "notInFolders" ? "notInFolder" : place };
+    const closed = closedFileOf(place.folder, place.path, foldersOfApp);
+    if (closed) return { kind: closed };
+    const file = await files.read(place.folder, place.path, (start) => (pictureTypeOf(start) ? longestPicture : longestText), (real) => closedFileOf(place.folder, real, foldersOfApp));
     if (file.kind !== "read") return file;
-    const { bytes } = file;
-    const type = pictureTypeOf(bytes);
-    if (type) return pictureOf(type, bytes);
-    return isText(bytes) ? { kind: "text", bytes } : { kind: "notShown" };
+    const content = contentOf(file.bytes);
+    return "bytes" in content ? { ...content, path: file.path, bot: place.bot } : content;
   };
 }

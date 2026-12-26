@@ -14,9 +14,9 @@ const isMac = process.platform === "darwin";
 // O_NOFOLLOW looks only at the last part of the path. On macOS, O_NOFOLLOW_ANY refuses a link in any part, and can't be used with the other. Node has no name for it.
 const withoutLinks = isMac ? 0x20000000 : constants.O_NOFOLLOW;
 
-class Problem extends Error {
-  readonly kind: FileProblem;
-  constructor(kind: FileProblem) {
+class Problem<Kind extends string = FileProblem> extends Error {
+  readonly kind: Kind;
+  constructor(kind: Kind) {
     super(kind);
     this.kind = kind;
   }
@@ -45,10 +45,12 @@ async function bytesOf(file: FileHandle, longestOf: (start: Uint8Array) => numbe
   throw new Problem("tooLarge");
 }
 
-async function readIn(folder: string, path: string, longestOf: (start: Uint8Array) => number, onChecked: () => void): Promise<Uint8Array> {
+async function readIn(folder: string, path: string, longestOf: (start: Uint8Array) => number, onChecked: () => void, refusalOf: (realPath: string) => string | null): Promise<{ readonly path: string; readonly bytes: Uint8Array }> {
   if ((await orProblem(realpath(folder), missingOr("folderGone"))) !== folder) throw new Problem("folderGone");
   const real = await orProblem(realpath(path), missingOr("notFound"));
   if (!isInside(real, folder)) throw new Problem("notInFolder");
+  const refusal = refusalOf(real);
+  if (refusal !== null) throw new Problem(refusal);
   const seen = await orProblem(lstat(real, { bigint: true }), missingOr("changed"));
   if (!seen.isFile()) throw new Problem("notAFile");
   onChecked();
@@ -58,7 +60,7 @@ async function readIn(folder: string, path: string, longestOf: (start: Uint8Arra
     if (opened.dev !== seen.dev || opened.ino !== seen.ino) throw new Problem("changed");
     // Linux has no O_NOFOLLOW_ANY, but it tells the real path of what is already open.
     if (!isMac && (await readlink(`/proc/self/fd/${file.fd}`)) !== real) throw new Problem("changed");
-    return await bytesOf(file, longestOf);
+    return { path: real, bytes: await bytesOf(file, longestOf) };
   } finally {
     await file.close();
   }
@@ -84,14 +86,14 @@ export function createFiles({ waitAtMost = longestWait, onChecked = () => undefi
   }
 
   return {
-    read: (folder, path, longestOf) => {
-      const { promise, resolve } = Promise.withResolvers<ReadFile>();
+    read: <Refusal extends string = never>(folder: string, path: string, longestOf: (start: Uint8Array) => number, refusalOf: (realPath: string) => Refusal | null = () => null) => {
+      const { promise, resolve } = Promise.withResolvers<ReadFile<Refusal>>();
       const start = () => {
         readings += 1;
-        void read(folder, path, longestOf, onChecked)
+        void read(folder, path, longestOf, onChecked, refusalOf)
           .then(
-            (bytes) => resolve({ kind: "read", bytes }),
-            (error: unknown) => resolve({ kind: error instanceof Problem ? error.kind : "unreadable" }),
+            (file) => resolve({ kind: "read", ...file }),
+            (error: unknown) => resolve({ kind: error instanceof Problem ? (error as Problem<FileProblem | Refusal>).kind : "unreadable" }),
           )
           .finally(() => {
             // A reading of a slow disk can't be cancelled, so it keeps its place until it ends.
