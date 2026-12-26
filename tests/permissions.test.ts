@@ -34,7 +34,6 @@ function world(isCalm = true) {
   const terminalWith = ({ at, ...reported }: typeof status) => ({ session: { address, createdAtMilliseconds: created }, isLive: true, command: ["claude"], status: { ...reported, program: "claude-code" }, statusChangedAtMilliseconds: at }) as unknown as Terminal;
   const permissions = createPermissions({
     readers: new Map([["claude", createClaudePermissions(["claude"], hook)]]),
-    callerOf: async () => (callersFail ? Promise.reject(new Error("no answer")) : caller),
     sessions: { bot: () => ({ agent: "claude", session: session === null ? null : { id: session, terminal: { address, createdAtMilliseconds: 10 } } }) as never },
     terminals: { read: async () => (fails ? Promise.reject(new Error("no answer")) : terminalWith(status)) },
     listed: () => [terminalWith(listed)],
@@ -60,7 +59,7 @@ function world(isCalm = true) {
     now += 10;
     caller = by;
     const replies: unknown[] = [];
-    const hangUp = permissions.ask(50, input, (decision) => void replies.push(decision));
+    const hangUp = permissions.ask(callersFail ? Promise.reject(new Error("no answer")) : Promise.resolve(caller), input, (decision) => void replies.push(decision));
     await settled();
     return { replies, hangUp };
   };
@@ -392,8 +391,7 @@ test("only a process that the program of the terminal started itself is direct",
     createCallers({
       sessions: { bots: () => [1], bot: () => ({ session }) as never },
       terminals: { read: async () => ({ session: session.terminal, isLive: true, processId: 40 }) as unknown as Terminal },
-      processes: { parents: async () => line },
-    })(50);
+    })(line);
   assert.deepEqual([await callerWith([50, 40, 1]), await callerWith([50, 45, 40, 1]), await callerWith([50, 1])], [{ bot: 1, session: 7, isDirect: true }, { bot: 1, session: 7, isDirect: false }, null]);
 });
 
@@ -403,8 +401,7 @@ const callerOfTwo = (line: readonly number[]) =>
   createCallers({
     sessions: { bots: () => [2, 1], bot: (bot: number) => ({ session: openOf(bot) }) as never },
     terminals: { read: async (address) => ({ session: openOf(address.terminal === "t1" ? 1 : 2).terminal, isLive: true, processId: address.terminal === "t1" ? 40 : 60 }) as unknown as Terminal },
-    processes: { parents: async () => line },
-  })(50);
+  })(line);
 
 test("a process that opens another hc speaks as the bot that started it, then as nobody, and never as another bot", async () => {
   // 40 is the program of the first bot, and 20 is the hc of the team, the parent of both. 48 is the new hc, and 45 the command that opened it.

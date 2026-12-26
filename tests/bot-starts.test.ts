@@ -14,7 +14,7 @@ import { type BotStartRequest, createBotStarts } from "../server/core/team/bot-s
 import { botStartRoutes } from "../server/http/bot-starts.ts";
 import { startServer } from "../server/http/server.ts";
 import { changeText } from "../web/board/text.ts";
-import { noUsage, noWorktrees, resultsOf, runAs, sessions, startsOf, teamIn } from "./command-team.ts";
+import { calling, noUsage, noWorktrees, resultsOf, runAs, sessions, startsOf, teamIn } from "./command-team.ts";
 import { deliveringWorld } from "./delivering-world.ts";
 import { biscuit, cedar, day, inFolder, key, maple, place, user } from "./bot-start-world.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
@@ -333,12 +333,12 @@ test("a start by the command and taking the permission back wake the queue", asy
   world.terminals.change("t2", { processId: process.pid });
   const told = { queue: 0 };
   const changed = () => void (told.queue += 1);
-  const command = createTeamCommand({ team: "/t/bin/guild", store, sessions: open, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, terminals: world.terminals, processes: { parents: async (id) => [id] }, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed } });
+  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed } });
   const page = createBoardPage({ team: "/t/bin/guild", store: board, works, waits: { open: () => assert.fail() }, viewOf: () => assert.fail(), onMessage: changed, identityOf: () => null, command: { path: "/bin", limitMilliseconds: 1 }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => 1 });
   assert.equal(page.setStarter(1, biscuit, true).kind, "changed");
   page.create({ project: 1, title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot: maple, ideaOf: null });
   told.queue = 0;
-  const start = (version: number) => command(process.pid, { kind: "startCard", card: "ONE-1", version, check: null });
+  const start = (version: number) => command(calling({ sessions: open, terminals: world.terminals }), { kind: "startCard", card: "ONE-1", version, check: null });
   assert.deepEqual([(await start(1)).kind, told.queue], ["refused", 0]);
   page.change(key(1), 1, { kind: "approve" });
   told.queue = 0;

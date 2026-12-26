@@ -7,7 +7,6 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createTerminals } from "../server/adapters/hc/terminals.ts";
-import { createProcesses, lineOf } from "../server/adapters/ps/processes.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
@@ -18,7 +17,7 @@ import { commandFileOf } from "../server/core/team/command-file.ts";
 import { openCommandSocket, socketPathOf } from "../server/http/command.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { privateSession, realHc, type Session, until } from "./sessions.ts";
-import { addBots, client, type Program, runAs, sessions, start, teamIn, terminalWith, noUsage, noWorktrees, resultsOf, startsOf, commandOf } from "./command-team.ts";
+import { addBots, calling, client, nobody, sender, type Program, runAs, sessions, start, teamIn, terminalWith, noUsage, noWorktrees, resultsOf, startsOf, commandOf } from "./command-team.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
 const hc = realHc();
@@ -47,8 +46,8 @@ test("the list has the last 20 messages of the bot, the newest first", async (co
   for (let number = 1; number <= 21; number += 1) store.saveMessage({ session: 1, to: ["cod"], text: `${number}` }, number);
   store.saveMessage({ session: 3, to: ["elm"], text: "of another bot" }, 30);
   assert.deepEqual(store.messagesOf(1, 20).map(({ text: each }) => Number(each)), Array.from({ length: 20 }, (_item, index) => 21 - index));
-  const listing = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, sessions: open, terminals: { read: here }, processes: createProcesses(), now: () => 1 });
-  const answer = await listing(process.pid, { kind: "list" });
+  const listing = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, now: () => 1 });
+  const answer = await listing(calling({ sessions: open, terminals: { read: here } }), { kind: "list" });
   assert.equal(answer.kind === "messages" && answer.messages.length, 20);
   assert.deepEqual(store.botsBeside(2), []);
   store.removeBot(2, 50);
@@ -93,10 +92,10 @@ test("without an answer of hc or of ps nothing is saved", async (context) => {
   const { store, board, notes, rooms, sessions: open, path } = await teamIn(context);
   writeIn(path, sessions);
   const action = { kind: "message", to: ["bay"], text: "Hello" } as const;
+  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, now: () => 1 });
   const answers = [
-    await createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, sessions: open, terminals: { read: async (address) => (address.terminal === "t2" ? failing() : here(address)) }, processes: createProcesses(), now: () => 1 })(process.pid, action),
-    await createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, sessions: open, terminals: { read: here }, processes: { parents: failing }, now: () => 1 })(process.pid, action),
-    await createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, sessions: open, terminals: { read: here }, processes: createProcesses("/nothing/ps"), now: () => 1 })(process.pid, action),
+    await command(calling({ sessions: open, terminals: { read: async (address) => (address.terminal === "t2" ? failing() : here(address)) } }), action),
+    await command(failing(), action),
   ];
   answers.forEach((answer) => assert.match(answer.kind === "refused" ? answer.reason : "", /couldn't find out which bot/));
   assert.deepEqual(rowsIn(path, "select * from message"), []);
@@ -105,8 +104,8 @@ test("without an answer of hc or of ps nothing is saved", async (context) => {
 test("a terminal of another machine is never the caller", async (context) => {
   const { store, board, notes, rooms, sessions: open, path } = await teamIn(context);
   writeIn(path, "insert into session (bot, opened_ms, address, terminal_created_ms) values (1, 1, 'box/t1', 10)");
-  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, sessions: open, terminals: { read: here }, processes: createProcesses(), now: () => 1 });
-  assert.deepEqual(await command(process.pid, { kind: "bots" }), { kind: "refused", reason: refusedCaller.errors.trim() });
+  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, now: () => 1 });
+  assert.deepEqual(await command(calling({ sessions: open, terminals: { read: here } }), { kind: "bots" }), { kind: "refused", reason: refusedCaller.errors.trim() });
 });
 
 test("the nearest program of a terminal is the caller, and a session that ends meanwhile saves nothing", async (context) => {
@@ -114,23 +113,15 @@ test("the nearest program of a terminal is the caller, and a session that ends m
   writeIn(path, sessions);
   const programs: Readonly<Record<string, number>> = { t1: 30, t2: 20 };
   const read = async (address: Address) => terminalWith(address, { created: Number(address.terminal.slice(1)) * 10, isLive: true, processId: programs[address.terminal] ?? null });
-  const parts = { team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, sessions: open, terminals: { read }, now: () => 1 };
-  await createTeamCommand({ ...parts, processes: { parents: async () => [10, 20, 30] } })(10, { kind: "message", to: ["cod"], text: "Hello" });
+  const parts = { team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, now: () => 1 };
+  const command = createTeamCommand(parts);
+  const places = { sessions: open, terminals: { read } };
+  await command(calling(places, [10, 20, 30]), { kind: "message", to: ["cod"], text: "Hello" });
   assert.deepEqual(rowsIn(path, "select author_bot from message"), [[2]]);
-  const ending = async () => {
-    writeIn(path, "update session set ended_ms = 5");
-    return [10, 20];
-  };
-  assert.equal((await createTeamCommand({ ...parts, processes: { parents: ending } })(10, { kind: "message", to: ["cod"], text: "Hello" })).kind, "refused");
+  const caller = await calling(places, [10, 20]);
+  writeIn(path, "update session set ended_ms = 5");
+  assert.equal((await command(Promise.resolve(caller), { kind: "message", to: ["cod"], text: "Hello" })).kind, "refused");
   assert.equal(rowsIn(path, "select * from message").length, 1);
-});
-
-test("the parents of a process end at the first one that is missing, and a circle ends too", () => {
-  const output = "    1     0\n   20     1\n   30    20\n   40    30\n   50    60\n   60    50\n   70    99\n";
-  assert.deepEqual(lineOf(output, 40), [40, 30, 20]);
-  assert.deepEqual(lineOf(output, 50), [50, 60]);
-  assert.deepEqual(lineOf(output, 70), [70]);
-  assert.deepEqual(lineOf(output, 80), []);
 });
 
 test("quotes, commands, line breaks and the longest text arrive whole, and one byte more is refused", async (context) => {
@@ -206,10 +197,22 @@ test("a server that stopped or gives a strange answer never looks like a refusal
   }
 });
 
+test("a server of another version that refuses the form of the request saved nothing, and the bot learns it", async (context) => {
+  const team = await teamIn(context);
+  await team.socket.close();
+  const bodies = ["", JSON.stringify({ kind: "refused", reason: "Run the same line again." })];
+  const other = createServer((_request, response) => void response.writeHead(400).end(bodies.shift())).listen(socketPathOf(team.folder));
+  context.after(() => other.close());
+  await once(other, "listening");
+  const first = await start(team.folder, ["bots"]).result;
+  assert.match(first.errors, /another version, and refused the command\. Nothing was saved/);
+  assert.deepEqual([first.code, await start(team.folder, ["bots"]).result], [1, { code: 1, output: "", errors: "Run the same line again.\n" }]);
+});
+
 test("a failure of the server in the middle of a request gives code 3, and the log has no text", async (context) => {
   const folder = temporaryFolder(context);
   const log: string[] = [];
-  const socket = await openCommandSocket({ folder, client, command: async () => Promise.reject(new Error("secret")), log: (line) => void log.push(line) });
+  const socket = await openCommandSocket({ folder, client, ...nobody, command: async () => Promise.reject(new Error("secret")), log: (line) => void log.push(line) });
   context.after(socket.close);
   assert.equal((await start(folder, ["message", "bay", "secret"]).result).code, 3);
   assert.deepEqual(log, ["guild: failed"]);
@@ -247,7 +250,7 @@ for (const moment of ["before", "after"]) {
 
 test("only the user reaches the socket and the command, and both come back at each start", async (context) => {
   const team = await teamIn(context);
-  const options = { folder: team.folder, client, command: async () => ({ kind: "refused", reason: "x" }) as const, log: () => undefined };
+  const options = { folder: team.folder, client, ...nobody, command: async () => ({ kind: "refused", reason: "x" }) as const, log: () => undefined };
   assert.equal(statSync(socketPathOf(team.folder)).mode & 0o777, 0o600);
   [commandFileOf(team.folder), join(team.folder, "bin")].forEach((path) => assert.equal(statSync(path).mode & 0o777, 0o700));
   await team.socket.close();
@@ -267,7 +270,7 @@ test("only the user reaches the socket and the command, and both come back at ea
 
 test("a link in the place of the command is refused, and nothing is written through it", async (context) => {
   const folder = temporaryFolder(context);
-  const options = { folder, client, command: async () => ({ kind: "refused", reason: "x" }) as const, log: () => undefined };
+  const options = { folder, client, ...nobody, command: async () => ({ kind: "refused", reason: "x" }) as const, log: () => undefined };
   mkdirSync(join(folder, "bin"));
   writeFileSync(join(folder, "mine"), "mine");
   symlinkSync(join(folder, "mine"), commandFileOf(folder));
@@ -277,7 +280,7 @@ test("a link in the place of the command is refused, and nothing is written thro
 
 test("what the user has in the place of the command is never replaced", async (context) => {
   const place = temporaryFolder(context);
-  const options = { client, command: async () => ({ kind: "refused", reason: "x" }) as const, log: () => undefined };
+  const options = { client, ...nobody, command: async () => ({ kind: "refused", reason: "x" }) as const, log: () => undefined };
   mkdirSync(join(place, "script", "bin"), { recursive: true });
   writeFileSync(commandFileOf(join(place, "script")), "# my own script");
   await assert.rejects(openCommandSocket({ ...options, folder: join(place, "script") }), { message: /bin\/guild isn't what/ });
@@ -298,12 +301,6 @@ test("a text can't end the paste and press keys", () => {
   assert.equal(textToSend("<\u0007guild>", { mark: "m", from: "user" }), '<guild id="m" from="user">\n&lt;guild>\n</guild>');
 });
 
-test("a ps that doesn't end is stopped", { timeout: 5000 }, async (context) => {
-  const slow = join(temporaryFolder(context), "ps");
-  writeFileSync(slow, "#!/bin/sh\nexec sleep 30\n", { mode: 0o700 });
-  await assert.rejects(createProcesses(slow, 100).parents(process.pid));
-});
-
 test("the end of the server doesn't wait for a request that is open", { timeout: 5000 }, async (context) => {
   const folder = temporaryFolder(context);
   const asked = Promise.withResolvers<void>();
@@ -311,7 +308,7 @@ test("the end of the server doesn't wait for a request that is open", { timeout:
     asked.resolve();
     return new Promise<never>(() => {});
   };
-  const socket = await openCommandSocket({ folder, client, command, log: () => undefined });
+  const socket = await openCommandSocket({ folder, client, ...nobody, command, log: () => undefined });
   const { result } = start(folder, ["message", "bay", "Hello"]);
   await asked.promise;
   await socket.close();
@@ -334,8 +331,7 @@ test("the socket has only the command, and refuses a request without its form", 
   };
   assert.deepEqual([await ask("/", "GET"), await ask("/api/session", "POST"), await ask("/command", "GET")], [404, 404, 404]);
   const actions = [undefined, { kind: "other" }, { kind: "message", to: [], text: "x" }, { kind: "message", to: ["bay"] }, { kind: "message", to: [1], text: "x" }, { kind: "message", to: "bay", text: "x" }, { kind: "cancel", message: "1" }, { kind: "cancel", message: 0 }];
-  for (const action of actions) assert.equal(await ask("/command", "POST", JSON.stringify({ process: 2, action })), 400, JSON.stringify(action));
-  for (const process of [undefined, "2", 0, -1, 1.5]) assert.equal(await ask("/command", "POST", JSON.stringify({ process, action: { kind: "bots" } })), 400);
+  for (const action of actions) assert.equal(await ask("/command", "POST", JSON.stringify({ action })), 400, JSON.stringify(action));
   assert.deepEqual(log, []);
 });
 
@@ -351,6 +347,8 @@ test("the instructions name the bot and a command that a shell can run", (contex
   const [line = ""] = instructions.split("\n").filter((each) => each.includes("message list "));
   assert.equal(spawnSync("/bin/sh", ["-c", line], { encoding: "utf8" }).stdout, "message list\n");
 });
+
+const bodyOf = (text: string, number = "") => `{${number}"action":{"kind":"message","to":["cod"],"text":"${text}"}}`;
 
 test("real hc: only a process inside the terminal of a bot speaks as it", { skip: hc === null && "hc isn't installed" }, async (context) => {
   const outer = privateSession(context, hc ?? "");
@@ -373,10 +371,13 @@ test("real hc: only a process inside the terminal of a bot speaks as it", { skip
 done`;
   writeFileSync(at("nested.sh"), `${separated}\n${say("nested")}`);
   const wait = (file: string) => `for _ in $(seq 400); do [ -e "${at(file)}" ] && break; sleep 0.05; done`;
+  writeFileSync(at("sender.cjs"), sender.replace("argv.slice(1)", "argv.slice(2)"));
+  // A program of ant that says the number of bay, and then no number.
+  const lie = `'${process.execPath}' "${at("sender.cjs")}" "${socketPathOf(team.folder)}" /command "$(printf '${bodyOf("the lie of ant", '"process":%s,')}' "$(cat "${at("bay.program")}")")" '${bodyOf("no number")}' > "${at("lie.out")}" 2>&1; echo $? > "${at("lie.code")}"`;
   writeFileSync(at("survivor.sh"), `${wait("late")}\n${say("survivor")}\n`);
   const scripts = {
-    ant: `echo $$ > "${at("ant.program")}"\n'${process.execPath}' -e 'require("child_process").spawn("/bin/sh", [process.argv[1]], { detached: true, stdio: "ignore" }).unref()' "${at("survivor.sh")}"\n${wait("go")}\n${say("ant")}\n${nested} >"${at("inner.out")}" 2>&1\nexec sleep 60`,
-    bay: `${wait("go")}\n${say("bay")}\nexec sleep 60`,
+    ant: `echo $$ > "${at("ant.program")}"\n'${process.execPath}' -e 'require("child_process").spawn("/bin/sh", [process.argv[1]], { detached: true, stdio: "ignore" }).unref()' "${at("survivor.sh")}"\n${wait("go")}\n${say("ant")}\n${lie}\n${nested} >"${at("inner.out")}" 2>&1\nexec sleep 60`,
+    bay: `echo $$ > "${at("bay.program")}"\n${wait("go")}\n${say("bay")}\nexec sleep 60`,
     other: `${wait("go")}\n${say("other")}\nexec sleep 60`,
   };
   for (const [name, script] of Object.entries(scripts)) {
@@ -388,13 +389,15 @@ done`;
     const bot = { ant: 1, bay: 2 }[name];
     if (bot) writeIn(team.path, `insert into session (bot, opened_ms, address, terminal_created_ms) values (${bot}, 1, '${formatAddress(address)}', ${terminal.session.createdAtMilliseconds})`);
   }
+  await until(() => existsSync(at("bay.program")));
   writeFileSync(at("go"), "");
   const results = await Promise.all(["ant", "bay", "other", "nested"].map(finished));
   assert.deepEqual(results.map(([code]) => code), ["0", "0", "1", "1"], JSON.stringify(results));
+  assert.match((await finished("lie"))[1] ?? "", /^400 .*older than the server.*\n200 .*"saved"/);
   assert.equal(JSON.parse(inner.run("get", "--json", "t1")).address, "t1");
   outer.run("kill", "ant");
   await until(() => JSON.parse(outer.run("get", "--json", "ant")).state !== "live");
   writeFileSync(at("late"), "");
   assert.deepEqual((await finished("survivor"))[0], "1");
-  assert.deepEqual(rowsIn(team.path, "select author_bot, text from message order by author_bot"), [[1, "from ant"], [2, "from bay"]]);
+  assert.deepEqual(rowsIn(team.path, "select author_bot, text from message order by author_bot, text"), [[1, "from ant"], [1, "no number"], [2, "from bay"]]);
 });

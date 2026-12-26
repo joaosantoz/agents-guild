@@ -23,7 +23,7 @@ A small Node server runs the `hc` command of Herdr, which keeps the terminals of
 
 ## Running the app
 
-You need Node 24.24 or newer and `hc`. On Linux, `npm ci` compiles `node-pty`, which needs `make`, a C++ compiler and Python. The terminals also need `setpriv`, from `util-linux`. The `coder` command is optional: without it, the page shows the agents but no workspaces. Write the [configuration](#configuration) first, because the app doesn't create the file. Then, in the folder of the repository:
+You need Node 24.24 or newer and `hc`. On Linux, `npm ci` compiles `node-pty`, which needs `make`, a C++ compiler and Python. The terminals also need `setpriv`, from `util-linux`. The `guild` command of the bots needs `/usr/bin/perl` and `/bin/ps`, which macOS already has. The `coder` command is optional: without it, the page shows the agents but no workspaces. Write the [configuration](#configuration) first, because the app doesn't create the file. Then, in the folder of the repository:
 
 ```sh
 npm ci

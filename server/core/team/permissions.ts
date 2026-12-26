@@ -39,7 +39,7 @@ export type Answered = { readonly kind: "sent" | "closed" | "anotherInput" } | {
 
 export type Permissions = {
   // Gives the function to call when the hook ends before its answer.
-  readonly ask: (process: number, input: string | null, reply: (decision: Decision | null) => void) => () => void;
+  readonly ask: (caller: Promise<Caller | null>, input: string | null, reply: (decision: Decision | null) => void) => () => void;
   readonly viewOf: (bot: number, session: number | null, agent: string, terminal: Terminal | null) => PermissionsView;
   readonly textOf: (bot: number, request: string) => PermissionText | null;
   readonly answer: (bot: number, request: string, input: string, decision: Decision) => Answered;
@@ -48,7 +48,6 @@ export type Permissions = {
 
 export type PermissionsOptions = {
   readonly readers: ReadonlyMap<string, PermissionReader>;
-  readonly callerOf: (process: number) => Promise<Caller | null>;
   readonly sessions: Pick<SessionStore, "bot">;
   readonly terminals: Pick<Terminals, "read">;
   readonly listed: () => readonly Terminal[];
@@ -114,7 +113,7 @@ function answerOf(request: Request): OpenRequest["answer"] {
 
 const asksCommand = ({ asked }: Request): boolean => asked?.kind === "command" || (asked?.kind === "other" && asked.reason === "unknownField");
 
-export function createPermissions({ readers, callerOf, sessions, terminals, listed, newRequest, now, after, onChange, onError }: PermissionsOptions): Permissions {
+export function createPermissions({ readers, sessions, terminals, listed, newRequest, now, after, onChange, onError }: PermissionsOptions): Permissions {
   const bots = new Map<number, BotRequests>();
   const questions = new Map<string, Question>();
   const readings = new Map<string, "once" | "again">();
@@ -225,8 +224,8 @@ export function createPermissions({ readers, callerOf, sessions, terminals, list
     return { ...requests, open: null, last, passedMilliseconds };
   }
 
-  async function arrive(process: number, input: string | null, hook: Hook, askedAtMilliseconds: number): Promise<void> {
-    const caller = await callerOf(process);
+  async function arrive(calling: Promise<Caller | null>, input: string | null, hook: Hook, askedAtMilliseconds: number): Promise<void> {
+    const caller = await calling;
     const reader = caller && readers.get(sessions.bot(caller.bot)?.agent ?? "");
     if (!hook.reply) return;
     if (!caller || !reader) {
@@ -259,10 +258,10 @@ export function createPermissions({ readers, callerOf, sessions, terminals, list
   }
 
   return {
-    ask: (process, input, reply) => {
+    ask: (caller, input, reply) => {
       const hook: Hook = { reply, endedAtMilliseconds: null };
       const askedAtMilliseconds = now();
-      arrivals = arrivals.then(() => arrive(process, input, hook, askedAtMilliseconds)).catch((error: unknown) => {
+      arrivals = arrivals.then(() => arrive(caller, input, hook, askedAtMilliseconds)).catch((error: unknown) => {
         onError(error);
         hook.reply?.(null);
         hook.reply = null;

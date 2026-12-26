@@ -7,7 +7,7 @@ export const longestHookRequest = 1024 * 1024;
 export type PermissionDecision = "allow" | "deny";
 
 // "input" is null when it is too long.
-export type PermissionHookRequest = { readonly process: number; readonly input: string | null };
+export type PermissionHookRequest = { readonly input: string | null };
 
 // Without a decision, the terminal goes on asking.
 export type PermissionHookAnswer = { readonly decision: PermissionDecision | null };

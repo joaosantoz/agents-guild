@@ -142,7 +142,7 @@ test("a bot can't reach a category by its socket, not even one that manages the 
   };
   const routes = ["projects/1/categories", "projects/1/categories/order", "categories/1/rename", "categories/1/remove", "bots/1/category"];
   for (const route of routes) assert.equal(await ask(`/api/team/${route}`, { version: 4, name: "new", order: [1], category: null }), 404, route);
-  for (const kind of ["categories", "createCategory", "chooseCategory", "removeCategory"]) assert.equal(await ask("/command", { process: process.pid, action: { kind, version: 4, name: "new", category: null } }), 400, kind);
+  for (const kind of ["categories", "createCategory", "chooseCategory", "removeCategory"]) assert.equal(await ask("/command", { action: { kind, version: 4, name: "new", category: null } }), 400, kind);
   assert.notEqual((await runAs(team, "t1", ["category", "new"])).code, 0);
   assert.deepEqual(team.store.categories(), before);
 
