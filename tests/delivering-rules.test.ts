@@ -95,7 +95,7 @@ test("a try that was asked for again waits for the turn that is open in the next
   assert.equal(await world.queue().sendAgain(1), "called");
   world.status(1, "idle");
   await world.look(1);
-  assert.deepEqual([sessionOf(world, 1), sessionOf(world, 2)], [1, 2]);
+  assert.deepEqual([sessionOf(world, 1), sessionOf(world, 2), world.errors], [1, 2, []]);
 });
 
 test("two tries that were asked for again don't wait for each other", async (context) => {
