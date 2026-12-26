@@ -255,7 +255,7 @@ A bot gets a line when it:
 
 - calls you by the name in `team.user`, in an answer or in a comment on a card
 - has a question open in its terminal
-- has a message that failed, was interrupted or isn't confirmed
+- has a message that failed, was interrupted or isn't confirmed. One that you stopped with `Stop` on the page isn't listed
 - was turned off by the app, or was held with another bot because the two wrote too much to each other
 - has messages that can't go out for more than 15 minutes
 - works on a turn whose conversation has nothing new for 20 minutes. The app only tells it: a long command is normal, and nothing is stopped. When another bot started its card, that bot gets a message too. This works with the agents whose [work in the background](docs/architecture.md#work-in-the-background) the app knows
