@@ -202,7 +202,7 @@ In the profile of a bot, `Model` says which model and effort it used in its last
 
 Before it closes the terminal of the bot, the app asks the new model for one word, which spends a little of your plan. If the model is refused, the bot keeps the one that it had, and the line below `Model` says why. The agent only tells its model in an answer, so after a change the line says that the next answer confirms it. That answer can cost more when the model is another one, because it reads the whole conversation again.
 
-A change never stops a turn. While the bot works, has a question or a permission request open, has text in its message box or has a message that isn't confirmed, the change waits, and you can press `Cancel` in the profile or at the end of the conversation. A bot that is off changes when you turn it on.
+A change never stops a turn. While the bot works, has a question or a permission request open, has text in its message box or has a message that isn't confirmed, the change waits, and you can press `Cancel` in the profile or at the end of the conversation. When the turn ends, the change goes before the messages of the queue. They wait up to 30 seconds for it to begin, and then until the bot is open again. While work in the background holds the change, the messages go on. A bot that is off changes when you turn it on.
 
 Work in the background ends with the terminal. The page lists it before the change, and you choose between stopping it and waiting for it. If the app can't tell whether there is any, the page says so. With Antigravity the app can't tell this work from a turn, so a change waits until both end. A command that never ends, such as a server, holds it.
 

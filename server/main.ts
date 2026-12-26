@@ -342,7 +342,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     ownReminders.look();
     delivering.lookAtAll();
   }, onError: (error) => writeLog(`The queue wasn't looked at after the computer woke, and tries again: ${problemOf(error)}`) });
-  const sight = { team: team.id, live: sessions, programs, boxOf: messages.boxOf, isAtRest: background.isAtRest, rooms: rooms.sight, awakeSince: wake.since };
+  const sight = { team: team.id, live: sessions, programs, boxOf: messages.boxOf, isAtRest: background.isAtRest, rooms: rooms.sight, awakeSince: wake.since, backgroundOf: background.viewOf };
   const asksUser: NonNullable<DeliveringOptions["asksUser"]> = (id, terminal) => {
     const bot = team.sessions.bot(id);
     const given = [id, bot?.session?.id ?? null, bot?.agent ?? "", terminal] as const;
@@ -354,6 +354,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     folders,
     asksUser,
     lookForRest: background.lookForRest,
+    lookForWorks: background.lookNow,
     stopAskedFor: team.turnStops.lastOf,
     box: { released: (session, terminal) => queue.boxReleased(session, terminal), held: messages.hold },
     live: sessions,

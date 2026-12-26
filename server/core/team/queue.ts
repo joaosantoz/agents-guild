@@ -13,6 +13,7 @@ import { imagesPartOf } from "./images-text.ts";
 import { quotePartOf } from "./quote-text.ts";
 import { goOnText, textToSend, withPart } from "./text.ts";
 import { firstInLine, nextDelivery, type Obstacle, obstacleOf, type Situation } from "./obstacles.ts";
+import { modelHoldOf, type SeenWorks } from "./model-hold.ts";
 import { limitOfAll, type PairLimit, pairLimitOf, pairWindowMilliseconds } from "./pairs.ts";
 import { callsOf, depthInTurn, isChainKnown, refusalOfCallAgain } from "./room-calls.ts";
 import { answerOf, refusedAnswerText } from "./room-answers.ts";
@@ -25,7 +26,7 @@ import { endsLimit, spaceMilliseconds, waitOfLimit } from "./usage-limits.ts";
 import { withoutUser } from "./user-calls.ts";
 import { type OtherWork, type RoomTurns, turnsIn, type TurnWait } from "./room-turns.ts";
 
-export type Seen = Pick<Situation, "hasTypedText" | "terminal" | "status"> & { readonly session: number; readonly isReady: boolean; readonly wasStopped?: boolean; readonly isConnected?: boolean; readonly awakeSinceMilliseconds?: number; readonly workOf?: (bot: number) => OtherWork };
+export type Seen = Pick<Situation, "hasTypedText" | "terminal" | "status"> & { readonly session: number; readonly isReady: boolean; readonly wasStopped?: boolean; readonly isConnected?: boolean; readonly awakeSinceMilliseconds?: number; readonly workOf?: (bot: number) => OtherWork } & SeenWorks;
 
 export const deliveryRules: TeamRules = {
   cancelledByAuthor: (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "author" }, now),
@@ -113,6 +114,7 @@ function obstacleIn(line: Line, seen: Omit<Seen, "session">, limits: ReadonlyMap
     terminal: seen.terminal,
     status: seen.status,
     failedTurnsInRow: failedTurnsInRow(line),
+    modelHold: modelHoldOf(line, seen, now),
   };
   const waits = new Map<number, TurnWait>(turnsOfRooms(line, seen, now).flatMap((turns) => [...turns.waits]));
   return (delivery) => obstacleOf(delivery, situation, pairLimitIn(line, limits, delivery), now, waits.get(delivery.id) ?? null, waitOfLimit(delivery, line, seen.awakeSinceMilliseconds ?? -Infinity, now));
@@ -132,9 +134,17 @@ export function whatHolds(line: Line, seen: Omit<Seen, "session">, now: number):
   return (delivery) => obstacleFor(delivery) ?? first?.obstacle ?? null;
 }
 
-export function nextLookOfLimit(line: Line, seen: Seen, now: number): readonly number[] {
+const lookAtHoldEvery = 1000;
+
+// A change can also end without a word to the queue, such as when a bot loses its permission, so a held queue looks each second.
+function nextLookOf(obstacle: Obstacle | null, now: number): readonly number[] {
+  if (obstacle?.kind === "modelChange") return [Math.min(obstacle.untilMilliseconds ?? Infinity, now + lookAtHoldEvery)];
+  return obstacle?.kind === "limit" ? [obstacle.nextAtMilliseconds] : [];
+}
+
+export function nextLookOfHeld(line: Line, seen: Seen, now: number): readonly number[] {
   const obstacleFor = obstacleIn(line, seen, limitsOf(line, now), now);
-  return candidatesOf(line).map(obstacleFor).flatMap((obstacle) => (obstacle?.kind === "limit" ? [obstacle.nextAtMilliseconds] : []));
+  return candidatesOf(line).map(obstacleFor).flatMap((obstacle) => nextLookOf(obstacle, now));
 }
 
 export function chooseDelivery(line: Line, seen: Seen, mark: string, now: number): Choice {

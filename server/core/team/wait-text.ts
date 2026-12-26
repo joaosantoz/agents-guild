@@ -13,6 +13,7 @@ const texts: Readonly<Record<Exclude<WaitReason["kind"], "terminal" | "boxMayHav
   twoFailedTurns: "its last two turns failed, and the user decides when it goes on",
   inLine: "other messages go first",
   waitsTurn: "another bot has the turn in the room",
+  modelChange: "its model or effort changes first",
   tooEarly: "the app tries again soon",
   limit: "its agent reached its usage limit, and the app sends it when the limit ends",
   limitOfPair: "you two wrote too many messages in the last hour, and it goes out later",
