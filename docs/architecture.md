@@ -666,7 +666,7 @@ Droid 1.41.0 asks for a login, or if the user trusts the folder, before it says 
 
 While the terminal of a bot has no status, the server reads its screen every 5 s and asks the adapter if it knows the question. If it does, the bot needs the user, the page says which question it is, and nothing is typed. The reading stops when `hc` gives a status. An agent without `startQuestion` isn't read.
 
-The question is only in memory, and a restarted server reads it again. What Droid does after the user trusts a folder wasn't tested.
+The question is only in memory, and a restarted server reads it again. After the user trusts the folder, Droid 1.41.0 goes on in the same terminal, the message that waited goes out, and the next opening doesn't ask again.
 
 ### When a message waits too long
 
