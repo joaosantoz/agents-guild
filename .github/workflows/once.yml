@@ -1,0 +1,43 @@
+name: Once
+
+on:
+  push:
+    branches: [GUILD-512]
+
+permissions:
+  contents: read
+
+jobs:
+  page:
+    name: ${{ matrix.case }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [fixed, old-test-slow, window-opens-by-time, window-opens-by-answer]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.1"
+      - if: matrix.case == 'old-test-slow'
+        run: |
+          git show origin/main:page-tests/late.spec.ts > page-tests/late.spec.ts
+          sed -i 's/^  await card.asked();$/  await card.asked();\n  await page.waitForTimeout(400);/' page-tests/late.spec.ts
+      - if: matrix.case == 'window-opens-by-time'
+        run: |
+          sed -i 's/if (going.value === next \&\& next.isLast()) isWaiting/if (going.value === next) isWaiting/' web/board/CardWindow.vue
+          ! git diff --quiet web
+      - if: matrix.case == 'window-opens-by-answer'
+        run: |
+          sed -i 's/(isWaiting.value || next.isLast()))/true)/' web/board/CardWindow.vue
+          ! git diff --quiet web
+      - run: npm ci && npm run build
+      - run: npm ci && npx playwright install --only-shell chromium
+        working-directory: page-tests
+      - run: npx playwright test late.spec.ts -g "a card of the" --repeat-each 20
+        working-directory: page-tests
