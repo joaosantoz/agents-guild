@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -36,15 +36,16 @@ export function answerIn(output: string, model: string): QuestionAnswer {
 function run(command: readonly string[], folder: string, environment: NodeJS.ProcessEnv, timeLimit: number): Promise<string | null> {
   const [program = "", ...options] = command;
   return new Promise((resolve) => {
-    const child = spawn(program, options, { cwd: folder, env: environment, stdio: ["ignore", "pipe", "ignore"] });
+    // Without a free descriptor, Node gives a child without its streams.
+    const child: ChildProcess = spawn(program, options, { cwd: folder, env: environment, stdio: ["ignore", "pipe", "ignore"] });
     let output = "";
     let isLate = false;
     const timer = setTimeout(() => {
       isLate = true;
       child.kill("SIGKILL");
-      child.stdout.destroy();
+      child.stdout?.destroy();
     }, timeLimit);
-    child.stdout.setEncoding("utf8").on("data", (part: string) => {
+    child.stdout?.setEncoding("utf8").on("data", (part: string) => {
       if (output.length < mostOutput) output += part;
     });
     child.on("error", () => {
