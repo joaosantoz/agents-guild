@@ -234,6 +234,22 @@ test("the open run of a card brings only its reminder", async (context) => {
   assert.deepEqual([world.goOns(), world.sent()], [["unconfirmed"], 2]);
 });
 
+test("a run held by a reminder of the bot itself doesn't stop the message to go on", async (context) => {
+  const world = await team(context);
+  await world.asks("a");
+  const sent = world.clock.now;
+  world.write(`insert into card (id, project, number, title, position) values (1, 1, 1, 'x', 1); insert into card_run (id, card, project, bot, card_version, started_ms) values (1, 1, 1, 1, 1, 1);
+    insert into message (id, project, author, text, run, run_part, created_ms) values (90, 1, 'user', 'card', 1, 'card', 1); insert into delivery (id, message, project, bot) values (90, 90, 1, 1);
+    insert into mark (text, delivery, kind, sending_ms) values ('of the card', 90, 'message', ${sent}); update delivery set state = 'finished', session = 1, mark = 'of the card', sending_ms = ${sent}, ended_ms = ${sent} where id = 90;
+    insert into own_reminder (bot, text, set_ms, due_ms) values (1, 'x', ${sent - 1}, ${sent + 1e9})`);
+  await world.reaches(inThreeParts(world), "a");
+  await world.advance(4 * part);
+  assert.deepEqual(world.goOns(), [], "set before the card");
+  world.write(`update own_reminder set set_ms = ${sent}`);
+  await world.advance(minute);
+  assert.deepEqual([world.goOns().length, world.errors], [1, []]);
+});
+
 test("the other bots of the account wait for the limit too, and a limit of one model holds nobody else", async (context) => {
   const world = await team(context);
   await world.asks("a");

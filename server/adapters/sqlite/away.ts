@@ -65,7 +65,8 @@ export function createAwayStore(database: DatabaseSync): AwayStore {
         `select 1 where exists (select 1 from card_run where bot = ?1 and started_ms <= ?2 and ended_ms is null)
           or exists (select 1 from card_run where bot = ?1 and started_ms <= ?2 and ended_ms > ?2)
           or exists (select 1 from delivery join message on message.id = delivery.message where delivery.bot = ?1 and delivery.ended_ms is null and message.created_ms <= ?2)
-          or exists (select 1 from delivery join message on message.id = delivery.message where delivery.bot = ?1 and delivery.ended_ms > ?2 and message.created_ms <= ?2)`,
+          or exists (select 1 from delivery join message on message.id = delivery.message where delivery.bot = ?1 and delivery.ended_ms > ?2 and message.created_ms <= ?2)
+          or exists (select 1 from own_reminder where bot = ?1 and set_ms <= ?2 and coalesce(sent_ms, cancelled_ms, ?2 + 1) > ?2)`,
         bot, milliseconds,
       ) !== undefined,
   };
