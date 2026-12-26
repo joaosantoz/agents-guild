@@ -294,7 +294,7 @@ defineExpose({ focus: focusTitle });
           </li>
           <li :key="`${draft.at} other`">
             <button type="button" class="option" :class="{ isWritten: choice.text?.trim() }" :aria-expanded="choice.text !== null" :disabled="isLocked" @click="openField($event, open.request)"><span class="optionKey"><Icon name="write" /></span><span>Another answer</span></button>
-            <div v-if="choice.text !== null" class="otherAnswer"><textarea ref="field" :value="choice.text" :readonly="isLocked" rows="2" aria-label="Another answer" @input="write(open.request, $event)" @keydown="pressInField($event, open.request)"></textarea><CameBack v-if="choice.text?.trim() && model.cameBackAt.value !== null" :at="model.cameBackAt.value" :now="now" :can-discard="!isLocked" @discard="discardText(open.request)" /></div>
+            <div v-if="choice.text !== null" class="otherAnswer"><textarea ref="field" :value="choice.text" :readonly="isLocked" rows="2" aria-label="Another answer" @input="write(open.request, $event)" @keydown="pressInField($event, open.request)"></textarea><CameBack v-if="choice.text?.trim() && model.cameBackAt.value !== null" :at="model.cameBackAt.value" :now="now" is-answer :can-discard="!isLocked" @discard="discardText(open.request)" /></div>
           </li>
         </ul>
         <p v-if="hidden" class="aside problem">{{ hidden }}</p>

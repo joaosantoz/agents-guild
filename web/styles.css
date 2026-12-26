@@ -1856,6 +1856,10 @@ dialog.opened {
   line-height: 18px;
 }
 
+.window fieldset > .cameBack {
+  margin-top: -10px;
+}
+
 .cameBack .link {
   font-size: inherit;
 }

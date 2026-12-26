@@ -43,6 +43,8 @@ test("the text of a card and its comment come back after a restart", async ({ pa
   await openCard(page);
   await expect.soft(card(page).getByLabel("Details")).toHaveValue("In two coats");
   await expect.soft(card(page).getByLabel("Comment", { exact: true })).toHaveValue("Which blue?");
+  const [field, sentence] = await Promise.all([card(page).getByLabel("Details").boundingBox(), card(page).getByText(/^Not saved yet, only/).first().boundingBox()]);
+  expect(Math.abs((sentence?.y ?? 0) - (field?.y ?? 0) - (field?.height ?? 0) - 4), "the sentence is near its field").toBeLessThan(3);
 });
 
 test("a note that wasn't saved comes back after a restart", async ({ page, own }) => {
@@ -137,7 +139,7 @@ test("an answer that wasn't sent comes back to its question, and is only shown w
   await next.open();
   await openRow(page, "maple");
   await expect(field).toHaveValue("Number 12");
-  await expect(page.getByText(/^Not saved yet, only kept in this browser/)).toBeVisible();
+  await expect(page.getByText(/^Not sent yet, only kept in this browser/)).toBeVisible();
   open = null;
   await page.reload();
   await openRow(page, "maple");
