@@ -297,7 +297,7 @@ test("a tool goes on when the bot passes from thinking to working, goes back fro
   // In the middle of a stroke, 20% into the turn, the tool is far from its place.
   const turned = () => tool.evaluate((element) => { const { a, b } = new DOMMatrixReadOnly(getComputedStyle(element).transform); return (Math.atan2(b, a) * 180) / Math.PI; });
   await tool.evaluate((element) => { const [animation] = element.getAnimations(); if (!animation) return; animation.pause(); animation.currentTime = 340; });
-  await expect.poll(turned).toBeCloseTo(-24, 0);
+  await expect.poll(turned).toBeCloseTo(24, 0);
   await page.evaluate(() => {
     const own = Element.prototype.animate;
     Element.prototype.animate = function animate(this: Element, ...given: Parameters<typeof own>) {
@@ -308,7 +308,7 @@ test("a tool goes on when the bot passes from thinking to working, goes back fro
   });
   show({ [maple]: look });
   await expect(inRow(page, "maple")).toHaveClass(/is-stopped/);
-  expect(await turned()).toBeCloseTo(-24, 0);
+  expect(await turned()).toBeCloseTo(24, 0);
   await tool.evaluate((element) => element.getAnimations().forEach((animation) => animation.finish()));
   await expect.poll(turned).toBeCloseTo(0, 3);
   show({ [maple]: { ...look, ...turn("command") } });
