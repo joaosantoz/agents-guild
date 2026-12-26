@@ -133,6 +133,28 @@ test("Claude Code: a message that entered has the same end as the turn, and one 
   assert.deepEqual(turnOf(await entriesOf(context, claude, [...begins, received(), ...answer]), host), { kind: "open" });
 });
 
+test("Claude Code: a message that entered another turn isn't part of one that never ended", async (context) => {
+  const dead = [received(host), tool];
+  const notice = claudeLine("user", { content: "<task-notification></task-notification>" }, { origin: { kind: "task-notification" } });
+  for (const begin of [claude.received("go on with the other thing"), notice]) assert.deepEqual(turnOf(await entriesOf(context, claude, [...dead, begin, tool, attachment(), ...answer]), host), { kind: "open" });
+  assert.deepEqual(turnOf(await entriesOf(context, claude, [...dead, claude.received("<command-name>/model</command-name>"), received(host), attachment(other), attachment(), ...answer]), host), finished);
+  const receipt = `${receiptStart}${"1".repeat(32)}`;
+  const given = [{ kind: "receipt", receipt }, { kind: "received", text: "go on" }, { kind: "received", text: header(early), enteredTurn: true }, { kind: "reply", text: "another" }, { kind: "ended", how: "complete" }].map(entry);
+  assert.deepEqual(turnOfReceipt(given, receipt), { turn: { kind: "open" }, receipts: [receipt], isPast: true });
+});
+
+test("Claude Code: a message is part of a turn that went on by itself after an error, and not of one that stopped there", async (context) => {
+  const cut = claudeLine("assistant", { content: text("half"), stop_reason: "max_tokens" });
+  const turn = async (...lines: readonly Line[]) => {
+    const entries = await entriesOf(context, claude, [received(host), ...lines]);
+    return [false, true].map((isOfRoom) => turnOf(entries, host, isOfRoom));
+  };
+  assert.deepEqual(await turn(cut, tool, attachment(), ...answer), [finished, finished]);
+  const stopped = { kind: "failed", reason: "max_tokens", isTemporary: false };
+  assert.deepEqual(await turn(cut, attachment(), ...answer), [stopped, stopped]);
+  assert.deepEqual(await turn(interrupted, tool, attachment(), ...answer), [{ kind: "stopped" }, { kind: "stopped" }]);
+});
+
 test("a result ends with the turn that a message entered, and not with one that began", () => {
   const receipt = `${receiptStart}${"1".repeat(32)}`;
   const given = entry({ kind: "receipt", receipt });
