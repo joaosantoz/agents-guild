@@ -36,6 +36,7 @@ const undoAnswers = {
   changed: failure(409, "change_not_newest", "The team changed after the page showed it. Nothing was undone."),
   categoryInUse: failure(409, "category_in_use", "This category has bots now, so its creation can't be undone. Remove it, or move them first."),
 } as const satisfies Readonly<Record<string, Answer>>;
+const tooManyPinned = failure(409, "too_many_pinned", "3 bots are pinned. Unpin one first.");
 const beingRemoved = failure(409, "being_removed", "This bot is being removed.");
 export const terminalsUnavailable = failure(503, "terminals_unavailable", "The terminals didn't answer. Look at the state of the bot before you try again.");
 
@@ -338,6 +339,8 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       if (result.kind === "chosen") return { status: 200, body: { version: result.version } satisfies BotLookAnswer };
       return result.kind === "notFound" ? botNotFound : failure(409, "look_changed", "The class or the color of this bot changed after the page showed it.");
     }),
+    botRoute("pin", (id) => ({ pinned: done, tooManyPinned, beingRemoved, notFound: botNotFound })[team.pin(id)]),
+    botRoute("unpin", (id) => ({ unpinned: done, notFound: botNotFound })[team.unpin(id)]),
     ...categoryRoutes(team),
     botRoute("seen", (id, body) => {
       const seen = seenIn(body);

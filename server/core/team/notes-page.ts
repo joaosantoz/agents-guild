@@ -41,6 +41,7 @@ export function createNotesPage(store: NoteStore, now: () => number) {
     },
     decide: (project: number, note: number, seen: string) => store.decide(project, note, seen, now()),
     changes: (project: number, before: number | null) => store.changes(project, before, mostListed),
+    restore: (project: number, note: number) => store.restore(userOf(project), note, mostNotesOfBot, now()),
     remove: (project: number, note: number) => store.remove(userOf(project), note, now()),
   };
 }
