@@ -1884,6 +1884,8 @@ erDiagram
   MESSAGE |o--o| USER_CALL : "asks in a room"
   MESSAGE ||--o{ DELIVERY : "goes out as"
   MESSAGE ||--o{ MENTION : names
+  MESSAGE ||--o{ MESSAGE_IMAGE : shows
+  IMAGE ||--o{ MESSAGE_IMAGE : "is shown in"
   BOT ||--o{ MENTION : "is named in"
   ROOM |o--o{ DELIVERY : "is read in"
   BOT ||--o{ DELIVERY : receives
@@ -1946,6 +1948,7 @@ erDiagram
     int model_change FK "that opened it"
     int is_chosen "1 if the user chose the conversation"
     int was_ready "1 after the agent was ready once"
+    int reads_images "1 if it opened with the rule for its images"
     int ended_ms
   }
   MODEL_CHANGE {
@@ -2100,6 +2103,7 @@ erDiagram
     text command_in "the conversation that received it"
     text cards_text "the titles that it carried"
     text quote_text "the quote of a direct message"
+    text images_text "the images of a direct message"
     int has_first_message "1 if it carried the first message of a thread"
     int sending_ms
     int arrived_ms
@@ -2268,6 +2272,11 @@ erDiagram
     text reason "of a stop"
     int created_ms
   }
+  MESSAGE_IMAGE {
+    int message PK "with the position"
+    int position PK "1 to 5"
+    text image FK
+  }
   IMAGE {
     text id PK "chosen by the page"
     text type
@@ -2343,6 +2352,7 @@ The database and its daily copies are in the folder that `team.folder` names. On
 | `bin/guild` | the command, written again at each start |
 | `bin/team` | only in a folder from before: [the old name of the command](#how-a-bot-writes-to-another), which says the new one |
 | `images/saved/ID` | an [image of a message](#images-of-a-message). `ID.part` is one that is still being saved |
+| `images/bots/BOT` | the images that this bot received, the only ones that it reads without asking |
 | `copies/team-YYYY-MM-DD.db` | the daily copies, the last 7 |
 | `copies/before-N.db` | the copy made before the migrations of a start, where N is the first one. If it already exists with other content, the new one has the time in its name |
 
@@ -2637,7 +2647,7 @@ Two files are read at a time. The others wait up to 10 seconds and are then refu
 
 ### Images of a message
 
-The server can keep the images that the user will send in a message. The page doesn't use these routes yet, and no message names an image yet.
+The server keeps the images that the user sends to a bot or a room. A message can have five. The page doesn't send them yet.
 
 | Route | What it does |
 | --- | --- |
@@ -2662,6 +2672,35 @@ If the server dies in the middle, the next start looks at each `.part`. It finis
 **No image is deleted by age or space.** The user deletes one by hand, and the line with `deleted_ms` tells a deleted image from one that isn't on this computer. If its file can't be removed, the answer says so, and the next start tries again.
 
 The daily copy of the team has the lines and not the files. After going back to a copy, an image whose file is missing answers `image_not_here`. A file without a line stays in the folder, because the user can go back to the newer database, which has it. An image that was saved and never sent also stays until the user deletes it: the page can have it in a draft, and the server doesn't know the drafts.
+
+#### How a bot receives them
+
+The request that saves a message has the identifiers of its images, in order, and the table `message_image` keeps them. The message can then have no text. It keeps its images when it waits, when it is sent again and when the Inbox repeats it. After `Edit`, the new message can name the same images.
+
+When the message goes out, the server gives each image a second name in the folder of the bot, `images/bots/BOT`. A hard link takes no more space. On a disk without hard links, it is a copy. The text of the message has the path:
+
+```text
+<guild id="MARK" from="user">
+The message has these images. Open each file before you answer.
+<guild-image file="/PATH/images/bots/3/ID.png"/>
+what is wrong here?
+</guild>
+```
+
+The path is never alone in a line, because Claude Code takes such a line for a pasted image and removes it from the text. A `<guild-image` that the user writes is changed as the other marks are.
+
+**Claude Code opens with `--allowedTools "Read(//PATH/images/bots/3/**)"`,** so it reads the images without asking. The rule only allows reading, and only in the folder of that bot. It adds to another `--allowedTools` of the command. `--add-dir` isn't used: it opens a question about trust when the bot starts, and allows writing there too.
+
+The session remembers if it opened with the rule. A bot that was already on before this version has to be turned off and on, and the field `images` of the bot says so.
+
+| When | What happens |
+| --- | --- |
+| a bot that receives the message is open without the rule | `images_not_seen` with `offAndOn` and the names of the bots, and nothing is saved |
+| the agent can't open images | the same, with `agent`. In a room, only when none of the called bots can. Otherwise that bot receives the text, and a line says that there was an image |
+| an image was deleted or its file is missing | a new message is refused. One that already waits goes out, and a line in the place of the image says why it isn't there |
+| the path of the team has `"`, `&`, `<`, `>`, `[`, `]`, `\` or a control character | images are refused, and the bots open without the rule |
+
+In a room, each bot has its own path. A bot that wasn't called and has no rule receives the line without a path, so its terminal doesn't open a question. Deleting an image also removes it from the folders of the bots.
 
 ## When something fails
 
