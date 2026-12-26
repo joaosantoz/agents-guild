@@ -77,7 +77,7 @@ export function watchPullRequests({ store, reader, now, after, onTold, onChange,
     if (hadNoAnswer) onChange();
     notFoundAt.delete(link);
     if (reading.kind === "closed") {
-      store.close(link, lastAction);
+      store.close(link, lastAction, now());
       onChange();
       return true;
     }

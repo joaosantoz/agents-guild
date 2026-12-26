@@ -50,13 +50,17 @@ export function createPullRequestLookStore(database: DatabaseSync, { tell, takeB
         notices.forEach(({ bot, kind, text }) => database.prepare(`update pull_request_look set ${columnOf[kind]} = ? where link = ?`).run(tell(bot, text, nowMilliseconds), link));
       }),
 
-    close: (link, lastAction) =>
-      void database
-        .prepare(
-          `insert into pull_request_look (link, closed_after) values (?, ?)
-            on conflict (link) do update set closed_after = excluded.closed_after, look = null, read_ms = null, version = version + 1`,
-        )
-        .run(link, lastAction),
+    close: (link, lastAction, nowMilliseconds) =>
+      inTransaction(database, () => {
+        endNotice(link, "checks", nowMilliseconds);
+        endNotice(link, "conflict", nowMilliseconds);
+        database
+          .prepare(
+            `insert into pull_request_look (link, closed_after) values (?, ?)
+              on conflict (link) do update set closed_after = excluded.closed_after, look = null, read_ms = null, version = version + 1`,
+          )
+          .run(link, lastAction);
+      }),
 
     seen: (link) => {
       const row = database.prepare("select look, read_ms from pull_request_look where link = ?").get(link);

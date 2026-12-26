@@ -488,6 +488,27 @@ test("another pull request and a conflict that is still there keep their message
   watch.stop();
 });
 
+test("one that is seen closed leaves nothing in the queue, and begins again when it is opened", async (context) => {
+  const { github, tell, begin, inQueue } = await offWorld(context);
+  github.put(7, { runs: [failed], mergeable: false });
+  const { watch, looked, look } = begin();
+  watch.start();
+  await looked();
+  assert.deepEqual(inQueue().toSorted(), [failedText(), conflictText].toSorted());
+  github.put(7, { state: "closed" });
+  await look();
+  assert.deepEqual(inQueue(), []);
+  tell("approved", link, 2);
+  tell("opened");
+  github.put(7, { runs: [failed], mergeable: false });
+  await look();
+  assert.deepEqual(inQueue().toSorted(), [failedText(), conflictText].toSorted());
+  github.put(7, { runs: [failed], mergeable: true });
+  await look();
+  assert.deepEqual(inQueue(), [failedText()]);
+  watch.stop();
+});
+
 // It holds the first answer until the test lets it go.
 function held(github: Awaited<ReturnType<typeof falseGithub>>, body: object) {
   const { promise: arrived, resolve: arrive } = Promise.withResolvers<() => void>();
