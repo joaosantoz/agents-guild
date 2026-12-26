@@ -5,6 +5,7 @@ import { conversationOf, expect, openRow, settle, test, type Team } from "./team
 const start = Date.now() - 3_600_000;
 const reply = (place: number, text = `Answer ${place}. ${"The seeds are in the shed. ".repeat(1 + (Math.abs(place) % 7) * 3)}`): ConversationEntry => ({ kind: "reply", id: `r${place}`, atMilliseconds: start + place * 1000, text, cutFrom: null, message: place });
 const replies = (from: number, to: number) => Array.from({ length: to - from }, (_, index) => reply(from + index));
+const steps = (first: number, last: number) => Array.from({ length: last - first }, (_, index): ConversationEntry => ({ kind: "step", id: `t${first + index}`, atMilliseconds: start + (first + index) * 1000, title: `Look at seed ${first + index}.` }));
 const message = (place: number, quoted: number | null): ConversationEntry => ({ kind: "message", id: `m${place}`, atMilliseconds: start + place * 1000, text: `Order ${place}`, cutFrom: null, author: { kind: "user" }, delivery: place, state: "finished", message: place, quote: quoted === null ? null : { message: quoted, author: { kind: "bot", name: "maple" }, start: "Order" } });
 
 // The conversation is made here, with an older part when there is one.
@@ -156,6 +157,31 @@ test("the Home key goes once to the beginning of what was loaded, and the line s
   await frames(page);
   expect(Math.abs(await place() - before)).toBeLessThanOrEqual(1);
   expect(asked()).toBe(1);
+});
+
+test("an open group of steps stays open, and the step that is read stays, when more steps come above and below", async ({ page, team }) => {
+  const { area, add } = await withEntries(page, team, steps(0, 100), { older: [...replies(-40, -20), ...steps(-10, 0)] });
+  const older = await holdOlder(page);
+  const group = area.locator(".steps");
+  await group.locator("summary").click();
+  // Down and up again, because the older part is asked for by a scroll.
+  await area.evaluate((element) => (element.scrollTop = element.scrollHeight));
+  await frames(page);
+  await area.evaluate((element) => (element.scrollTop = 0));
+  const read = area.getByText("Look at seed 0.", { exact: true });
+  await expect(read).toBeInViewport();
+  const place = () => read.evaluate((element) => element.getBoundingClientRect().top);
+  const before = await place();
+  older.arrives();
+  await expect(group.locator("summary")).toHaveText("110 steps");
+  await frames(page);
+  await expect(group).toHaveAttribute("open", "");
+  expect(Math.abs(await place() - before)).toBeLessThanOrEqual(1);
+  add(...steps(100, 103));
+  await expect(group.locator("summary")).toHaveText("113 steps", { timeout: 10_000 });
+  await frames(page);
+  await expect(group).toHaveAttribute("open", "");
+  expect(Math.abs(await place() - before)).toBeLessThanOrEqual(1);
 });
 
 test("the Home key in the field moves only its cursor", async ({ page, team }) => {
