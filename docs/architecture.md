@@ -1478,7 +1478,7 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **A line of more than 1 MB is never whole in the memory.** For such a result the answer still has the command, and says `tooLarge` for the result and `notKnown` for the state. If the step itself is in that line, the answer is an error.
 - **A step of a file that the app never opens is `closed`,** and its fields and result stay out of the answer. The server looks at the path as the agent wrote it and at the real one, so a link doesn't open `.env`. A reading or an edit without a path that the app understands is closed too. The app doesn't look for these files inside a command: the result of `cat .env` is shown.
 - **The text isn't changed to hide secrets,** as the line of the step is. It isn't saved, searched or written in a log.
-- **Antigravity shows only what it asked,** because the place where it writes the result isn't known. A step of Devin can't be opened.
+- **Antigravity shows only what it asked,** because the place where it writes the result isn't known. A step of the tasks-only harness can't be opened.
 
 ### Work in the background
 
