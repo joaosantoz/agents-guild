@@ -13,6 +13,9 @@ export type ReceiptTurn = { readonly turn: Turn; readonly receipts: readonly str
 
 const marksOf = (entry: Entry) => (entry.kind === "received" ? marksIn(entry.text) : []);
 
+// A message that entered before the end of the turn is part of it. After the end, it belongs to what came next.
+const isInside = (entry: Entry, index: number, firstEnd: number): boolean => entry.kind === "received" && entry.enteredTurn === true && (firstEnd === -1 || index < firstEnd);
+
 function worksLeftIn(entries: readonly Entry[]): readonly Work[] {
   const left = entries.reduce<OpenWorks | null>((found, entry) => (found && entry.kind === "work" ? afterWork(found, entry.change) : found), { calls: [], works: [] });
   return left?.works.toSorted((one, other) => one.startedAtMilliseconds - other.startedAtMilliseconds) ?? [];
@@ -27,7 +30,7 @@ export function turnOf(entries: readonly Entry[], mark: string, endsBeforeTypedT
   // After a stop, the same mark is the message that went back to the box and was sent again.
   const isTyped = (entry: Entry, index: number) => entry.kind === "received" && ((endsBeforeTypedText && !marksOf(entry).includes(mark)) || (marksOf(entry).length > 0 && isAfterAnswer(index)));
   const beginsAnother = (entry: Entry, index: number) => firstEnd !== -1 && index > firstEnd && (entry.kind === "began" || isTyped(entry, index));
-  const next = entries.findIndex((entry, index) => index > start && (beginsAnother(entry, index) || marksOf(entry).some((other) => other !== mark && isLater(other))));
+  const next = entries.findIndex((entry, index) => index > start && (beginsAnother(entry, index) || (!isInside(entry, index, firstEnd) && marksOf(entry).some((other) => other !== mark && isLater(other)))));
   return outcomeOf(entries.slice(start, next === -1 ? undefined : next));
 }
 
@@ -40,7 +43,7 @@ export function turnOfReceipt(entries: readonly Entry[], receipt: string, isLate
   const start = entries.findIndex((entry) => entry.kind === "receipt" && entry.receipt === receipt);
   if (start === -1) return { turn: { kind: "absent" }, receipts: [], isPast: false };
   const firstEnd = entries.findIndex(({ kind }, index) => index > start && kind === "ended");
-  const next = entries.findIndex((entry, index) => (index > start && marksOf(entry).some(isLater)) || (firstEnd !== -1 && index > firstEnd && (entry.kind === "began" || entry.kind === "received")));
+  const next = entries.findIndex((entry, index) => (index > start && !isInside(entry, index, firstEnd) && marksOf(entry).some(isLater)) || (firstEnd !== -1 && index > firstEnd && (entry.kind === "began" || entry.kind === "received")));
   const part = entries.slice(start, next === -1 ? undefined : next);
   const turn = outcomeOf(part);
   const isPast = next !== -1 && (turn.kind !== "open" || entries.slice(next).some(({ kind }) => kind === "ended"));

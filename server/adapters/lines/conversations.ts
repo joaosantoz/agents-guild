@@ -19,7 +19,7 @@ const disorderMilliseconds = 60_000;
 
 type Position = { readonly offset: number; readonly time: number };
 
-function positionOf(text: string | null): Position {
+export function positionOf(text: string | null): Position {
   if (text === null) return { offset: 0, time: 0 };
   const [, offset, time] = /^(\d+):(\d+)$/.exec(text) ?? [];
   if (offset === undefined || time === undefined) throw new Error("The position of the conversation isn't valid");

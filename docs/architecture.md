@@ -1236,6 +1236,17 @@ The queue reads the end of a turn after the agent stops, which in `hc` is `idle`
 - The last end of the turn counts. After `max_tokens`, Claude Code went on by itself, three times.
 - When a command in the background ends, Claude Code can begin a turn by itself. After the end of our turn, this is another turn, and its text never replaces the answer. The Conversation shows both. A notice that arrives before the end of our turn doesn't cut it.
 - **Only a later message of the app ends the turn before it.** The user can type a text with the header of another message, copied from the screen. So the server asks the database which of the marks are of messages that began to be sent to this bot after the one of the turn. An unknown mark, an older one, one of another bot and the one of the turn itself are quotes, and a quote in the middle of a turn doesn't end it. A quote after a complete answer is another turn, and its answer doesn't replace the first one. When the order isn't known, the mark counts as later: the turn stays open, because a wrong `finished` would send the next message in the middle of a turn.
+- **A message that entered the turn is part of it.** Claude Code takes a text sent while it works when the tool in use ends, and writes it as an attachment `queued_command`. It doesn't end the turn of the message before it, nor the turn of a result, so that turn ends once, with its whole answer. After the end, the text belongs to what came next.
+- **`earlyPlaceOf` says where a message sent during a turn is.** Only Claude Code has it, and nothing calls it yet. It reads the file to the end, from a point before the message was sent.
+
+  | What the file has, with the mark at the beginning of the text | Answer |
+  | --- | --- |
+  | an attachment `queued_command` | `enteredTurn` |
+  | a line `user` | `beganTurn` |
+  | only `enqueue` | `waitsInAgent`: it can still enter the turn or begin the next one |
+  | anything else | `notKnown` |
+
+  A line `dequeue` doesn't say which message it takes, so after it the answer is `notKnown` until the line `user` comes. It is the same after an operation that isn't known, a line that can't be read, another line with the mark or a last line that is cut. A file that can't be read is an error and never an answer.
 - **The first text with the mark is the message.** A later one can be a quote, in the same conversation or in another one. If two files have the mark at the same time, one is a copy, and the agent goes on in the one that changed last.
 - A turn that ends without text, for example with only tools, is `finished` without an answer.
 - An error that the agent writes as an answer is `failed`, with the error as the reason.
