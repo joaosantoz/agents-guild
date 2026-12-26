@@ -3590,6 +3590,40 @@ button.pin:focus-visible {
   outline-offset: -2px;
 }
 
+/* Who works, when the user asked for the light. It is over the color of the row, and behind what the row says. */
+.isLit {
+  position: relative;
+  isolation: isolate;
+}
+
+.workLight {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(130px 80px at 30px 60%, color-mix(in srgb, var(--own) 36%, transparent), transparent);
+  pointer-events: none;
+}
+
+.pin > .workLight {
+  background: radial-gradient(50% 46% at 50% 46%, color-mix(in srgb, var(--own) 42%, transparent), transparent);
+}
+
+.stand > .workLight {
+  inset: -4px 0 6px;
+  border-radius: 20px;
+}
+
+.workLight.breathes {
+  animation: breathe 2.6s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
 .pin .name,
 .pin .state {
   box-sizing: border-box;
@@ -3619,6 +3653,17 @@ button.pin:focus-visible {
 .pin.isBold .state {
   color: var(--text);
   font-weight: 700;
+}
+
+.listRow.isLit .second,
+.pin.isLit .state,
+.stand.isLit .words > .cut {
+  color: color-mix(in srgb, var(--own) var(--share), var(--text));
+  font-weight: 600;
+}
+
+:is(.listRow, .pin).isLit:is([aria-current], :hover) :is(.second, .state) {
+  color: color-mix(in srgb, var(--own) var(--share-open), var(--text));
 }
 
 .menu.pinMenu {
@@ -4088,6 +4133,12 @@ button.listRow.last {
   margin: 0;
   background: var(--text);
   color: var(--page);
+}
+
+.lightSwitch {
+  max-width: 680px;
+  margin: -12px auto 24px;
+  font-size: 13px;
 }
 
 .pauseLine,

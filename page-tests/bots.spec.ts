@@ -352,6 +352,47 @@ test("a bot that is stopped or off has its eyes closed at once, also in the midd
   await expect(inRow(page, "maple").locator(".eyes path")).toHaveCount(0);
 });
 
+test("the light of who works is off until the user turns it on, stays after a reload, and is still in a terminal and with less movement", async ({ page, team }) => {
+  const { maple, pebble } = await twoBots(team);
+  const show = await withStates(page);
+  show({ [maple]: turn("command"), [pebble]: {} });
+  await team.pin(pebble);
+  await team.open();
+  await openRow(page, "maple");
+  await expect(inRow(page, "maple")).toHaveClass(/is-works/);
+  const lights = page.locator(".workLight");
+  await expect(lights).toHaveCount(0);
+  await page.locator(".dock").getByText("Team", { exact: true }).click();
+  const choice = page.getByRole("switch", { name: "Light up who is working" });
+  await expect(choice).not.toBeChecked();
+  const height = await page.locator(".listRow", { hasText: "maple" }).evaluate((element) => element.clientHeight);
+  await choice.focus();
+  await page.keyboard.press("Space");
+  await expect(page.locator(".listRow .workLight")).toHaveCount(1);
+  expect(await page.locator(".listRow", { hasText: "maple" }).evaluate((element) => element.clientHeight)).toBe(height);
+  await page.reload();
+  await expect(choice).toBeChecked();
+  await openRow(page, "maple");
+  await expect(page.locator(".stand .workLight")).toHaveCount(1);
+  const breathing = () => lights.evaluateAll((all) => all.map((one) => one.getAnimations().length));
+  await expect.poll(breathing).toEqual([1, 1]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(breathing).toEqual([0, 0]);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect.poll(breathing).toEqual([1, 1]);
+  await page.evaluate(() => {
+    const screen = document.createElement("div");
+    screen.className = "screen";
+    screen.innerHTML = "<textarea></textarea>";
+    document.body.append(screen);
+    screen.querySelector("textarea")?.focus();
+  });
+  await expect.poll(breathing).toEqual([0, 0]);
+  show({ [maple]: {}, [pebble]: turn("thinking") });
+  await expect(page.locator(".pin .workLight")).toHaveCount(1);
+  await expect(lights).toHaveCount(1);
+});
+
 test("a bot hops once when its answer arrives, not when the page opens on one, and a change in the middle leaves it straight", async ({ page, team }) => {
   const { maple, pebble } = await twoBots(team);
   const show = await withStates(page);

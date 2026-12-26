@@ -5,16 +5,19 @@ import type { Face } from "../bots/motion.ts";
 import type { Ask } from "../connection.ts";
 import type { Mark } from "../list/bot-row.ts";
 import BotPicture from "../list/BotPicture.vue";
+import { useWorkLight } from "../list/useWorkLight.ts";
+import WorkLight from "../list/WorkLight.vue";
 import { useTeamActions } from "../team/actions.ts";
 import { stopTurn } from "../team/requests.ts";
 import type { Stand } from "./stand.ts";
 import { createStop, type LastStop, noteText, stoppedText } from "./stop.ts";
 import StopButton from "./StopButton.vue";
 
-const { bot, stand, ask, isConnected, lastStop } = defineProps<{ readonly bot: BotView; readonly stand: Stand; readonly mark: Mark | null; readonly face: Face; readonly again: "Choose another" | "Keep this one" | null; readonly isWhole: boolean; readonly ask: Ask; readonly isConnected: boolean; readonly hasTerminal: boolean; readonly lastStop: LastStop | null }>();
+const { bot, stand, face, ask, isConnected, lastStop } = defineProps<{ readonly bot: BotView; readonly stand: Stand; readonly mark: Mark | null; readonly face: Face; readonly again: "Choose another" | "Keep this one" | null; readonly isWhole: boolean; readonly ask: Ask; readonly isConnected: boolean; readonly hasTerminal: boolean; readonly lastStop: LastStop | null }>();
 const emit = defineEmits<{ turnOn: []; showWork: []; showReminders: []; again: []; openTerminal: []; toField: [] }>();
 
 const { isSending } = useTeamActions();
+const light = useWorkLight(() => bot.id, () => face, "stand");
 
 const shortestTurn = 1000;
 const after = (milliseconds: number, run: () => void) => {
@@ -51,7 +54,8 @@ function press(pressed: string): void {
 </script>
 
 <template>
-  <div class="stand" :class="{ isWhole }">
+  <div class="stand" :class="{ isWhole, isLit: light }" :style="light ?? undefined">
+    <WorkLight v-if="light" :bot="bot.id" />
     <BotPicture :bot="bot.id" :size="38" :mark="mark" :face="face" is-live />
     <p class="words">
       <span class="cut" role="status"><template v-if="isSaid && !shown.isWork"><span aria-hidden="true">{{ shown.text }}</span><span class="hidden">{{ stoppedText(bot.name) }}</span></template><template v-else>{{ shown.isWork ? "" : shown.text }}</template></span>
