@@ -25,6 +25,7 @@ import RecordedTalk from "./RecordedTalk.vue";
 import { isBeingSaved } from "../saving.ts";
 import SavingLine from "../SavingLine.vue";
 import { stampText } from "../list/time.ts";
+import { choicesWith } from "../team/archived.ts";
 import { changeAnchor, changeText, fieldNames, type Names, namesWith, placeNames, reasonOf, reviewerText } from "./text.ts";
 import { waitedByText } from "./wait-list.ts";
 import WaitsSection from "./WaitsSection.vue";
@@ -246,7 +247,7 @@ function remove(): void {
       Bot
       <select ref="botSelect" aria-label="Bot" :value="card.card.bot ?? ''" :disabled="whyBotStays !== null" :aria-describedby="whyBotStays ? 'why-bot-stays' : undefined" @change="assign">
         <option value="">No bot</option>
-        <option v-for="{ id, name } in bots" :key="id" :value="id">{{ name }}</option>
+        <option v-for="{ id, name } in choicesWith(bots, card.card.bot)" :key="id" :value="id">{{ name }}</option>
       </select>
       <span v-if="whyBotStays" id="why-bot-stays" class="details">{{ whyBotStays }}</span>
     </label>

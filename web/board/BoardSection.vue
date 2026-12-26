@@ -13,6 +13,7 @@ import { type RemovedText, removedTexts } from "./removed-texts.ts";
 import EpicsDialog from "./EpicsDialog.vue";
 import { createBoardModel, type NewCardTexts } from "./model.ts";
 import NewCardDialog from "./NewCardDialog.vue";
+import { notArchivedOf } from "../team/archived.ts";
 import { boardRequests } from "./requests.ts";
 
 const { team, project: chosenProject, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly number: number; readonly isLast: () => boolean } | null }>();
@@ -106,6 +107,6 @@ watch(() => wanted, (next) => next && void find(next), { immediate: true, flush:
       <div v-for="column in 4" :key="column"><span></span><span></span></div>
     </div>
     <EpicsDialog v-if="isListingEpics && project !== null" :key="project" :project="project" :requests="requests" :epics="epics" :refresh="model.refresh" @show="columns?.showEpic($event)" @close="isListingEpics = false" />
-    <NewCardDialog v-if="isCreating" :model="model" :bots="bots" :epics="epics" @close="isCreating = false" />
+    <NewCardDialog v-if="isCreating" :model="model" :bots="notArchivedOf(bots)" :epics="epics" @close="isCreating = false" />
   </section>
 </template>
