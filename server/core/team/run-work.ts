@@ -102,4 +102,12 @@ export function lineOfWork(work: CardWork) {
   return { kind: work.kind };
 }
 
+// What the user did to a run that another one took the place of. The board never shows it, because it shows the last run of the card.
+const replaced: Readonly<Record<string, "startedAgain" | "cancelled">> = { [runReasons.startedAgain]: "startedAgain", [runReasons.cancelledByUser]: "cancelled", [runReasons.startTakenBack]: "cancelled" };
+
+export function stateOfRun({ run, state, reason, endedAtMilliseconds }: SavedWork, work: CardWork) {
+  const kind = state === "cancelled" ? replaced[reason ?? ""] : undefined;
+  return { run, work: kind ? { kind } : lineOfWork(work), ...(endedAtMilliseconds !== null && { endedAtMilliseconds }) };
+}
+
 export type LineWork = ReturnType<typeof lineOfWork>;
