@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import { createWorktrees } from "../server/adapters/git/worktrees.ts";
-import { TerminalsError } from "../server/core/ports/terminals.ts";
+import { type CommandResult, TerminalsError } from "../server/core/ports/terminals.ts";
 import { createTerminals } from "../server/adapters/hc/terminals.ts";
 import { createRepository } from "./repositories.ts";
 import { answers, fakeSession, privateSession, realHc, type Session } from "./sessions.ts";
@@ -48,14 +48,56 @@ sessions.forEach(({ name, skip, start }) => {
   });
 });
 
-test("a hook that fails leaves the folder, and the answer says so", async (context) => {
-  const { path, place, root, commit, worktrees } = fixture(fakeSession(context));
+function programAt(file: string, text: string): string {
+  writeFileSync(file, `#!/bin/sh\n${text}\n`);
+  chmodSync(file, 0o700);
+  return file;
+}
+
+test("a creation runs no hook and no file watcher of the repository, and a filter still brings its file", async (context) => {
+  const session = fakeSession(context);
+  const { git, path, place, root, worktrees } = fixture(session);
+  const markedBy = (name: string) => `touch '${session.folder}/ran-${name}'`;
   mkdirSync(`${path}/.git/hooks`, { recursive: true });
-  writeFileSync(`${path}/.git/hooks/post-checkout`, "#!/bin/sh\necho example >&2\nexit 1\n");
-  chmodSync(`${path}/.git/hooks/post-checkout`, 0o700);
-  const result = await worktrees.create({ repository: place, branch: "a", baseCommit: commit, path: `${root}/a` });
-  assert.ok(result.kind === "failed" && result.leftBranch && result.leftFolder && result.explanation.includes("example"));
-  assert.ok(existsSync(`${root}/a/file`));
+  ["post-checkout", "reference-transaction", "post-index-change"].forEach((name) => programAt(`${path}/.git/hooks/${name}`, markedBy(name)));
+  git("config", "filter.large.clean", "cat >/dev/null; echo pointer");
+  git("config", "filter.large.smudge", "cat >/dev/null; echo content");
+  git("config", "filter.large.required", "true");
+  writeFileSync(`${path}/.gitattributes`, "*.bin filter=large\n");
+  writeFileSync(`${path}/one.bin`, "content\n");
+  git("add", ".");
+  git("-c", "user.name=Example", "-c", "user.email=example@example.com", "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "--message=large");
+  assert.equal(git("cat-file", "blob", "HEAD:one.bin"), "pointer");
+  const commit = git("rev-parse", "HEAD");
+  git("config", "core.fsmonitor", programAt(`${session.folder}/watcher`, `${markedBy("watcher")}\nexit 1`));
+  for (const name of ["named", "a.b=c"]) {
+    git("config", `hook.${name}.command`, programAt(`${session.folder}/${name}`, markedBy(name)));
+    git("config", `hook.${name}.event`, "post-checkout");
+  }
+  const marks = () => readdirSync(session.folder).filter((name) => name.startsWith("ran-"));
+  marks().forEach((name) => rmSync(`${session.folder}/${name}`));
+  assert.deepEqual(await worktrees.create({ repository: place, branch: "a", baseCommit: commit, path: `${root}/a` }), { kind: "created" });
+  assert.deepEqual([marks(), readFileSync(`${root}/a/one.bin`, "utf8")], [[], "content\n"]);
+});
+
+const ended = (exitCode: number) => ({ exitCode, output: "", errorOutput: " example\n" });
+
+test("a creation that fails says what was left, and none begins when the hooks can't be listed", async () => {
+  const worktree = { repository: { machine: null, path: "/" }, branch: "a", baseCommit: "abc", path: "/a" };
+  const added: boolean[] = [];
+  const withList = (list: () => Promise<CommandResult>) =>
+    createWorktrees({
+      run: async ({ command }) => {
+        if (command.includes("config")) return list();
+        added.push(command.includes("add"));
+        return ended(command.includes("add") ? 128 : 0);
+      },
+    });
+  for (const list of [async () => ended(128), () => Promise.reject(new TerminalsError("example", false))]) {
+    assert.deepEqual(await withList(list).create(worktree), { kind: "failed", explanation: "Git couldn't list the hooks of the repository.", leftBranch: false, leftFolder: false });
+  }
+  assert.deepEqual(added, []);
+  assert.deepEqual(await withList(async () => ended(1)).create(worktree), { kind: "failed", explanation: "example", leftBranch: true, leftFolder: true });
 });
 
 test("a folder is taken also when it is empty, a file or a link to nothing, and the root is followed to its real path", async (context) => {
@@ -96,7 +138,10 @@ test("a folder that isn't a repository is an error, never a missing base or a fr
 
 test("a creation is refused only when hc proves that Git didn't start, and is in doubt otherwise", async (context) => {
   const session = fakeSession(context);
-  const { place, root, commit, worktrees } = fixture(session);
+  const { place, root, commit } = fixture(session);
+  const terminals = createTerminals(session.options);
+  // The answers of hc are only for the creation, and not for the list of hooks that comes before.
+  const worktrees = createWorktrees({ run: async (request) => (request.command.includes("add") ? terminals.run(request) : { exitCode: 1, output: "", errorOutput: "" }) });
   const create = () => worktrees.create({ repository: place, branch: "a", baseCommit: commit, path: `${root}/a` });
   for (const kind of ["machine_unknown", "spawn_failed"]) {
     answers(session, { errorOutput: JSON.stringify({ error: { kind } }), code: 1 });
@@ -109,6 +154,6 @@ test("a creation is refused only when hc proves that Git didn't start, and is in
 });
 
 test("a creation that failed is in doubt when what it left can't be checked", async () => {
-  const worktrees = createWorktrees({ run: async ({ command }) => (command.includes("add") ? { exitCode: 1, output: "", errorOutput: "example" } : Promise.reject(new TerminalsError("example", true))) });
+  const worktrees = createWorktrees({ run: async ({ command }) => (command.includes("add") || command.includes("config") ? { exitCode: 1, output: "", errorOutput: "example" } : Promise.reject(new TerminalsError("example", true))) });
   assert.deepEqual(await worktrees.create({ repository: { machine: null, path: "/" }, branch: "a", baseCommit: "abc", path: "/a" }), { kind: "unconfirmed" });
 });

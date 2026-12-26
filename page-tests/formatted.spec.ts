@@ -28,7 +28,7 @@ test("an answer appears formatted, and the text of the user stays as it was type
   await expect(message.locator("blockquote")).toContainText("is read again");
   await expect(message.locator(".task")).toHaveText(["done Tests pass", "not done Try it with the big folder"]);
   await expect(message).toContainText("These stay as text: <b>not bold</b>, [a note](file:///notes.txt), **not closed.");
-  await expect(message.getByRole("button", { name: "WEB-1 · Paint the button · Backlog" })).toHaveCount(1);
+  await expect(message.getByRole("button", { name: "WEB-1", exact: true })).toHaveCount(1);
   await expect(row(page, "maple")).toContainText("What I found The import reads each file twice, so");
 });
 
@@ -196,7 +196,7 @@ test("the result of a card is formatted, with its links and mentions", async ({ 
   await expect(work).toContainText("Done by maple");
   await expect(work.locator("strong")).toHaveText("blue");
   await expect(work.getByRole("link", { name: "PR 158" })).toHaveAttribute("href", "https://example.com/pull/158");
-  await work.getByRole("button", { name: "WEB-2 · Paint the door · Backlog" }).click();
+  await work.getByRole("button", { name: "WEB-2", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("textbox", { name: "Title" })).toHaveValue("Paint the door");
 });
 
@@ -239,5 +239,5 @@ test("the question of a bot in a card is formatted", async ({ page, team }) => {
   await work.getByRole("button", { name: "Start" }).click();
   await expect(work).toContainText("maple needs you");
   await expect(work.locator("strong")).toHaveText("red");
-  await expect(work.getByRole("button", { name: "WEB-2 · Paint the door · Backlog" })).toBeVisible();
+  await expect(work.getByRole("button", { name: "WEB-2", exact: true })).toBeVisible();
 });

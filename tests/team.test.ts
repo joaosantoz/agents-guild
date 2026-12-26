@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, chownSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { canOthersWrite } from "../server/adapters/sqlite/files.ts";
 import { migrate, readMigrations, type Migration } from "../server/adapters/sqlite/migrations.ts";
 import { openDatabase, openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
@@ -93,6 +94,66 @@ test("a folder that others can open is refused, and its permission stays", async
     assert.equal(statSync(folder).mode & 0o777, mode);
     assert.deepEqual(readdirSync(folder), []);
   }
+});
+
+test("a folder above that others can write in is refused before anything is created", async (context) => {
+  const place = temporaryFolder(context);
+  const above = join(place, "it's above");
+  const folder = join(above, "middle", "team");
+  const start = () => openTeam({ rules: deliveryRules, folder, now: () => now });
+  mkdirSync(above);
+  // The group of a new folder is the one of the folder above on macOS, and it can be one that the app accepts.
+  const groups = process.getgid?.() === process.getuid?.() ? [0o777] : [0o775, 0o777];
+  chownSync(above, -1, process.getgid?.() ?? -1);
+  for (const mode of groups) {
+    chmodSync(above, mode);
+    await assert.rejects(start(), { kind: "folder", message: `Other users can write in ${above}, and so put another folder in the place of ${folder}. Run: chmod go-w '${place}/it'\\''s above'` });
+    assert.deepEqual(readdirSync(above), []);
+  }
+  for (const mode of [0o1777, 0o755]) {
+    chmodSync(above, mode);
+    await (await start()).close();
+  }
+});
+
+test("a link on the way to the folder is followed, and the folder that has it counts", async (context) => {
+  const place = temporaryFolder(context);
+  const [links, real] = [join(place, "links"), join(place, "real")];
+  mkdirSync(links);
+  mkdirSync(join(real, "deep"), { recursive: true });
+  symlinkSync("../real/deep", join(links, "relative"));
+  symlinkSync(join(real, "deep"), join(links, "whole"));
+  symlinkSync("circle", join(links, "circle"));
+  for (const name of ["relative", "whole"]) {
+    const start = () => openTeam({ rules: deliveryRules, folder: join(links, name, "team"), now: () => now });
+    for (const opened of [links, real]) {
+      chmodSync(opened, 0o777);
+      await assert.rejects(start(), { kind: "folder", message: new RegExp(`write in ${opened},`) });
+      chmodSync(opened, 0o755);
+    }
+    await (await start()).close();
+  }
+  await assert.rejects(openTeam({ rules: deliveryRules, folder: join(links, "circle", "team"), now: () => now }), { kind: "folder", message: /too many links/ });
+});
+
+test("a folder above that is of another user is refused", async (context) => {
+  const place = temporaryFolder(context);
+  const { getuid } = process;
+  assert.ok(getuid && getuid() !== 0, "root owns every file here");
+  const other = getuid() + 1;
+  context.after(() => void (process.getuid = getuid));
+  process.getuid = () => other;
+  await assert.rejects(openTeam({ rules: deliveryRules, folder: join(place, "team"), now: () => now }), { kind: "folder", message: /, on the way to .*, belongs to another user/ });
+});
+
+const can = (mode: number, gid: number, system: NodeJS.Platform) => canOthersWrite({ mode, gid }, { user: 1000, system });
+
+test("a group that can write counts, except one that can become root or that is only of the user", () => {
+  assert.deepEqual([can(0o775, 20, "darwin"), can(0o775, 100, "linux")], [true, true]);
+  assert.deepEqual([can(0o775, 80, "darwin"), can(0o775, 80, "linux")], [false, true]);
+  assert.deepEqual([can(0o775, 1000, "linux"), can(0o775, 1000, "darwin")], [false, true]);
+  assert.deepEqual([can(0o775, 0, "darwin"), can(0o775, 0, "linux")], [false, false]);
+  assert.deepEqual([can(0o777, 0, "darwin"), can(0o1777, 0, "darwin"), can(0o755, 20, "darwin")], [true, false, false]);
 });
 
 test("a link or a file in the place of the folder or of the database is refused", async (context) => {

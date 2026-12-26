@@ -16,7 +16,7 @@ const worktreeReasons = {
   badPath: "The path of the worktree has to be the whole path, without a line break or a character that doesn't show.",
   worktreeNotFound: "The folder of this worktree isn't there.",
   notAWorktree: "The app couldn't confirm that this folder is a worktree of the repository of your folder. Look at the list with: git worktree list",
-  worktreeOfOtherBot: "This is the folder of another bot.",
+  worktreeOfOtherBot: "This is the folder of another bot, is inside it or contains it. Use a worktree outside the folders of the other bots.",
   worktreeWithTeamData: "This folder has the data of the app, or is inside it.",
 } as const;
 

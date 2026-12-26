@@ -1,5 +1,6 @@
 import { TerminalsError, type CommandResult, type Terminals } from "../../core/ports/terminals.ts";
 import { changesReader } from "./changes.ts";
+import { listPrograms, namedHooksOff, programsOff, variablesOf } from "./settings.ts";
 import type { BranchUse, Creation, NewWorktree, RepositoryPlace, Worktrees } from "../../core/ports/worktrees.ts";
 
 const checkSeconds = 30;
@@ -57,6 +58,12 @@ export function createWorktrees(terminals: Pick<Terminals, "run">): Worktrees {
     return { kind: "failed", explanation: errorOutput.trim().slice(-longestExplanation), leftBranch, leftFolder };
   }
 
+  // The filters stay on, because git-lfs brings its files with one. An old Git ignores the variables, and it has no hooks with a name.
+  async function withoutHooks(repository: RepositoryPlace): Promise<readonly string[] | null> {
+    const listed = await git(repository, ...listPrograms).catch(() => null);
+    return listed && listed.exitCode < 2 ? ["env", ...variablesOf(namedHooksOff(listed.output)), "git", ...programsOff.flatMap(([key, value]) => ["-c", `${key}=${value}`])] : null;
+  }
+
   return {
     changesSince: changesReader(terminals),
     findBase: async (repository, reference) => {
@@ -75,7 +82,9 @@ export function createWorktrees(terminals: Pick<Terminals, "run">): Worktrees {
     },
     create: async (worktree) => {
       const { repository, branch, baseCommit, path } = worktree;
-      const command = ["git", "worktree", "add", "-b", branch, "--", path, baseCommit];
+      const gitWithoutHooks = await withoutHooks(repository);
+      if (!gitWithoutHooks) return { kind: "failed", explanation: "Git couldn't list the hooks of the repository.", leftBranch: false, leftFolder: false };
+      const command = [...gitWithoutHooks, "worktree", "add", "-b", branch, "--", path, baseCommit];
       const result = await terminals.run({ machine: repository.machine, directory: repository.path, command, timeoutSeconds: creationSeconds }).catch(creationWithoutAnswer);
       if ("kind" in result) return result;
       return result.exitCode === 0 ? { kind: "created" } : whatWasLeft(worktree, result).catch((): Creation => ({ kind: "unconfirmed" }));

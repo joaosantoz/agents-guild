@@ -124,6 +124,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Files | the bytes of a file in the folder of a bot, up to a limit, or why it wasn't read | `files` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
+- **Git runs no hook and no file watcher of the repository,** neither when it reads what a task changed nor when it creates the worktree of a task. `core.hooksPath` doesn't turn off a hook that has a name in the configuration, so each one is turned off by its name. The creation leaves the filters on, because git-lfs brings its files with one. A filter is a program of the configuration too, so a task is only for a repository that you trust.
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
 - **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The readings of the [work in the background](#work-in-the-background) and of the [tokens](#tokens-and-limits) go after both.
 - **`adapters/devin` also uses `node:sqlite`,** because Devin keeps its conversations in a database. It opens the file only for reading, on each request, and closes it at the end.
@@ -1597,7 +1598,7 @@ The messages of such a run show the bot one more way to give its result: `done "
 - It is a whole path, without control characters, of a folder that is there.
 - `git worktree list`, asked in the folder that the user confirmed, has its real path.
 - Git, asked in the worktree, gives that same folder as its top, and the same repository as the folder of the user.
-- It isn't the folder of another bot and doesn't contain one. It isn't inside the folder of the team and doesn't contain it.
+- It isn't the folder of another bot, isn't inside one and doesn't contain one. It isn't inside the folder of the team and doesn't contain it.
 
 A refused path saves nothing and leaves the run open, so the bot can give the result again. The folder of the bot itself counts as no worktree.
 
@@ -2312,7 +2313,7 @@ The page sends one of these requests at a time, in `web/categories/model.ts`. Me
 
 Instructions and memory stay as files (`AGENTS.md`, `MEMORY.md`) in the folder of each bot, because the agents read them there. The app doesn't copy those folders. The daily copy of the database stays on the same disk, so a copy somewhere else is up to the user.
 
-The database and its daily copies are in the folder that `team.folder` names. Only the user can open it:
+The database and its daily copies are in the folder that `team.folder` names. Only the user can open it. At each start, the server also looks at every folder and link on the way to it, up to the root, and stops if another user owns one of them or can write in it, because that user could put another folder in its place. A folder such as `/tmp`, where nobody can rename what is of another user, is accepted. So is one where the group writes, if the group is `admin` on macOS, whose users can become root, or has the number of the user on Linux, where it is usually only of that user. Only the common permissions are read, and not the access lists (ACL):
 
 | File | Content |
 | --- | --- |
