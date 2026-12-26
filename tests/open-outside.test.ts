@@ -15,6 +15,7 @@ import { nobody } from "./command-team.ts";
 import { gif, jpeg, png, webp } from "./pictures.ts";
 import { until } from "./sessions.ts";
 import { temporaryFolder } from "./team-folders.ts";
+import { accessOf } from "./access-of.ts";
 
 const token = "made-up";
 const origin = "http://127.0.0.1:4317";
@@ -44,7 +45,7 @@ async function place(context: TestContext, { onChecked = nothing, answer = async
   const options = { store: team.store, openFolders: [{ written: `${root}/shared`, real: `${root}/shared` }], foldersOfApp: [`${root}/team`, `${root}/shared/app`] };
   const route = openFileRoute(createOpenOutside({ ...options, files: createFiles({ onChecked }), opener: hasOpener ? opener : null, now: () => time }));
   const reading = fileRoute(() => assert.fail("a file was read"));
-  const server = await startServer({ port: 0, access: { allowedOrigins: [origin], token }, page: new Map(), routes: [route, reading], sockets: [], log: (entry) => void log.push(JSON.stringify(entry)) });
+  const server = await startServer({ port: 0, access: accessOf(origin, token), page: new Map(), routes: [route, reading], sockets: [], log: (entry) => void log.push(JSON.stringify(entry)) });
   context.after(server.close);
   const ask = async (body: unknown, { bot = "1", headers = {}, method = "POST", route: asked = "open-file" }: { readonly bot?: string; readonly headers?: Readonly<Record<string, string>>; readonly method?: string; readonly route?: string } = {}) => {
     const { promise, resolve, reject } = Promise.withResolvers<readonly [number | undefined, unknown]>();

@@ -12,6 +12,7 @@ import { readPage } from "../server/http/page.ts";
 import { parametersOf } from "../server/http/routes.ts";
 import { startServer, type LogEntry, type RunningServer } from "../server/http/server.ts";
 import { createToken } from "../server/security/token.ts";
+import { accessOf } from "./access-of.ts";
 
 const token = createToken();
 const origin = "http://127.0.0.1:4317";
@@ -37,7 +38,7 @@ before(async () => {
   await symlink(join(folder, "outside"), join(folder, "page", "linked"));
   server = await startServer({
     port: 0,
-    access: { allowedOrigins: [origin], token },
+    access: accessOf(origin, token),
     page: await readPage(join(folder, "page")),
     routes: [
       { method: "POST", pattern: "/api/agents/:address/echo", answer: ({ parameters, query, body }) => ({ status: 202, body: { parameters, after: query.get("after"), body } }) },
@@ -306,14 +307,14 @@ test("the log has the method, the pattern and the status, and never the token or
 });
 
 test("the end of the server closes its WebSockets", async () => {
-  const other = await startServer({ port: 0, access: { allowedOrigins: [origin], token }, page: new Map(), routes: [], sockets: [{ pattern: "/api/echo", accept: (socket) => socket.send("hello") }], log: () => undefined });
+  const other = await startServer({ port: 0, access: accessOf(origin, token), page: new Map(), routes: [], sockets: [{ pattern: "/api/echo", accept: (socket) => socket.send("hello") }], log: () => undefined });
   const socket = new WebSocket(`ws://${other.address}:${other.port}/api/echo`, ["agents-guild", `token.${token}`], { origin, headers: { Host: "127.0.0.1:4317" } });
   await once(socket, "message");
   await Promise.all([once(socket, "close"), other.close()]);
 });
 
 test("the server ends with clients that don't read or don't finish", async () => {
-  const other = await startServer({ port: 0, access: { allowedOrigins: [origin], token }, page: await readPage(join(folder, "page")), routes: [], sockets: [], log: () => undefined });
+  const other = await startServer({ port: 0, access: accessOf(origin, token), page: await readPage(join(folder, "page")), routes: [], sockets: [], log: () => undefined });
   const open = async (text: string) => {
     const socket = connect(other.port, other.address);
     socket.on("error", () => undefined);
@@ -334,7 +335,7 @@ test("the server ends with clients that don't read or don't finish", async () =>
 });
 
 test("a port in use is an error", async () => {
-  await assert.rejects(startServer({ port: server.port, access: { allowedOrigins: [origin], token }, page: new Map(), routes: [], sockets: [], log: () => undefined }), { code: "EADDRINUSE" });
+  await assert.rejects(startServer({ port: server.port, access: accessOf(origin, token), page: new Map(), routes: [], sockets: [], log: () => undefined }), { code: "EADDRINUSE" });
 });
 
 test("the parts of an address are decoded one by one", () => {
