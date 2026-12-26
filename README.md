@@ -510,7 +510,11 @@ After you press a button, wait for `You allowed this command` or `You denied thi
 
 ### Answering questions in the app
 
-Set `"answersQuestions": true` in `team` to let the server send your answer when Claude Code asks you something with options. It works with `answersPermissions` on or off. The page doesn't have the options yet, so for now you still answer in the terminal.
+Set `"answersQuestions": true` in `team` to answer in the page when Claude Code asks you something with options. It works with `answersPermissions` on or off.
+
+The question is at the end of the conversation of the bot, and `Answer` in the Inbox opens it in its row. One question with one answer is sent when you click an option. With several answers, a text of your own or more than one question, nothing is sent before you press `Send answer` or `Send answers`. What you choose or write stays in the page while the question is open, but not after you reload it. If the question closes before you send a text, `Put it in the message` moves the text to the message field, and `Discard` deletes it.
+
+Wait for `You answered`, which appears when the conversation of Claude Code has your answer. If the page says that it doesn't know if your answer arrived, look at the terminal. The page never sends it twice.
 
 Turn each bot that is already on off and on again. The question also stays in the terminal, and the first answer counts. After one hour, only the terminal can answer.
 

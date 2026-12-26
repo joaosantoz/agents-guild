@@ -7,7 +7,7 @@ import { queueOf } from "./queue.ts";
 import type { NameOf } from "./text.ts";
 
 const { turns, nameOf, rows, notice } = defineProps<{ readonly turns: readonly RoomTurnView[]; readonly nameOf: NameOf; readonly rows: ReadonlyMap<number, BotRow>; readonly notice: string | null; readonly calls: string }>();
-const emit = defineEmits<{ toField: [] }>();
+const emit = defineEmits<{ toField: []; answer: [bot: number] }>();
 
 const id = useId();
 const queue = computed(() => queueOf(turns, nameOf, (bot) => rows.get(bot) ?? null));
@@ -59,7 +59,7 @@ onUnmounted(() => listen(false));
       <ul v-if="isOpen" ref="list" :id="id" class="queueList" tabindex="0" aria-label="Who answers">
         <li v-for="line in queue.list" :key="line.key"><BotPicture :bot="line.bot" :size="26" :mark="line.mark" /><span>{{ line.text }}</span></li>
       </ul>
-      <p v-for="need in queue.needs" :key="need.text" class="need"><span class="mark" :class="need.mark" aria-hidden="true">{{ need.mark === "asks" ? "?" : "!" }}</span><span>{{ need.text }}</span></p>
+      <p v-for="need in queue.needs" :key="need.text" class="need"><span class="mark" :class="need.mark" aria-hidden="true">{{ need.mark === "asks" ? "?" : "!" }}</span><span>{{ need.text }} <button v-if="need.asker !== undefined" type="button" class="link" :aria-label="`Answer ${nameOf(need.asker)}`" @click="emit('answer', need.asker)">Answer</button></span></p>
       <p class="willAnswer" role="status">{{ calls }}</p>
     </div>
   </div>
