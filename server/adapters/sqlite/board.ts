@@ -12,7 +12,7 @@ import type { Deliveries } from "./deliveries.ts";
 import { checkOf } from "./card-checks.ts";
 import { waitedCardReader } from "./card-waits.ts";
 import { checkRows, lastCheckOf, runningCheck, saveCheckRun, saveEnd, worktreeBase, worktreeOf } from "./check-runs.ts";
-import { joinedHistory, placeInHistory } from "./history.ts";
+import { endedState, joinedHistory, placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
 import { askUser as saveQuestion, cancelReminders, endQuestion, hasWaitingResult, openResult, questionOf, resultViewOf, saveEnding, type SavedResult, saveResult, silentRuns, waitingResults } from "./results.ts";
 import { startAndStopBots } from "./sessions.ts";
@@ -287,7 +287,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
   });
 
   const endedRunsOf = (id: number): readonly EndedRun[] =>
-    all("select state, ended_by, reason, started_by, start_change, exists (select 1 from run_wait where run_wait.run = card_run.id and let_go_ms is null) as is_waiting from card_run where card = ? and ended_ms is not null order by id desc", id).map((row) => ({ state: String(row["state"]), endedBy: String(row["ended_by"]), reason: textOrNull(row["reason"]), isStartedByUser: row["started_by"] === null, hasBegun: row["is_waiting"] === 0, startChange: numberOrNull(row["start_change"]) }));
+    all(`select ${endedState} as state, ended_by, reason, started_by, start_change, exists (select 1 from run_wait where run_wait.run = card_run.id and let_go_ms is null) as is_waiting from card_run where card = ? and ended_ms is not null order by id desc`, id).map((row) => ({ state: String(row["state"]), endedBy: String(row["ended_by"]), reason: textOrNull(row["reason"]), isStartedByUser: row["started_by"] === null, hasBegun: row["is_waiting"] === 0, startChange: numberOrNull(row["start_change"]) }));
 
   const botStartViewOf = (row: Row, starter: number, except = 0): BotStartView => ({
     ...startViewOf(row),

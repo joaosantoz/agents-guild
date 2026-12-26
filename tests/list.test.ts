@@ -20,7 +20,7 @@ import { noLook, noModel, nothingSaid } from "./models.ts";
 
 const now = new Date(2026, 4, 6, 14, 32).getTime();
 const minute = 60_000;
-const bot = (changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/t", description: "", descriptionVersion: 1, descriptionChange: null, look: noLook, state: { kind: "ready" }, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, turn: { kind: "none" }, oldTerminal: null, ...changes });
+const bot = (changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/t", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, look: noLook, state: { kind: "ready" }, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, turn: { kind: "none" }, oldTerminal: null, ...changes });
 const agent = (situation: Situation, changes: Partial<AgentRow> = {}): AgentRow => ({ key: "t1 1", address: "t1", createdAtMilliseconds: 1, title: "maple", details: [], situation, text: situation, message: null, elapsed: "12 min", isReachable: true, isRemote: false, isTask: false, ...changes });
 const said = (author: LastMessage["author"] = { kind: "self" }, atMilliseconds = now - 20 * minute): LastMessage => ({ author, atMilliseconds, text: "The page is ready." });
 const work = { kind: "known", total: 1, works: [{ kind: "command", name: "npm test", startedAtMilliseconds: now - 3 * minute }], keys: [] } as const;

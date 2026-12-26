@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onDeactivated, useTemplateRef, watch } from "vue";
 import type { CardLabel } from "../../contract/board.ts";
+import InlineButton from "../InlineButton.vue";
 import { boxPlace } from "./card-box.ts";
 import { keyBox, shownKey } from "./shown-key.ts";
 import { placeNames } from "./text.ts";
 
-// A `button` breaks like a box in the middle of a text, and leaves the comma after it alone on the next line. So the key is a `span`.
 const { text, label } = defineProps<{ readonly text: string; readonly label: CardLabel }>();
 const emit = defineEmits<{ open: [label: CardLabel] }>();
 
-const key = useTemplateRef("key");
+const mark = useTemplateRef("mark");
+const key = computed<HTMLElement | null>(() => mark.value?.$el ?? null);
 const box = useTemplateRef("box");
 const isShown = computed(() => key.value !== null && shownKey.value === key.value);
 // What is outside an open dialog doesn't answer to the pointer.
@@ -19,12 +20,6 @@ const isMouse = ({ pointerType }: PointerEvent): boolean => pointerType !== "tou
 function open(): void {
   keyBox.hide();
   emit("open", label);
-}
-
-function press(event: KeyboardEvent): void {
-  if (event.key !== "Enter" && event.key !== " ") return;
-  event.preventDefault();
-  if (!event.repeat) open();
 }
 
 function focus(): void {
@@ -81,7 +76,7 @@ onBeforeUnmount(drop);
 </script>
 
 <template>
-  <span ref="key" role="button" tabindex="0" class="mention" :aria-description="`${label.title}. ${placeNames[label.place]}`" @click="open" @keydown="press" @focus="focus" @blur="drop" @pointerenter="point" @pointerleave="leave">{{ text }}</span>
+  <InlineButton ref="mark" class="mention" :aria-description="`${label.title}. ${placeNames[label.place]}`" @press="open" @focus="focus" @blur="drop" @pointerenter="point" @pointerleave="leave">{{ text }}</InlineButton>
   <Teleport v-if="isShown" :to="host">
     <div ref="box" class="cardBox" popover="manual" aria-hidden="true" @pointerenter="keyBox.stay" @pointerleave="leave">
       <p>{{ label.title }}</p>

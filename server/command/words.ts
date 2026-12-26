@@ -24,7 +24,7 @@ export const usage = `Usage:
   guild usage             (shows the tokens of the bots and the limits. More: guild usage --help)
   guild start BOT
   guild stop BOT --reason "TEXT"
-  guild team              (shows how to read and change the descriptions and the categories of the bots)
+  guild team              (shows how to read and change the descriptions, the looks and the categories of the bots)
   guild board             (shows how to use the board)
   guild card              (shows how to give the result of a card, and how to start one)
 `;
@@ -84,7 +84,7 @@ export function textOf(answer: CommandAnswer, words: readonly string[] = []): st
   if (answer.kind === "cardStarted") return startText(answer);
   if (answer.kind === "botStarted") return startBotText(answer);
   if (answer.kind === "botStopped") return stopText(answer);
-  if (answer.kind === "team" || answer.kind === "botDescribed" || answer.kind === "categoriesChanged") return visible(teamText(answer));
+  if (answer.kind === "team" || answer.kind === "botDescribed" || answer.kind === "lookChosen" || answer.kind === "categoriesChanged") return visible(teamText(answer));
   if (answer.kind === "refused") return visible(answer.reason);
   if (answer.kind === "saved") return `Message ${answer.message} is saved. ${answer.deliveries.map(deliveryText).join(", ")}`;
   if (answer.kind === "cancelled") return `Cancelled for ${answer.bots.join(", ")}.`;

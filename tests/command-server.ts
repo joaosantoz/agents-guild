@@ -1,3 +1,4 @@
+import { knownLooks } from "../server/http/team.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createPeers } from "../server/adapters/ps/peers.ts";
@@ -44,7 +45,7 @@ await openCommandSocket({
   client: fileURLToPath(new URL("../server/command/team.ts", import.meta.url)),
   peers: createPeers(),
   callerOf: createCallers({ sessions, terminals: { read } }),
-  command: createTeamCommand({ team: "/t/bin/guild", store: { ...store, saveMessage }, board: { ...board, create }, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms: { ...rooms, writeAsBot }, now: Date.now }),
+  command: createTeamCommand({ team: "/t/bin/guild", store: { ...store, saveMessage }, board: { ...board, create }, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, looks: knownLooks, usage: noUsage, rooms: { ...rooms, writeAsBot }, now: Date.now }),
   log: () => undefined,
 });
 process.stdin.on("end", () => process.exit()).resume();
