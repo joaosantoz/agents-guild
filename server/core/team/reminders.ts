@@ -1,8 +1,10 @@
 import type { CardView } from "../ports/board.ts";
 import type { ResultStore, SilenceEffect, SilentRun } from "../ports/results.ts";
+import type { LastWords } from "../ports/works.ts";
 import { runReasons, runStoppedByUser } from "../ports/runs.ts";
 import type { BackgroundFollower, BackgroundView } from "./background.ts";
 import { createFollower, type Follower } from "./follower.ts";
+import { createLastWords, type LastWordsOptions } from "./last-words.ts";
 import { reminderText } from "./run-text.ts";
 import { stillnessIn, type StillnessOptions } from "./stillness.ts";
 import { isEndOfStop, isTurnOver, type Stillness } from "./turn-end.ts";
@@ -27,12 +29,12 @@ export function isTimeToRemind(run: Pick<SilentRun, "startedAtMilliseconds" | "e
   return !mayStillWork(run, view) && isTurnOver({ kind: "open" }, still, now);
 }
 
-export function effectOfSilence({ run, key, wasReminded, allowsWorktree }: Pick<SilentRun, "run" | "key" | "wasReminded" | "allowsWorktree">, view: CardView | null, team: string): SilenceEffect {
+export function effectOfSilence({ run, key, wasReminded, allowsWorktree }: Pick<SilentRun, "run" | "key" | "wasReminded" | "allowsWorktree">, view: CardView | null, team: string, lastWords: LastWords): SilenceEffect {
   if (view?.card.place !== "doing") return { kind: "end", end: { state: "not finished", reason: runReasons.withoutResult, by: "app" } };
-  return wasReminded ? { kind: "ask" } : { kind: "remind", text: reminderText({ team, key, run, allowsWorktree }) };
+  return wasReminded ? { kind: "ask", lastWords } : { kind: "remind", text: reminderText({ team, key, run, allowsWorktree }) };
 }
 
-export type RemindersOptions = Omit<StillnessOptions, "background"> & {
+export type RemindersOptions = Omit<StillnessOptions, "background"> & Pick<LastWordsOptions, "programs"> & {
   readonly store: Pick<ResultStore, "silentRuns" | "endSilence">;
   readonly background: Pick<BackgroundFollower, "isAtRest" | "viewOf">;
   readonly team: string;
@@ -42,9 +44,11 @@ export type RemindersOptions = Omit<StillnessOptions, "background"> & {
   readonly onError: (bot: number, error: unknown) => void;
 };
 
-export function followReminders({ store, team, awakeSince, after, onSettled, onError, ...sight }: RemindersOptions): Follower {
+export function followReminders({ store, team, programs, awakeSince, after, onSettled, onError, ...sight }: RemindersOptions): Follower {
   const { sessions, background, now } = sight;
   const stillnessOf = stillnessIn(sight);
+  const lastWordsOf = createLastWords({ programs, now, after, onError });
+  let isStopped = false;
   let cancelGrace: (() => void) | null = null;
 
   async function look(run: SilentRun): Promise<boolean> {
@@ -56,9 +60,16 @@ export function followReminders({ store, team, awakeSince, after, onSettled, onE
       onSettled();
       return false;
     }
-    const seen = { isSameSession: sessions.bot(bot)?.session?.id === session, still, view: background.viewOf(bot, session), awakeSince: awakeSince(), now: now() };
-    if (!isTimeToRemind(run, seen)) return false;
-    store.endSilence(run, (silent, view) => effectOfSilence(silent, view, team), now());
+    const isTime = () => {
+      const seen = { isSameSession: sessions.bot(bot)?.session?.id === session, still: stillnessOf(run, endedAtMilliseconds), view: background.viewOf(bot, session), awakeSince: awakeSince(), now: now() };
+      return isTimeToRemind(run, seen);
+    };
+    if (!isTime()) return false;
+    const lastWords: LastWords = run.wasReminded ? await lastWordsOf(run) : { kind: "notReadable" };
+    // The bot can begin again, or the user can stop it, while its words are read.
+    if (isStopped || !isTime()) return false;
+    const isSame = (silent: SilentRun) => silent.endedAtMilliseconds === endedAtMilliseconds && silent.stopAskedAtMilliseconds === stopAskedAtMilliseconds;
+    store.endSilence(run, (silent, view) => (isSame(silent) ? effectOfSilence(silent, view, team, lastWords) : { kind: "lookAgain" }), now());
     onSettled();
     return false;
   }
@@ -68,6 +79,7 @@ export function followReminders({ store, team, awakeSince, after, onSettled, onE
   return {
     start: () => void (cancelGrace = after(graceForReminders, follower.start)),
     stop: () => {
+      isStopped = true;
       cancelGrace?.();
       follower.stop();
     },

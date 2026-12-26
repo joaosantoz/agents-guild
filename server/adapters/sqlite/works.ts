@@ -6,6 +6,7 @@ import type { RunPart, RunState, SavedWork, WorkStore } from "../../core/ports/w
 import { waitedCardReader } from "./card-waits.ts";
 import { checkRows, checkRunReader } from "./check-runs.ts";
 import { nextReminder } from "./own-reminders.ts";
+import { lastWordsOf } from "./last-words.ts";
 import { hasWaitingResult, lastOfRun, sentOfRun, startOfRun } from "./results.ts";
 import { openRunOf } from "./runs.ts";
 import { lastWrittenAfter } from "./written-after.ts";
@@ -51,7 +52,7 @@ export function createWorkStore(database: DatabaseSync): WorkStore {
       result: textOrNull(row["result_text"]),
       reason: textOrNull(row["reason"]),
       endedAtMilliseconds,
-      question: { number: Number(row["version"]), text: textOrNull(row["question_text"]), askedAtMilliseconds: Number(row["asked_ms"]), hasNewerResult: endedAtMilliseconds === null && hasWaitingResult(database, run), written: row["state"] === "needs user" ? lastWrittenAfter(database, Number(row["bot"]), Number(row["asked_ms"])) : null },
+      question: { number: Number(row["version"]), text: textOrNull(row["question_text"]), askedAtMilliseconds: Number(row["asked_ms"]), hasNewerResult: endedAtMilliseconds === null && hasWaitingResult(database, run), written: row["state"] === "needs user" ? lastWrittenAfter(database, Number(row["bot"]), Number(row["asked_ms"])) : null, lastWords: lastWordsOf(row) },
       startedAtMilliseconds: Number(row["began_ms"]),
       receivedAtMilliseconds: Number(row["received_ms"]),
       comesBackAtMilliseconds: numberOrNull(row["comes_back_ms"]),

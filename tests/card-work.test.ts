@@ -55,13 +55,25 @@ test("the section says who works, since when, what the bot wrote and what happen
   assert.deepEqual(shown({ ...by, kind: "reminderWaits" }), ["Waits for the result", null, null, "The app asks maple for it when the bot is free."]);
   assert.deepEqual(shown({ ...by, kind: "notConfirmed", message: "answer" }).at(-1), "maple may not have received your answer. Solve it in the Inbox.");
   assert.deepEqual(shown(asks), ["maple needs you", "since 14:32", "Red?"]);
-  assert.match(String(shown({ ...asks, text: null })[2]), /^maple ended its turn twice without saying the result/);
   assert.deepEqual([shown(finished), shown({ ...finished, kind: "notFinished" }), shown(failed), shown(removed)], [["Done by maple", "14:32", "It works"], ["maple didn't finish", "14:32", "It works"], ["Failed", "14:32", "the agent ended"], ["Interrupted", "14:32", null]]);
   assert.deepEqual(shown({ ...by, kind: "waiting", result: "the review of the study", ...ended }), ["maple waits", "since 14:32", "the review of the study"]);
   assert.deepEqual([shown({ ...by, kind: "cancelledByCopy", ...ended }), shown({ ...by, kind: "closedByMove", text: "Red?", ...ended })], [["Cancelled by a restored copy", "14:32", null], ["You moved this card, so this run ended.", null, "Red?"]]);
   assert.deepEqual(shown({ ...removed, reason: "stopped by the user", wasBotRemoved: false, wasStoppedByUser: true }), ["Stopped by you", "14:32", null]);
   const background = statusOf({ ...by, kind: "inBackground", works, untilMilliseconds: now + 48 * minute }, null, now);
   assert.deepEqual([background.works, background.notes], [[{ name: "npm test", since: "Command · 2 min" }, { name: "Subagent", since: "1 min" }], ["maple answered without a result, and this work goes on. The app waits for it until 15:20, and then asks maple for the result."]]);
+});
+
+test("a run that ended without a result shows the last words of the bot, and says when they are cut, missing or can't be read", () => {
+  const silent = { ...asks, text: null } as const;
+  const words = { kind: "written", text: "The tests **passed**", atMilliseconds: now - minute, isCut: false } as const;
+  const next = "The app already asked for the result, and it didn't come. Tell maple what to do.";
+  const status = statusOf({ ...silent, lastWords: words }, null, now);
+  assert.deepEqual([status.text, status.time, status.tone, status.beforeSaid, status.said, status.isFromBot, status.notes], ["maple ended without a result", "since 14:32", "needsYou", "Its last words, at 14:31:", "The tests **passed**", true, [next]]);
+  assert.deepEqual(statusOf({ ...silent, lastWords: { ...words, isCut: true } }, null, now).notes, ["The start of what it said. The rest is in the conversation.", next]);
+  assert.deepEqual(shown({ ...silent, lastWords: { kind: "nothing" } }), ["maple ended without a result", "since 14:32", null, "It wrote nothing before it ended.", next]);
+  const unread = ["maple ended without a result", "since 14:32", null, "Its last words can't be read now.", next];
+  assert.deepEqual([shown({ ...silent, lastWords: { kind: "notReadable" } }), shown(silent)], [unread, unread]);
+  assert.deepEqual([statusOf(silent, null, now).beforeSaid, statusOf(asks, null, now).beforeSaid], [undefined, undefined]);
 });
 
 test("a run that waits for a reminder says when the bot comes back, and not while the team is paused", () => {

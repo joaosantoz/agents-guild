@@ -1,9 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 import { checkOfRun, isInCheck, worktreeBase } from "./check-runs.ts";
 import { messagesOfReminders, waitsForReminder } from "./own-reminders.ts";
+import { columnsOf } from "./last-words.ts";
 import { reachedAfter } from "./written-after.ts";
 import { type DeliveryState, deliveryStates } from "../../core/ports/deliveries.ts";
 import { type AskedRun, type Ending, type NewResult, type QuestionView, resultKinds, type ResultView, type ResultWait, type RunResult, type SilentRun } from "../../core/ports/results.ts";
+import type { LastWords } from "../../core/ports/works.ts";
 
 const wasSent = "exists (select 1 from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message where message.run = card_run.id and mark.refused_ms is null)";
 
@@ -92,9 +94,9 @@ export function questionOf(database: DatabaseSync, run: number): { readonly numb
 export const cancelReminders = (database: DatabaseSync, run: number, nowMilliseconds: number): void =>
   void database.prepare("update delivery set state = 'cancelled', ended_ms = ?, stuck_ms = null where state = 'waiting' and message in (select id from message where run = ? and run_part = 'reminder')").run(nowMilliseconds, run);
 
-export function askUser(database: DatabaseSync, run: number, result: number | null, nowMilliseconds: number): void {
+export function askUser(database: DatabaseSync, run: number, result: number | null, nowMilliseconds: number, lastWords: LastWords | null = null): void {
   cancelReminders(database, run, nowMilliseconds);
-  database.prepare("update card_run set state = 'needs user', question = ?, asked_ms = ?, version = version + 1 where id = ?").run(result, nowMilliseconds, run);
+  database.prepare("update card_run set state = 'needs user', question = ?, asked_ms = ?, words = ?, words_text = ?, words_ms = ?, version = version + 1 where id = ?").run(result, nowMilliseconds, ...columnsOf(lastWords), run);
 }
 
 const newestOfRun = (which: string): string => `(select max(own_delivery.id) from delivery as own_delivery join message as own_message on own_message.id = own_delivery.message where own_message.run = card_run.id${which})`;
@@ -105,7 +107,7 @@ export const lastOfRun = (parts = ""): string => {
   return `coalesce(${newestOfRun(`${ofParts} and own_message.created_ms >= card_run.answered_ms`)}, card_run.answered_in, ${newestOfRun(ofParts)})`;
 };
 
-export const endQuestion = (database: DatabaseSync, run: number): void => void database.prepare("update card_run set state = 'open', question = null, asked_ms = null, version = version + 1 where id = ?").run(run);
+export const endQuestion = (database: DatabaseSync, run: number): void => void database.prepare("update card_run set state = 'open', question = null, asked_ms = null, words = null, words_text = null, words_ms = null, version = version + 1 where id = ?").run(run);
 
 // When a run began to work. A run that waited for other cards has its first message only when they are done.
 export const startOfRun = "(select min(first_message.created_ms) from message as first_message where first_message.run = card_run.id)";
@@ -113,16 +115,19 @@ export const startOfRun = "(select min(first_message.created_ms) from message as
 // When the last message of a run first went out.
 export const sentOfRun = (delivery: string): string => `(select min(mark.sending_ms) from mark where mark.delivery = ${delivery} and mark.refused_ms is null)`;
 
+const ofOtherRun = (delivery: string): string => `exists (select 1 from message as other where other.id = ${delivery}.message and other.run is not null and other.run <> card_run.id)`;
+
 // A bot that set a reminder for itself in this wait comes back alone, so its run is silent only after the turn of the reminder. One in doubt holds nothing, or the run could stay silent for ever.
 export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
   return database
     .prepare(
-      `select card_run.id, project.card_prefix, card.number, card_run.bot, delivery.id as delivery, delivery.session, message.run_part, ${worktreeBase} is not null as allows_worktree,
+      `select card_run.id, project.card_prefix, card.number, card_run.bot, bot.agent, bot.folder, session.conversation, delivery.mark,
+        (select json_group_array(mark.text) from mark join delivery as later on later.id = mark.delivery where later.bot = card_run.bot and mark.sending_ms > delivery.sending_ms and ${ofOtherRun("later")}) as marks_of_others, delivery.id as delivery, delivery.session, message.run_part, ${worktreeBase} is not null as allows_worktree,
         (select max(turn_stop.asked_ms) from turn_stop where turn_stop.run = card_run.id and turn_stop.session = delivery.session and turn_stop.delivery is null and turn_stop.asked_ms >= delivery.ended_ms) as stopped_ms,
         ${startOfRun} as began_ms,
         max(delivery.ended_ms, coalesce((select max(own.ended_ms) from ${messagesOfReminders("card_run.bot", sentOfRun("delivery.id"))} and own.ended_ms > delivery.ended_ms), 0)) as ended_ms
       from card_run join card on card.id = card_run.card join project on project.id = card.project join bot on bot.id = card_run.bot
-      join delivery on delivery.id = ${lastOfRun()} join message on message.id = delivery.message
+      join delivery on delivery.id = ${lastOfRun()} join message on message.id = delivery.message left join session on session.id = delivery.session
       where card_run.state = 'open' and ${checkOfRun} is null and bot.removing_ms is null and delivery.state = 'finished'
         and not exists (select 1 from card_result where card_result.run = card_run.id and card_result.settled_ms is null)
         and not ${waitsForReminder("card_run.bot", sentOfRun("delivery.id"))}
@@ -140,6 +145,11 @@ export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
       stopAskedAtMilliseconds: typeof row["stopped_ms"] === "number" ? row["stopped_ms"] : null,
       wasReminded: row["run_part"] === "reminder",
       allowsWorktree: row["allows_worktree"] === 1,
+      agent: String(row["agent"]),
+      folder: String(row["folder"]),
+      conversation: typeof row["conversation"] === "string" ? row["conversation"] : null,
+      mark: String(row["mark"]),
+      marksOfOthers: JSON.parse(String(row["marks_of_others"])) as readonly string[],
     }));
 }
 

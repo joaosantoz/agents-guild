@@ -2,6 +2,7 @@ import type { Card, CardKey, CardView, CardWrite } from "./board.ts";
 import type { DeliveryState } from "./deliveries.ts";
 import type { WorktreePlace } from "./check-worktrees.ts";
 import type { NamedWait } from "./card-waits.ts";
+import type { LastWords } from "./works.ts";
 import type { GoOn, GoOnView, OpenRun, RunEnd } from "./runs.ts";
 
 export const resultKinds = ["done", "not finished", "waiting", "needs user"] as const;
@@ -70,6 +71,12 @@ export type SilentRun = {
   readonly stopAskedAtMilliseconds: number | null;
   readonly wasReminded: boolean;
   readonly allowsWorktree: boolean;
+  readonly agent: string;
+  readonly folder: string;
+  readonly conversation: string | null;
+  readonly mark: string;
+  // The ones of messages of other runs that this bot received after the last message of this run.
+  readonly marksOfOthers: readonly string[];
 };
 
 // What the server knows when a bot says that the user answered its question in the conversation.
@@ -87,7 +94,7 @@ export type AnsweredToClose = { readonly kind: "close"; readonly turn: number };
 
 export type AnsweredRun = { readonly session: number; readonly card: number; readonly run: number };
 
-export type SilenceEffect = { readonly kind: "end"; readonly end: RunEnd } | { readonly kind: "ask" } | { readonly kind: "remind"; readonly text: string };
+export type SilenceEffect = { readonly kind: "end"; readonly end: RunEnd } | { readonly kind: "ask"; readonly lastWords: LastWords } | { readonly kind: "remind"; readonly text: string } | { readonly kind: "lookAgain" };
 
 export interface ResultStore {
   silentRuns(): readonly SilentRun[];

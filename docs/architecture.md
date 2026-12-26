@@ -1889,7 +1889,7 @@ The line of the Inbox and the card have it. The board has only the state. In the
 
 ### A bot that ends without a result
 
-When the turn of the last message of an open run ends well and no result waits, the server sends the bot one reminder with the commands of the result. If that turn also ends without a result, after the same waits, the run becomes `needs user`, and its line in the Inbox says that the bot ended twice without one. The run is still open, so a late result counts.
+When the turn of the last message of an open run ends well and no result waits, the server sends the bot one reminder with the commands of the result. If that turn also ends without a result, after the same waits, the run becomes `needs user`, and the card and the Inbox show the last words of the bot. The run is still open, so a late result counts.
 
 `core/team/reminders.ts` looks every 5 s. It waits until the bot has been stopped for 20 s, because the end of a work can begin another turn. It also waits for the work in the background that began in the run. The run begins with its first message, when that is saved, so a command counts also if the bot started its own card and ran it before that message arrived, or if a reminder came after it. A server left running never ends, so this wait has a limit of one hour from the end of the turn. The hour begins again when the computer wakes or the server starts. When the server doesn't know which works are running, only the 20 s count.
 
@@ -1899,6 +1899,18 @@ When the turn of the last message of an open run ends well and no result waits, 
 - After the user answers, the bot can get one more reminder.
 - A reminder that still waits in the queue is cancelled if the bot asks the user something.
 - After a start, the server waits 30 s before the first look. If the session of the turn has ended, the reminder goes without the other waits, and the queue keeps it until the bot is on.
+
+`core/team/last-words.ts` reads those words from the conversation just before the run becomes `needs user`. They are the last reply after the last message of the run. Later turns count too, whoever began them, until the message of another card begins one.
+
+The words are saved in `card_run` with the change of state, up to 10,000 characters, and leave when the question closes. `lastWords` has them in the card, and the Inbox receives the first 300 characters:
+
+| `lastWords.kind` | When |
+| --- | --- |
+| `written` | there is a reply. `isCut` says that the text is only its start |
+| `nothing` | the bot wrote no reply |
+| `notReadable` | the conversation couldn't be read in 10 s, or doesn't have the message. The user is asked anyway |
+
+If the bot works again while its words are read, the run stays open. If another turn of the run ends in that time, or the user stops the bot, the server looks again.
 
 ### What the page sees of a run
 
@@ -1910,7 +1922,7 @@ The answer with an open card has `work`, the last run of the card that the user 
 | `notConfirmed` | the last message is in doubt |
 | `working` | the bot has it. The time counts from the last message of the user, so a reminder doesn't start it again |
 | `inBackground` | the turn ended, and works of the run still run |
-| `needsUser` | the user has to answer. `hasNewerResult` says that an answer would be refused now, and `written` what the user [wrote after the question](#an-answer-in-the-conversation) |
+| `needsUser` | the user has to answer. `hasNewerResult` says that an answer would be refused now, and `written` what the user [wrote after the question](#an-answer-in-the-conversation). Without a `text`, the bot [ended without a result](#a-bot-that-ends-without-a-result) |
 
 `working` and `inBackground` have `comesBackAtMilliseconds` while [a reminder of the bot itself](#a-bot-that-ends-without-a-result) holds the run. It is the hour of the first of those reminders, by the rule that keeps the bot from being asked for the result. It is absent from the moment when that hour comes until the message of the reminder leaves the queue, during any turn of the bot, also one that the user began in the terminal, and while the bot is being removed.
 

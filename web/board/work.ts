@@ -1,7 +1,7 @@
 import type { CardChangeView, CardDetailsView } from "../../contract/board.ts";
 import type { WaitReason } from "../../contract/queue.ts";
 import type { BotView } from "../../contract/team.ts";
-import type { BotState, CardWork, CheckState, EndState, LineWork, RunMessage, WaitState, Work } from "../../contract/work.ts";
+import type { BotState, CardWork, CheckState, EndState, LastWords, LineWork, RunMessage, WaitState, Work } from "../../contract/work.ts";
 import { elapsedText } from "../agents/rows.ts";
 import type { LimitedMessage } from "../limits/text.ts";
 import { backAtText } from "../reminders/text.ts";
@@ -13,7 +13,7 @@ import { placeText, type NextCheck, lineText as checkLine } from "./check-text.t
 export type Step = "Start" | "Try again" | "Send back";
 export type WorkTone = "stopped" | "waits" | "done" | "working" | "needsYou" | "error" | "review" | "result";
 export type LineText = { readonly text: string; readonly tone: WorkTone };
-export type Status = { readonly text: string; readonly tone: WorkTone; readonly time: string | null; readonly said: string | null; readonly isFromBot: boolean; readonly works: readonly WorkLine[]; readonly notes: readonly string[] };
+export type Status = { readonly text: string; readonly tone: WorkTone; readonly time: string | null; readonly beforeSaid?: string; readonly said: string | null; readonly isFromBot: boolean; readonly works: readonly WorkLine[]; readonly notes: readonly string[] };
 export type Obstacle = { readonly text: string; readonly note: string; readonly canTurnOn: boolean };
 
 type BotWork = Work & (BotState | EndState);
@@ -96,6 +96,17 @@ function listed(names: readonly string[]): string {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
+// A run that an older version saved has no last words.
+export const noWordsText = (words: LastWords | undefined): string => (words?.kind === "nothing" ? "It wrote nothing before it ended." : "Its last words can't be read now.");
+
+function withoutResult({ bot: { name }, sinceMilliseconds, lastWords }: NeedsUser, now: number): Status {
+  const title = { text: `${name} ended without a result`, tone: "needsYou", time: `since ${timeText(sinceMilliseconds, now)}`, works: [] } as const;
+  const next = `The app already asked for the result, and it didn't come. Tell ${name} what to do.`;
+  if (lastWords?.kind !== "written") return { ...title, said: null, isFromBot: false, notes: [noWordsText(lastWords), next] };
+  const cut = lastWords.isCut ? ["The start of what it said. The rest is in the conversation."] : [];
+  return { ...title, beforeSaid: `Its last words, at ${timeText(lastWords.atMilliseconds, now)}:`, said: lastWords.text, isFromBot: true, notes: [...cut, next] };
+}
+
 // The time is apart from the text, which a screen reader reads at each change.
 export function statusOf(work: BotWork, waitsBecause: WaitReason | null, now: number, isPaused = false): Status {
   const { name } = work.bot;
@@ -118,7 +129,8 @@ export function statusOf(work: BotWork, waitsBecause: WaitReason | null, now: nu
     case "inBackground":
       return { ...plain, text: "In the background", tone: "working", works: work.works.map((one) => lineOf(one, now)), notes: [`${name} answered without a result, and this work goes on. The app waits for it until ${timeText(work.untilMilliseconds, now)}, and then asks ${name} for the result.`, ...(back === null || isPaused ? [] : [`${name} also comes ${backAtText(back, now)}.`])] };
     case "needsUser":
-      return { ...plain, text: `${name} needs you`, tone: "needsYou", time: `since ${timeText(work.sinceMilliseconds, now)}`, said: work.text ?? `${name} ended its turn twice without saying the result. Look at the conversation, and tell it what to do.`, isFromBot: work.text !== null };
+      if (work.text === null) return withoutResult(work, now);
+      return { ...plain, text: `${name} needs you`, tone: "needsYou", time: `since ${timeText(work.sinceMilliseconds, now)}`, said: work.text, isFromBot: true };
     case "done":
       return { ...plain, text: `Done by ${name}`, tone: "done", time: timeText(work.endedAtMilliseconds, now), said: work.result, isFromBot: true };
     case "notFinished":
