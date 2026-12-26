@@ -12,6 +12,9 @@ const dailyName = /^team-\d{4}-\d{2}-\d{2}\.db$/;
 const anyCopyName = /^(?:team-\d{4}-\d{2}-\d{2}|before-\d+(?:-\d{8}T\d{9}Z)?)\.db$/;
 const unfinishedName = /^copying-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.part(?:-journal|-wal|-shm)?$/;
 
+// They lose rows in normal use, as when the user takes a permission back or a bot leaves a room. Any other table counts.
+export const tablesThatLoseRows: ReadonlySet<string> = new Set(["permission", "member", "category", "bot_category"]);
+
 type Content = { readonly team: string; readonly counts: Counts };
 
 const filesIn = (folder: string, name: RegExp): readonly string[] =>
@@ -34,7 +37,7 @@ function contentOf(path: string): Content {
   const database = new DatabaseSync(path, { readOnly: true });
   try {
     requireIntact(database);
-    return { team: textOf(database, "select id from team"), counts: countsOf(database) };
+    return { team: textOf(database, "select id from team"), counts: new Map([...countsOf(database)].filter(([table]) => !tablesThatLoseRows.has(table))) };
   } finally {
     database.close();
   }

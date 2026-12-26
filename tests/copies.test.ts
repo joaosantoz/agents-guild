@@ -7,7 +7,8 @@ import test, { type TestContext } from "node:test";
 import { setImmediate as nextTurn } from "node:timers";
 import { setImmediate, setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { copyDaily } from "../server/adapters/sqlite/copies.ts";
+import { copyDaily, tablesThatLoseRows } from "../server/adapters/sqlite/copies.ts";
+import { migrationsFolder } from "../server/adapters/sqlite/migrations.ts";
 import { tableWithFewerRows } from "../server/adapters/sqlite/rows.ts";
 import { openTeam, waitAtMost, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import { afterCopy, dayOf, firstCopyState, followDailyCopy, needsCopy, retryAfterMilliseconds, type CopyOutcome } from "../server/core/team/daily-copy.ts";
@@ -27,6 +28,7 @@ async function place(context: TestContext): Promise<Place> {
 const messages = (count: number) => `with recursive number (n) as (select 1 union all select n + 1 from number where n < ${count}) insert into message (project, author, text, created_ms) select 1, 'user', hex(randomblob(500)), n from number`;
 const days = (first: number, last: number) => Array.from({ length: last - first + 1 }, (_item, index) => `2026-12-${String(first + index).padStart(2, "0")}`);
 const nameOf = (day: string) => `team-${day}.db`;
+const sources = (folder: URL, ending: string) => readdirSync(folder).filter((name) => name.endsWith(ending)).map((name) => readFileSync(new URL(name, folder), "utf8")).join("\n");
 
 test("a copy is one private file with every row, also when it is made in the middle of writes", async (context) => {
   const { store, copies, path } = await place(context);
@@ -89,6 +91,47 @@ test("no old copy is deleted when one has more rows, a date after today or can't
   await kept(9, { kind: "dateAfterToday", file: nameOf("2026-12-31") });
   writeFileSync(join(copies, nameOf("2026-12-31")), "damaged");
   await kept(10, { kind: "unreadable", file: nameOf("2026-12-31") });
+});
+
+test("the old copies go also after a permission, a member and a category leave, and nothing else in the folder goes", async (context) => {
+  const { store, board, rooms, copies, folder, path } = await place(context);
+  mkdirSync(join(folder, "..", "maple"));
+  store.createBot({ project: 1, name: "maple", agent: "claude", folder: join(folder, "..", "maple"), description: "", reusesFolder: false }, 1);
+  rooms.createRoom({ project: 1, name: "plans", members: [1] }, 1);
+  board.setManager(1, true, 1);
+  writeIn(path, "insert into category (project, name, same_as, position) values (1, 'Shop', 'shop', 1); insert into bot_category (bot, project, category) values (1, 1, 1)");
+  for (const day of days(1, 12)) await store.copyDaily(day);
+  const taken = days(6, 12).map(nameOf);
+  assert.deepEqual(readdirSync(copies).toSorted(), taken);
+  const others = ["before-59.db", "team-2026-11-01.db"];
+  others.forEach((name) => copyFileSync(join(copies, nameOf("2026-12-12")), join(copies, name)));
+  writeIn(join(copies, "team-2026-11-01.db"), "update team set id = 'other'");
+  for (const day of days(1, 5)) copyFileSync(join(copies, nameOf("2026-12-06")), join(copies, nameOf(day)));
+  board.setManager(1, false, 2);
+  writeIn(path, "delete from member; delete from bot_category; delete from category");
+  assert.deepEqual(await store.copyDaily("2026-12-13"), { kind: "made", keptOldCopiesBecause: null });
+  assert.deepEqual(readdirSync(copies).toSorted(), [...others, ...days(7, 13).map(nameOf)].toSorted());
+  writeFileSync(join(copies, nameOf("2026-12-07")), "damaged");
+  assert.deepEqual(await store.copyDaily("2026-12-14"), { kind: "made", keptOldCopiesBecause: { kind: "unreadable", file: nameOf("2026-12-07") } });
+  assert.deepEqual(readdirSync(copies).toSorted(), [...others, ...days(7, 14).map(nameOf)].toSorted());
+});
+
+test("a message that is missing still keeps every old copy, also when a permission left", async (context) => {
+  const { store, copies, path } = await place(context);
+  writeIn(path, messages(3));
+  for (const day of days(1, 7)) await store.copyDaily(day);
+  writeIn(path, "delete from message where id = 3; delete from permission");
+  assert.deepEqual(await store.copyDaily("2026-12-08"), { kind: "made", keptOldCopiesBecause: { kind: "fewerRows", file: nameOf("2026-12-07"), table: "message" } });
+  assert.equal(readdirSync(copies).length, 8);
+});
+
+test("each table of the team that the server deletes rows from is one that doesn't count", async (context) => {
+  const { path } = await place(context);
+  const server = sources(new URL("../", migrationsFolder), ".ts");
+  const ofTeam = new Set(rowsIn(path, "select name from sqlite_schema where type = 'table'").flat());
+  const deleted = [...server.matchAll(/\bdelete\s+from\s+(\S+?)["`]?\s/gi)].map(([, table]) => String(table)).filter((table) => ofTeam.has(table) || table.includes("$"));
+  assert.deepEqual(new Set(deleted), tablesThatLoseRows);
+  assert.doesNotMatch(sources(migrationsFolder, ".sql"), /on\s+delete\s+cascade/i);
 });
 
 test("a copy with one damaged page is noticed, although its rows can be counted", async (context) => {
