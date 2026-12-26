@@ -2,7 +2,7 @@ import type { InboxLineView, InboxView } from "../../contract/inbox.ts";
 import type { OpenPermission } from "../../contract/permission.ts";
 import type { HeldBox, OpenDelivery } from "../../contract/queue.ts";
 import type { RoomView } from "../../contract/rooms.ts";
-import type { BotView, TeamView } from "../../contract/team.ts";
+import type { BotDoing, BotView, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import type { Target } from "../conversation/target.ts";
 import { boxText, cancelText, emptyText, heldDelivery, heldText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
@@ -265,6 +265,22 @@ function showWaits({ messages, why }: Line<"waits">, bot: BotView): Shown {
   return { ...plain, state: "Waits too long", tone: "review", notes: [`${messagesText(messages)} to this bot can't go out: ${why}.`], ...at(bot.address) };
 }
 
+const lastSteps: Readonly<Record<BotDoing, string>> = {
+  thinking: "it was thinking",
+  command: "it ran a command",
+  reading: "it read a file",
+  editing: "it edited a file",
+  searching: "it searched in files",
+  web: "it used the web",
+  message: "it wrote to a bot",
+  tool: "it used a tool",
+};
+
+function showSilent({ doing }: Line<"silent">, bot: BotView): Shown {
+  const last = doing === null ? "" : ` The last thing that the app saw: ${lastSteps[doing]}.`;
+  return { ...plain, state: "Works in silence", tone: "review", notes: [`Its conversation has nothing new for 20 minutes or more.${last} A long command is normal, and the app stops nothing.`], ...conversationOf(bot.id) };
+}
+
 function showLimit({ bots, nextTryAtMilliseconds: next }: Line<"limit">, { team, now }: Known): Shown {
   const names = team.bots.filter(({ id }) => bots.includes(id)).map(({ name }) => name);
   const more = names.length - mostNames;
@@ -306,6 +322,8 @@ function shownOf(line: Exclude<InboxLineView, { readonly kind: "waitEnded" }>, b
       return showPair(line, bot, known);
     case "waits":
       return showWaits(line, bot);
+    case "silent":
+      return showSilent(line, bot);
     case "limit":
       return showLimit(line, known);
   }
