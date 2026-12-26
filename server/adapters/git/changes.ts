@@ -1,5 +1,6 @@
 import { TerminalsError, type Terminals } from "../../core/ports/terminals.ts";
 import type { Changes, FileChange } from "../../core/ports/worktrees.ts";
+import { listPrograms, namedHooksOff, namesIn, programsOff, type Setting, variablesOf } from "./settings.ts";
 
 export const fileLimit = 200;
 export const outputLimit = 100_000;
@@ -8,7 +9,7 @@ const readSeconds = 30;
 
 // Git runs no program of the repository and writes nothing: no lock of the index, no download and no file watcher.
 const variables = ["GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1"];
-const settings: readonly (readonly [string, string])[] = [["core.fsmonitor", "false"], ["core.hooksPath", "/dev/null"], ["core.splitIndex", "false"], ["core.ignoreStat", "false"]];
+const settings: readonly Setting[] = [...programsOff, ["core.splitIndex", "false"], ["core.ignoreStat", "false"]];
 
 // The output is cut where it is made, and the status is still the one of the program.
 const cutOutput = `limit=$1; shift; exec 4>&1; status=$({ { "$@" 4>&-; echo $? >&3; } | head -c "$limit" >&4; } 3>&1); exit "$status"`;
@@ -141,15 +142,11 @@ export function changesReader(terminals: Pick<Terminals, "run">) {
     if (base.exitCode !== 0) return { kind: "unknownBase" };
 
     // A filter and a hook of the configuration are programs too, so each one is turned off by its name.
-    const configured = await run(["git", "config", "--null", "--name-only", "--get-regexp", "^(filter|hook)\\."]);
+    const configured = await run(["git", ...listPrograms]);
     if (configured.exitCode > 1) throw new TerminalsError("git config failed", true);
-    const keys = recordsOf(configured.output);
-    const namesIn = (section: string) => [...new Set(keys.filter((key) => key.startsWith(`${section}.`) && key.lastIndexOf(".") > section.length).map((key) => key.slice(section.length + 1, key.lastIndexOf("."))))];
-    const filters = namesIn("filter");
-    const filtersOff = filters.flatMap((name): typeof settings => [[`filter.${name}.clean`, ""], [`filter.${name}.smudge`, ""], [`filter.${name}.process`, ""], [`filter.${name}.required`, "false"]]);
-    const off = [...filtersOff, ...namesIn("hook").map((name) => [`hook.${name}.enabled`, "false"] as const)];
-    const entries = [...settings, ...off];
-    const environment = ["env", ...variables, `GIT_CONFIG_COUNT=${entries.length}`, ...entries.flatMap(([key, value], index) => [`GIT_CONFIG_KEY_${index}=${key}`, `GIT_CONFIG_VALUE_${index}=${value}`])];
+    const filters = namesIn("filter", configured.output);
+    const filtersOff = filters.flatMap((name): readonly Setting[] => [[`filter.${name}.clean`, ""], [`filter.${name}.smudge`, ""], [`filter.${name}.process`, ""], [`filter.${name}.required`, "false"]]);
+    const environment = ["env", ...variables, ...variablesOf([...settings, ...filtersOff, ...namedHooksOff(configured.output)])];
 
     async function succeeded(command: readonly string[]): Promise<string> {
       const { exitCode, output } = await run([...environment, ...command]);

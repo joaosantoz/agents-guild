@@ -98,13 +98,30 @@ test("the folder of another bot and the data of the app are refused, also when t
   bots[1] = join(tree, "app");
   mkdirSync(join(tree, "app"));
   assert.equal(await find(tree), "worktreeOfOtherBot");
-  bots[1] = root;
-  assert.equal(await find(tree), tree, "a bot in a folder above it doesn't own it");
   for (const path of [join(root, "data"), join(root, "data", "below")]) {
     git("worktree", "add", "-q", "--detach", path);
     assert.equal(await find(path), "worktreeWithTeamData");
     git("worktree", "remove", path);
   }
+});
+
+test("a worktree inside the folder of another bot is refused, also by a link or with other letters", async (context) => {
+  const { root, git, tree, bots, find } = place(context);
+  const other = join(root, "Other");
+  mkdirSync(other);
+  symlinkSync(other, join(root, "link"));
+  const inside = join(other, "inside");
+  git("worktree", "add", "-q", "--detach", inside);
+  assert.equal(await find(inside), inside);
+  for (const folder of [other, join(root, "link")]) {
+    bots[1] = folder;
+    for (const path of [inside, join(root, "link", "inside")]) assert.equal(await find(path), "worktreeOfOtherBot", `${path} in ${folder}`);
+  }
+  assert.equal(await find(tree), tree, "one beside it is still accepted");
+  const sameInTheSystem = existsSync(join(root, "OTHER"));
+  assert.equal(await find(join(root, "OTHER", "INSIDE")), sameInTheSystem ? "worktreeOfOtherBot" : "worktreeNotFound");
+  bots[1] = join(root, "OTHER");
+  assert.equal(await find(inside), sameInTheSystem ? "worktreeOfOtherBot" : inside);
 });
 
 test("a worktree that contains the folder of the bot itself is accepted", async (context) => {
