@@ -14,7 +14,7 @@ import { setupWritingRoute } from "../server/http/setup-writing.ts";
 import { biscuit, cedar, maple, place } from "./bot-start-world.ts";
 import { withDatabase, writeIn } from "./team-folders.ts";
 
-const plain = { project: "one", category: null, description: "", agent: "claude", model: null, class: null, color: null };
+const plain = { project: "one", category: null, description: "", agent: "claude", model: null, class: null, color: null, lead: null };
 const bot = (name: string, changes: object = {}) => ({ ...plain, name, folder: `~/${name}`, ...changes });
 
 function read({ text }: WrittenSetupAnswer) {
@@ -53,10 +53,11 @@ test("a team that is written gives the same projects, categories and bots in an 
   mkdirSync(join(root, "deep/walnut"), { recursive: true });
   store.createBot({ project: 2, name: "maple", agent: "other", folder: join(root, "deep/walnut"), description: 'Says "é" 🌱', reusesFolder: false, class: "druid", color: "green" }, 1);
   writeIn(path, "update bot set model = 'large', effort = 'high' where id = 2");
+  assert.equal(store.chooseLead(maple, 1, 3).kind, "chosen");
   const written = await write();
   const expected = {
     projects: [{ name: "one", cardPrefix: "ONE", categories: ["writers", "Builders"] }, { name: "two", cardPrefix: "TWO", categories: [] }, { name: "empty", cardPrefix: "EMPTY", categories: [] }],
-    bots: [bot("maple", { category: "writers" }), bot("biscuit", { model: { name: "large", effort: "high" } }), bot("cedar"), bot("maple", { project: "two", agent: "other", folder: "~/deep/walnut", description: 'Says "é" 🌱', class: "druid", color: "green" })],
+    bots: [bot("maple", { category: "writers", lead: "cedar" }), bot("biscuit", { model: { name: "large", effort: "high" } }), bot("cedar"), bot("maple", { project: "two", agent: "other", folder: "~/deep/walnut", description: 'Says "é" 🌱', class: "druid", color: "green" })],
   };
   assert.deepEqual(read(written), expected);
   assert.deepEqual([written.projectsLeftOut, written.botsLeftOut], [[], []]);

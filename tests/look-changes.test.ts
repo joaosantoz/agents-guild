@@ -118,7 +118,7 @@ test("the update keeps each saved change with its number and its state, and the 
 test("the command refuses a name outside the lists with the list, and says each other refusal", () => {
   let answer: object = { kind: "chosen", version: 2 };
   const asked: unknown[] = [];
-  const ask = createTeamChangeCommand({ looks: knownLooks, team: "/t/bin/guild", store: { rolesFor: () => null }, live: { describeAsBot: fail, changeCategoriesAsBot: fail, chooseLookAsBot: (request) => (asked.push(request), answer as never) } });
+  const ask = createTeamChangeCommand({ looks: knownLooks, team: "/t/bin/guild", store: { rolesFor: () => null }, live: { chooseLeadAsBot: fail, describeAsBot: fail, changeCategoriesAsBot: fail, chooseLookAsBot: (request) => (asked.push(request), answer as never) } });
   const look = (chosen: ChosenLook) => ask(7, { kind: "chooseLook", bot: "biscuit", version: 1, ...chosen });
   const refusalOf = (chosen: ChosenLook) => {
     const refusal = look(chosen);
@@ -143,7 +143,7 @@ test("guild team look takes the class, the color or both, in any order, and show
   const run = (...words: readonly string[]) => runAs(team, "t1", ["team", "look", ...words]);
   assert.deepEqual(await run("bay", "--color", "red", "--version", "1"), { code: 0, errors: "", output: "The look of bay is saved. Its version is 2. The user sees the change, and can undo it.\n" });
   assert.equal((await run("bay", "--version", "2", "--class", "mage", "--color", "blue")).code, 0);
-  assert.match((await runAs(team, "t2", ["team", "show"])).output, /^bay \(you\) .* look version 3, class mage, color blue  is bay$/m);
+  assert.match((await runAs(team, "t2", ["team", "show"])).output, /^bay \(you\) .* look version 3, class mage, color blue  lead version 1, answers to the user  is bay$/m);
   assert.equal((await run("bay", "--version", "3", "--color", "pink")).code, 0);
   assert.deepEqual(team.store.bots(1).find(({ name }) => name === "bay")?.look, { version: 4, class: "mage", color: "pink" });
   assert.match((await run("bay", "--version", "3", "--class", "king")).errors, /The classes are: mage/);

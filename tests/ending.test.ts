@@ -7,14 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { endGroup } from "./ending.ts";
-
-const isAlive = (pid: number): boolean => {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-};
+import { isAlive } from "./processes.ts";
 
 test("a test that reaches its limit ends the command and what it started, and the next file runs", async (context) => {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-ending-")));
