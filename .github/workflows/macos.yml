@@ -1,39 +1,18 @@
 name: macOS
 
-# GitHub runs few macOS jobs at once, so a pull request doesn't wait for them.
+# A proof in a branch that is never merged.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: macos-${{ github.ref }}
-
 jobs:
-  checks:
-    name: macOS, Node ${{ matrix.node }}, part ${{ matrix.part }}
-    runs-on: macos-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ["24.24.0", "26.15.1"]
-        part: ["1/2", "2/2"]
+  open:
+    runs-on: macos-26
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-      - run: npm ci
-      # The types and the lint don't need to run again in the other part.
-      - if: matrix.part == '1/2'
-        run: npm run types && npm run lint
-      - run: npm test
-        env:
-          TEST_PART: ${{ matrix.part }}
+      - run: node proof/run.mjs
