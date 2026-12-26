@@ -1,4 +1,3 @@
-import { isAbsolute, resolve } from "node:path";
 import { isInside } from "../ports/folders.ts";
 import type { OpenedStep, StepSought } from "../ports/steps.ts";
 import { closedFileOf } from "./closed-files.ts";
@@ -17,6 +16,12 @@ const colors = new RegExp(String.raw`\u001b\[[0-9;?]*[ -/]*[@-~]`, "g");
 const hidden = /\p{Bidi_Control}/gu;
 const plain = (text: string): string => text.replaceAll("\r\n", "\n").replaceAll(colors, "").replaceAll(controls, "").replaceAll(hidden, "");
 
+// The whole path of a file that the agent wrote, without "." and "..".
+function placeOf(folder: string, file: string): string {
+  const parts = (file.startsWith("/") ? file : `${folder}/${file}`).split("/").filter((part) => part !== "" && part !== ".");
+  return `/${parts.reduce<readonly string[]>((kept, part) => (part === ".." ? kept.slice(0, -1) : [...kept, part]), []).join("/")}`;
+}
+
 export function createOpenStep({ realPath, foldersOfApp, ...options }: Options): OpenStep {
   const { open } = createConversationReading(options);
 
@@ -24,7 +29,7 @@ export function createOpenStep({ realPath, foldersOfApp, ...options }: Options):
 
   // A link can have another name than its file, so the real path is looked at too. A path that can't be followed stays closed.
   async function isClosed(folder: string, file: string): Promise<boolean> {
-    const path = isAbsolute(file) ? resolve(file) : resolve(folder, file);
+    const path = placeOf(folder, file);
     const [realFolder, real] = await Promise.all([realPath(folder), realPath(path)]);
     return closes(path, folder) || (real !== null && closes(real, realFolder ?? folder));
   }

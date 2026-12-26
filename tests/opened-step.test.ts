@@ -130,7 +130,7 @@ test("the folder of a bot can be inside one with a dot", async () => {
     const answer = await openerOf(folder, stepOfFile(file))(1, { id: step, atMilliseconds: at });
     return typeof answer === "object" && answer.kind;
   };
-  assert.deepEqual([await kindOf(folder), await kindOf("src/a.ts"), await kindOf("/work/.bots/pebble/a.ts")], ["open", "open", "closed"]);
+  assert.deepEqual([await kindOf(folder), await kindOf("src/a.ts"), await kindOf("/work/.bots/pebble/a.ts"), await kindOf("./src/../../maple/./a.ts"), await kindOf("src/../../a.ts"), await kindOf("/../work/open.txt")], ["open", "open", "closed", "open", "closed", "open"]);
 });
 
 test("a path that can't be followed stays closed", async (context) => {
