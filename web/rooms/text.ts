@@ -22,8 +22,8 @@ const passed: Readonly<Record<Extract<RoomTurnView, { readonly kind: "passed" }>
   noAnswer: "it took too long",
 };
 
-// The reason that the server gives to a message or a call that ended with a Stop on the page, never with an Esc in the terminal.
-export const stoppedByUser = "stopped by the user";
+// The reason that the server gives to a call that ended with a Stop on the page.
+const stoppedByUser = "stopped by the user";
 
 const quoted = ({ reason, detail }: Pick<RoomCallView, "reason" | "detail">): string | null => [reason, detail].filter(Boolean).join(": ") || null;
 

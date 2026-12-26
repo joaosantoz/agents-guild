@@ -129,7 +129,6 @@ test("a message of a bot that the box holds stays open beside the sign of the ot
 
 const stoppedBox: HeldBox = { ...box, because: "stopped" };
 const waitsForBox = deliveryOf(2, { text: "Start again, only the cart", waitsBecause: { kind: "boxMayHaveText", because: "stopped" } });
-const ended = (delivery: number, reason: string) => ({ delivery, room: null, message: null, reason, text: `Ended ${delivery}` });
 
 test("after a Stop the notice names the bot, and its button opens the terminal by the keyboard", async ({ page, team }) => {
   await page.setViewportSize({ width: 420, height: 800 });
@@ -142,11 +141,11 @@ test("after a Stop the notice names the bot, and its button opens the terminal b
   await expect(page.getByRole("region", { name: "Terminals" })).toBeVisible();
 });
 
-test("the Inbox has the message that waits and not the one that the user stopped, in the whole width", async ({ page, team }) => {
+test("the line of a held box has its text in the whole width and the buttons below, alone and with a message that was interrupted", async ({ page, team }) => {
   const { bot, show, list } = await withQueue(page, team);
   const line = { kind: "stopped", bot, sinceMilliseconds: Date.now(), inDoubt: [], box: stoppedBox, waiting: 1 } as const;
   show({ box: stoppedBox, deliveries: [waitsForBox] });
-  list({ ...line, interrupted: [ended(1, "stopped by the user")] });
+  list({ ...line, interrupted: [] });
   await openInbox(page);
   const one = inbox(page).locator(".row");
   await expect(one).toContainText("Start again, only the cart");
@@ -161,6 +160,6 @@ test("the Inbox has the message that waits and not the one that the user stopped
     expect(open?.y).toBeGreaterThan((next?.y ?? 0) + (next?.height ?? 0));
     expect(Math.abs((state?.y ?? 0) - (title?.y ?? 99))).toBeLessThan(6);
   }
-  list({ ...line, interrupted: [ended(1, "stopped by the user"), ended(3, "stopped")] });
+  list({ ...line, interrupted: [{ delivery: 3, room: null, message: null, reason: "stopped", text: "Ended 3" }] });
   await expect(one.getByRole("listitem")).toHaveText([/Ended 3.*Interrupted: stopped/s]);
 });
