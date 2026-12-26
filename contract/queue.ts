@@ -50,6 +50,8 @@ export type OpenDelivery = {
   readonly tries: number;
   readonly nextTryAtMilliseconds: number | null;
   readonly waysOut: readonly WayOut[];
+  // Only while it waits: the message was already given to the agent, which works on another one. Null until the app knows that it entered that turn.
+  readonly duringWork?: { readonly enteredAtMilliseconds: number | null };
   readonly limit?: LimitOfDelivery;
   readonly card?: number;
   // A reminder that the bot set for itself.

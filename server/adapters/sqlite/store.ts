@@ -44,7 +44,9 @@ export function createStore(database: DatabaseSync, creations: Creations, copies
   const isNameTaken = (project: number, name: string, except: number) => exists("select 1 from bot where project = ? and name = ? and id <> ? and removed_ms is null", project, name, except);
 
   return {
-    projects: () => database.prepare("select id, name, card_prefix from project order by id").all().map((row) => ({ id: Number(row["id"]), name: String(row["name"]), cardPrefix: String(row["card_prefix"]) })),
+    projects: () => database.prepare("select id, name, card_prefix, sends_during_work from project order by id").all().map((row) => ({ id: Number(row["id"]), name: String(row["name"]), cardPrefix: String(row["card_prefix"]), sendsDuringWork: row["sends_during_work"] === 1 })),
+
+    setSendsDuringWork: (project, isOn) => (database.prepare("update project set sends_during_work = ? where id = ?").run(isOn ? 1 : 0, project).changes ? "changed" : "notFound"),
 
     createProject: (project: NewProject) => inTransaction(database, () => creations.createProject(project)),
 

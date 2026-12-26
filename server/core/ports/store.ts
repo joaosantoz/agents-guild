@@ -7,6 +7,8 @@ export type Project = {
   readonly id: number;
   readonly name: string;
   readonly cardPrefix: string;
+  // A message of the user to a bot that works goes at once.
+  readonly sendsDuringWork: boolean;
 };
 
 // Names that only the page understands, so an unknown one stays saved.
@@ -31,7 +33,7 @@ export type Bot = {
   readonly createdAtMilliseconds: number;
 };
 
-export type NewProject = Omit<Project, "id">;
+export type NewProject = Omit<Project, "id" | "sendsDuringWork">;
 
 export type NewBot = {
   readonly project: number;
@@ -80,6 +82,7 @@ export type DailyCopy = { readonly kind: "alreadyMade" } | { readonly kind: "mad
 export interface Store extends CategoryStore, TeamChangeStore, LeadStore, ArchiveStore {
   projects(): readonly Project[];
   createProject(project: NewProject): { readonly kind: "created"; readonly id: number } | { readonly kind: "nameTaken" | "cardPrefixTaken" };
+  setSendsDuringWork(project: number, isOn: boolean): "changed" | "notFound";
   bots(project: number): readonly Bot[];
   botsBeside(session: number): readonly Bot[];
   createBot(

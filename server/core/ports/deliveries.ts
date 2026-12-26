@@ -17,6 +17,7 @@ export const reasonTexts = {
   terminalNotFound: "the terminal wasn't found",
   machineNotFound: "the machine wasn't found",
   notIdle: "the agent wasn't idle",
+  notWorking: "the turn had ended",
   imageNotCopied: "an image couldn't be copied for the bot. The disk may be full",
   noProof: "no proof that it arrived",
   markGone: "the conversation lost it",
@@ -113,6 +114,8 @@ export type Delivery = {
 
 // Without an outcome, the try stays open.
 export type EarlyStep = { readonly delivery: Delivery; readonly outcome: EarlyOutcome | null };
+
+export type ChooseEarly = (line: Line) => { readonly delivery: Delivery; readonly joined: Delivery } | null;
 
 export type DecideEarly = (delivery: Delivery, joined: Delivery, nowMilliseconds: number) => EarlyStep | null;
 
@@ -300,8 +303,12 @@ export interface QueueStore {
   claim(bot: number, choose: (line: Line) => Choice, nowMilliseconds: number, instructions?: string | null): Letter | null;
   // With `decideEarly`, the message that was sent into this turn changes in the same transaction, by the same reading.
   change(delivery: number, decide: Decide, nowMilliseconds: number, decideEarly?: DecideEarly): SavedChange | null;
-  // Saves the try before anything is typed. Null when the message can't go now.
-  openEarly(bot: number, mark: string, choose: (line: Line) => { readonly delivery: Delivery; readonly joined: Delivery } | null, nowMilliseconds: number, instructions?: string | null): Letter | null;
+  // The user chose, for the project of this bot, that a message goes at once while the bot works.
+  sendsDuringWork(bot: number): boolean;
+  // The delivery whose turn the next message would enter. Null when no message can, whatever the terminal shows.
+  canGoEarly(bot: number, choose: ChooseEarly, longest: number, nowMilliseconds: number): Delivery | null;
+  // Saves the try before anything is typed. Null when the message can't go now, or when its whole text is longer than `longest`.
+  openEarly(bot: number, mark: string, choose: ChooseEarly, nowMilliseconds: number, instructions?: string | null, longest?: number): Letter | null;
   changeEarly(bot: number, decide: DecideEarly, nowMilliseconds: number): EarlyStep | null;
   isEarlyClosed(bot: number): boolean;
   busy(): readonly number[];

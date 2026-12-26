@@ -341,7 +341,7 @@ test("a failure in the middle leaves the bot as it was", async (context) => {
 
 test("a database of before opens with nobody archived, and a copy keeps who was", async (context) => {
   const root = temporaryFolder(context);
-  const older = readMigrations().filter(({ number }) => number < 81);
+  const older = readMigrations().filter(({ number }) => number < 82);
   createOldTeam(join(root, "old"), older);
   writeIn(join(root, "old", "team.db"), "insert into project (id, name, card_prefix) values (1, 'one', 'ONE'); insert into bot (project, name, agent, folder, description, created_ms, is_on) values (1, 'maple', 'claude', '/work/maple', '', 1, 1)");
   const old = await openTeam({ rules: deliveryRules, folder: join(root, "old"), now: () => 1 });

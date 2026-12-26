@@ -128,6 +128,8 @@ export type BotView = {
   readonly leadChange: BotLeadChange | null;
   // Only of a pinned bot. The first one that was pinned has the lowest, and a project has up to 3.
   readonly pinnedAtMilliseconds?: number;
+  // Absent for an agent that takes no message during its turn, and in an older server.
+  readonly duringWork?: DuringWorkView;
   readonly state: BotState;
   readonly address: string | null;
   // The user can still choose the conversation of the bot, on or off. False when a message begins to go to it.
@@ -146,6 +148,12 @@ export type BotView = {
   readonly command: BotCommand | null;
   readonly oldTerminal: OldTerminalView | null;
 };
+
+// `isClosed` says that nobody knows if one message sent this way arrived, so the next ones wait until the bot is turned on again.
+export type DuringWorkView = { readonly isClosed: boolean };
+
+// The body of POST /api/team/projects/ID/sends-during-work.
+export type SendsDuringWorkRequest = { readonly isOn: boolean };
 
 export type OldTerminalView = LeftOverTerminal & { readonly restoredAtMilliseconds: number };
 
@@ -177,7 +185,8 @@ export type FailedCopy = { readonly reason: string; readonly lastGoodDay: string
 export type TeamView = {
   readonly kind: "ready";
   readonly id: string;
-  readonly projects: readonly { readonly id: number; readonly name: string; readonly cardPrefix: string }[];
+  // `sendsDuringWork`: a message of the user to a bot that works goes at once. Absent in an older server.
+  readonly projects: readonly { readonly id: number; readonly name: string; readonly cardPrefix: string; readonly sendsDuringWork?: boolean }[];
   readonly agents: readonly string[];
   readonly categories: readonly ProjectCategoriesView[];
   readonly categoryChanges: readonly CategoryChangeView[];

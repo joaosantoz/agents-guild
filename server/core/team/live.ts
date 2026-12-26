@@ -23,7 +23,7 @@ import type { Sessions } from "./sessions.ts";
 const lookInterval = 5000;
 
 export type LiveTeamOptions = {
-  readonly store: Pick<Store, keyof ArchiveStore | keyof CategoryStore | "projects" | "bots" | "createProject" | "renameBot" | "describeBot" | "describeAsBot" | "changeCategoriesAsBot" | "categoryChanges" | "descriptionChanges" | "undoChange" | "pinBot" | "unpinBot" | "chooseLook" | "chooseLookAsBot" | "lookChanges" | "chooseLead" | "chooseLeadAsBot" | "leadChanges">;
+  readonly store: Pick<Store, keyof ArchiveStore | keyof CategoryStore | "projects" | "bots" | "createProject" | "setSendsDuringWork" | "renameBot" | "describeBot" | "describeAsBot" | "changeCategoriesAsBot" | "categoryChanges" | "descriptionChanges" | "undoChange" | "pinBot" | "unpinBot" | "chooseLook" | "chooseLookAsBot" | "lookChanges" | "chooseLead" | "chooseLeadAsBot" | "leadChanges">;
   readonly sessionStore: Pick<SessionStore, "bots" | "bot" | "keepOff" | "ordersOf">;
   readonly sessions: Sessions;
   // The whole path of the command "guild".
@@ -34,6 +34,8 @@ export type LiveTeamOptions = {
   readonly permissions: Pick<Permissions, "viewOf">;
   readonly questions: Pick<Questions, "viewOf">;
   readonly images: Pick<ImageRules, "viewOf">;
+  // Null for an agent that takes no message during its turn.
+  readonly duringWorkOf?: (bot: number, agent: string) => DuringWork | null;
   readonly turnStops?: TurnStops;
   readonly reminders?: Pick<OwnReminderStore, "waiting">;
   readonly create: ReturnType<typeof createBotCreation>;
@@ -46,7 +48,10 @@ export type LiveTeamOptions = {
 
 export type NotArchived = ArchiveRefusal["kind"];
 
-export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description" | "descriptionVersion" | "look" | "lead"> & SaidView & { readonly leadChange: Omit<LeadChange, "bot"> | null; readonly pinnedAtMilliseconds?: number; readonly archivedAtMilliseconds?: number; readonly reminders?: readonly OwnReminder[]; readonly descriptionChange: Omit<DescriptionChange, "bot"> | null; readonly lookChange: Omit<LookChange, "bot"> | null; readonly turn: TurnView; readonly state: BotState; readonly address: string | null; readonly canChooseConversation: boolean; readonly permissions: PermissionsView; readonly questions: QuestionsView; readonly background: BackgroundView; readonly model: ModelView; readonly images: ImagesView; readonly command: CommandView | null; readonly oldTerminal: (LeftOver & { readonly restoredAtMilliseconds: number }) | null };
+// `isClosed` says that one message sent this way is in doubt, so the next ones wait until the bot is turned on again.
+export type DuringWork = { readonly isClosed: boolean };
+
+export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description" | "descriptionVersion" | "look" | "lead"> & SaidView & { readonly leadChange: Omit<LeadChange, "bot"> | null; readonly pinnedAtMilliseconds?: number; readonly archivedAtMilliseconds?: number; readonly duringWork?: DuringWork; readonly reminders?: readonly OwnReminder[]; readonly descriptionChange: Omit<DescriptionChange, "bot"> | null; readonly lookChange: Omit<LookChange, "bot"> | null; readonly turn: TurnView; readonly state: BotState; readonly address: string | null; readonly canChooseConversation: boolean; readonly permissions: PermissionsView; readonly questions: QuestionsView; readonly background: BackgroundView; readonly model: ModelView; readonly images: ImagesView; readonly command: CommandView | null; readonly oldTerminal: (LeftOver & { readonly restoredAtMilliseconds: number }) | null };
 
 export type LeftOver = { readonly address: string; readonly createdAtMilliseconds: number };
 
@@ -60,6 +65,7 @@ export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "startAsBot" | 
   readonly bots: () => readonly LiveBot[];
   readonly leftOver: () => readonly LeftOver[];
   readonly createProject: Store["createProject"];
+  readonly setSendsDuringWork: Store["setSendsDuringWork"];
   readonly create: LiveTeamOptions["create"];
   readonly rename: Store["renameBot"];
   readonly describe: (bot: number, description: string, version: number | null) => ReturnType<Store["describeBot"]>;
@@ -81,7 +87,7 @@ export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "startAsBot" | 
   readonly stop: () => void;
 };
 
-export function createLiveTeam({ store, sessionStore, sessions, command, background, said, models, permissions, questions, images, turnStops, reminders, create, terminals, onChange, onBot, now, after }: LiveTeamOptions): LiveTeam {
+export function createLiveTeam({ store, sessionStore, sessions, command, background, said, models, permissions, questions, images, duringWorkOf, turnStops, reminders, create, terminals, onChange, onBot, now, after }: LiveTeamOptions): LiveTeam {
   const looking = new Set<number>();
   let cancel: (() => void) | null = null;
 
@@ -142,7 +148,8 @@ export function createLiveTeam({ store, sessionStore, sessions, command, backgro
     const own = waiting.get(id);
     const open = sessionStore.bot(id)?.session;
     const session = open?.id ?? null;
-    return state && model ? [{ id, project, name, agent, folder, description, descriptionVersion, descriptionChange: changes.get(id) ?? null, lookChange: looks.get(id) ?? null, look: savedLook, lead, leadChange: leads.get(id) ?? null, ...(pinnedAtMilliseconds !== null && { pinnedAtMilliseconds }), ...(archivedAtMilliseconds !== null && { archivedAtMilliseconds }), state, address: terminal && formatAddress(terminal.session.address), canChooseConversation: sessions.canChoose(id), background: background.viewOf(id, session), ...(own && { reminders: own }), turn: turnOfBot(session !== null, terminal, background.stepOf(id, session), turnStops?.offeredTo(id)), ...saidBy(id, names), model, permissions: permissions.viewOf(id, session, agent, terminal), questions: questions.viewOf(id, session, agent, terminal), images: images.viewOf(agent, open ?? null), command: commandViewOf(open?.command ?? null, name, command), oldTerminal: oldTerminalOf(id) }] : [];
+    const duringWork = duringWorkOf?.(id, agent) ?? null;
+    return state && model ? [{ id, project, name, agent, folder, description, descriptionVersion, descriptionChange: changes.get(id) ?? null, lookChange: looks.get(id) ?? null, look: savedLook, lead, leadChange: leads.get(id) ?? null, ...(pinnedAtMilliseconds !== null && { pinnedAtMilliseconds }), ...(archivedAtMilliseconds !== null && { archivedAtMilliseconds }), state, address: terminal && formatAddress(terminal.session.address), canChooseConversation: sessions.canChoose(id), background: background.viewOf(id, session), ...(own && { reminders: own }), ...(duringWork && { duringWork }), turn: turnOfBot(session !== null, terminal, background.stepOf(id, session), turnStops?.offeredTo(id)), ...saidBy(id, names), model, permissions: permissions.viewOf(id, session, agent, terminal), questions: questions.viewOf(id, session, agent, terminal), images: images.viewOf(agent, open ?? null), command: commandViewOf(open?.command ?? null, name, command), oldTerminal: oldTerminalOf(id) }] : [];
   }
 
   return {
@@ -159,6 +166,11 @@ export function createLiveTeam({ store, sessionStore, sessions, command, backgro
     },
     leftOver: () => terminals().filter(sessions.isLeftOver).map(({ session: { address, createdAtMilliseconds } }) => ({ address: formatAddress(address), createdAtMilliseconds })),
     createProject: telling(store.createProject),
+    setSendsDuringWork: telling((project: number, isOn: boolean) => {
+      const result = store.setSendsDuringWork(project, isOn);
+      if (isOn && result === "changed") store.bots(project).forEach(({ id }) => onBot?.(id));
+      return result;
+    }),
     create: tellingLater(create),
     rename: telling(store.renameBot),
     describe: telling((bot, description, version) => store.describeBot(bot, description, version, now())),

@@ -2,7 +2,7 @@ import { join } from "node:path";
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { isDeepStrictEqual as isDeepEqual } from "node:util";
 import type { ImagesRefusal, LimitsOfAgents } from "../../core/ports/images.ts";
-import { type Author, type Change, type Choice, type Decide, type DecideEarly, type Delivery, deliveryStates, type EarlyStep, type Held, isTryAskedFor, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent, type SentByBot, type SentStretch, stopTexts } from "../../core/ports/deliveries.ts";
+import { type Author, type Change, type Choice, type Decide, type ChooseEarly, type DecideEarly, type Delivery, deliveryStates, type EarlyStep, type Held, isTryAskedFor, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent, type SentByBot, type SentStretch, stopTexts } from "../../core/ports/deliveries.ts";
 import { runStartTakenBack } from "../../core/ports/runs.ts";
 import type { AppOffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
@@ -104,6 +104,18 @@ export const sentQueries = {
   afterMessage: "select id, text, created_ms from message where id > ? and +author_bot = ? and created_ms < ? and room is null order by id",
   sinceTime: "select id, text, created_ms from message where author_bot = ? and created_ms >= ? and created_ms < ? and room is null order by id",
 } as const;
+
+// What the app adds to the text is known only after the try is saved, so the transaction is taken back.
+class TooLong extends Error {}
+
+function unlessTooLong<Value>(run: () => Value): Value | null {
+  try {
+    return run();
+  } catch (error) {
+    if (error instanceof TooLong) return null;
+    throw error;
+  }
+}
 
 export function createDeliveries(database: DatabaseSync, rules: TeamRules, folder: string, imagesFolder = join(folder, "images")): Deliveries {
   const quotes = createQuotes(database, rules);
@@ -265,6 +277,14 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     if (!entered || !delivery) return;
     const step = rules.early.afterJoined(delivery, joined, entered.isInConversation, nowMilliseconds);
     if (step) saveEarly(delivery, step, nowMilliseconds);
+  }
+
+  function earlyChoice(bot: number, choose: ChooseEarly, longest: number, nowMilliseconds: number) {
+    if (isChangingModel(bot) || earlyTries.openOf(bot)) return null;
+    const choice = choose(lineOf(bot, nowMilliseconds));
+    const session = choice?.joined.session ?? null;
+    if (!choice || session === null || earlyTries.isClosed(session) || !earlyTries.canEnter(choice.delivery.id, longest)) return null;
+    return { ...choice, session };
   }
 
   function changeEarly(bot: number, decide: DecideEarly, nowMilliseconds: number): EarlyStep | null {
@@ -644,17 +664,21 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           return change;
         }),
 
-      openEarly: (bot, mark, choose, nowMilliseconds, instructions = null) =>
-        inTransaction(database, () => {
-          if (isChangingModel(bot) || earlyTries.openOf(bot)) return null;
-          const choice = choose(lineOf(bot, nowMilliseconds));
-          const session = choice?.joined.session ?? null;
-          if (!choice || session === null || earlyTries.isClosed(session) || !earlyTries.canEnter(choice.delivery.id)) return null;
-          const { delivery, joined } = choice;
-          earlyTries.open(delivery.id, bot, { mark, session, joined: joined.id, sendingAtMilliseconds: nowMilliseconds, enteredAtMilliseconds: null, isInConversation: true });
+      sendsDuringWork: (bot) => one("select 1 from bot join project on project.id = bot.project where bot.id = ? and project.sends_during_work = 1", bot) !== undefined,
+
+      canGoEarly: (bot, choose, longest, nowMilliseconds) => earlyChoice(bot, choose, longest, nowMilliseconds)?.joined ?? null,
+
+      openEarly: (bot, mark, choose, nowMilliseconds, instructions = null, longest = Infinity) =>
+        unlessTooLong(() => inTransaction(database, () => {
+          const choice = earlyChoice(bot, choose, longest, nowMilliseconds);
+          if (!choice) return null;
+          const { delivery, joined, session } = choice;
+          earlyTries.open(delivery.id, bot, { mark, session, joined: joined.id, sendingAtMilliseconds: nowMilliseconds });
           write("update delivery set reason = null, reason_detail = null, next_ms = null where id = ?", delivery.id);
-          return letterOf({ ...delivery, session, marks: [{ text: mark, kind: "message", sendingAtMilliseconds: nowMilliseconds, arrivedAtMilliseconds: null }] }, instructions);
-        }),
+          const letter = letterOf({ ...delivery, session, marks: [{ text: mark, kind: "message", sendingAtMilliseconds: nowMilliseconds, arrivedAtMilliseconds: null }] }, instructions);
+          if (letter.text.length > longest) throw new TooLong();
+          return letter;
+        })),
 
       changeEarly: (bot, decide, nowMilliseconds) => inTransaction(database, () => changeEarly(bot, decide, nowMilliseconds)),
 
