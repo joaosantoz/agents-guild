@@ -139,7 +139,6 @@ import { usageRoute } from "./http/usage.ts";
 import { createClaudeLimits } from "./adapters/claude/limits.ts";
 import { createClaudeUsage } from "./adapters/claude/usage.ts";
 import { createAntigravityUsage } from "./adapters/antigravity/usage.ts";
-import type { UsageSource } from "./core/ports/usage.ts";
 import { createUsageCommand } from "./core/team/usage-command.ts";
 import { createUsageView } from "./core/team/usage.ts";
 import { createUsageReader } from "./core/team/usage-reading.ts";
@@ -290,7 +289,10 @@ function programsOf(configured: readonly ConfiguredAgent[], hook: string | null,
 const permissionReadersOf = (configured: readonly ConfiguredAgent[], hook: string | null): TeamParts["permissionReaders"] =>
   new Map(hook === null ? [] : configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, createClaudePermissions(command, hook)]));
 
-function usageSourcesOf(configured: readonly ConfiguredAgent[]): Parameters<typeof createUsageReader>[0]["sources"] {
+type UsageSources = Parameters<typeof createUsageReader>[0]["sources"];
+type UsageSource = NonNullable<ReturnType<UsageSources["get"]>>;
+
+function usageSourcesOf(configured: readonly ConfiguredAgent[]): UsageSources {
   const claude: UsageSource = { files: createClaudeUsage(homedir()), readLimits: createClaudeLimits(homedir()) };
   const antigravity: UsageSource = { files: createAntigravityUsage(homedir()), hasUntoldRequests: true };
   const sources = new Map([[teamKind, claude], ...antigravityKinds.map((kind) => [kind, antigravity] as const)]);
