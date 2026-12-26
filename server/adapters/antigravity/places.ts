@@ -1,7 +1,7 @@
-import { open, realpath, stat } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { parsed, textOf } from "../lines/fields.ts";
-import { type ConversationFile, type Places, unlessMissing } from "../lines/places.ts";
+import { type ConversationFile, type Places, realOf, unlessMissing } from "../lines/places.ts";
 
 const longestHistory = 8 * 1024 * 1024;
 const idForm = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -57,7 +57,7 @@ export function createAntigravityPlaces(home: string, longest = longestHistory):
   }
 
   const filesOf = async (folder: string): Promise<readonly ConversationFile[]> => {
-    const ids = await idsIn(await unlessMissing(realpath(folder), folder));
+    const ids = await idsIn(await realOf(folder));
     const files = ids.map((conversation) => ({ conversation, path: pathOf(conversation) }));
     const present = await Promise.all(files.map(async ({ path }) => (await unlessMissing(stat(path), null)) !== null));
     return files.filter((_file, index) => present[index]);

@@ -8,9 +8,9 @@ export interface Folders {
 // Of a folder that doesn't exist, "realPath" follows the links of the part that exists.
 export type FolderState = { readonly realPath: string; readonly kind: "folder" | "missing" | "notAFolder" };
 
-const unreachable: readonly unknown[] = ["EACCES", "ELOOP", "ENAMETOOLONG"];
+const unreachable: readonly unknown[] = ["EACCES", "ELOOP", "ENAMETOOLONG", "ENOTDIR"];
 
-// A path that may be there, and that the system doesn't let the app reach.
+// A path that the system doesn't let the app follow to its end. With ENOTDIR, a part of it is a file.
 export const isUnreachable = (error: unknown): boolean => error instanceof Error && "code" in error && unreachable.includes(error.code);
 
 export const isInside = (folder: string, other: string): boolean => folder.startsWith(other.endsWith("/") ? other : `${other}/`);
