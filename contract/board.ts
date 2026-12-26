@@ -179,6 +179,9 @@ export type CardDetailsView = CardShared & {
 
 export type EpicView = { readonly id: number; readonly name: string; readonly cardCount: number; readonly doneCount: number };
 
+// The answer to a filter in Done: the newest cards that match, how many match in the whole column, and how many cards are there.
+export type FilteredDoneAnswer = { readonly nowMilliseconds: number; readonly lines: readonly CardLineView[]; readonly matchCount: number; readonly doneCount: number };
+
 export type BoardListAnswer = { readonly nowMilliseconds: number; readonly epics: readonly EpicView[]; readonly lines: readonly CardLineView[]; readonly doneCount: number; readonly managers: readonly number[] };
 // `startsIfRemoved` and `startsIfConfirmed` say what starts at once after that click.
 export type WaitedCardView = { readonly number: number; readonly title: string; readonly version: number; readonly startsIfRemoved: boolean } & (

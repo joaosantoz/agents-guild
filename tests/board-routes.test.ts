@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import test, { type TestContext } from "node:test";
-import type { BoardListAnswer, CardAnswer, CardDetailsView } from "../contract/board.ts";
+import type { BoardListAnswer, CardAnswer, CardDetailsView, FilteredDoneAnswer } from "../contract/board.ts";
 import type { ErrorAnswer } from "../contract/requests.ts";
 import type { BoardStore } from "../server/core/ports/board.ts";
 import type { ResultStore } from "../server/core/ports/results.ts";
@@ -53,6 +53,19 @@ test("a card and a comment sent twice are written once, and another with the sam
   assert.deepEqual([(await list()).lines.length, (await open(1)).history.map(({ field, author }) => `${author.kind} ${field}`)], [1, ["user created", "user comment"]]);
   assert.equal((await open(1)).card.details, "<img src=x>");
   assert.ok(!log().includes("SECRET"));
+});
+
+test("the filter of Done arrives from the page, and one that isn't of the board is refused", async (context) => {
+  const { send, statusOf } = await boardServer(context);
+  for (const [title, priority] of [["Café & milk", "high"], ["Cafe later", null], ["Other", "high"]] as const) await send("board/1/cards", proposal({ title, priority }));
+  for (const number of [1, 2, 3]) assert.equal(await statusOf(`board/1/cards/${number}/move`, { version: 1, place: "done", before: null }), "200");
+  const found = async (query: string) => {
+    const { lines, matchCount, doneCount } = (await send(`board/1/done${query}`)).body as unknown as FilteredDoneAnswer;
+    return [lines.map(({ number }) => number), matchCount, doneCount];
+  };
+  assert.deepEqual([await found(""), await found("?text=cafe&shown=1"), await found("?text=caf%C3%A9%20%26&bot=none&epic=none&priority=high"), await found("?bot=7")], [[[3, 2, 1], 3, 3], [[2], 2, 3], [[1], 1, 3], [[], 0, 3]]);
+  for (const wrong of ["bot=x", "epic=-1", "priority=most", `text=${"a".repeat(1001)}`]) assert.equal(await statusOf(`board/1/done?${wrong}`), "400 filter_refused");
+  assert.deepEqual([await statusOf("board/9/done"), await statusOf("board/x/done")], ["404 project_not_found", "404 project_not_found"]);
 });
 
 test("a change with an old version is refused with the present card, and writes nothing", async (context) => {

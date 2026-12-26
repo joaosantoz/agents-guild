@@ -113,8 +113,14 @@ export function followLaterTexts({ store, sessions, programs, background, termin
     const still = isSameConversation && wait.isSessionOpen ? stillnessOf(wait, read.changedAtMilliseconds) : null;
     const turns = isSameConversation ? turnsAfter(wait.lastTurn ?? read.entries[0]?.id, laterTurnsOf(read.entries, wait.works)) : [];
     const { settled, limited } = outcomeIn(wait, turns, {
-      // An agent that goes on after a limit writes before it ends again.
-      isOver: ({ isLast, isAtLimit, turn }) => !(isLast || isAtLimit) || !still || isTurnOver(turn.kind === "failed" && turn.limit && turn.hasGoneOn ? { kind: "open" } : turn, still, now()),
+      isOver: ({ isLast, isAtLimit, turn }) => {
+        if (!(isLast || isAtLimit) || !still) return true;
+        const isLimit = turn.kind === "failed" && turn.limit !== undefined;
+        // The agent can ask what to do at its limit: that question doesn't hide how the turn ended.
+        const seen = isLimit && !turn.hasGoneOn && still.status === "blocked" ? { ...still, status: "done" as const } : still;
+        // An agent that goes on after a limit writes before it ends again.
+        return isTurnOver(isLimit && turn.hasGoneOn ? { kind: "open" } : turn, seen, now());
+      },
       isAtEnd: !still || isTurnOver({ kind: "open" }, still, now()),
       running: still ? running : [],
       canGoOn: (refusedAtMilliseconds) => canGoOn(wait, refusedAtMilliseconds),

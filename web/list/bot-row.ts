@@ -70,7 +70,7 @@ function questionOf({ state, permissions, questions }: BotView, { agent, asked }
 const askedIn = ({ limit, isKnown }: Extract<InboxLineView, { readonly kind: "question" }>, bot: BotView, around: Around): string | null => (limit && isKnown ? "Asks about the limit" : questionOf(bot, around));
 
 function waitingFor(bot: BotView, around: Around): BotRow | null {
-  const { agent, lines, now } = around;
+  const { agent, lines, now, limit } = around;
   const inPage = bot.questions.open && !bot.permissions.open ? ({ hasQuestion: true } as const) : {};
   const line = lines.find(({ shown }) => shown.tone === "needsYou");
   if (line) {
@@ -78,6 +78,8 @@ function waitingFor(bot: BotView, around: Around): BotRow | null {
     return { ...calm, state: "Needs you", text: asked ?? reasonOf(line), mark: "asks", face: "asks", elapsed: elapsedText(now - line.line.sinceMilliseconds), isStrong: true, ...(line.line.kind === "question" && inPage), ...(line.line.kind === "question" && line.line.limit && line.line.isKnown && { aboutLimit: line.shown.notes[0] ?? "" }) };
   }
   if (bot.state.kind !== "asking" && agent?.situation !== "needsYou") return null;
+  // The app closes the question about the limit by itself. When it can't, the Inbox has a line.
+  if (limit && bot.state.kind === "asking" && !bot.permissions.open && !bot.questions.open) return null;
   return { ...calm, state: "Needs you", text: questionOf(bot, around) ?? agent?.message ?? "Answer in its terminal.", mark: "asks", face: "asks", elapsed: agent?.situation === "needsYou" ? agent.elapsed : null, isStrong: true, ...inPage };
 }
 

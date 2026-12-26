@@ -736,20 +736,20 @@ The page receives one entry for each agent at a limit of the account, with the h
 
 #### The question about a limit
 
-At a limit that ends in days, Claude Code usually asks what to do and waits for a key, also after the hour. `core/team/limit-questions.ts` looks every 5 s at the bots that wait for a limit. When the hour and the 3 minutes have passed, it closes the terminal, and the bot opens again with `--resume`, in the same conversation and with the same model and effort. There the question doesn't exist, so the queue sends "go on".
+At a limit that ends in days, Claude Code usually asks what to do and waits for a key, also after the hour. `core/team/limit-questions.ts` looks every 5 s at the bots that wait for a limit, with a message or with [a turn that the bot began by itself](#how-a-later-text-enters-the-room). When the hour and the 3 minutes have passed, it closes the terminal, and the bot opens again with `--resume`, in the same conversation and with the same model and effort. There the question doesn't exist, so the queue sends "go on".
 
 Right before the close, the server reads everything again, and it needs all of this:
 
 - the terminal is the one that the app opened for this bot, and `hc` says `blocked`, without calling it a permission
 - the screen ends with the question about the limit, with the first answer still marked. The adapter of Claude Code knows its text, and any other text is a doubt
-- the last turn of the conversation is the refusal that the delivery saved
+- the last turn of the conversation is the refusal that was saved
 - no key was typed in the page since that refusal. The hour of the last one stays in memory, and goes to `session.used_ms` with the ones of the same half second and when the server stops, so a restart doesn't forget it. A server that is killed can lose the last half second
 - no work runs in the background, and the server knows that
 - the bot is the next one to go on: the team isn't paused, no change of model is running, and 20 s have passed since the last bot of that agent
 
 In doubt the question stays, and [the Inbox](#lines-of-the-inbox) has a line for that bot. A Stop on the question, or another message of the bot in doubt, is a doubt too. A paused team, a change of model and the 20 s only delay the close, so they bring no line. "Try now" never brings the close forward.
 
-**The app closes once for each refusal.** It saves `limit_closing` in the same transaction that compares the database with what was read, and closes after that. If the server stops between the two, or `hc` doesn't close the terminal in 30 s, the question stays for the user. If the server stops after the close, the bot opens when it returns, because the end of that session isn't the user turning the bot off.
+**The app closes once for each refusal.** It saves `limit_closing`, in `delivery` or in `later_limit`, in the same transaction that compares the database with what was read, and closes after that. If the server stops between the two, or `hc` doesn't close the terminal in 30 s, the question stays for the user. If the server stops after the close, the bot opens when it returns, because the end of that session isn't the user turning the bot off.
 
 **The bot also opens only once.** If its terminal ends before the bot is ready, its agent doesn't start in 90 s, or it can't open, the bot is turned off with a line in the Inbox. If the new terminal opens with another question, that question has its line. Its message goes on waiting: turning the bot on goes on with it, and "Give up" ends it.
 
@@ -1334,6 +1334,8 @@ A wait ends without a text in these cases:
 - **A decision of the user ends the wait, and cancels a message that still waits:** a Stop after the limit, a bot that was turned off, or another conversation. So does another message that reached the conversation first.
 - **No message is made while the bot has another one open or a run of a card without a result.** The reminder of the run, or that other message, makes the bot go on.
 - **When the message ends without an answer,** because it failed or was cancelled, the wait ends without a text.
+- **At a limit that ends in days, the question of Claude Code stays open,** and [the app closes it](#the-question-about-a-limit) as it does for a message, also when a message of the user waits or a run of a card is open. `later_limit` has the last refusal of each bot. A delivery at a limit comes before it, so only one of the two asks for the close.
+- **The page has the hour in `laterLimit`,** because no message has it, until the bot goes on.
 
 The later text of a direct message is saved in the same way, as a message with its own number. The user can quote it, and its question goes to the Inbox. It has no limit of 10, because it is posted nowhere: the Conversation already shows it. If a bot sent the direct message, the text doesn't go back to that bot, just as the first answer doesn't, so that two bots can't answer each other without end. The instructions that a new bot receives tell it to send the result with the command. The answer to a run of a card has no wait, because the result of a run comes by its own command.
 
@@ -1580,6 +1582,11 @@ The change, its rows in `card_change` and the new version are one transaction, w
 The order of a column is a whole number for each card. A move writes again only the numbers that change: from the last to the first place of a column with 200 cards, the median was 6 ms and the slowest of 50 moves took 17 ms, on a busy computer.
 
 In a server with a team, the page reads and changes the board through routes under `/api/board`. The server takes every request to them as the user's, so it asks for the token and the origin of the page. The command of the bots has neither. Any program that has the token can call these routes, even to give `manage the board`. A card or a comment sent twice with the same identifier is written once. The server keeps the last 1,000 identifiers, and a restart of the server forgets them.
+
+`GET /api/board/PROJECT/done` answers a filter in the whole column of Done, also in the cards that the page hasn't loaded. It takes `text`, `bot`, `priority` and `epic`, and `shown`, which is 20 without it. `bot` and `epic` are a number, `any` or `none`. The answer has the newest cards that match in `lines`, how many match in `matchCount`, and how many cards are in Done in `doneCount`.
+
+- **The rule of the filter is `cardFilter`, in `contract/board-filter.ts`,** for the page and the server, so a word, an accent or a key finds the same cards in every column.
+- **The filter reads the number, title, bot, priority and epic** of the cards in Done, and never their long texts. Only the cards in the answer are read as the list reads them.
 
 The state of the page carries a mark of the board, made of a number that grows with every change of a card or an epic, and the list of permissions. When the mark changes, the page reads again what it shows. The server reads the database for the mark only while a page is open, and reads it once for many writes close together.
 
@@ -2126,6 +2133,8 @@ The 15 minutes come from the same clock that tells the author of a long wait, wh
 `GET /api/team/away` tells what the bots did in the last absence of the user. Every text comes from the database, and no model writes anything. The answer isn't in the state that each page receives.
 
 **The absence.** A page tells the server that the user acted, with `POST /api/team/presence`, at most once a minute. The request has no body, and the server uses its own clock. When 60 minutes or more passed since the last action, the new one ends an absence that began at the last one. The table `presence` has one row with the last action and the last absence, changed in one transaction, so two pages make one absence. The answer has the end of the last absence, and a page that sees it change reads the absence again. Before the first action after an hour, `GET` already gives the absence, with `endedAtMilliseconds: null`.
+
+**In the page,** `web/away` has the rules without the page in `night.ts`. An action is a press, a key, the wheel or a touch that moves. The event of scroll doesn't count, because the page also scrolls a conversation to its end by itself. The page reads the absence when it opens, when the Inbox opens and when the end of the absence changes. The rows keep their order while the Inbox is open.
 
 **The hours.** `core/team/hours.ts` writes the table `work_piece`, with one row for each turn of a bot and rows of the server itself, without a bot. Each row has a beginning and the last moment that was seen. It looks when `hc` tells a change and once a minute, and reads no file and no terminal.
 
@@ -2933,6 +2942,8 @@ A terminal is the old one of a bot only when all of these are true:
 The last rule protects a team that still runs. If someone opens a copy in another folder while the first server is on, the terminals have the labels of the copy but are in use. In the same folder, the lock of `owner.db` allows only one server. The server compares the folder of the copy with its own, by the real path and the inode, and only then writes its own in `team`. If a folder is moved while its server runs, a new one with the same path has another inode. A copy made before this column existed has no folder, so its old terminals aren't known.
 
 The server never closes an old terminal by itself. `POST /api/team/bots/ID/close-old-terminal` has the address and the creation of the terminal that the user saw. The server reads that terminal again, repeats the rules above, and refuses with `not_old_terminal` if one of them fails. After the close, a bot that was on opens again, and one that was off stays off.
+
+A bot isn't removed while its old terminal is open, because the agent would go on working where the app doesn't show it. The server reads the terminals before it writes anything, and refuses with `old_terminal` and the address. When `hc` doesn't answer, it refuses with `terminals_unavailable`. A team that never came back from a copy skips this reading. If the removal had already begun in the copy, the bot stays in the list, stuck by its old terminal, and leaves when the user closes it.
 
 The Inbox and the row of the bot have a button for this request. Its question names the bot and the terminal, and says that a turn may still be running there.
 

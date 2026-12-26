@@ -2,7 +2,7 @@ import { rmSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, makeFolder, openRow, startServer, teamOf, test as base, type Team } from "./team.ts";
 
-type Restarting = { readonly team: Team; readonly restart: () => Promise<Team> };
+type Restarting = { readonly team: Team; readonly restart: () => Promise<Team>; readonly origin: string };
 
 // The same folder and the same port, with another token, as in an update of the app.
 const test = base.extend<{ readonly own: Restarting }>({
@@ -15,7 +15,7 @@ const test = base.extend<{ readonly own: Restarting }>({
       server = await startServer(folder, async () => port);
       return teamOf(page, folder, server.url);
     };
-    await use({ team: teamOf(page, folder, server.url), restart });
+    await use({ team: teamOf(page, folder, server.url), restart, origin: new URL(server.url).origin });
     await server.stop();
     rmSync(folder, { recursive: true, force: true });
   },
@@ -148,4 +148,40 @@ test("an answer that wasn't sent comes back to its question, and is only shown w
   await left.getByRole("button", { name: "Discard" }).click();
   await expect(left).toHaveCount(0);
   expect(sent).toEqual([]);
+});
+
+test("a hidden page that the server refuses says so in its title, and with one notice", async ({ page, own }) => {
+  await page.addInitScript(() => {
+    const told: string[] = [];
+    Object.assign(window, { told });
+    window.Notification = class extends EventTarget {
+      static readonly permission = "granted";
+      constructor(title: string, options: NotificationOptions) {
+        super();
+        told.push(`${title}: ${options.body}`);
+      }
+    } as unknown as typeof Notification;
+    Object.defineProperty(document, "visibilityState", { get: () => (window as unknown as { isAway?: boolean }).isAway ? "hidden" : "visible" });
+  });
+  await own.team.project("Orchard", "ORC");
+  await own.team.open();
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.getByLabel("New note").fill("The blue is number 12");
+  await page.evaluate(() => Object.assign(window, { isAway: true }));
+  const next = await own.restart();
+  await expect(page).toHaveTitle("Open the new address · agents-guild");
+  await expect(page.getByText("The server restarted, so this page stopped. Open the new address, which the server shows in its terminal. What you were writing comes back there.")).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => (window as unknown as { told: string[] }).told)).toEqual(["agents-guild restarted: This page stopped. Open the new address, which the server shows in its terminal."]);
+  await next.open();
+  await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
+  await expect(page).toHaveTitle("agents-guild");
+});
+
+test("a wrong address has the same title, and sends no notice", async ({ page, own }) => {
+  await own.team.open();
+  await page.goto("about:blank");
+  await page.goto(`${own.origin}/#token=wrong`);
+  await expect(page).toHaveTitle("Open the new address · agents-guild");
+  await expect(page.getByText("This address isn't valid.")).toBeVisible();
 });
