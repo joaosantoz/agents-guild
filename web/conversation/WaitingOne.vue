@@ -9,6 +9,7 @@ import MessageImages from "../images/MessageImages.vue";
 import LimitActions from "../limits/LimitActions.vue";
 import { holdOf, limitedMessage } from "../limits/text.ts";
 import { useTeamActions } from "../team/actions.ts";
+import { isArchived } from "../team/archive.ts";
 import { deliveryText, heldPairOf, type HeldText } from "../team/queue-text.ts";
 import { reminderSign } from "../reminders/text.ts";
 import { changeTry, releasePair } from "../team/requests.ts";
@@ -32,6 +33,7 @@ const between = computed(() => waitingOf(waiting.delivery, waiting.text));
 const limited = computed(() => limitedMessage(waiting.delivery, bot.name, now, holdOf(isPaused, bot)));
 const shown = computed(() => {
   const text = deliveryText(waiting.delivery, now);
+  if (isArchived(bot)) return { ...text, state: "Waits for its return", notes: [] };
   const during = duringWorkText(waiting.delivery, bot, sendsDuringWork);
   return during === null ? text : { ...text, notes: [during] };
 });

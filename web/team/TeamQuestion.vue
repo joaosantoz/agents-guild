@@ -6,6 +6,8 @@ import type { Ask } from "../connection.ts";
 import { cancelQuestion, cardEndText } from "../limits/text.ts";
 import { keyOf, useTeamActions } from "./actions.ts";
 import { lostRemindersText } from "../reminders/text.ts";
+import { canArchive } from "./archive.ts";
+import { useArchiving } from "./archiving.ts";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import { cancelText, deliveryText, giveUpText, sendAgainText } from "./queue-text.ts";
 import { cancelDelivery, changeBot, changeTry, closeLeftOver, closeOldTerminal, sendAgainAfterWarning, sendRestored } from "./requests.ts";
@@ -21,6 +23,7 @@ const deliveryQuestions = {
 } as const;
 
 const { question, work, openCards, startsNote, imagesNote, isSending, refusalOf, send, closeQuestion } = useTeamActions();
+const archiving = useArchiving();
 const rowAt = (address: string | null) => rows.find((row) => row.address === address) ?? null;
 const prefixOf = ({ project }: BotView) => team.projects.find(({ id }) => id === project)?.cardPrefix ?? "";
 const botAt = (bot: number) => team.bots.find(({ id }) => id === bot) ?? null;
@@ -55,6 +58,11 @@ const asked = computed(() => {
   return { title: `Remove ${name}?`, warning, text: `It leaves the team and its terminal closes. Its folder and the files in it stay.${lostRemindersText(botAt(id) ?? current.bot)}${imagesNote.value}`, action: "Remove" };
 });
 
+function archiveInstead(bot: number): void {
+  closeQuestion();
+  void archiving.ask(bot);
+}
+
 function confirm(): void {
   const current = question.value;
   if (!current) return;
@@ -84,5 +92,9 @@ function confirm(): void {
     :is-sending="isSending"
     @confirm="confirm"
     @close="closeQuestion"
-  />
+  >
+    <template v-if="question.kind === 'remove' && canArchive(botAt(question.bot.id) ?? question.bot)" #after>
+      <p>To keep everything and use it again later, archive it. <button type="button" class="link" @click="archiveInstead(question.bot.id)">Archive</button></p>
+    </template>
+  </ConfirmDialog>
 </template>

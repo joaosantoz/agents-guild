@@ -30,7 +30,7 @@ const { projects, categories, bots, rowOf, waitsOf, chosen, page, isCovered, isC
   readonly isClosed: boolean;
   readonly ask: Ask;
 }>();
-const emit = defineEmits<{ open: [bot: number]; page: [page: PageKind] }>();
+const emit = defineEmits<{ open: [bot: number]; page: [page: PageKind]; archive: [bot: number] }>();
 
 const millisecondsBeforeTheBox = 260;
 
@@ -152,6 +152,12 @@ async function closeMenu(): Promise<void> {
   focusRow(key);
 }
 
+// The question gives the focus back to the row, so it gets it first.
+async function archive(bot: number): Promise<void> {
+  await closeMenu();
+  emit("archive", bot);
+}
+
 function scrolled(): void {
   hideBox();
   asked.value = null;
@@ -227,7 +233,7 @@ onUnmounted(() => {
         <Icon name="terminal" /><span class="name" :class="{ hidden: isClosed }">Other terminals</span><span v-if="others" class="right" :class="{ hidden: isClosed }">{{ others }}</span>
       </button>
     </div>
-    <PinMenu v-if="asked && askedBot" :key="`${asked.bot} ${asked.left} ${asked.top}`" :bot="askedBot" :bots="bots" :project="hasHeadings ? (projects.find(({ id }) => id === askedBot?.project)?.name ?? null) : null" :left="asked.left" :top="asked.top" :ask="ask" @close="asked = null" @back="closeMenu" />
+    <PinMenu v-if="asked && askedBot" :key="`${asked.bot} ${asked.left} ${asked.top}`" :bot="askedBot" :bots="bots" :project="hasHeadings ? (projects.find(({ id }) => id === askedBot?.project)?.name ?? null) : null" :left="asked.left" :top="asked.top" :ask="ask" @close="asked = null" @back="closeMenu" @archive="archive(askedBot.id)" />
     <div v-if="box && boxText" class="rowBox" :style="{ top: `${box.top}px` }" aria-hidden="true">
       <p class="cut name">{{ boxText.name }}</p>
       <p v-if="boxText.text" class="text">{{ boxText.text }}</p>

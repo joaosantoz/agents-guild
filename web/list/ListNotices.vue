@@ -6,6 +6,8 @@ import { ignoreRepeat } from "../held-key.ts";
 import Icon from "../Icon.vue";
 import { accountNotice, goingOn } from "../limits/text.ts";
 import { useTeamActions } from "../team/actions.ts";
+import { useArchiving } from "../team/archiving.ts";
+import BringBack from "../team/BringBack.vue";
 import { goOnText, pauseText } from "../team/queue-text.ts";
 import { changePause, closeRestore } from "../team/requests.ts";
 import { noticeText } from "../team/restored.ts";
@@ -13,9 +15,17 @@ import { closedGuildText, closedGuildTitle } from "./closed-guild.ts";
 import { failedCopyText, failedCopyTitle } from "./failed-copy.ts";
 
 const { texts, team, created, now, isClosed, ask } = defineProps<{ readonly texts: readonly string[]; readonly team: TeamView | null; readonly created: readonly string[]; readonly now: number; readonly isClosed: boolean; readonly ask: Ask }>();
-const emit = defineEmits<{ see: [restore: number]; drop: [text: string]; openList: []; openUsage: []; lost: [] }>();
+const emit = defineEmits<{ see: [restore: number]; drop: [text: string]; openList: []; openUsage: []; lost: []; turnOn: [bot: number] }>();
 
 const { isSending, refusalOf, send } = useTeamActions();
+const { notice: archived, failed, forget } = useArchiving();
+const archiveNotice = useTemplateRef("archiveNotice");
+// "Turn on" takes the place of the button that brought the bot back.
+watch(archived, async (next) => {
+  if (!next || !archiveNotice.value?.contains(document.activeElement)) return;
+  await nextTick();
+  archiveNotice.value?.querySelector("button")?.focus();
+});
 const pause = computed(() => team?.queue.pause ?? null);
 const pauseRefusal = computed(() => (pause.value ? refusalOf("resume") : null));
 const restores = computed(() => (team?.restores ?? []).filter(({ isSeen }) => !isSeen));
@@ -72,7 +82,17 @@ watch(() => Boolean(pause.value), async () => {
       <p>{{ text }}</p>
       <button type="button" class="link" @click="emit('openUsage')">Usage</button>
     </div>
+    <div class="hidden" role="status">{{ archived?.text }}</div>
     <template v-if="!isClosed">
+      <div v-if="archived" ref="archiveNotice" class="notice">
+        <p aria-hidden="true">{{ archived.text }}</p>
+        <div class="actions">
+          <BringBack v-if="archived.kind === 'archived'" :bot="archived.bot" :name="archived.name" :is-connected="true" />
+          <button v-else type="button" class="small" :disabled="isSending" @click="emit('turnOn', archived.bot)">Turn on</button>
+          <button type="button" class="small" aria-label="Close the notice of the archive" @click="forget">Close</button>
+        </div>
+        <p v-if="failed.get(archived.bot)" class="problem" role="alert">{{ failed.get(archived.bot) }}</p>
+      </div>
       <div v-for="restore in restores" :key="restore.id" class="notice">
         <p role="status">{{ noticeText(restore, now) }}</p>
         <div class="actions">

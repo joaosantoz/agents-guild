@@ -100,6 +100,8 @@ export function teamOf(page: Page, folder: string, url: string) {
     chooseCategory: (bot: number, version: number, category: number | null) => post(`team/bots/${bot}/category`, { version, category }),
     lead: (bot: number, version: number, lead: number | null) => post(`team/bots/${bot}/lead`, { version, lead }),
     remove: (bot: number) => post(`team/bots/${bot}/remove`),
+    archive: (bot: number) => post(`team/bots/${bot}/archive`),
+    bringBack: (bot: number) => post(`team/bots/${bot}/bring-back`),
     describe: (bot: number, description: string) => post(`team/bots/${bot}/describe`, { description }),
     pin: (bot: number) => post(`team/bots/${bot}/pin`),
     makeFolder: (name: string) => mkdirSync(`${folder}/${name}`),

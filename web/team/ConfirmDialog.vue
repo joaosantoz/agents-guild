@@ -37,6 +37,7 @@ onMounted(() => dialog.value?.showModal());
     <p v-if="note">{{ note }}</p>
     <p v-if="openCards?.kind === 'notKnown'" class="details">It isn't known if it has open work on cards.</p>
     <p v-if="work?.kind === 'notKnown'" class="details">It isn't known if it has work in the background.</p>
+    <slot name="after" />
     <div class="actions">
       <button type="button" autofocus @click="closeAtOnce(dialog)">{{ back ?? "Cancel" }}</button>
       <button type="button" class="danger" :disabled="isSending" @click="emit('confirm')">{{ action }}</button>

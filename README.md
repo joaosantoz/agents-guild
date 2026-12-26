@@ -174,7 +174,7 @@ Above the list are the search and `+`, which creates a bot, a room, a project or
 
 The arrows, Home and End go through the list, and Enter opens the row. The button at the top left makes the list narrow, with only the pictures. A narrow window does this by itself. Drag the edge of the list to change its width, from 220 to 400 pixels, or down to only the pictures. A double click on the edge gives the usual width. With the focus on the edge, the arrows change the width, `Home` leaves only the pictures and `End` gives the largest one. The browser keeps the width.
 
-Press the name above a conversation to open the profile. It has the job of the bot, its folder and the work that it left in the background, with the buttons to edit it, turn it off and remove it. The profile of a room has its bots and the buttons to rename and remove it.
+Press the name above a conversation to open the profile. It has the job of the bot, its folder and the work that it left in the background, with the buttons to edit it, turn it off, [archive](#archiving-a-bot) it and remove it. The profile of a room has its bots and the buttons to rename and remove it.
 
 `Terminal` opens the terminal of the bot beside the conversation. It stays there when you open another bot. With `2` or `4` terminals at once, they take the place of the conversation until you go back to `1`.
 
@@ -267,6 +267,19 @@ Press the heading of a category to close it. A closed one says how many bots it 
 Choose the lead in the profile of a bot, in `Answers to`. It is another bot of the same project, or `You`. The bots below this one aren't in the menu, because a bot can't lead itself, directly or through others.
 
 The lead only organizes the team. It gives no permission and approves nothing. When you remove a bot that leads others, they answer to you, and `Team` says so until you press `OK` or choose another lead for them.
+
+### Archiving a bot
+
+Archive a bot that you don't need now and may want back. `Archive…` is in its profile and in the menu of a right click on its row. A bot that is on turns off first.
+
+An archived bot leaves the list, the rooms and `Team`, and nothing starts it. Its conversation, its files and its place under its lead stay, and nobody else can take its name or its folder. Before you confirm, the page says what happens to what is still open:
+
+- Its open cards stay with it, and the work on them is cancelled.
+- Your messages to it wait for its return. The ones from other bots and from the app are cancelled.
+- Its questions leave the Inbox, and its reminders are cancelled.
+- The bots that it leads answer to you until it comes back.
+
+`Bring back` is in the notice above the pages, in the conversation of the bot and at the end of `Team`, where `2 archived bots` opens their list. The bot comes back turned off and without its pin, and your messages go out when you turn it on.
 
 ## Inbox
 

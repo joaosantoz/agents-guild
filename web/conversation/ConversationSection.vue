@@ -31,6 +31,9 @@ import { replyInConversation, wantedText } from "../reply.ts";
 import { keepSame } from "../same.ts";
 import type { SuggestedProject } from "../suggestions/model.ts";
 import { useTeamActions } from "../team/actions.ts";
+import { isArchived, sinceText } from "../team/archive.ts";
+import { useArchiving } from "../team/archiving.ts";
+import BringBack from "../team/BringBack.vue";
 import { stoppedByOf } from "../team/bot-orders.ts";
 import LetterForm from "../team/LetterForm.vue";
 import ModelLine from "../team/model/ModelLine.vue";
@@ -109,12 +112,13 @@ const questions = useQuestions();
 const folderChanges = useFolderChanges();
 const oldModels = useOldModels();
 const old = oldModels.of(bot.id);
+const isKept = computed(() => isArchived(bot));
 const isOff = computed(() => bot.state.kind === "off");
 const isWorking = computed(() => oldModels.factsOf(bot.id)?.isWorking !== false);
-const isChoosing = computed(() => bot.canChooseConversation && old.hasChoice() && (isOff.value || old.isOpen.value));
+const isChoosing = computed(() => !isKept.value && bot.canChooseConversation && old.hasChoice() && (isOff.value || old.isOpen.value));
 const stoppedBy = computed(() => stoppedByOf(bot));
 // Without this, the user could begin a new conversation before the page knows that there are old ones.
-const isReadingFolder = computed(() => isOff.value && bot.canChooseConversation && old.reading.value.kind === "notRead");
+const isReadingFolder = computed(() => !isKept.value && isOff.value && bot.canChooseConversation && old.reading.value.kind === "notRead");
 const again = computed(() => {
   // The bot can be on before the answer to the choice arrives, and that answer closes the list.
   if (isOff.value || old.isSending.value || !bot.canChooseConversation || !old.hasChoice()) return null;
@@ -148,6 +152,7 @@ const isLooking = ref(false);
 const tryAgain = shallowRef<(() => void) | null>(null);
 const needsUser = computed(() => bot.permissions.open !== null || bot.questions.open !== null || bot.state.kind === "asking");
 const { send, refusalOf } = useTeamActions();
+const { failed: notBack } = useArchiving();
 
 // The bottom of an old part isn't the end, and what is read there enters below it.
 let isReadingBelow = false;
@@ -341,6 +346,13 @@ async function showEnd(): Promise<boolean> {
 }
 
 const focusEnd = () => (isTouch(page) ? area.value : letter.value)?.focus();
+const keptBox = useTemplateRef("keptBox");
+// The field takes the place of the button that brought the bot back.
+watch(isKept, async () => {
+  if (!keptBox.value?.contains(document.activeElement)) return;
+  await nextTick();
+  focusEnd();
+});
 
 async function showNewest(): Promise<void> {
   if (!needsUser.value) {
@@ -531,7 +543,7 @@ const openCard = (card: Pick<CardLabel, "project" | "number">) => emit("openCard
 </script>
 
 <template>
-  <section v-if="conversation" class="conversation" aria-label="Conversation" :class="{ ofChalk: lookOfBot.color === 'chalk', isDropping: isOver }" v-on="drops" :style="{ '--bot': cssColorOf(lookOfBot.color) }">
+  <section v-if="conversation" class="conversation" aria-label="Conversation" :class="{ ofChalk: lookOfBot.color === 'chalk', isDropping: isOver && !isKept }" v-on="isKept ? {} : drops" :style="{ '--bot': cssColorOf(lookOfBot.color) }">
     <div ref="area" class="entries" tabindex="0" :data-files-of="bot.id" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @keydown="pressed" @toggle.capture="toggled">
       <div class="talkCover">
         <div class="talk">
@@ -543,9 +555,9 @@ const openCard = (card: Pick<CardLabel, "project" | "number">) => emit("openCard
             <p v-if="conversation.failed === 'older'" class="problem atStart" role="alert">{{ notReadText }} <button type="button" class="link" @click="model.readOlder()">Try again</button></p>
             <p v-if="conversation.startedAgain" class="notice">The conversation was replaced or cut. This is what it has now.</p>
             <div v-if="isReadingFolder || (!conversation.isLoaded && !tryAgain)" class="bones"><p class="hidden" role="status">{{ isReadingFolder ? "Reading the conversations in its folder…" : (isLooking ? "" : empty) }}</p><span /><span /><span /></div>
-            <div v-else-if="isReady" class="blank"><p class="title">{{ row.state === "Stopped" ? `${bot.name} is ready` : "No messages yet" }}</p><p>Say what you want done.</p></div>
+            <div v-else-if="isReady" class="blank"><p v-if="isKept" class="title">No messages</p><p v-else class="title">{{ row.state === "Stopped" ? `${bot.name} is ready` : "No messages yet" }}</p><p v-if="!isKept">Say what you want done.</p></div>
             <p v-else-if="empty && conversation.isLoaded" class="empty">{{ empty }}</p>
-            <ConversationEntries :prefix="ownPrefix" :bot="bot.id" :bot-name="bot.name" :bots="bots" :rows="drawn.rows" :found="found" :noon="noon" :open-waits="openWaits" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
+            <ConversationEntries :prefix="ownPrefix" :bot="bot.id" :bot-name="bot.name" :bots="bots" :rows="drawn.rows" :found="found" :noon="noon" :open-waits="openWaits" :can-write="!isKept" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
             <p v-if="unlessRefused(conversation.problem)" class="problem" role="alert">{{ conversation.problem }}</p>
             <div v-if="isMissing && chosen.saved" class="notice" role="status">
               <p>This message isn't in the conversation anymore. This is the text that the app saved:</p>
@@ -557,7 +569,7 @@ const openCard = (card: Pick<CardLabel, "project" | "number">) => emit("openCard
             <p v-if="conversation.failed === 'newer'" class="problem atStart" role="alert">{{ notReadText }} <button type="button" class="link" @click="showLater">Try again</button></p>
           </template>
           <template v-if="!isAway || isChoosing">
-            <ProblemBox v-if="(!isChoosing || !isOff) && !(isReadingFolder && stoppedBy)" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" :is-connected="isConnected" :now="now" @open-terminal="(own) => emit('openTerminal', own)" @turn-on="fromBox(turnOn)" @keep-off="keepItOff" />
+            <ProblemBox v-if="!isKept && (!isChoosing || !isOff) && !(isReadingFolder && stoppedBy)" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" :is-connected="isConnected" :now="now" @open-terminal="(own) => emit('openTerminal', own)" @turn-on="fromBox(turnOn)" @keep-off="keepItOff" />
             <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
             <QuestionBox ref="question" :bot="bot" :now="now" :is-connected="isConnected" :has-terminal="ownRow !== null" :answered-at="answeredAt" :last-message-at="lastMessageAt" :closing="closing" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" @to-message="(text) => (wantedText = { bot: bot.id, text })" @shown="questionShown" />
             <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
@@ -573,8 +585,13 @@ const openCard = (card: Pick<CardLabel, "project" | "number">) => emit("openCard
       <p class="looking details" role="status">{{ isLooking ? "Looking for this message…" : "" }}</p>
       <p v-if="tryAgain" class="problem" role="alert">{{ notReadText }} <button type="button" class="link" @click="tryAgain">Try again</button></p>
       <p v-if="!isChoosing && old.problem.value" class="problem" role="alert">{{ old.problem.value.text }}<template v-if="old.problem.value.isFolderMissing">{{ " " }}<button type="button" class="link" @click="folderChanges.ask(bot.id, true)">Change folder…</button></template></p>
-      <StandLine :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" :again="again" :is-whole="isChoosing && (isOff || (areAgentsLive && isWorking))" :ask="ask" :is-connected="isConnected" :has-terminal="ownRow !== null" :last-stop="isAway ? null : lastStopOf(known)" @again="chooseAgain" @turn-on="turnOn" @show-work="emit('showWork')" @show-reminders="emit('showReminders')" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
-      <LetterForm ref="letter" :key="team.id" :team="team.id" :bot="bot" :project="project" :ask="ask" :is-connected="isConnected" @sends="model.isAway() && showEnd()" />
+      <div v-if="isKept" ref="keptBox" class="keptBot">
+        <p>{{ sinceText(bot.name, bot.archivedAtMilliseconds!, noon) }}</p>
+        <BringBack :bot="bot.id" :name="bot.name" :is-connected="isConnected" />
+        <p v-if="notBack.get(bot.id)" class="problem" role="alert">{{ notBack.get(bot.id) }}</p>
+      </div>
+      <StandLine v-if="!isKept" :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" :again="again" :is-whole="isChoosing && (isOff || (areAgentsLive && isWorking))" :ask="ask" :is-connected="isConnected" :has-terminal="ownRow !== null" :last-stop="isAway ? null : lastStopOf(known)" @again="chooseAgain" @turn-on="turnOn" @show-work="emit('showWork')" @show-reminders="emit('showReminders')" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
+      <LetterForm v-if="!isKept" ref="letter" :key="team.id" :team="team.id" :bot="bot" :project="project" :ask="ask" :is-connected="isConnected" @sends="model.isAway() && showEnd()" />
     </div>
   </section>
 </template>

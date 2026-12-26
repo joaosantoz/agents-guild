@@ -4,7 +4,7 @@ import type { ShownQuote } from "../contract/quotes.ts";
 import type { RoomView } from "../contract/rooms.ts";
 import type { SearchResult } from "../contract/search.ts";
 import type { ApplicationState } from "../contract/state.ts";
-import type { TeamView } from "../contract/team.ts";
+import type { BotView, TeamView } from "../contract/team.ts";
 import { hashOf, type Spot, spotOf } from "./address/spot.ts";
 import { createSteps } from "./address/steps.ts";
 import { closeOpenCard, focusWork, isOpenCard, uncoverPage } from "./board/open-dialog.ts";
@@ -76,13 +76,19 @@ import TaskForm from "./tasks/TaskForm.vue";
 import { focusChoice, provideOldModels } from "./old/models.ts";
 import { provideTeamActions } from "./team/actions.ts";
 import SetupPage from "./setup/SetupPage.vue";
+import { isArchived } from "./team/archive.ts";
 import { notArchivedOf } from "./team/archived.ts";
+import ArchivedBots from "./team/ArchivedBots.vue";
+import ArchivedProfile from "./team/ArchivedProfile.vue";
+import ArchiveQuestion from "./team/ArchiveQuestion.vue";
+import { provideArchiving } from "./team/archiving.ts";
 import BotForm from "./team/BotForm.vue";
 import { provideFolderChanges } from "./team/folder/asked.ts";
 import FolderDialog from "./team/folder/FolderDialog.vue";
 import BotProfile from "./team/BotProfile.vue";
 import ProjectForm from "./team/ProjectForm.vue";
 import { afterCommand, type CreatedBot, withCreated, withoutText } from "./team/command.ts";
+import { changeBot } from "./team/requests.ts";
 import PauseLine from "./team/PauseLine.vue";
 import { workText } from "./team/queue-text.ts";
 import TeamQuestion from "./team/TeamQuestion.vue";
@@ -198,10 +204,16 @@ const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value
 const waits = computed(() => waitsIn(seenInbox.value ?? null));
 const waitsOfBots = computed(() => new Map([...Map.groupBy((seenInbox.value?.lines ?? []).filter(asksUser), ({ bot }) => bot)].map(([bot, lines]) => [bot, lines.length])));
 // The pinned bots stand outside of their projects.
-const marksOfProject = (id: number) => marksOf(id, seenInbox.value ?? null, notPinnedOf(bots.value));
+const marksOfProject = (id: number) => marksOf(id, seenInbox.value ?? null, notPinnedOf(notArchived.value));
 
 const teamActions = provideTeamActions({ ask, team: () => known.value, rows: () => rows.value, areAgentsLive: () => areAgentsLive.value });
 const folderChanges = provideFolderChanges();
+const archiving = provideArchiving(ask, () => bots.value);
+const archivedQuestion = computed(() => {
+  const question = archiving.question.value;
+  const bot = question && bots.value.find(({ id }) => id === question.bot);
+  return question && bot ? { question, bot } : null;
+});
 const folderBot = computed(() => bots.value.find(({ id }) => id === folderChanges.asked.value?.bot) ?? null);
 
 const oldModels = provideOldModels({ ask, team: () => known.value, rows: () => rows.value, areAgentsLive: () => areAgentsLive.value });
@@ -294,10 +306,11 @@ function enter(next: number | null): void {
 // A room that was just created is open before the state of the page has it. One that existed and left gives its place to another.
 let lastExisting: string | null = null;
 let settled: typeof opened.value = null;
+const inList = (): readonly BotView[] => projects.value.flatMap(({ id }) => partsOf(notArchived.value.filter((bot) => bot.project === id), categoriesIn(categories.value, id)).flatMap((part) => part.bots));
 function settleOpened(): void {
   if (!known.value) return;
-  const inList = projects.value.flatMap(({ id }) => partsOf(bots.value.filter((bot) => bot.project === id), categoriesIn(categories.value, id)).flatMap((part) => part.bots));
-  const all = { projects: projects.value, bots: inList, rooms: rooms.value };
+  // The conversation of an archived bot can be open, but it never opens by itself.
+  const all = { projects: projects.value, bots: bots.value, rooms: rooms.value };
   const key = opened.value && `${opened.value.kind} ${opened.value.id}`;
   if (existsIn(all, opened.value)) {
     lastExisting = key;
@@ -305,7 +318,7 @@ function settleOpened(): void {
   }
   if (key !== null && key !== lastExisting) return;
   const saved = savedOpened(known.value.id, localStorage);
-  const next = existsIn(all, saved) ? saved : firstOf(all);
+  const next = existsIn(all, saved) ? saved : firstOf({ ...all, bots: inList() });
   if (!next) opened.value = null;
   else opened.value = openedAgain(opened.value, next.kind === "bot" ? { kind: "bot", id: next.id, target: null, saved: null, isToWrite: false } : { kind: "room", id: next.id, message: null, isToWrite: false });
   settled = opened.value;
@@ -568,6 +581,31 @@ function toggleProfile(): void {
   files.closeText();
 }
 
+// The conversation of the bot that was archived gives its place to the next one of the list.
+async function archiveBot(): Promise<void> {
+  const before = inList();
+  const isLast = lastChoice.hold();
+  const archived = await archiving.confirm();
+  if (archived !== null) void keepFocus();
+  if (archived === null || openedBot.value?.id !== archived || middle.value.kind !== "conversation" || !isLast()) return;
+  const at = before.findIndex(({ id }) => id === archived);
+  const next = before[at + 1] ?? before[at - 1];
+  if (next) showBot(next.id);
+}
+
+// What had the focus before the question can leave the page with the bot.
+async function keepFocus(): Promise<void> {
+  await nextTick();
+  if (document.activeElement === document.body) document.querySelector<HTMLElement>("[data-key][tabindex='0'], .listRow[aria-current]")?.focus();
+}
+
+// What stops it is said in its conversation.
+function turnOnBack(bot: number): void {
+  archiving.forget();
+  showBot(bot);
+  void teamActions.send(`bot ${bot}`, () => changeBot(ask, bot, "start"));
+}
+
 async function folderChanged(bot: number, text: string): Promise<void> {
   teamActions.forgetFolder();
   folderChanges.end(bot, text);
@@ -826,12 +864,12 @@ onUnmounted(() => {
         <button type="button" class="seek" :disabled="!projects.length" aria-label="Search" :title="shortcutText(onApple)" @click="openSearch"><Icon name="search" /><span>Search</span><kbd>{{ shortcutName(onApple) }}</kbd></button>
         <MenuButton v-if="state" button-class="round" label="New" :items="newForms" :chosen="null" @choose="(chosen) => openNew(chosen as FormKind | 'category')"><Icon name="plus" /></MenuButton>
       </div>
-      <BotList v-if="state" :projects="projects" :categories="categories" :waits-of="waitsOfBots" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :others="attentionText(otherRows)" :is-closed="isSmall" :ask="ask" @open="openFromList" @page="openPage" />
+      <BotList v-if="state" :projects="projects" :categories="categories" :waits-of="waitsOfBots" :bots="notArchived" :row-of="rowOfBots" :marks-of="marksOfProject" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :others="attentionText(otherRows)" :is-closed="isSmall" :ask="ask" @archive="archiving.ask" @open="openFromList" @page="openPage" />
       <div v-else class="rows bonesOfRows">
         <p class="hidden" role="status">{{ connection === "connecting" ? "Reading the bots…" : "" }}</p>
         <template v-if="connection !== 'refused'"><span v-for="row in 5" :key="row" /></template>
       </div>
-      <ListNotices @open-usage="openPage('usage')" :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isShown('others')) openPage('others'); }" @drop="(text) => (createdBots = withoutText(createdBots, text))" @open-list="toggleList" @lost="bar?.querySelector('button')?.focus()" />
+      <ListNotices @turn-on="turnOnBack" @open-usage="openPage('usage')" :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isShown('others')) openPage('others'); }" @drop="(text) => (createdBots = withoutText(createdBots, text))" @open-list="toggleList" @lost="bar?.querySelector('button')?.focus()" />
       <div v-if="state?.team" ref="bar" class="dock">
         <button v-for="page in inBar" :key="page" type="button" :aria-pressed="isShown(page) || (page === 'rooms' && middle.kind === 'conversation' && opened?.kind === 'room')" :aria-label="nameInBar(page)" :title="nameInBar(page)" @keydown.enter="ignoreRepeat" @click="openPage(page)"><Icon :name="page" /><span>{{ pageNames[page] }}</span><span v-if="page === 'rooms' && newRooms.length" class="newDot" /></button>
       </div>
@@ -884,6 +922,7 @@ onUnmounted(() => {
         <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedOnBoard" :ask="ask" @open-card="openCard" />
         <PauseLine v-if="isShown('team') && known && (known.queue.pause || notArchived.length)" :pause="known.queue.pause" :work="workText(notArchived.length, workingBots)" :projects="projects.length" :now="noon" :ask="ask" />
         <TeamChart v-if="isShown('team') && known" :bots="notArchived.filter((bot) => bot.project === project)" :categories="project === null ? [] : (categoriesOf(project)?.categories ?? [])" :row-of="(bot) => rowOfBots.get(bot)" :is-connected="isConnected" :ask="ask" @open="(bot) => showBot(bot, null, null, {})" />
+        <ArchivedBots v-if="isShown('team') && known" :key="project ?? 0" :bots="bots.filter((bot) => bot.project === project)" :row-of="(bot) => rowOfBots.get(bot)" :is-connected="isConnected" :now="noon" :ask="ask" @open="(bot) => showBot(bot, null, null, {})" />
         <NotesSection v-if="usedPages.has('notes') && state.team" v-show="isShown('notes')" class="narrowPage" :team="state.team" :project="project" :mark="state.notes" :is-shown="isShown('notes')" :now="now" :ask="ask" />
         <UsageSection v-if="usedPages.has('usage') && state.team" v-show="isShown('usage')" class="narrowPage" :project="project" :mark="state.usage" :is-shown="isShown('usage')" :ask="ask" />
         <div v-for="one in forms" v-show="isFormShown(one)" :key="`${one.form} ${one.project}`" class="narrowPage form" :class="{ isWide: one.form === 'setup' }">
@@ -900,7 +939,8 @@ onUnmounted(() => {
     <Transition :css="false" @enter="(element, done) => profileOpening.enter(element as HTMLElement, done)" @leave="(element, done) => profileOpening.leave(element as HTMLElement, done)">
       <aside v-if="shownSide === 'profile'" class="profile" :aria-label="`Profile of ${openedName}`">
         <div class="atEnd"><button type="button" class="round" aria-label="Close the profile" title="Close the profile" @click="closeProfile"><Icon name="close" /></button></div>
-        <BotProfile v-if="openedBot" :sends-during-work="projects.find(({ id }) => id === openedBot?.project)?.sendsDuringWork ?? null" :is-only-project="projects.length < 2" :categories="categoriesOf(openedBot.project)" :category-changes="known?.categoryChanges ?? []" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :is-paused="Boolean(known?.queue.pause)" :key="openedBot.id" :bot="openedBot" :bots="bots" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
+        <ArchivedProfile v-if="openedBot && isArchived(openedBot)" :key="openedBot.id" :bot="openedBot" :row="rowOfBots.get(openedBot.id)!" :project="projectNamed(openedBot.project)?.name ?? ''" :is-connected="isConnected" :now="noon" :ask="ask" />
+        <BotProfile v-else-if="openedBot" :sends-during-work="projects.find(({ id }) => id === openedBot?.project)?.sendsDuringWork ?? null" :is-only-project="projects.length < 2" :categories="categoriesOf(openedBot.project)" :category-changes="known?.categoryChanges ?? []" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :is-paused="Boolean(known?.queue.pause)" :key="openedBot.id" :bot="openedBot" :bots="bots" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
         <RoomProfile v-else-if="openedRoom" :key="openedRoom.id" :room="openedRoom" :bots="notArchived" :requests="requestsOfRooms" :ask="ask" />
       </aside>
     </Transition>
@@ -916,5 +956,6 @@ onUnmounted(() => {
   <CategoriesDialog v-if="openedCategories" :key="openedCategories.view.project" :view="openedCategories.view" :changes="known?.categoryChanges ?? []" :now="now" :project="projectNamed(openedCategories.view.project)?.name ?? ''" :bots="notArchived.filter((bot) => bot.project === openedCategories?.view.project)" :is-from-bot="openedCategories.isFromBot" :is-connected="isConnected" :ask="ask" @close="shownCategories = null" />
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
   <FolderDialog v-if="known && folderBot" :key="folderBot.id" :bot="folderBot" :team="known" :was-missing="folderChanges.asked.value?.isMissing ?? false" :is-connected="isConnected" :ask="ask" @close="folderChanges.close" @changed="folderChanged" />
+  <ArchiveQuestion v-if="archivedQuestion" :key="archivedQuestion.bot.id" :question="archivedQuestion.question" :bot="archivedQuestion.bot" :bots="bots" :rows="rows" :are-agents-live="areAgentsLive" @confirm="archiveBot" @close="archiving.close" @open-card="openCard" />
   <TeamQuestion v-if="known" :team="known" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
 </template>
