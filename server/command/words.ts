@@ -1,12 +1,12 @@
-import { type AskedOnBoard, boardActionOf, boardText, visible } from "./board-words.ts";
-import { type AskedResult, resultActionOf, resultText } from "./result-words.ts";
+import { boardActionOf, boardText, visible } from "./board-words.ts";
+import { resultActionOf, resultText } from "./result-words.ts";
 import { startActionOf, startText } from "./start-words.ts";
 import { startBotActionOf, startBotText, stopActionOf, stopText } from "./stop-words.ts";
 import { modelActionOf, modelText } from "./model-words.ts";
 import { teamActionOf, teamText } from "./team-words.ts";
-import { type AskedNote, noteActionOf, noteText } from "./note-words.ts";
-import { inputRule, isFromInput } from "./input.ts";
-import { type AskedInRoom, roomActionOf, roomText } from "./room-words.ts";
+import { noteActionOf, noteText } from "./note-words.ts";
+import { fromInput, inputRule } from "./input.ts";
+import { roomActionOf, roomText } from "./room-words.ts";
 import { usageActionOf, usageText } from "./usage-words.ts";
 import type { CommandAction, CommandAnswer, CommandDelivery, CommandMessage } from "../../contract/command.ts";
 
@@ -38,22 +38,10 @@ export const usage = `Usage:
 ${inputRule}
 `;
 
-type AskedMessage = CommandAction | AskedInRoom | AskedNote | { readonly kind: "readText"; readonly to: readonly string[] };
-
-export type Asked = AskedMessage | (AskedOnBoard & { readonly kind: "board" }) | (AskedResult & { readonly kind: "result" });
-
-export function actionOf(words: readonly string[]): Asked | null {
+export function actionOf(words: readonly string[]): CommandAction | null {
   const [command, first, second, ...others] = words;
-  if (command === "board") {
-    const asked = boardActionOf(words.slice(1));
-    return asked && { kind: "board", ...asked };
-  }
-  if (command === "card") {
-    const start = startActionOf(words.slice(1));
-    if (start) return start;
-    const asked = resultActionOf(words.slice(1));
-    return asked && { kind: "result", ...asked };
-  }
+  if (command === "board") return boardActionOf(words.slice(1));
+  if (command === "card") return startActionOf(words.slice(1)) ?? resultActionOf(words.slice(1));
   if (command === "note") return noteActionOf(words.slice(1));
   if (command === "room") return roomActionOf(words.slice(1));
   if (command === "usage") return usageActionOf(words.slice(1));
@@ -69,7 +57,7 @@ export function actionOf(words: readonly string[]): Asked | null {
   if (first === "cancel") return second !== undefined && /^[1-9]\d{0,14}$/.test(second) ? { kind: "cancel", message: Number(second) } : null;
   const to = first.split(",");
   if (to.includes("")) return null;
-  return isFromInput(second) ? { kind: "readText", to } : { kind: "message", to, text: second ?? "" };
+  return { kind: "message", to, text: second ?? fromInput };
 }
 
 function fromUserOf([option, room, ...others]: readonly string[]): { readonly kind: "listOfUser"; readonly room: string | null } | null {
