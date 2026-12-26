@@ -248,7 +248,7 @@ test("an older result never replaces a newer one that already counted", async (c
   const world = await started(context);
   world.give("done");
   world.give("needs user", "Which one?");
-  const settle = (result: number) => world.team().board.settleResult(result, { kind: "counted", answer: null }, effectOf, 9);
+  const settle = (result: number) => world.team().board.settleResult(result, { kind: "counted", answer: null }, effectOf, () => null, 9);
   settle(2);
   settle(1);
   assert.deepEqual([world.outcomes(), world.state(), world.place()], [["replaced", "counted"], "needs user", "doing"]);

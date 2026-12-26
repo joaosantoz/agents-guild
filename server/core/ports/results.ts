@@ -1,7 +1,8 @@
 import type { Card, CardKey, CardView, CardWrite } from "./board.ts";
 import type { DeliveryState } from "./deliveries.ts";
 import type { WorktreePlace } from "./check-worktrees.ts";
-import type { OpenRun, RunEnd } from "./runs.ts";
+import type { NamedWait } from "./card-waits.ts";
+import type { GoOn, GoOnView, OpenRun, RunEnd } from "./runs.ts";
 
 export const resultKinds = ["done", "not finished", "waiting", "needs user"] as const;
 
@@ -9,13 +10,13 @@ export type ResultKind = (typeof resultKinds)[number];
 
 export type RunResult = { readonly kind: ResultKind; readonly text: string };
 
-export type NewResult = RunResult & { readonly session: number; readonly card: number; readonly run: number; readonly receipt: string; readonly worktree: WorktreePlace | null };
+export type NewResult = RunResult & { readonly session: number; readonly card: number; readonly run: number; readonly receipt: string; readonly worktree: WorktreePlace | null; readonly waitsFor: number | null };
 
 // `wasSent` is false while no message of the run left the queue, so its bot can't know its number yet.
 // `worktreeBase` is the folder of the Check that the card had at the start, if the user allowed a worktree for it.
 export type AskedRun = { readonly card: number; readonly bot: number; readonly hasEnded: boolean; readonly wasSent: boolean; readonly isInCheck: boolean; readonly worktreeBase: string | null };
 
-export type ResultView = { readonly bot: number; readonly agent: string; readonly openDelivery: number | null; readonly run: AskedRun | null };
+export type ResultView = { readonly bot: number; readonly agent: string; readonly openDelivery: number | null; readonly run: AskedRun | null; readonly wait: NamedWait | null };
 
 type Refused = { readonly kind: string };
 
@@ -72,6 +73,6 @@ export interface ResultStore {
   endSilence(run: SilentRun, decide: (run: SilentRun, card: CardView | null) => SilenceEffect, nowMilliseconds: number): void;
   giveResult<Refusal extends Refused>(result: NewResult, decide: (view: ResultView) => ResultToSave | Refusal, nowMilliseconds: number): { readonly kind: "saved" } | { readonly kind: "sessionEnded" } | Refusal;
   waitingResults(): readonly ResultWait[];
-  settleResult(result: number, ending: Ending, decide: (result: RunResult, card: CardView | null) => ResultEffect, nowMilliseconds: number): void;
+  settleResult(result: number, ending: Ending, decide: (result: RunResult, card: CardView | null) => ResultEffect, goOn: (view: GoOnView) => GoOn | null, nowMilliseconds: number): void;
   answerRun<Refusal extends Refused>(key: CardKey, run: number, request: string, decide: (view: AnswerView) => AnswerToSend | Refusal, nowMilliseconds: number): { readonly kind: "answered"; readonly card: Card | null } | { readonly kind: "cardNotFound" | "runNotFound" | "requestReused" } | Refusal;
 }

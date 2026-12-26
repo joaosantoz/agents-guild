@@ -1404,7 +1404,7 @@ The limits come from the saved runs, so a restart changes nothing. If the clock 
 
 **A card that [waits for others](#cards-that-wait-for-others) can be started too.** It stays in its column, and the run keeps which bot started it. When the other cards are done, the server reads the permission, the approval, the limits and the place of the card again, without counting this run. If one of them would refuse the start now, or if the title, the details or "done when" changed after the start, the run is cancelled and its reason says why. The Check isn't read again, because only the user changes it. The user's own start doesn't have this second reading.
 
-**The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card, or that the card was removed. The text that the other bot wrote stays on the card, except what a card [waits for](#the-result-of-a-run): the message has its first 200 characters, in one line, between quotes and with the name of the bot that wrote them. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled.
+**The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card, or that the card was removed. The text that the other bot wrote stays on the card, except what a card [waits for](#the-result-of-a-run): the message has its first 200 characters, in one line, between quotes and with the name of the bot that wrote them. If the card goes on by itself after another card, the message says so. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled.
 
 The history of the card and its work bring which bot started the run, and `guild board show` prints it.
 
@@ -1447,7 +1447,7 @@ The result is saved in `card_result` and waits for the end of the turn that has 
 | Result | With the card in Doing | With the card in another column, or removed |
 | --- | --- | --- |
 | `done` | the run ends and the app moves the card to the end of Done | the run ends |
-| `waiting` | the run ends, and who can start cards starts it again | the run ends |
+| `waiting` | the run ends, and who can start cards starts it again. With another card, [it goes on by itself](#a-result-that-waits-for-another-card) | the run ends |
 | `not finished` | the run ends | the run ends |
 | `needs user` | the run stays open and [the Inbox](#lines-of-the-inbox) shows the text | the run ends as `not finished` |
 
@@ -1563,7 +1563,7 @@ The command runs in the folder of the bot, or in [a worktree](#a-check-in-a-work
 
 A card can have a list of up to 20 cards of its project that it waits for. If the user starts it while one of them is missing, it starts by itself when all of them are done. The user changes the list and confirms a Done in the open card.
 
-Only the user writes the list. Its routes, `waits/add` and `waits/remove` under `/api/board/:project/cards/:number`, need the token and the origin of the page, and `guild board` has no action for it. A change carries the version of the card that waits and raises it.
+Only the user writes the list, with one exception: [a bot whose result waits for another card](#a-result-that-waits-for-another-card) adds that card to the list of its own card. It never takes a card out. The routes of the user, `waits/add` and `waits/remove` under `/api/board/:project/cards/:number`, need the token and the origin of the page, and `guild board` has no action for it. A change carries the version of the card that waits and raises it.
 
 Each change is a row of `card_wait_change`, which also gives its line in the history. The view `card_wait` has the present list, in the order in which the cards were added.
 
@@ -1603,6 +1603,17 @@ The bot receives the text that the user saw at Start. If the title, the details 
 | a copy of the team is restored | the run is cancelled, as every open run |
 
 **A card that can't start never undoes the Done of the other.** Each one has a savepoint. After an error, only its own changes are undone, its run ends and the Inbox has a line.
+
+### A result that waits for another card
+
+`waiting "WHY" --card OTHER` ends the run, and the card starts again by itself when the other one is done. It uses the list and the wait of [the cards that wait for others](#cards-that-wait-for-others).
+
+The command is refused at once if the other card is this one, isn't on the board of the project, is already done, waits for this one, or doesn't fit in the list. These rules are read again at the end of the turn, in the transaction that ends the run. It adds the card to the list, unless it is there, and saves a new run with a row in `run_wait`. If the other card was done in the meantime, the new run goes at once.
+
+- **`continues` points from the new run to the one that waited.** The new run keeps who started the first one, and counts in the starts of the day and in the open cards of that bot. When the user started the first one, the new run isn't a new start of the user, so it doesn't begin the counts of failures and waits again.
+- **The fifth wait in a row makes no new run.** Neither does one whose card left Doing.
+- **A wait that can't begin ends the new run as `interrupted`, with the reason.** This happens if a rule of the list fails at the end of the turn, if the card has no approval or another bot, or if the bot that started it could no longer start it. Nothing starts, and the Inbox has a line.
+- **The line of the list isn't a change of the card after its approval,** and the confirmation of the Check stays.
 
 ### When a Check runs
 
@@ -1900,6 +1911,8 @@ erDiagram
   CARD_CHANGE |o--o{ CARD_RUN : "comes before the end of"
   CARD_RUN |o--o{ MESSAGE : sends
   CARD_RUN ||--o{ CARD_RESULT : receives
+  CARD_RUN |o--o| CARD_RUN : "waited for another card before"
+  CARD |o--o{ CARD_RESULT : "is waited for in"
   SESSION ||--o{ CARD_RESULT : gives
   DELIVERY |o--o{ CARD_RESULT : "was open for"
   CARD_RESULT |o--o| CARD_RUN : "is the question of"
@@ -2193,6 +2206,7 @@ erDiagram
     int card_version "the one that was started"
     text state
     int is_wait "a not finished that only waits"
+    int continues FK "the run that waited for another card"
     text result_text "written by the bot"
     text reason "written by the app"
     int version
@@ -2255,6 +2269,7 @@ erDiagram
     int delivery FK "open when it was given"
     text kind "done, not finished or needs user"
     int is_wait "a not finished that only waits"
+    int waits_for FK "the card that it waits for"
     text text
     text receipt "unique"
     text worktree "the real path, empty without one"

@@ -32,6 +32,8 @@ function countsInARow(runs: BotStartView["endedRuns"]): { readonly failures: num
   return { failures: counted.filter(({ state }) => failures.includes(state)).length, waits: counted.filter(({ state }) => state === "waiting").length };
 }
 
+export const hasTooManyWaits = (runs: readonly EndedRun[]): boolean => countsInARow(runs).waits >= mostWaitsInARow;
+
 // What the user stopped or put back in Backlog goes on only when the user says so.
 function isOnlyForUser({ endedRuns, history }: BotStartView): boolean {
   if (endedRuns[0] && isEndedByUser(endedRuns[0])) return true;

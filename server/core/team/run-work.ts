@@ -48,15 +48,18 @@ const endedWaits: Readonly<Record<string, "botRemoved" | "botBeingRemoved" | "bo
   [runReasons.approvalTaken]: "approvalTaken",
 };
 
-export const reasonOfEndedWait = (reason: string) => endedWaits[reason] ?? (reason.startsWith(runReasons.startNotAllowed) ? "startNotAllowed" : "notStarted");
+export function reasonOfEndedWait(reason: string) {
+  if (reason.startsWith(runReasons.startNotAllowed)) return "startNotAllowed";
+  return endedWaits[reason] ?? (reason.startsWith(runReasons.waitNotSaved) ? "waitNotSaved" : "notStarted");
+}
 
 // The run made no message yet, or ended before it made one.
-function waitStateOf({ waitsFor, changedAfterStart, reason, endedAtMilliseconds }: SavedWork) {
+function waitStateOf({ waitsFor, waitsSinceMilliseconds, changedAfterStart, reason, endedAtMilliseconds }: SavedWork) {
   if (endedAtMilliseconds !== null) return reason === runReasons.restored ? ({ kind: "cancelledByCopy", endedAtMilliseconds } as const) : ({ kind: "waitEnded", endedAtMilliseconds, reason: reasonOfEndedWait(reason ?? "") } as const);
   const removed = waitsFor.filter(({ isRemoved }) => isRemoved).map(({ number, title }) => ({ number, title }));
   if (removed.length) return { kind: "waitedCardRemoved", removed, changedAfterStart } as const;
   const inState = (wanted: "missing" | "toConfirm") => waitsFor.filter((card) => stateOfWaited(card).state === wanted).map(({ number }) => number);
-  return { kind: "waitsForCards", missing: inState("missing"), toConfirm: inState("toConfirm"), changedAfterStart } as const;
+  return { kind: "waitsForCards", missing: inState("missing"), toConfirm: inState("toConfirm"), changedAfterStart, ...(waitsSinceMilliseconds !== null && { sinceMilliseconds: waitsSinceMilliseconds }) } as const;
 }
 
 export function workOf(saved: SavedWork, viewOf: ViewOfBackground, sight: CheckSight) {
@@ -80,7 +83,7 @@ export function lineOfWork(work: CardWork) {
   if (work.kind === "donePassed") return { kind: work.kind, result: work.result };
   if (work.kind === "done") return { kind: work.kind, result: work.result ?? "" };
   if (work.kind === "waiting") return { kind: work.kind, sinceMilliseconds: work.endedAtMilliseconds, result: work.result };
-  if (work.kind === "waitsForCards") return { kind: work.kind, missing: work.missing, toConfirm: work.toConfirm };
+  if (work.kind === "waitsForCards") return { kind: work.kind, missing: work.missing, toConfirm: work.toConfirm, ...("sinceMilliseconds" in work && { sinceMilliseconds: work.sinceMilliseconds }) };
   return { kind: work.kind };
 }
 

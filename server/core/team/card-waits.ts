@@ -1,5 +1,5 @@
 import type { BoardStore, Card, CardKey, Place } from "../ports/board.ts";
-import type { DoneView, DoneWrite, WaitedCard, WaitingCard, WaitStore, WaitView, WaitWrite } from "../ports/card-waits.ts";
+import type { DoneView, DoneWrite, NamedWait, WaitedCard, WaitingCard, WaitStore, WaitView, WaitWrite } from "../ports/card-waits.ts";
 
 export const mostWaitedCards = 20;
 
@@ -25,12 +25,19 @@ export function stateOfWaited({ isRemoved, place, isStartedAgain, lastDone }: Pi
 
 export function decideAdd(version: number, view: WaitView): WaitWrite | AddRefusal {
   if (view.version !== version) return "stale";
+  return problemWithWait(view) ?? (view.isInList ? "alreadyThere" : { kind: "add" });
+}
+
+// A card that is already in the list closes no circle and takes no new place.
+export function problemWithWait(view: Omit<WaitView, "version">): "itself" | "waitedNotFound" | "tooMany" | "circle" | null {
   if (view.isSameCard) return "itself";
   if (!view.isOnBoard) return "waitedNotFound";
-  if (view.isInList) return "alreadyThere";
+  if (view.isInList) return null;
   if (view.count >= mostWaitedCards) return "tooMany";
-  return view.makesCircle ? "circle" : { kind: "add" };
+  return view.makesCircle ? "circle" : null;
 }
+
+export const isWaitOver = ({ waited }: Pick<NamedWait, "waited">): boolean => waited !== null && isDone(waited);
 
 export function decideRemove(version: number, view: Pick<WaitView, "version" | "isInList">): WaitWrite | RemoveRefusal {
   if (view.version !== version) return "stale";

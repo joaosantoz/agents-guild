@@ -340,7 +340,7 @@ If you put back a copy of the team, or the folder of the bot changes, the page a
 
 ### Waiting for other cards
 
-A card can wait for up to 20 other cards of its project. Open it and write a key or part of a title under `Waits for`. Only you can change this list.
+A card can wait for up to 20 other cards of its project. Open it and write a key or part of a title under `Waits for`. Only you can change this list, with one exception: a bot that stops to wait for another card adds it to the list of its own card, and goes on by itself when that card is done.
 
 `Start` then approves the card and keeps it in its column. The bot receives it by itself when all the others are done, once, with the text that the card had when you pressed `Start`. To send a newer text, cancel and start again.
 

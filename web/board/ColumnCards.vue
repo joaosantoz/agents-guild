@@ -18,7 +18,7 @@ const now = ref(Date.now());
 const clock = setInterval(() => (now.value = Date.now()), 10_000);
 onUnmounted(() => clearInterval(clock));
 const limitLine = (text: string | undefined) => (text ? ({ text, tone: "waits" } as const) : null);
-const texts = computed(() => new Map(lines.map(({ number, work }) => [number, limitLine(limited.get(number)) ?? waitLineText(work, prefix) ?? lineText(work, now.value)])));
+const texts = computed(() => new Map(lines.map(({ number, work }) => [number, limitLine(limited.get(number)) ?? waitLineText(work, prefix, now.value) ?? lineText(work, now.value)])));
 
 const namesOf = ({ bot, approval }: CardLineView) => `${bot === null ? "" : botName(bot)} ${approval ? authorName(approval.author, botName) : ""}`;
 const epicOf = ({ epic }: CardLineView) => (epic === null ? undefined : epicNames.get(epic));

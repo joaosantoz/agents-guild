@@ -48,13 +48,13 @@ export function saveRunMessage(database: DatabaseSync, { run, part, text, reques
   database.prepare("insert into delivery (message, project, bot) select message.id, message.project, card_run.bot from message join card_run on card_run.id = message.run where message.id = ?").run(lastInsertRowid);
 }
 
-export type NewRun = { readonly request: string; readonly startedBy: number | null; readonly bot: number; readonly check: number | null; readonly text: string; readonly waits: boolean; readonly left: { readonly place: string; readonly position: number; readonly isFixed: boolean } };
+export type NewRun = { readonly request: string; readonly startedBy: number | null; readonly bot: number; readonly check: number | null; readonly text: string; readonly waits: boolean; readonly continues?: number; readonly left: { readonly place: string; readonly position: number; readonly isFixed: boolean } };
 
-export function saveRun(database: DatabaseSync, card: number, { request, startedBy, bot, check, text, waits, left }: NewRun, nowMilliseconds: number): number {
+export function saveRun(database: DatabaseSync, card: number, { request, startedBy, bot, check, text, waits, continues, left }: NewRun, nowMilliseconds: number): number {
   const insert = (sql: string, ...values: readonly (string | number | null)[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
   const run = insert(
-    "insert into card_run (card, project, bot, card_version, request, left_place, left_position, was_fixed, started_ms, check_at_start, started_by, start_change) select id, project, ?, version, ?, ?, ?, ?, ?, ?, ?, (select max(id) from card_change where card = card.id) from card where id = ?",
-    bot, request, left.place, left.position, Number(left.isFixed && !waits), nowMilliseconds, check, startedBy, card,
+    "insert into card_run (card, project, bot, card_version, request, left_place, left_position, was_fixed, started_ms, check_at_start, started_by, continues, start_change) select id, project, ?, version, ?, ?, ?, ?, ?, ?, ?, ?, (select max(id) from card_change where card = card.id) from card where id = ?",
+    bot, request, left.place, left.position, Number(left.isFixed && !waits), nowMilliseconds, check, startedBy, continues ?? null, card,
   );
   if (waits) insert("insert into run_wait (run, text, last_change, started_ms) values (?, ?, (select max(id) from card_change where card = ?), ?)", run, text, card, nowMilliseconds);
   if (!waits) saveRunMessage(database, { run, part: "card", text }, nowMilliseconds);

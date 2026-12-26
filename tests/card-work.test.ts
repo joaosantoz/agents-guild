@@ -9,7 +9,7 @@ import { createBoardModel } from "../web/board/model.ts";
 import type { BoardRequests, Sent } from "../web/board/requests.ts";
 import { afterRefusal } from "../web/board/saved-check.ts";
 import { reasonOf } from "../web/board/text.ts";
-import { startsLaterText } from "../web/board/wait-text.ts";
+import { endedWaitText, startsLaterText, waitLineText, waitText } from "../web/board/wait-text.ts";
 import { openCardsOf } from "../web/team/open-cards.ts";
 import { canCancel, changeBotText, isRunGoingOn, lineText, nextCommand, obstacleOf, questionOf, removalText, startNotes, statusOf, statusOfCard, stepOf, textsOfBot, workOfBot } from "../web/board/work.ts";
 import { noLook, noModel, nothingSaid } from "./models.ts";
@@ -392,4 +392,14 @@ test("a change of the list carries the version of this card, a confirmation the 
   await model.confirmDone({ number: 4, version: 8 });
   assert.deepEqual(sent.slice(2), [{ action: "waits/add", body: { version: 1, card: 4 } }, { action: "waits/remove", body: { version: 1, card: 4 } }, { action: "confirm-done", body: { version: 8 } }]);
   assert.match(opens().problem, /^The other card changed/);
+});
+
+test("a wait that the bot asked for says since when, and one of the user doesn't", () => {
+  const work = { kind: "waitsForCards", missing: [2], toConfirm: [] } as const;
+  const since = new Date(2026, 0, 5, 3, 14).getTime();
+  assert.equal(waitLineText({ ...work, sinceMilliseconds: since }, "ONE", since + 60_000)?.text, "Waits for ONE-2 · since 03:14");
+  assert.equal(waitLineText(work, "ONE", since)?.text, "Waits for ONE-2");
+  const timeOf = (more: { readonly sinceMilliseconds?: number }) => waitText({ work: { ...work, ...more, run: 2, delivery: null, bot: { id: 1, name: "maple", isRemoved: false }, changedAfterStart: false }, waitsFor: [], nowMilliseconds: since + 60_000 }, "ONE")?.time;
+  assert.deepEqual([timeOf({ sinceMilliseconds: since }), timeOf({})], ["since 03:14", null]);
+  assert.match(endedWaitText("waitNotSaved", "maple"), /^maple stopped to wait for another card, and that wait couldn't begin\./);
 });

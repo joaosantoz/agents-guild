@@ -28,6 +28,8 @@ export type SavedWork = {
   // Null while the card waits for others, because no message was made yet.
   readonly last: LastMessage | null;
   readonly waitsFor: readonly WaitedCard[];
+  // Only of a wait that the bot asked for in the run before.
+  readonly waitsSinceMilliseconds: number | null;
   readonly changedAfterStart: boolean;
 };
 
