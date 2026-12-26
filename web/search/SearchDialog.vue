@@ -31,7 +31,7 @@ function choose(next: number): void {
 function open(result: SearchResult | null): void {
   if (!result || !model.isCurrent() || model.project.value === null) return;
   closeAtOnce(dialog.value);
-  emit("open", model.project.value, result);
+  emit("open", result.project?.id ?? model.project.value, result);
 }
 
 async function move(by: number): Promise<void> {

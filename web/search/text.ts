@@ -26,8 +26,8 @@ function placeText({ kind, place }: SearchResult): string {
 }
 
 export function whereText(result: SearchResult): string {
-  const { author, atMilliseconds } = result;
-  return [placeText(result), ...(author ? [authorName(author), stampText(atMilliseconds)] : [])].join(" · ");
+  const { author, atMilliseconds, project } = result;
+  return [placeText(result), ...(project ? [`Project ${project.name}`] : []), ...(author ? [authorName(author), stampText(atMilliseconds)] : [])].join(" · ");
 }
 
 export function savedText(sent: Sent<SavedMessageAnswer>, piece: SearchResult["piece"], from: "search" | "quote" = "search"): { readonly text: string; readonly note: string } {
