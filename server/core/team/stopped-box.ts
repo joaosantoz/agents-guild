@@ -30,9 +30,10 @@ function goesAt(line: Line, seen: Seen, now: number): number | null {
   return [now, ...later].find((time) => chooseAfterStop(line, seen, "", time)) ?? null;
 }
 
-// What the line and the bot are when nothing of a Stop holds them.
+// What the line and the bot are when nothing of a Stop holds them. A box held by a Stop also holds a change of model that waits, so that change doesn't hold the message that releases the box.
 export function withoutStop<Sight extends Omit<Seen, "session">>(line: Line, seen: Sight): { readonly line: Line; readonly seen: Sight } {
-  return { line: { ...line, session: line.session && { ...line.session, held: null } }, seen: { ...seen, wasStopped: false } };
+  const modelChange = line.modelChange?.kind === "waiting" ? null : line.modelChange;
+  return { line: { ...line, modelChange, session: line.session && { ...line.session, held: null } }, seen: { ...seen, wasStopped: false } };
 }
 
 // If the next message waits only for a reading of the box: "afterTurn" when the stopped turn didn't end yet, and "now" when the reading can be done.

@@ -196,6 +196,18 @@ test("text in the box holds the change, and the message says the box and not the
   assert.deepEqual([place.states(), place.sent(), place.reason()?.kind], [["waiting"], ["first"], "boxMayHaveText"]);
 });
 
+test("after a Stop, the message of the user releases the box, and the change goes at the end of its turn", async (context) => {
+  const place = await busyBot(context);
+  await place.ask();
+  place.team().sessions.saveBox(place.terminals.live()[0]?.session ?? assert.fail(), "stopped");
+  await place.endTurn();
+  await place.advance(3000);
+  assert.deepEqual([place.sent(), place.states()], [["first", "one"], ["waiting"]]);
+  await answersNext(place);
+  await opensAgain(place);
+  assert.deepEqual([place.sent(), place.states()], [["first", "one", "two"], ["done"]]);
+});
+
 test("a server that starts again keeps the 30 s of before, and then the queue goes on", async (context) => {
   const place = await busyBot(context);
   await place.ask();
