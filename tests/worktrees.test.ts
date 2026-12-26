@@ -155,17 +155,18 @@ test("a folder is taken also when it is empty, a file or a link to nothing, and 
 
 test("a worktree whose folder was deleted by hand is missing, and neither its branch nor its folder is used again", async (context) => {
   const session = fakeSession(context);
-  const { git, place, root, commit, worktrees } = fixture(session);
+  const { git, place, root: trees, commit, worktrees } = fixture(session);
+  const root = `${trees}/deep`;
   await worktrees.create({ repository: place, branch: "a/b", baseCommit: commit, path: `${root}/a-b` });
   const seen = async () => [await worktrees.checkBranch(place, "a/b"), await worktrees.findFolder(place, root, "a-b"), (await worktrees.findFolder(place, root, "a")).use];
   const missing = [{ kind: "taken", branch: "a/b", worktreePath: `${root}/a-b`, isMissing: true }, { path: `${root}/a-b`, use: "missing" }, "free"];
   rmSync(`${root}/a-b`, { recursive: true });
   const before = git("worktree", "list", "--porcelain");
   assert.deepEqual(await seen(), missing);
-  rmSync(root, { recursive: true });
+  rmSync(trees, { recursive: true });
   assert.deepEqual(await seen(), missing);
   symlinkSync(session.folder, `${session.folder}/linked`);
-  assert.deepEqual(await worktrees.findFolder(place, `${session.folder}/linked/trees`, "a-b"), missing[1]);
+  assert.deepEqual(await worktrees.findFolder(place, `${session.folder}/linked/trees/deep`, "a-b"), missing[1]);
   assert.equal(git("worktree", "list", "--porcelain"), before);
   git("config", "core.ignorecase", "true");
   assert.equal((await worktrees.findFolder(place, root, "A-B")).use, "missing");
