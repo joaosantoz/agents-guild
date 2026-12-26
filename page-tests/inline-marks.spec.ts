@@ -106,7 +106,7 @@ test("Enter, Space and a click open a path once, a held key too, and the focus g
 });
 
 test("a selection brings the path in its place, and one that ends inside a path opens nothing", async ({ page, team, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const message = await answered(page, team, sentence);
   const asked: string[] = [];
   page.on("request", (request) => request.url().includes("/file?") && asked.push(request.url()));

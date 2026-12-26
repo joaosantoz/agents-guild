@@ -311,7 +311,7 @@ test("a card found in the search opens over the page, and closing it goes back t
   await openPlan(page, team);
   const field = page.getByRole("form", { name: "Message to maple" }).getByRole("textbox");
   await field.focus();
-  await page.keyboard.press("Meta+k");
+  await page.keyboard.press("Control+k");
   await page.getByRole("dialog", { name: "Search" }).getByRole("combobox").first().fill("lighthouse");
   await page.getByRole("dialog", { name: "Search" }).getByRole("option", { name: /lighthouse/ }).first().click();
   await expect(cardOf(page, 2)).toBeVisible();

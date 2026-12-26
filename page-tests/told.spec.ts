@@ -49,7 +49,7 @@ test.describe("when the command of the configuration has its own system text", (
   test.use({ claudeOptions: ["--append-system-prompt", "Be brief."] });
 
   test("the warning comes when the bot opens, and the profile has the text to copy", async ({ page, team, context }) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await createOverInstructions(page, team);
     const profile = await openProfile(page);
     await profile.getByRole("button", { name: "Turn on maple" }).click();

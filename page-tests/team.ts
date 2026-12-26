@@ -84,16 +84,7 @@ export function teamOf(page: Page, folder: string, url: string) {
   };
   return {
     folder,
-    // Diagnosis only: a press gives the focus to a button, as Chromium does.
-    open: async (tab = page) => {
-      await tab.addInitScript(() => document.addEventListener("mousedown", (event) => {
-        const button = (event.target as Element).closest?.("button");
-        if (!button) return;
-        event.preventDefault();
-        button.focus({ preventScroll: true });
-      }, true));
-      return tab.goto(url);
-    },
+    open: (tab = page) => tab.goto(url),
     project: async (name: string, cardPrefix: string): Promise<number> => (await post("team/projects", { name, cardPrefix })).id,
     bot: async (project: number, name: string): Promise<number> => {
       const id = await offBot(project, name);

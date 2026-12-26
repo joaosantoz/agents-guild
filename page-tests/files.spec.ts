@@ -86,7 +86,7 @@ test("in a room, the file is in the folder of the bot that wrote the message", a
 });
 
 test("a file of another bot opens from a conversation, with whose folder it is and its whole path", async ({ page, team, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const project = await team.project("website", "WEB");
   await team.bot(project, "maple");
   await team.bot(project, "pebble");
@@ -172,7 +172,7 @@ test("a picture opens large and whole, never in another tab, and its real size s
 });
 
 test("a click that can't open says why below the path, moves nothing, and its buttons come next in the keyboard", async ({ page, team, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await answered(page, team, "In /etc/notes.md:3 and docs/none.md, and docs/data.bin", { "docs/data.bin": new Uint8Array([0, 1, 2]) });
   const outside = path(page, "/etc/notes.md, line 3");
   // The page is still while two frames have the same place.
