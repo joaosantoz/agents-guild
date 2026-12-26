@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { formatAddress, parseAddress, type Address } from "../../core/ports/address.ts";
-import type { CommandResult, Following, NewTerminal, RemoteCommand, SendReport, Terminal, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
+import type { CommandResult, Following, NewTerminal, RemoteCommand, SendEnding, SendReport, Terminal, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
 import { attachTerminal } from "./attach.ts";
 import { HcError, type HcErrorKind, type HcOptions, jsonOf, runHc } from "./command.ts";
 import { createEventReader } from "./events.ts";
@@ -22,12 +22,18 @@ const refusals = new Map<string, Extract<SendReport, { kind: "refused" }>["reaso
   ["status_mismatch", "notIdle"],
 ]);
 
+// The schema of hc 0.1.23 says that the events have a heartbeat every 15 s.
+const heartbeatInterval = 15_000;
+const mostSilentLooks = 3;
+
 function follow({ command, environment }: HcOptions, onChange: (change: TerminalChange) => void): Following {
   const child = spawn(command, ["events", "--json"], { env: environment, stdio: ["ignore", "pipe", "ignore"] });
   const read = createEventReader();
   let isStopped = false;
   let pending = "";
+  let silentLooks = 0;
   child.stdout.setEncoding("utf8").on("data", (text: string) => {
+    silentLooks = 0;
     const lines = (pending + text).split("\n");
     pending = lines.pop() ?? "";
     lines.forEach((line) => {
@@ -39,8 +45,17 @@ function follow({ command, environment }: HcOptions, onChange: (change: Terminal
     child.once("error", () => resolve());
     child.once("close", () => resolve());
   });
+  // Looks are counted, and not time, because a computer that sleeps counts as one look. One that is frozen ends only with SIGKILL.
+  const looking = setInterval(() => {
+    silentLooks += 1;
+    if (silentLooks < mostSilentLooks) return;
+    isStopped = true;
+    child.kill("SIGKILL");
+  }, heartbeatInterval);
+  void ended.then(() => clearInterval(looking));
   const stop = () => {
     isStopped = true;
+    clearInterval(looking);
     child.kill();
   };
   return { ended, stop };
@@ -90,14 +105,25 @@ async function readTerminal(options: HcOptions, address: Address, signal: AbortS
   return terminal;
 }
 
+function answeredWith(answer: unknown): SendEnding {
+  const { started, turn, status } = fieldsOf(answer);
+  const state = textOf(status);
+  return { kind: "answered", started: typeof started === "boolean" ? started : null, turn: numberOf(turn), status: state !== null && /^[a-z_]{1,20}$/.test(state) ? state : null };
+}
+
+function failedWith(error: unknown): SendEnding {
+  const kind = error instanceof HcError ? error.kind : "unknown";
+  return kind === "timeout" ? { kind: "timeLimit" } : { kind: "failed", error: kind };
+}
+
 async function send(options: HcOptions, address: Address, text: string, onlyIfIdle: boolean): Promise<SendReport> {
   const condition = onlyIfIdle ? ["--if=idle"] : [];
   try {
     const answer = await runHc(options, ["send", "--json", ...condition, "--", formatAddress(address), text], sendTimeout);
-    return { kind: fieldsOf(answer).started === true ? "started" : "unconfirmed" };
+    return { kind: fieldsOf(answer).started === true ? "started" : "unconfirmed", ending: answeredWith(answer) };
   } catch (error) {
     const reason = error instanceof HcError ? refusals.get(error.kind) : undefined;
-    return reason ? { kind: "refused", reason } : { kind: "unconfirmed" };
+    return reason ? { kind: "refused", reason } : { kind: "unconfirmed", ending: failedWith(error) };
   }
 }
 

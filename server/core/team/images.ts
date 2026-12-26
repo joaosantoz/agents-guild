@@ -8,6 +8,8 @@ export type ImageDeleted = { readonly kind: "deleted" | "notFound" | "inMessage"
 
 export type Images = {
   readonly start: () => Promise<void>;
+  // Gives each bot its own copy of the images that an earlier version shared with it. It can take long, so the server doesn't wait for it.
+  readonly separate: () => Promise<void>;
   readonly save: (id: string, bytes: Uint8Array) => Promise<ImageSaved>;
   readonly open: (id: string) => Promise<ImageOpened>;
   readonly delete: (id: string) => Promise<ImageDeleted>;
@@ -120,12 +122,21 @@ export function createImages({ store, files, now, onError }: ImagesOptions): Ima
 
   const clean = () => removeDeleted().catch(onError);
 
+  async function separateAll(): Promise<void> {
+    // A disk without space refuses them all, so one line in the log is enough.
+    const failures: unknown[] = [];
+    for (const image of await files.sharedWithBots()) await inTurn(image.id, () => files.separate(image)).catch((error: unknown) => failures.push(error));
+    if (failures.length) onError(failures[0]);
+  }
+
   return {
     // A finished file without a line stays: the database can be an older copy, and the user can go back to the newer one.
     start: async () => {
       for (const id of await files.unfinished().catch(none)) await settle(id).catch(onError);
       await clean();
+      await files.removeUnfinishedOfBots().catch(onError);
     },
+    separate: () => separateAll().catch(onError),
     clean,
     spaceOf: store.spaceOf,
     save: (id, bytes) => inTurn(id, () => saveInTurn(id, bytes)),

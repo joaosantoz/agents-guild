@@ -8,12 +8,14 @@ import type { AppOffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import type { LaterTextStore } from "../../core/ports/later-texts.ts";
 import { createLaterTextStore, saveLeftWorks } from "./later-texts.ts";
+import { createSilenceStore } from "./silences.ts";
+import type { SilenceStore } from "../../core/ports/silences.ts";
 import { createNoteStore } from "./notes.ts";
 import { createRoomQueue, type RoomQueue, type Written } from "./room-queue.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import { createRoomTurnsStore } from "./room-turns.ts";
 import { shownRoom, shownRoomName } from "./threads.ts";
-import { createMessageImages, type MessageImages, shownImages } from "./message-images.ts";
+import { createMessageImages, ImageNotCopied, type MessageImages, shownImages } from "./message-images.ts";
 import { createQuotes, type Quotes, shownQuotes } from "./quotes.ts";
 import { inTransaction } from "./rows.ts";
 import { createUsageLimits, limitColumns, savedLimitOf, valuesOfLimit } from "./usage-limits.ts";
@@ -26,6 +28,7 @@ type Row = Readonly<Record<string, SQLOutputValue>>;
 
 export type Deliveries = {
   readonly laterTexts: LaterTextStore;
+  readonly silences: SilenceStore;
   readonly roomTurns: RoomTurnsStore;
   // Each run tells once, when it ends or needs the user.
   readonly tellStarters: (nowMilliseconds: number) => void;
@@ -130,6 +133,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       endedAtMilliseconds: numberOrNull(row["ended_ms"]),
       retries: { tries: Number(row["tries"]), nextAtMilliseconds: numberOrNull(row["next_ms"]), permanentFailures: Number(row["permanent_failures"]), unknownSinceMilliseconds: numberOrNull(row["unknown_ms"]) },
       limit: savedLimitOf(row),
+      ...(row["continues"] !== null && { goesFirst: true }),
     };
   }
 
@@ -436,8 +440,15 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     const before = [line.open, ...line.waiting].find((delivery) => delivery?.id === claimed?.delivery.id);
     if (!claimed || !before) return null;
     save(before, claimed, nowMilliseconds);
+    // After a pause or a sleep, the times of many bots are over together. So each one that goes on moves the others.
+    write("update delivery set next_ms = max(coalesce(next_ms, 0), ?1) where continues is not null and state = 'waiting' and exists (select 1 from delivery as sent where sent.id = ?2 and sent.continues is not null)", nowMilliseconds + rules.goOnSpaceMilliseconds, before.id);
     if (before.limit || line.wasHeldByLimit) usageLimits.woke(bot, nowMilliseconds);
-    return letterOf(claimed.delivery, instructions);
+    try {
+      return letterOf(claimed.delivery, instructions);
+    } catch (error) {
+      if (!(error instanceof ImageNotCopied)) throw error;
+      return { delivery: claimed.delivery, message: 0, text: "", problem: { reason: "imageNotCopied", error: error.cause } };
+    }
   }
 
   function refusalOfImages(given: readonly string[], bots: readonly number[], seenBy: readonly string[]): ImagesRefusal | null {
@@ -455,6 +466,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     endRun,
     tellStarters,
     laterTexts: createLaterTextStore(database, { rooms, userCalls, rules: rules.later, tellBots, saveDirectAnswer }),
+    silences: createSilenceStore(database, { tellBots }),
     changeAll,
     releasePairsOf,
     tellOff,

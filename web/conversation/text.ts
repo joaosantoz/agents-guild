@@ -6,6 +6,7 @@ import { dayText } from "../list/time.ts";
 import { type Between, cutText, markOf, receivedOf, sentOf, stateNames } from "./between.ts";
 import { type Past, pastOf } from "../questions/text.ts";
 import type { Conversation } from "./model.ts";
+import { stoppedText } from "./stop.ts";
 
 export type Said = { readonly kind: "said"; readonly id: string; readonly by: "user" | "self" | "other"; readonly from: string; readonly state: string | null; readonly note: string | null; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isFromBot: boolean; readonly message: number | null; readonly quote: ShownQuote | null; readonly images: readonly ShownImage[] };
 export type Steps = { readonly kind: "steps"; readonly id: string; readonly titles: { readonly id: string; readonly title: string }[] };
@@ -32,12 +33,19 @@ function byOf(entry: Spoken): Said["by"] {
   return entry.kind === "typed" || (entry.kind === "message" && entry.author.kind === "user") ? "user" : "other";
 }
 
-function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sent" | "answered" }>, botName: string, now: number): Said | Between | null {
+// The card that stopped with it is one of the project of the bot.
+function endingOf({ how, reason, stoppedByUser }: Extract<ConversationEntry, { readonly kind: "ended" }>, botName: string, cardPrefix: string): string | null {
+  if (how === "complete") return null;
+  if (stoppedByUser) return stoppedByUser.card === null ? stoppedText(botName) : `${stoppedText(botName)} ${cardPrefix}-${stoppedByUser.card} stopped too, and only you start it again.`;
+  return reason ? `${endings[how]} ${reason}` : endings[how];
+}
+
+function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sent" | "answered" }>, botName: string, now: number, cardPrefix: string): Said | Between | null {
   const { id, atMilliseconds } = entry;
   const common = { kind: "said", id, atMilliseconds, state: null, note: null, cut: null, isFromBot: false, message: null, quote: null, images: [] } as const;
   if (entry.kind === "ended") {
-    if (entry.how === "complete") return null;
-    return { ...common, by: "other", from: "", text: entry.reason ? `${endings[entry.how]} ${entry.reason}` : endings[entry.how] };
+    const text = endingOf(entry, botName, cardPrefix);
+    return text === null ? null : { ...common, by: "other", from: "", text };
   }
   const cut = cutText(entry.cutFrom);
   const cancelledAt = "state" in entry ? entry.waitCancelledAtMilliseconds : undefined;
@@ -49,7 +57,7 @@ function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sen
   return { ...common, note, by: byOf(entry), from: fromOf(entry, botName), state, text: entry.text, cut, isFromBot: entry.kind === "reply", message: "message" in entry ? entry.message : null, quote: entry.kind === "message" ? entry.quote : null, images: entry.kind === "message" ? (entry.images ?? []) : [] };
 }
 
-export function shownOf(entries: readonly ConversationEntry[], botName: string, now: number): readonly Shown[] {
+export function shownOf(entries: readonly ConversationEntry[], botName: string, now: number, cardPrefix = ""): readonly Shown[] {
   const shown: Shown[] = [];
   for (const entry of entries) {
     if (entry.kind === "answered") {
@@ -62,7 +70,7 @@ export function shownOf(entries: readonly ConversationEntry[], botName: string, 
       continue;
     }
     if (entry.kind !== "step") {
-      const said = saidOf(entry, botName, now);
+      const said = saidOf(entry, botName, now, cardPrefix);
       if (said) shown.push(said);
       continue;
     }

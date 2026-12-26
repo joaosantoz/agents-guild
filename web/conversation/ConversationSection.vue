@@ -44,8 +44,11 @@ import { moveAfter } from "./scroll.ts";
 import { createSeen } from "./seen.ts";
 import { standOf } from "./stand.ts";
 import StandLine from "./StandLine.vue";
+import { lastStopOf } from "./stop.ts";
 import { entryOf, type Target } from "./target.ts";
 import type { Other } from "./between.ts";
+import { drawnOf, topOf } from "./drawn.ts";
+import { type Row, rowsOf } from "./signs.ts";
 import { emptyText, linesOf, shownOf } from "./text.ts";
 import { partedBy } from "./waiting.ts";
 import WaitingMessages from "./WaitingMessages.vue";
@@ -65,9 +68,16 @@ const queue = computed((before?: BotQueue | null) => keepSame(before, team.queue
 const botName = computed(() => bot.name);
 const known = computed(() => conversation.value?.entries ?? []);
 const parted = computed(() => partedBy(known.value, queue.value));
-const entries = computed(() => shownOf(parted.value.entries, botName.value, noon));
+const ownPrefix = computed(() => team.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "");
+const entries = computed(() => shownOf(parted.value.entries, botName.value, noon, ownPrefix.value));
 const firstNew = ref<string | null>(null);
 const lines = computed(() => linesOf(entries.value, firstNew.value, noon));
+const rowsOfAll = computed((before?: readonly Row[]) => rowsOf(lines.value, before));
+// A long conversation takes much longer to draw whole, so only its last rows are drawn, and the ones before when the user comes near them.
+const reached = ref<string | null>(null);
+const drawing = ref(0);
+const drawn = computed((before?: { readonly drawing: number; readonly rows: readonly Row[] }) => ({ drawing: drawing.value, rows: drawnOf(rowsOfAll.value, before?.drawing === drawing.value ? before.rows : [], reached.value) }));
+const hasUndrawn = computed(() => drawn.value.rows.length < rowsOfAll.value.length);
 const prefixText = computed(() => team.projects.map(({ cardPrefix }) => cardPrefix).join("\n"));
 const prefixes = computed(() => prefixText.value.split("\n"));
 const botIds = computed(() => team.bots.map(({ id }) => id).join(" "));
@@ -122,8 +132,41 @@ const lastMessageAt = computed(() => lastMessageAtOf(conversation.value?.entries
 const answeredAt = computed(() => conversation.value?.entries.findLast(({ kind }) => kind === "answered")?.atMilliseconds ?? 0);
 const ownRow = computed(() => rows.find(({ address }) => address === bot.address) ?? null);
 
+async function drawMore(element: HTMLElement): Promise<void> {
+  await holdPlace(element, isAtEnd(), toEnd, () => {
+    reached.value = topOf(drawn.value.rows);
+    return nextTick();
+  });
+}
+
+// There is always one screen above the view, so who scrolls up finds the messages already there.
+async function drawAbove(): Promise<void> {
+  const { value: element } = area;
+  if (!element?.clientHeight || !hasUndrawn.value || element.scrollTop >= element.clientHeight) return;
+  await drawMore(element);
+  await drawAbove();
+}
+
+async function showEarlier(): Promise<void> {
+  if (!hasUndrawn.value) return model.readOlder();
+  if (area.value) await drawMore(area.value);
+}
+
+// Who closes a long message can come near the top without a scroll.
+function toggled(): void {
+  measure();
+  void drawAbove();
+}
+
+const areaSize = new ResizeObserver(() => void drawAbove());
+watch(area, (element) => {
+  areaSize.disconnect();
+  if (element) areaSize.observe(element);
+}, { flush: "post" });
+
 async function scrolled(): Promise<void> {
   measure();
+  await drawAbove();
   if (area.value?.clientHeight && area.value.scrollTop < nearTheStart) await model.readOlder();
 }
 
@@ -181,6 +224,7 @@ watch(
     else if (move === "keepLine" && element) element.scrollTop = element.scrollHeight - fromTheEnd;
     else if (move === "offer") hasNewBelow.value = true;
     if (next?.isLoaded && !previous?.isLoaded && !chosen.target) toFirstNew();
+    await drawAbove();
   },
 );
 
@@ -217,8 +261,10 @@ async function goTo(target: Target): Promise<void> {
   foundWaiting.value = isWaiting() ? target.delivery : null;
   isMissing.value = !isThere;
   found.value = entryOf(conversation.value?.entries ?? [], target);
+  reached.value = found.value ?? reached.value;
   await nextTick();
   scrollTo(".entry.found, .waitingList .found");
+  await drawAbove();
 }
 
 const isActive = useActive();
@@ -230,7 +276,13 @@ watch(isLooking, (isBack) => isBack && model.lookAgain());
 
 watch(
   () => chosen.opening,
-  () => (firstNew.value = bot.unseenAnswer?.entry ?? null),
+  () => {
+    firstNew.value = bot.unseenAnswer?.entry ?? null;
+    // Who left it at its end finds the end again, so the rows above it can go.
+    if (!isAtEnd()) return;
+    drawing.value += 1;
+    reached.value = null;
+  },
   { immediate: true },
 );
 watch(
@@ -324,6 +376,7 @@ const timer = setInterval(() => {
 }, millisecondsBetweenReads);
 onUnmounted(() => {
   boxSize.disconnect();
+  areaSize.disconnect();
   clearInterval(timer);
   document.removeEventListener("visibilitychange", look);
 });
@@ -337,19 +390,19 @@ const openCard = (label: CardLabel) => emit("openCard", label);
 
 <template>
   <section v-if="conversation" class="conversation" aria-label="Conversation" :class="{ ofChalk: lookOfBot.color === 'chalk', isDropping: isOver }" v-on="drops" :style="{ '--bot': cssColorOf(lookOfBot.color) }">
-    <div ref="area" class="entries" tabindex="0" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @toggle.capture="measure">
+    <div ref="area" class="entries" tabindex="0" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @toggle.capture="toggled">
       <div class="talkCover">
         <div class="talk">
           <OldChoice v-if="isChoosing" :bot="bot" :face="row.face" :model="old" :waiting="parted.waiting.length" :reason="bot.state.kind === 'off' && bot.state.reason === 'conversation not opened' ? botText(bot, null).reason : null" :is-locked="!isConnected || (!isOff && isWorking)" :now="noon" :above="stoppedBy?.order ?? null" @started="started">
             <ProblemBox v-if="isOff && stoppedBy" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive" :about-limit="null" :is-connected="isConnected" :now="now" is-choosing @keep-off="keepItOff" />
           </OldChoice>
           <template v-else>
-            <button v-if="conversation.older !== null" type="button" class="link atStart" @click="model.readOlder()">Show what came before</button>
+            <button v-if="hasUndrawn || conversation.older !== null" type="button" class="link atStart" @click="showEarlier">Show what came before</button>
             <p v-if="conversation.startedAgain" class="notice">The conversation was replaced or cut. This is what it has now.</p>
             <div v-if="!conversation.isLoaded || isReadingFolder" class="bones"><p class="hidden" role="status">{{ isReadingFolder ? "Reading the conversations in its folder…" : empty }}</p><span /><span /><span /></div>
             <div v-else-if="isReady" class="blank"><p class="title">{{ row.state === "Stopped" ? `${bot.name} is ready` : "No messages yet" }}</p><p>Say what you want done.</p></div>
             <p v-else-if="empty" class="empty">{{ empty }}</p>
-            <ConversationEntries :bot="bot.id" :bot-name="bot.name" :bots="bots" :lines="lines" :found="found" :open-waits="openWaits" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
+            <ConversationEntries :bot="bot.id" :bot-name="bot.name" :bots="bots" :rows="drawn.rows" :found="found" :open-waits="openWaits" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
             <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
             <div v-if="isMissing && chosen.saved" class="notice" role="status">
               <p>This message isn't in the part of the conversation that the page read. This is the text that the app saved:</p>
@@ -369,7 +422,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
     <div class="foot">
       <button v-if="hasNewBelow" type="button" class="newBelow" @click="toEnd">New text below</button>
       <p v-if="!isChoosing && old.problem.value" class="problem" role="alert">{{ old.problem.value.text }}</p>
-      <StandLine :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" :again="again" :is-whole="isChoosing && (isOff || (areAgentsLive && isWorking))" @again="chooseAgain" @turn-on="turnOn" @show-work="emit('showWork')" />
+      <StandLine :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" :again="again" :is-whole="isChoosing && (isOff || (areAgentsLive && isWorking))" :ask="ask" :is-connected="isConnected" :has-terminal="ownRow !== null" :last-stop="lastStopOf(known)" @again="chooseAgain" @turn-on="turnOn" @show-work="emit('showWork')" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
       <LetterForm ref="letter" :key="team.id" :team="team.id" :bot="bot" :project="project" :ask="ask" :is-connected="isConnected" />
     </div>
   </section>
