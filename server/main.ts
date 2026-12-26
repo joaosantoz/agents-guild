@@ -49,6 +49,8 @@ import { createMessages } from "./core/messages/messages.ts";
 import { deliveryRules } from "./core/team/queue.ts";
 import { isSameTerminal, stoppedSessions, workingSessions } from "./core/team/rules.ts";
 import { createSaid } from "./core/team/said.ts";
+import { createReminderClock, createReminderCommand, type ReminderClock } from "./core/team/own-reminders.ts";
+import { reminderRoute } from "./http/reminders.ts";
 import { createKeyHours, type KeyHours } from "./core/team/key-hours.ts";
 import { followLimitQuestions, type LimitQuestions } from "./core/team/limit-questions.ts";
 import { createLinks } from "./core/terminals/links.ts";
@@ -62,6 +64,7 @@ import { createTurnStops } from "./core/team/turn-stops.ts";
 import { createWorkingTurns, type WorkingTurns } from "./core/team/working-turns.ts";
 import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
 import { createConversation } from "./core/team/conversation.ts";
+import { createConversationAround } from "./core/team/conversation-around.ts";
 import { createOpenFile, longestPicture } from "./core/team/files.ts";
 import { createImages } from "./core/team/images.ts";
 import { createImageRules, type ImageRules } from "./core/team/images-text.ts";
@@ -82,7 +85,10 @@ import { createOpeningMenus, type OpeningMenus } from "./core/team/opening-menus
 import { createStartQuestions, followStartQuestions } from "./core/team/start-questions.ts";
 import type { Follower } from "./core/team/follower.ts";
 import { followLaterTexts, type LaterTexts } from "./core/team/later-texts.ts";
+import { type PullRequestWatchOptions, watchPullRequests } from "./core/team/pull-request-watch.ts";
 import { followReminders } from "./core/team/reminders.ts";
+import { createGithubReader } from "./adapters/github/pull-requests.ts";
+import { placeOfToken } from "./adapters/github/token.ts";
 import { createResults } from "./core/team/run-results.ts";
 import { followResults } from "./core/team/result-turns.ts";
 import { followHours, type Hours } from "./core/team/hours.ts";
@@ -175,7 +181,7 @@ type TeamParts = {
   readonly keepUsage: (bot: number) => Promise<void>;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly hours: Hours; readonly silences: Silences; readonly botFolders: BotFolders; readonly workingTurns: WorkingTurns; readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly keyHours: Pick<KeyHours, "save">; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
+type RunningTeam = { readonly ownReminders: ReminderClock; readonly hours: Hours; readonly silences: Silences; readonly botFolders: BotFolders; readonly workingTurns: WorkingTurns; readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly keyHours: Pick<KeyHours, "save">; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const antigravityKinds = ["antigravity", "agy"];
@@ -314,7 +320,10 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     tellPage();
     rooms.ask();
   };
-  const wake = createWake({ now: Date.now, after, onWake: () => delivering.lookAtAll(), onError: (error) => writeLog(`The queue wasn't looked at after the computer woke, and tries again: ${problemOf(error)}`) });
+  const wake = createWake({ now: Date.now, after, onWake: () => {
+    ownReminders.look();
+    delivering.lookAtAll();
+  }, onError: (error) => writeLog(`The queue wasn't looked at after the computer woke, and tries again: ${problemOf(error)}`) });
   const sight = { team: team.id, live: sessions, programs, boxOf: messages.boxOf, isAtRest: background.isAtRest, rooms: rooms.sight, awakeSince: wake.since };
   const delivering: Delivering = createDelivering({
     ...sight,
@@ -335,6 +344,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
   });
   const keyHours = createKeyHours({ save: team.sessions.saveKeys, onError: (error) => writeLog(`The hour of the last key in a terminal wasn't saved, and the next keys try again: ${codeOf(error) ?? "unknown error"}`) });
   const queue = createTeamQueue({ images, keyHours, sight, sessions: team.sessions, queue: team.queue, delivering, terminals: live, release: messages.release, onChange, now: Date.now, newRun: () => randomBytes(4).toString("hex"), after });
+  const ownReminders = createReminderClock({ store: team.ownReminders, now: Date.now, after, onSent: queue.changed, onError: (error) => writeLog(`The reminders of the bots weren't looked at, and the server tries again: ${problemOf(error)}`) });
   const models = createModelChanges({ models: team.models, sessions: team.sessions, live: sessions, programs, background, terminals, listed: live, boxOf: messages.boxOf, now: Date.now, after, onChange, onSettled: delivering.look, onError: (bot, error) => writeLog(`The change of model of the bot ${bot} tries again: ${problemOf(error)}`) });
   const checkRuns = createCheckRuns({ store: team.board, runner: checkRunner, team: teamCommand, worktrees: checkWorktrees, now: Date.now, after, onChange: () => queue.changed(), onError: (error) => writeLog(`A Check of a card had a problem: ${problemOf(error)}`) });
   const limitQuestions = followLimitQuestions({ sight, queue: team.queue, sessions: team.sessions, live: sessions, background, terminals, listed: live, isConnected, lastKeyOf: keyHours.lastOf, now: Date.now, after, onChange, onSettled: delivering.look, onError: (bot, error) => writeLog(`The question about a limit of the bot ${bot} wasn't looked at: ${problemOf(error)}`) });
@@ -374,12 +384,13 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     },
     onError: (error) => writeLog(`The hours of the bots weren't saved: ${problemOf(error)}`),
   });
-  const liveTeam = createLiveTeam({ background, images, turnStops, said, models, permissions, questions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, now: Date.now, after });
+  const liveTeam = createLiveTeam({ background, images, turnStops, reminders: team.ownReminders, said, models, permissions, questions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, now: Date.now, after });
   const silences = followSilences({
     store: team.silences, team: () => ({ bots: liveTeam.bots(), queue: queue.view() }), progressOf: background.progressOf, isConnected, now: Date.now, after, onTold: queue.changed, onChange: tellPage,
     onError: (error) => writeLog(`The bots that work in silence weren't looked at: ${problemOf(error)}`),
   });
   return {
+    ownReminders,
     hours,
     silences,
     workingTurns,
@@ -413,6 +424,16 @@ const awakeProblems = {
   workNotRead: "The server couldn't see if the team works, so it doesn't ask the system to stay awake.",
 };
 
+const pullRequestProblems: Readonly<Record<Parameters<PullRequestWatchOptions["onProblem"]>[0], string>> = {
+  noToken: "There is no file with the token of GitHub.",
+  unsafeToken: "The file with the token of GitHub isn't used. It must be a file of your user, not a link, that no other user can open: chmod 600.",
+  wrongToken: "The file with the token of GitHub has no fine-grained token, which begins with github_pat_.",
+  tokenRefused: "GitHub refused the token. It may have ended. Put a new one in the file.",
+  waitsForGithub: "GitHub asked the app to wait, because it received too many requests.",
+  noAnswer: "GitHub gave no answer that the app can read.",
+  notFound: "GitHub doesn't show the pull request.",
+};
+
 export function keepAwakeOf(isWanted: boolean, needed: () => boolean, onChange: () => void, platform: NodeJS.Platform = process.platform): KeepAwake {
   if (platform !== "darwin") return never("otherSystem");
   if (!isWanted) return never("turnedOff");
@@ -435,7 +456,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const taskAgents = configured.filter(({ kind }) => !isOnlyOfTeam(kind)).map(({ entry, agent }) => ({ ...agent, name: entry }));
   const page: Page = development ? new Map() : await builtPage();
   const team = await teamOf(configuration.team);
-  const foldersOfApp = [...read.folders, ...(configuration.team ? [await realpath(configuration.team.folder)] : [])];
+  const foldersOfApp = [...read.folders, ...(configuration.team ? [await realpath(configuration.team.folder)] : []), ...(configuration.github ? [await placeOfToken(configuration.github.tokenFile)] : [])];
   const access = createAccess(configuration.allowedOrigins, development?.token);
   const readState = () => {
     const seen = readTeam?.() ?? null;
@@ -493,6 +514,11 @@ async function start(path: string, development: Development | null): Promise<voi
     onTold: runningTeam.queue.changed, onChange: source.changed, onError: (error) => writeLog(`The work of two cards wasn't compared: ${problemOf(error)}`),
   });
   const startQuestionsFollower = team && followStartQuestions({ startQuestions, sessions: team.sessions, programs, terminals, listed: () => listedTerminals(), after, onChange: source.changed, onError: (bot, error) => writeLog(`The screen of the bot ${bot} couldn't be read: ${problemOf(error)}`) });
+  const pullRequests = team && runningTeam && configuration.github && watchPullRequests({
+    store: team.pullRequests, reader: createGithubReader({ tokenFile: configuration.github.tokenFile, now: Date.now }), now: Date.now, after, onTold: runningTeam.queue.changed, onChange: source.changed,
+    onProblem: (problem) => writeLog(`The checks of the pull requests aren't read, and the app tries again. ${pullRequestProblems[problem]}`),
+    onError: (error) => writeLog(`The pull requests weren't looked at: ${problemOf(error)}`),
+  });
   const awake = team && runningTeam && configuration.team && keepAwakeOf(configuration.team.keepsAwake, () => needsAwake(workOf(team, runningTeam), Date.now()), source.changed);
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
   const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
@@ -517,7 +543,7 @@ async function start(path: string, development: Development | null): Promise<voi
     },
     now: Date.now,
   });
-  const boardPage = team && board && waits && createBoardPage({ store: board, team: teamCommand, works: team.works, waits, viewOf: (bot, session) => runningTeam?.background.viewOf(bot, session) ?? { kind: "notKnown" }, onMessage: () => teamMessageSaved(), identityOf: checkRunner.identityOf, command: checkRunner, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
+  const boardPage = team && board && waits && createBoardPage({ store: board, team: teamCommand, works: team.works, waits, viewOf: (bot, session) => runningTeam?.background.viewOf(bot, session) ?? { kind: "notKnown" }, onMessage: () => teamMessageSaved(), identityOf: checkRunner.identityOf, command: checkRunner, pageStore: team.boardPage, pullRequests, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
   const rooms = team && announcedRooms(team.rooms, runningTeam ? runningTeam.queue.changed : source.changed, () => void images?.clean());
   const roomsPage = team && rooms && runningTeam && createRoomsPage(rooms, { ...team.roomsPage, ...team.roomTurns }, runningTeam.rooms.clock, Date.now);
   const notes = team && announcedNotes(team.notes, source.changed);
@@ -526,6 +552,10 @@ async function start(path: string, development: Development | null): Promise<voi
   const usageReader = team && createUsageReader({ store: team.usage, sources: usageSources, now: Date.now, after, onChange: source.changed, onError: (bot, error) => writeLog(`The tokens of ${bot ? `the bot ${bot}` : "the team"} couldn't be read: ${problemOf(error)}`) });
   const usage = team && usageReader && createUsageView({ store: team.usage, reader: usageReader, tells: (agent) => usageSources.has(agent), now: Date.now });
   const search = team && createSearch({ store: team.search, now: Date.now, after, tell: ({ problem }) => writeLog(`The search stopped, and the rest goes on: ${problem}`) });
+  const remindersChanged = runningTeam && (() => {
+    runningTeam.ownReminders.look();
+    source.changed();
+  });
   const commandSocket =
     configuration.team &&
     team &&
@@ -537,7 +567,7 @@ async function start(path: string, development: Development | null): Promise<voi
     (await openCommandSocket({
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
-      command: createTeamCommand({ models: runningTeam?.models ?? null, wait: (milliseconds) => new Promise((resolve) => void after(milliseconds, resolve)), team: teamCommand, store: team.store, board, notes, rooms, starts: createBotStarts(board, Date.now, checkRunner.identityOf, teamCommand), looks: knownLooks, usage: createUsageCommand({ usage, store: team.usage, now: Date.now }), worktrees: checkWorktrees, results: createResults({ store: board, team: teamCommand, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { live: runningTeam.live, queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
+      command: createTeamCommand({ reminders: remindersChanged && createReminderCommand({ store: team.ownReminders, now: Date.now, onChange: remindersChanged, team: teamCommand }), models: runningTeam?.models ?? null, wait: (milliseconds) => new Promise((resolve) => void after(milliseconds, resolve)), team: teamCommand, store: team.store, board, notes, rooms, starts: createBotStarts(board, Date.now, checkRunner.identityOf, teamCommand), looks: knownLooks, usage: createUsageCommand({ usage, store: team.usage, now: Date.now }), worktrees: checkWorktrees, results: createResults({ store: board, team: teamCommand, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { live: runningTeam.live, queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
       peers: createPeers(),
       callerOf: createCallers({ sessions: team.sessions, terminals }),
       permissions: runningTeam ? runningTeam.permissions : null,
@@ -567,6 +597,12 @@ async function start(path: string, development: Development | null): Promise<voi
 
       ...(runningTeam ? botFolderRoutes(runningTeam.botFolders) : []),
 
+      ...(team && remindersChanged ? [reminderRoute((bot, reminder) => {
+        const cancelled = team.ownReminders.cancel(bot, reminder, Date.now());
+        remindersChanged();
+        return cancelled;
+      })] : []),
+
       ...(team ? [botMemoryRoute(files, () => team.store.projects().flatMap(({ id }) => team.store.bots(id)))] : []),
 
       ...(restores ? restoreRoutes(restores) : []),
@@ -587,7 +623,7 @@ async function start(path: string, development: Development | null): Promise<voi
 
       ...(notesPage ? noteRoutes(notesPage) : []),
 
-      ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []),
+      ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs }), createConversationAround({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []),
 
       ...(images ? imageRoutes(images) : []),
 
@@ -634,6 +670,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam.checkRuns.look();
     runningTeam.reminders.start();
     runningTeam.wake.start();
+    runningTeam.ownReminders.look();
     runningTeam.limitQuestions.start();
     startQuestionsFollower?.start();
     runningTeam.delivering.lookAtAll();
@@ -645,6 +682,7 @@ async function start(path: string, development: Development | null): Promise<voi
   runningTeam?.hours.start();
   runningTeam?.silences.start();
   conflictWatch?.start();
+  pullRequests?.start();
   const botFiles = team && followBotFiles({ bots: () => team.store.projects().flatMap(({ id }) => team.store.bots(id)), files, copies: team.botCopies, now: Date.now, after, tell: (notice) => console.error(textOfFiles(notice)) });
   const copyDaily = async (day: string, { store }: OpenTeam) => {
     const copy = await store.copyDaily(day);
@@ -660,8 +698,10 @@ async function start(path: string, development: Development | null): Promise<voi
     awake?.stop();
     longWaits?.stop();
     runningTeam?.hours.stop();
+    runningTeam?.ownReminders.stop();
     runningTeam?.silences.stop();
     conflictWatch?.stop();
+    pullRequests?.stop();
     search?.stop();
     usageReader?.stop();
     runningTeam?.rooms.stop();

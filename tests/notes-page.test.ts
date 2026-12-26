@@ -7,7 +7,7 @@ import { comparedText, mostNotesOfBot } from "../server/core/team/notes.ts";
 import { announcedNotes, createNotesPage } from "../server/core/team/notes-page.ts";
 import { createChangeList, createNoteList, type NoteList, type PartList } from "../web/notes/list.ts";
 import { noteRequests } from "../web/notes/requests.ts";
-import { changeTitle, authorsKey, decisionText, noteTitle, savedText } from "../web/notes/text.ts";
+import { alreadyText, changeTitle, authorsKey, decisionText, noteTitle, removalsToUndo, savedText } from "../web/notes/text.ts";
 import { sessions, teamIn } from "./command-team.ts";
 import { run } from "./running.ts";
 import { fakeSession, until } from "./sessions.ts";
@@ -46,6 +46,56 @@ test("a note of a bot becomes a decision of the user, and a second time changes 
   assert.deepEqual([page.decide(1, 1, "Use tabs"), page.decide(1, 2, "Use tabs")], [{ kind: "alreadyDecided", note: 2 }, { kind: "alreadyDecided", note: 2 }]);
   assert.deepEqual(rows("text, author, author_bot, is_decision, created_ms, removed_ms, removed_by"), saved);
   assert.deepEqual(addAs(1, "use tabs"), { kind: "alreadyThere", note: 2 });
+});
+
+test("the removal that made a note a decision says the number of that decision", async (context) => {
+  const { path, notes, addAs } = await place(context);
+  const pageAt = (now: number) => createNotesPage(notes, () => now);
+  const removals = (project = 1) => {
+    const listed = pageAt(0).changes(project, null);
+    return listed.kind === "changes" ? listed.changes.map(({ note: changed, kind, decidedAs }) => [changed, kind, decidedAs]) : [];
+  };
+  addAs(1, "Use tabs");
+  pageAt(7).decide(1, 1, "Use tabs");
+  assert.deepEqual(removals(), [[1, "removed", 2]]);
+  pageAt(8).remove(1, 2);
+  assert.deepEqual(removals(), [[2, "removed", undefined], [1, "removed", 2]]);
+
+  addAs(1, "Only removed");
+  pageAt(9).remove(1, 3);
+  pageAt(10).add(1, "Only removed", true);
+  assert.deepEqual(removals()[0], [3, "removed", undefined], "written again at another hour");
+
+  writeIn(path, "insert into project (id, name, card_prefix) values (90, 'other', 'OTHER')");
+  const other = 90;
+  pageAt(11).add(1, "In both", false);
+  pageAt(12).remove(1, 5);
+  pageAt(12).add(other, "In both", true);
+  assert.deepEqual(removals()[0], [5, "removed", undefined], "a decision of another project");
+  assert.deepEqual(removals(other), []);
+
+  pageAt(13).add(1, "Same hour", false);
+  pageAt(14).remove(1, 7);
+  pageAt(14).add(1, "Another text", true);
+  pageAt(14).add(1, "Same hour", false);
+  assert.deepEqual(removals()[0], [7, "removed", undefined], "another text, and a note that isn't a decision");
+
+  addAs(1, "Of the bot");
+  notes.remove({ kind: "session", session: 1 }, 10, 15);
+  pageAt(15).add(1, "Of the bot", true);
+  assert.deepEqual(removals()[0], [10, "removed", undefined], "a bot removed it");
+
+  pageAt(16).add(1, "Brought back", false);
+  pageAt(17).remove(1, 12);
+  pageAt(18).restore(1, 12);
+  pageAt(18).decide(1, 12, "Brought back");
+  assert.deepEqual(removals().slice(0, 2), [[12, "removed", 13], [12, "restored", undefined]]);
+
+  pageAt(19).add(1, "First a decision", true);
+  pageAt(19).remove(1, 14);
+  pageAt(19).add(1, "First a decision", false);
+  pageAt(19).remove(1, 15);
+  assert.deepEqual(removals()[0], [15, "removed", undefined], "the decision came before the note");
 });
 
 test("a decision with the text of a note that exists makes that note a decision, once", async (context) => {
@@ -283,4 +333,22 @@ test("the changes come in parts, the newest first, and each one says who did it"
   assert.deepEqual([lists.at(-1)?.items.map(({ id }) => id), lists.at(-1)?.left], [[9, 8, 7], 0]);
   const biscuit = { kind: "bot", name: "biscuit", isRemoved: true } as const;
   assert.deepEqual([changeTitle(change(9)), changeTitle({ ...change(8), kind: "removed", by: { ...biscuit, isRemoved: false } }), changeTitle({ ...change(7), kind: "restored", by: biscuit })], ["You edited note 4", "biscuit removed note 4", "biscuit (removed) brought back note 4"]);
+});
+
+const line = (id: number, number: number, kind: NoteChangeView["kind"]): NoteChangeView => ({ ...change(id), note: number, kind, after: null });
+
+test("only the newest removal of a note that is out of the list can be undone", () => {
+  assert.deepEqual([...removalsToUndo([line(7, 1, "removed"), line(6, 2, "restored"), line(5, 1, "restored"), line(4, 2, "removed"), line(3, 1, "removed"), line(2, 3, "edited"), line(1, 4, "removed")])].toSorted(), [1, 7]);
+  assert.equal(alreadyText(5), "Note 5 already says this, so nothing was changed.");
+});
+
+test("a note is brought back by its number, and a refusal keeps the text of the server", async () => {
+  const asked: unknown[] = [];
+  const answers = [Response.json({ kind: "restored", note: 3 }), Response.json({ error: { code: "note_not_found", message: "This note doesn't exist." } }, { status: 404 })];
+  const { restore } = noteRequests(async (path, body) => {
+    asked.push([path, body]);
+    return answers.shift() ?? assert.fail();
+  }, 1);
+  assert.deepEqual([await restore(3), await restore(3)], [{ kind: "done", answer: { kind: "restored", note: 3 } }, { kind: "refused", message: "This note doesn't exist." }]);
+  assert.deepEqual(asked, [["/api/notes/1/3/restore", {}], ["/api/notes/1/3/restore", {}]]);
 });

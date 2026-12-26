@@ -54,7 +54,8 @@ const whatOf = (line: InboxLineView): string => (line.kind === "off" && line.rea
 
 function itemsOf({ inbox, nameOf }: Seen): Items {
   const crashes = crashesOf(inbox).map((crash) => [keyOfCrash(crash.crash), { line: keyOfCrash(crash.crash), bot: crashTitle(crash), what: crashNotice(crash) }] as const);
-  const lines = inbox.lines.filter(asksUser).flatMap((line) => {
+  // A bot in silence asks for nothing, but it can be stuck, so it is told once.
+  const lines = inbox.lines.filter((line) => asksUser(line) || line.kind === "silent").flatMap((line) => {
     const bot = line.kind === "waitEnded" ? line.owner.name : nameOf(line.bot);
     return bot === null ? [] : idsOf(line).map((id) => [id, { line: keyOf(line), bot, what: whatOf(line) }] as const);
   });

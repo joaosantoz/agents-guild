@@ -38,7 +38,7 @@ const fixed = (name: string): Readonly<Record<Told, string>> => ({
   stillClosing: `The terminal of ${name} is still closing. Try again in a minute.`,
   modelChanging: `${name} is being opened, or its model is being changed. Try again in a minute.`,
   agentNotConfigured: `The agent of ${name} isn't in the configuration of the app.`,
-  folderMissing: `The folder of ${name} doesn't exist.`,
+  folderMissing: `The folder of ${name} doesn't exist or can't be reached.`,
   nameInUse: `Another terminal has the name of the one of ${name}. The user has to close it.`,
   oldTerminal: `An old terminal of ${name} is still open. The user has to close it.`,
   agentInFolder: `Another agent is open in the folder of ${name}.`,

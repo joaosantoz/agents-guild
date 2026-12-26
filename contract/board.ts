@@ -120,7 +120,14 @@ export type CardChangeView = {
   readonly reviewer?: number;
 };
 
-// It comes from what the bots said. The app doesn't open the link. Without a bot in `waitsFor`, nobody said who it is.
+export type PullRequestNotRead = "turnedOff" | "noToken" | "unsafeToken" | "wrongToken" | "tokenRefused" | "waitsForGithub" | "noAnswer" | "notFound";
+
+// What the app read on GitHub. `notReadNow` says why the last look has nothing new.
+export type PullRequestChecksView =
+  | { readonly kind: "read"; readonly state: "none" | "running" | "passed" | "failed"; readonly failures: readonly { readonly name: string; readonly link: string | null }[]; readonly hasConflict: boolean; readonly commit: string; readonly readAtMilliseconds: number; readonly notReadNow: PullRequestNotRead | null }
+  | { readonly kind: "notRead"; readonly because: PullRequestNotRead | null };
+
+// It comes from what the bots said, and only `checks` from GitHub. Without a bot in `waitsFor`, nobody said who it is.
 export type OpenPullRequestView = {
   readonly link: string;
   readonly number: number | null;
@@ -128,6 +135,7 @@ export type OpenPullRequestView = {
   readonly reviewer: number | null;
   readonly last: { readonly action: Exclude<PullRequestAction, "merged">; readonly bot: number; readonly createdAtMilliseconds: number };
   readonly waitsFor: { readonly step: "review" | "correction"; readonly bot: number | null } | { readonly step: "merge" };
+  readonly checks: PullRequestChecksView;
 };
 
 type CardShared = {

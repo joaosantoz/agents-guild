@@ -1,3 +1,4 @@
+import type { ReminderView } from "./reminders.ts";
 import type { BotImages } from "./images.ts";
 import type { BotModel } from "./model.ts";
 import type { ConversationHolder } from "./old-conversations.ts";
@@ -116,6 +117,8 @@ export type BotView = {
   // The user can still choose the conversation of the bot, on or off. False when a message begins to go to it.
   readonly canChooseConversation: boolean;
   readonly background: BackgroundView;
+  // The reminders that the bot set for itself and that wait, the next one first. Absent when there is none.
+  readonly reminders?: readonly ReminderView[];
   readonly turn: BotTurn;
   readonly lastMessage: LastMessage | null;
   readonly unseenAnswer: UnseenAnswer | null;

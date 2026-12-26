@@ -1,8 +1,8 @@
 import { stat } from "node:fs/promises";
-import { type Conversations, type Entry, firstArrived, type Found, marksIn, type Reading } from "../../core/ports/conversations.ts";
+import { type Conversations, type Entry, firstArrived, type Found, marksIn, type Reading, type Sought } from "../../core/ports/conversations.ts";
 import { type Fields, parsed } from "./fields.ts";
-import { findFirstLine, type Line, readFirstLine, readLines } from "./file.ts";
-import { createPages, type PageFormat, timeIn } from "./page.ts";
+import { findFirstLine, type Line, pointOf, pointOfTime, readFirstLine, readLines } from "./file.ts";
+import { createPages, type PageFormat, textFor, timeIn } from "./page.ts";
 import { type ConversationFile, createPlaces, type Places, type Placing, unlessMissing } from "./places.ts";
 import { inTurn } from "./turns.ts";
 
@@ -41,13 +41,14 @@ export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, 
     return { conversation, position: `${start}:${arrivedAtMilliseconds}`, arrivedAtMilliseconds };
   };
 
+  const isProofOf = (mark: string) => (text: string) => entriesOf(parsed(text), 0).some((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
+
   // The user can quote the header later, in this conversation or in another one, so the message is the first text with the mark.
   // A copy of a conversation has the same line with the same time, and the agent goes on in the one that changed last.
   const search = async (folder: string, mark: string, sinceMilliseconds: number, last?: string | null) => {
-    const isProof = (text: string) => entriesOf(parsed(text), 0).some((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
     const found: Found[] = [];
     for (const { conversation, path } of await newestFirst(await filesOf(folder, last), sinceMilliseconds)) {
-      const line = await findFirstLine(path, mark, isProof);
+      const line = await findFirstLine(path, mark, isProofOf(mark));
       if (line && !isSubagent(parsed((await readFirstLine(path)) ?? ""))) found.push(foundAt(conversation, line));
     }
     return firstArrived(found);
@@ -84,6 +85,13 @@ export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, 
     return { entries, position: `${end}:${time}`, startsAgain, hasMore };
   };
 
+  // A mark can need the whole file, so nothing waits for that search: neither the queue of the messages nor another page.
+  const positionOfPage = async (path: string, sought: Sought): Promise<string | null> => {
+    if ("atMilliseconds" in sought) return textFor(await inTurn("page", () => pointOfTime(path, sought.atMilliseconds, (text) => timeOf(parsed(text)))));
+    const line = await findFirstLine(path, sought.mark, isProofOf(sought.mark));
+    return line && textFor(await inTurn("page", () => pointOf(path, line.start)));
+  };
+
   const readPage = createPages({ uselessWhenLong, entriesOf: (line, time) => [...answersOf(line, time), ...entriesOf(line, time)], timeOf });
 
   return {
@@ -91,6 +99,7 @@ export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, 
     ...(receiptsOf && { findReceipt: (folder, receipt, givenAtMilliseconds, last) => inTurn("queue", () => searchReceipt(receiptsOf, folder, receipt, givenAtMilliseconds, last)) }),
     find: (folder, mark, sinceMilliseconds, last) => inTurn("queue", () => search(folder, mark, sinceMilliseconds, last)),
     read: (folder, conversation, position) => inTurn("queue", () => readFrom(folder, conversation, position)),
-    readPage: async (folder, conversation, position, direction) => readPage(await fileOf(folder, conversation), position, direction),
+    readPage: async (folder, conversation, position, direction, limits) => readPage(await fileOf(folder, conversation), position, direction, limits),
+    positionOf: async (folder, conversation, sought) => positionOfPage(await fileOf(folder, conversation), sought),
   };
 }
