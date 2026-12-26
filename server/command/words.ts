@@ -1,6 +1,7 @@
 import { type AskedOnBoard, boardActionOf, boardText, visible } from "./board-words.ts";
 import { type AskedResult, resultActionOf, resultText } from "./result-words.ts";
 import { startActionOf, startText } from "./start-words.ts";
+import { pullRequestActionOf } from "./pull-request-words.ts";
 import { startBotActionOf, startBotText, stopActionOf, stopText } from "./stop-words.ts";
 import { modelActionOf, modelText } from "./model-words.ts";
 import { teamActionOf, teamText } from "./team-words.ts";
@@ -33,7 +34,7 @@ export const usage = `Usage:
   guild model BOT --model MODEL --effort EFFORT --reason "TEXT" [--replaces-user]
   guild team              (shows how to read and change the descriptions, the looks and the categories of the bots)
   guild board             (shows how to use the board)
-  guild card              (shows how to give the result of a card, and how to start one)
+  guild card              (shows how to give the result of a card, how to start one, and how to tell a pull request)
 
 ${inputRule}
 `;
@@ -51,6 +52,8 @@ export function actionOf(words: readonly string[]): Asked | null {
   if (command === "card") {
     const start = startActionOf(words.slice(1));
     if (start) return start;
+    const pullRequest = pullRequestActionOf(words.slice(1));
+    if (pullRequest) return pullRequest;
     const asked = resultActionOf(words.slice(1));
     return asked && { kind: "result", ...asked };
   }

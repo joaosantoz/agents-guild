@@ -1,4 +1,4 @@
-import { type BoardAction, cardPlaces, cardPriorities, cardTypes } from "../../contract/board.ts";
+import { type BoardAction, cardPlaces, cardPriorities, cardTypes, pullRequestActions } from "../../contract/board.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -44,13 +44,17 @@ function epicActionOf({ kind, card, epic, name, isConfirmed }: Fields): BoardAct
 }
 
 export function boardActionOf(fields: Fields): BoardAction | null {
-  const { kind, card, text, place, bot, isApproved, isNewestFirst, title, details, doneWhen, priority, type, ideaOf, epic } = fields;
+  const { kind, card, text, place, bot, isApproved, isNewestFirst, title, details, doneWhen, priority, type, ideaOf, epic, action, link, reviewer, reason } = fields;
   if (kind === "listCards") {
     const isListing = isOneOrNull(cardPlaces, place) && isTextOrNull(bot) && (isApproved === null || typeof isApproved === "boolean") && typeof isNewestFirst === "boolean" && (epic === undefined || isTextOrNull(epic));
     return isListing ? { kind, place, bot, isApproved, isNewestFirst, ...(epic !== undefined && { epic }) } : null;
   }
   if (kind === "showCard") return isText(card) ? { kind, card } : null;
   if (kind === "commentCard") return isText(card) && isText(text) ? { kind, card, text } : null;
+  if (kind === "tellPullRequest") {
+    const isTelling = isText(card) && isOneOf(pullRequestActions, action) && isText(link) && isTextOrNull(reviewer) && (reviewer === null || action === "opened") && isTextOrNull(reason);
+    return isTelling ? { kind, card, action, link, reviewer, reason } : null;
+  }
   if (kind !== "createCard") return epicActionOf(fields) ?? changeOf(fields);
   const isCreation = isText(title) && isText(details) && isText(doneWhen) && isOneOrNull(cardPriorities, priority) && isOneOrNull(cardTypes, type) && isTextOrNull(bot) && isTextOrNull(ideaOf) && isAbsentOrText(epic);
   return isCreation ? { kind, title, details, doneWhen, priority, type, bot, ideaOf, ...(epic !== undefined && { epic }) } : null;

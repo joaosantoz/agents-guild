@@ -11,13 +11,16 @@ import type { ListedUserMessage, NewRecord, RecordedApproval, RecordView, Waitin
 export const places = ["backlog", "todo", "doing", "done"] as const;
 export const priorities = ["urgent", "high", "medium", "low"] as const;
 export const cardKinds = ["bug", "feature", "improvement", "task", "discovery", "tech-debt"] as const;
-export const cardFields = ["created", "title", "details", "done_when", "place", "order", "fixed", "priority", "kind", "bot", "approval", "comment", "removed", "epic", "epic_removed", "run", "check", "check_run", "wait", "done_confirmation"] as const;
-export const changeSources = ["change", "epic", "run", "check", "check_run", "wait", "done_confirmation"] as const;
+export const cardFields = ["created", "title", "details", "done_when", "place", "order", "fixed", "priority", "kind", "bot", "approval", "comment", "removed", "epic", "epic_removed", "run", "check", "check_run", "wait", "done_confirmation", "pull_request"] as const;
+export const changeSources = ["change", "epic", "run", "check", "check_run", "wait", "done_confirmation", "pull_request"] as const;
+export const pullRequestActions = ["opened", "returned", "approved", "merged"] as const;
 
 export type Place = (typeof places)[number];
 export type Priority = (typeof priorities)[number];
 export type CardKind = (typeof cardKinds)[number];
 export type CardField = (typeof cardFields)[number];
+
+export type PullRequestAction = (typeof pullRequestActions)[number];
 
 export type CardChange = {
   readonly source: (typeof changeSources)[number];
@@ -31,7 +34,11 @@ export type CardChange = {
   readonly runBot?: number;
   // The bot that started the run. The user isn't here.
   readonly startedBy?: number;
+  // Only a line of a pull request has it: its link is `previous`, and what was done is `value`.
+  readonly reviewer?: number;
 };
+
+export type PullRequestWrite = { readonly kind: "addAction"; readonly bot: number; readonly action: PullRequestAction; readonly link: string; readonly reviewer: number | null; readonly reason: string | null };
 
 export type CardKey = { readonly project: number; readonly number: number };
 
@@ -154,6 +161,7 @@ export interface BoardStore {
   // What the user wrote to the bot of this session, or in one of its rooms.
   messagesOfUser(session: number, room: string | null, limit: number): readonly ListedUserMessage[] | "notMember" | null;
   comment(key: CardKey, caller: Caller, text: string, nowMilliseconds: number): { readonly kind: "commented" } | MissingCard;
+  tellPullRequest<Refusal extends Refused>(key: CardKey, bot: number, decide: (history: readonly CardChange[]) => PullRequestWrite | Refusal, nowMilliseconds: number): { readonly kind: "told" } | MissingCard | Refusal;
   startRun<Refusal extends Refused>(key: CardKey, request: string, decide: (view: StartView) => RunStart | Refusal, nowMilliseconds: number): { readonly kind: "started"; readonly run: number; readonly bot: number; readonly card: Card | null } | { readonly kind: "cardNotFound" | "requestReused" } | Refusal;
   startRunAsBot<Refusal extends Refused>(key: CardKey, starter: number, decide: (view: BotStartView) => RunStart | Refusal, nowMilliseconds: number): { readonly kind: "started"; readonly run: number; readonly bot: number; readonly waits: boolean; readonly card: Card | null } | { readonly kind: "cardNotFound" } | { readonly kind: "callerNotFound" } | Refusal;
   cancelRun(key: CardKey, run: number, nowMilliseconds: number): { readonly kind: "cancelled"; readonly card: Card | null } | { readonly kind: "cardNotFound" | "runNotFound" | "runNotWaiting" };
