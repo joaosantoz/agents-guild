@@ -1,6 +1,7 @@
 import { boardActionOf, boardText, visible } from "./board-words.ts";
 import { resultActionOf, resultText } from "./result-words.ts";
 import { startActionOf, startText } from "./start-words.ts";
+import { pullRequestActionOf } from "./pull-request-words.ts";
 import { startBotActionOf, startBotText, stopActionOf, stopText } from "./stop-words.ts";
 import { modelActionOf, modelText } from "./model-words.ts";
 import { teamActionOf, teamText } from "./team-words.ts";
@@ -33,7 +34,7 @@ export const usage = `Usage:
   guild model BOT --model MODEL --effort EFFORT --reason "TEXT" [--replaces-user]
   guild team              (shows how to read and change the descriptions, the looks, the leads and the categories of the bots)
   guild board             (shows how to use the board)
-  guild card              (shows how to give the result of a card, and how to start one)
+  guild card              (shows how to give the result of a card, how to start one, and how to tell a pull request)
 
 ${inputRule}
 `;
@@ -41,7 +42,7 @@ ${inputRule}
 export function actionOf(words: readonly string[]): CommandAction | null {
   const [command, first, second, ...others] = words;
   if (command === "board") return boardActionOf(words.slice(1));
-  if (command === "card") return startActionOf(words.slice(1)) ?? resultActionOf(words.slice(1));
+  if (command === "card") return startActionOf(words.slice(1)) ?? pullRequestActionOf(words.slice(1)) ?? resultActionOf(words.slice(1));
   if (command === "note") return noteActionOf(words.slice(1));
   if (command === "room") return roomActionOf(words.slice(1));
   if (command === "usage") return usageActionOf(words.slice(1));

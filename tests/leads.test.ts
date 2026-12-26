@@ -140,7 +140,7 @@ test("a removal keeps the bots of another lead, and closes a change that would g
 });
 
 test("the update leaves every bot without a lead", async (context) => {
-  const { team, open } = await place(context, { migrations: readMigrations().slice(0, 67), starters: [] });
+  const { team, open } = await place(context, { migrations: readMigrations().slice(0, 68), starters: [] });
   await team().close();
   const { store } = await open(readMigrations());
   assert.deepEqual(store.bots(1).map(({ lead }) => lead), Array.from({ length: 3 }, () => ({ version: 1, bot: null, removed: null })));

@@ -48,6 +48,7 @@ const actions: Readonly<Record<CardChangeView["field"], (change: CardChangeView,
   check_run: () => "ended the Check",
   wait: ({ previous, value }) => (value === null ? `stopped it from waiting for ${previous}` : `made it wait for ${value}`),
   done_confirmation: () => "confirmed that it is done",
+  pull_request: ({ previous, value, reviewer }, botName) => `${value} ${previous}${reviewer === undefined ? "" : `, for ${botName(reviewer)} to review`}`,
   epic_removed: ({ previous }) => `removed the epic ${previous}, and this card left it`,
 };
 

@@ -8,6 +8,7 @@ import { boardUsage } from "./board-words.ts";
 import { fieldsFromInput, withInput } from "./input.ts";
 import { guild } from "./path.ts";
 import { resultUsage } from "./result-words.ts";
+import { pullRequestUsage } from "./pull-request-words.ts";
 import { startUsage } from "./start-words.ts";
 import { teamUsage } from "./team-words.ts";
 import { usageUsage } from "./usage-words.ts";
@@ -27,7 +28,7 @@ class Ending extends Error {
   }
 }
 
-const usages: Readonly<Record<string, string>> = { board: boardUsage, card: `${resultUsage}\n${startUsage}`, team: teamUsage, usage: usageUsage };
+const usages: Readonly<Record<string, string>> = { board: boardUsage, card: `${resultUsage}\n${startUsage}\n${pullRequestUsage}`, team: teamUsage, usage: usageUsage };
 const usageOf = (command = ""): string => `Here, guild is ${guild}\n${Object.hasOwn(usages, command) ? (usages[command] ?? usage) : usage}`;
 
 async function textFromInput(help: string): Promise<string> {
@@ -72,6 +73,7 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   showCard: "Try again.",
   createCard: `The card may have been created. Before you create it again, run: ${guild} board list --newest`,
   commentCard: `The comment may have been saved. Before you write it again, run: ${guild} board show CARD`,
+  tellPullRequest: cardDoubt,
   editCard: cardDoubt,
   moveCard: cardDoubt,
   orderCard: cardDoubt,
