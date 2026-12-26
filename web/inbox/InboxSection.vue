@@ -20,7 +20,7 @@ import { crashesOf, cutRows, withoutCuts } from "./crashes.ts";
 import CrashLine from "./CrashLine.vue";
 import InboxLine from "./InboxLine.vue";
 import { createNotices, type Notice } from "./new-items.ts";
-import { inboxNotices, pageTitle, shownLines, textsBelow, type Action, type Place } from "./lines.ts";
+import { inboxNotices, nothingWaits, pageTitle, partsOf, shownLines, unseenText, type Action, type Place } from "./lines.ts";
 import { waitsIn } from "./waits.ts";
 
 const { inbox, team, rooms, rows, areAgentsLive, isShown, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isShown: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
@@ -79,6 +79,10 @@ const crashes = computed(() => {
   const present = crashesOf(inbox).map((crash) => ({ id: crash.crash, crash, rows: known.value && inbox ? cutRows(crash, inbox, known.value.about) : [] }));
   const gone = [...states.value].filter(([id, { said }]) => said !== null && !present.some((one) => one.id === id)).map(([id]) => ({ id, crash: null, rows: [] }));
   return known.value ? [...gone, ...present] : [];
+});
+const parts = computed(() => {
+  const { waiting, toKnow } = partsOf(known.value?.inbox ?? { lines: [], areQuestionsKnown: true, botsWithNameOfUser: [] }, lines.value);
+  return [{ title: "Waiting for you", isWaiting: true, crashes: crashes.value, lines: waiting }, { title: "Good to know", isWaiting: false, crashes: [], lines: toKnow }];
 });
 const crashLines = useTemplateRef<InstanceType<typeof CrashLine>[]>("crashLines");
 const placeIn = (line: string) => lines.value.find(({ key }) => key === line)?.place ?? null;
@@ -175,13 +179,17 @@ onUnmounted(() => (document.title = pageTitle(0)));
     <p v-if="!known" class="problem" role="alert">The app can't read the Inbox now.</p>
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
     <QuestionBox v-if="answeringBot && !isLineOpen" :key="answeringBot.id" :bot="answeringBot" :now="now" :is-connected="isConnected" :has-terminal="terminalOf(answeringBot.address) !== null" is-alone :answered-at="0" :last-message-at="0" @open-terminal="emit('open', { kind: 'terminal', address: answeringBot.address ?? '' })" @to-field="section?.focus({ preventScroll: true })" @to-message="(text) => putInMessage(answeringBot!.id, text)" />
-    <ul v-if="lines.length || crashes.length" class="list">
-      <CrashLine v-for="{ id, crash, rows: cut } in crashes" :id="id" ref="crashLines" :key="keyOfCrash(id)" :line="keyOfCrash(id)" :crash="crash" :rows="cut" :state="states.get(id) ?? unopened" :refused="refused && !question ? { key: refused.key, message: refused.refusal.message } : null" :is-connected="isConnected" :is-sending="sending" :now="now" @toggle="crashModel.toggle(id)" @go-on="goOn(id)" @close="closeCrash(id)" @act="start" @open="(place) => emit('open', place)" />
-      <InboxLine v-for="line in lines" :key="line.key" :line="line" :refusal="refused?.key === line.key && !question ? refused.refusal.message : null" :is-without-folder="refused?.key === line.key && refused.refusal.code === missingCode && line.place?.kind === 'conversation'" :is-sending="sending" :can-open="line.place !== null && canOpen(line.place)" @act="(action) => start(line.key, action)" @open="(place) => emit('open', place)" :is-answering="line.question !== undefined && line.question === answering" @answer="answerHere" @change-folder="line.place?.kind === 'conversation' && folderChanges.ask(line.place.bot, true)">
-        <QuestionBox v-if="line.question !== undefined && line.question === answering && answeringBot" ref="box" :key="answeringBot.id" :bot="answeringBot" :now="now" :is-connected="isConnected" :has-terminal="terminalOf(answeringBot.address) !== null" is-alone :answered-at="0" :last-message-at="0" @open-terminal="emit('open', { kind: 'terminal', address: answeringBot.address ?? '' })" @to-field="section?.focus({ preventScroll: true })" @to-message="(text) => putInMessage(answeringBot!.id, text)" />
-      </InboxLine>
-    </ul>
-    <p v-for="text in known ? textsBelow(count) : []" :key="text" class="empty">{{ text }}</p>
+    <template v-for="part in parts" :key="part.title">
+      <h3 v-if="part.lines.length || part.crashes.length" class="inboxPart">{{ part.title }}</h3>
+      <ul v-if="part.lines.length || part.crashes.length" class="list" :aria-label="part.title">
+        <CrashLine v-for="{ id, crash, rows: cut } in part.crashes" :id="id" ref="crashLines" :key="keyOfCrash(id)" :line="keyOfCrash(id)" :crash="crash" :rows="cut" :state="states.get(id) ?? unopened" :refused="refused && !question ? { key: refused.key, message: refused.refusal.message } : null" :is-connected="isConnected" :is-sending="sending" :now="now" @toggle="crashModel.toggle(id)" @go-on="goOn(id)" @close="closeCrash(id)" @act="start" @open="(place) => emit('open', place)" />
+        <InboxLine v-for="line in part.lines" :key="line.key" :line="line" :refusal="refused?.key === line.key && !question ? refused.refusal.message : null" :is-without-folder="refused?.key === line.key && refused.refusal.code === missingCode && line.place?.kind === 'conversation'" :is-sending="sending" :can-open="line.place !== null && canOpen(line.place)" @act="(action) => start(line.key, action)" @open="(place) => emit('open', place)" :is-answering="line.question !== undefined && line.question === answering" @answer="answerHere" @change-folder="line.place?.kind === 'conversation' && folderChanges.ask(line.place.bot, true)">
+          <QuestionBox v-if="line.question !== undefined && line.question === answering && answeringBot" ref="box" :key="answeringBot.id" :bot="answeringBot" :now="now" :is-connected="isConnected" :has-terminal="terminalOf(answeringBot.address) !== null" is-alone :answered-at="0" :last-message-at="0" @open-terminal="emit('open', { kind: 'terminal', address: answeringBot.address ?? '' })" @to-field="section?.focus({ preventScroll: true })" @to-message="(text) => putInMessage(answeringBot!.id, text)" />
+        </InboxLine>
+      </ul>
+      <p v-if="known && part.isWaiting && !count" class="empty">{{ nothingWaits }}</p>
+    </template>
+    <p v-if="known" class="empty">{{ unseenText }}</p>
     <ConfirmDialog
       v-if="question?.action.question"
       :key="question.action.label"

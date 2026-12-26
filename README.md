@@ -225,7 +225,7 @@ Press the heading of a category to close it. A closed one says how many bots it 
 
 ## Inbox
 
-In a server with a team, `Inbox` lists what waits for you in every project. Its row and the title of the tab show how many lines there are. Each line has the bot, since when it waits and the buttons that solve it.
+In a server with a team, `Inbox` lists what waits for you in every project. Its row and the title of the tab show how many lines there are. Each line has the bot, since when it waits and the buttons that solve it. Below them, `Good to know` has what asks for nothing: a bot that works in silence, a limit that ends by itself, and a bot that another one turned off while nothing waits for it. These lines don't count.
 
 When the computer or the terminals stop in the middle of the work, the first line says how many bots were cut. Press `Continue` and each bot looks at what it already did and finishes what is missing. They start one every 20 seconds. `Show` lists the bots, with the reason why one can't go on yet, such as a bot that is off. Turn it on there, and continue it from the same line. `Close` takes the line away, with a text beside it that says what is lost.
 

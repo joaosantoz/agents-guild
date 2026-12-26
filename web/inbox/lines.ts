@@ -15,6 +15,7 @@ import { endedWaitText } from "../board/wait-text.ts";
 import { askedText } from "../permissions/text.ts";
 import { heldUpText, stoppedByOf, turnedOffBy } from "../team/bot-orders.ts";
 import { botText, oldTerminalQuestion, type Tone } from "../team/text.ts";
+import { asksUser } from "./waits.ts";
 import { callAgainAfterWarning, closeCall, closeMessage, closeMessages, repeatAfterWarning } from "./requests.ts";
 
 export const mostItems = 10;
@@ -353,6 +354,14 @@ export function shownLines({ lines }: InboxView, known: Known): readonly ShownLi
   });
 }
 
+type Parts = { readonly waiting: readonly ShownLine[]; readonly toKnow: readonly ShownLine[] };
+
+// What asks for nothing goes below what waits for the user.
+export function partsOf({ lines }: InboxView, shown: readonly ShownLine[]): Parts {
+  const asking = new Set(lines.filter(asksUser).map(keyOf));
+  return { waiting: shown.filter(({ key }) => asking.has(key)), toKnow: shown.filter(({ key }) => !asking.has(key)) };
+}
+
 export function inboxNotices({ areQuestionsKnown, botsWithNameOfUser }: InboxView, { team }: Known): readonly string[] {
   const names = team.bots.filter(({ id }) => botsWithNameOfUser.includes(id)).map(({ name }) => name);
   return [
@@ -363,7 +372,5 @@ export function inboxNotices({ areQuestionsKnown, botsWithNameOfUser }: InboxVie
 
 export const pageTitle = (count: number): string => (count ? `(${count}) agents-guild` : "agents-guild");
 
-export function textsBelow(count: number): readonly string[] {
-  const unseen = "A question in the answer to something you typed in a terminal isn't listed here.";
-  return count ? [unseen] : ["Nothing waits for you.", unseen];
-}
+export const nothingWaits = "Nothing waits for you.";
+export const unseenText = "A question in the answer to something you typed in a terminal isn't listed here.";

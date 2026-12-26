@@ -4,7 +4,7 @@ import type { InboxLineView } from "../contract/inbox.ts";
 import type { BotQueue, OpenDelivery } from "../contract/queue.ts";
 import type { RoomView } from "../contract/rooms.ts";
 import type { BotView } from "../contract/team.ts";
-import { inboxNotices, type Known, mostItems, pageTitle, type ShownLine, shownLines, textsBelow } from "../web/inbox/lines.ts";
+import { inboxNotices, type Known, mostItems, pageTitle, type ShownLine, partsOf, shownLines } from "../web/inbox/lines.ts";
 import { waitsText } from "../web/inbox/waits.ts";
 import { createRoomModel } from "../web/rooms/model.ts";
 import { roomRequests } from "../web/rooms/requests.ts";
@@ -219,9 +219,11 @@ test("the title of the tab has the number of lines, and none when nothing waits"
   assert.deepEqual([pageTitle(0), pageTitle(3)], ["agents-guild", "(3) agents-guild"]);
 });
 
-test("the Inbox always says which questions it doesn't see, also when nothing waits", () => {
-  const unseen = "A question in the answer to something you typed in a terminal isn't listed here.";
-  assert.deepEqual([textsBelow(0), textsBelow(1)], [["Nothing waits for you.", unseen], [unseen]]);
+test("what asks for nothing goes below what waits for the user, each in the order of the server", () => {
+  const off = { kind: "off", reason: "stopped by a bot", sinceMilliseconds: now } as const;
+  const inbox = view({ ...base, kind: "silent", doing: null }, asks, { ...off, bot: 1 }, { ...off, bot: 2, waiting: { cards: 1, messages: 0, rooms: 0 } }, { ...base, kind: "limit", agent: "claude", bots: [1], nextTryAtMilliseconds: null });
+  const { waiting, toKnow } = partsOf(inbox, shownLines(inbox, knownWith()));
+  assert.deepEqual([waiting, toKnow].map((lines) => lines.map(({ key }) => key)), [["asks 1 chat", "off 2"], ["silent 1", "off 1", "limit claude"]]);
 });
 
 test("a count says in words how many wait", () => {

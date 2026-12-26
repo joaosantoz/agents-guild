@@ -452,6 +452,10 @@ h3 {
   margin-top: 10px;
 }
 
+.inboxPart {
+  margin-top: 20px;
+}
+
 .unreachable .title {
   color: var(--quiet);
 }
