@@ -1428,6 +1428,23 @@ After Esc, Claude Code put the stopped text back in the box. In an earlier run t
 
 No message had more than one copy in the conversation. "Unconfirmed" had none, and every other result had one. Devin and Droid weren't tested.
 
+#### Going on after a crash
+
+After a crash, `hc` 0.1.23 says `stopped_by_restart` for each terminal that was live, and `exited` for a program that had ended alone before it. So a session is lost when `hc` says that it died or stopped. A program that ended alone, a terminal that somebody closed and one that `hc` doesn't know aren't a crash, and stay with "Send again". The sessions lost up to a minute after each other share one row in `crash`.
+
+`crashes`, in the Inbox, has the turns that each crash cut. The page sends the ones that it showed to `POST /api/team/inbox/crashes/ID/go-on`, and only the page can ask for it.
+
+- **Each cut goes on once.** One transaction reads the list again, takes the cuts that can go on and marks each one. A second click or another page finds them taken. The line stays while there are others, until the user closes it with `crashes/ID/done`.
+- **A bot that is off stays in the list and isn't continued.** The user can turn it on and ask again.
+- **These are left out:** what the user stopped, closed or sent again, a message that isn't confirmed, a call of a room, a bot that is being removed, one that is in another conversation now, one to which the user wrote directly after the cut, and a card that has a newer run. They keep their own lines.
+- **The queue doesn't wait for the click.** What already waited goes when the bot opens again. A message of a bot, of the app or one that already waited doesn't take the turn out of the list.
+- **The bot gets a message of the user that names the one that was cut,** with its author, its hour and its first words between quotes. It asks the bot to look at what it already did and to finish only what is missing. The first message isn't repeated. `delivery.continues` names the turn that was cut, and that message goes between two turns, before what still waits in the queue at the click.
+- **One bot begins every 20 seconds,** as after a limit. The times are saved with the messages, so a restart keeps them, and no bot waits for the end of another one. Each text that goes moves the others to 20 seconds later, so a pause of the team doesn't bring them together.
+- **A card goes on by a new start of the user, and gets no other message.** Every rule of that start counts. If one refuses it, if anybody changed or commented on the card after the cut, or if it isn't in Doing, the card stays in the list with the reason in `stays`. That reason is read without a transaction, and again only after a change of the board, of the list or of a bot turned on or off. A folder that changed on the disk is seen at the click.
+- **A restored copy closes its crashes,** because they may have been continued after it. Each turn keeps its own line.
+- **The text to go on can't be recorded as an approval of the user.** The first message still can.
+- **A run that a crash cut isn't a failure of the bot,** so it doesn't count in the failures in a row.
+
 #### With the power cut
 
 Killing processes keeps whatever they had already written, synced or not. So the stops were repeated in a Linux virtual machine that was powered off, with the database and the conversation on [LazyFS](https://github.com/dsrhaslab/lazyfs), which forgets what was not synced to disk. It ran on Debian 13 arm64 with Node 24.24.0 and `hc` 0.1.23, with `synchronous = full`. The table shows where message 2 ended up, with a stand-in that syncs its conversation and with one that doesn't.
@@ -2139,6 +2156,8 @@ erDiagram
   BOT |o--o{ CARD_CHANGE : makes
   BOT ||--o{ PERMISSION : has
   BOT ||--o{ BOT_ORDER : "is stopped by another in"
+  CRASH |o--o{ SESSION : ends
+  DELIVERY |o--o| DELIVERY : continues
   BOT ||--o{ TURN_STOP : "is stopped by the user in"
   SESSION ||--o{ TURN_STOP : "has its turn stopped in"
   DELIVERY |o--o{ TURN_STOP : "is stopped in"
@@ -2206,6 +2225,7 @@ erDiagram
     int terminal_created_ms
     text conversation
     text held "why its box can't be trusted"
+    int crash FK "that ended it"
     text instructions_hash "AGENTS.md when the agent started"
     text command_text "about the command, given when it opened"
     text command_left_out "why there was none"
@@ -2307,6 +2327,7 @@ erDiagram
     int bot FK
     int session FK
     text mark FK "the last one, new at each send"
+    int continues FK "the one that a crash cut"
     text state
     text reason "why it waits or ended"
     int tries "after an error of the model"
@@ -2548,6 +2569,12 @@ erDiagram
   PERMISSION {
     int bot PK
     text name PK "manage the board, start cards, start and stop bots, organize the team, record approvals, or change models"
+  }
+  CRASH {
+    int id PK
+    int seen_ms "the first terminal that was lost"
+    int last_ms "the last one"
+    int closed_ms "when the user closed its line"
   }
   BOT_ORDER {
     int id PK
