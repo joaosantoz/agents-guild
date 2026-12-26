@@ -9,7 +9,9 @@ import type { Ask } from "../connection.ts";
 import { showConversationOf } from "../conversation/chosen.ts";
 import type { OpenedRoom } from "../conversation/open.ts";
 import { provideArea } from "../files/area.ts";
+import EndButton from "../EndButton.vue";
 import { followEnd } from "../following.ts";
+import { isTouch } from "../suggestions/enter.ts";
 import { hold, holdPlace } from "../holding.ts";
 import { lineOf } from "../images/shown.ts";
 import { useDrop } from "../images/useDrop.ts";
@@ -83,9 +85,10 @@ const { isOver, on: drops } = useDrop((files) => composer.value?.addImages(files
 const found = ref<number | null>(null);
 const finding = ref<Finding | null>(null);
 const notFound = computed(() => notFoundText(finding.value));
+const page = window;
 const area = useTemplateRef("area");
 const linkOf = (message: number) => area.value?.querySelector<HTMLElement>(`[data-thread="${message}"]`);
-const { hasNewBelow, isAtEnd, toEnd, measure, placed } = followEnd(area);
+const { hasNewBelow, isFar, isAtEnd, toEnd, measure, placed } = followEnd(area);
 provideArea(area, { isAtEnd, toEnd, measure });
 
 async function scrolled(): Promise<void> {
@@ -242,7 +245,7 @@ watch(
     </div>
     <div class="foot">
       <button v-if="history?.hasNewer" type="button" class="newBelow" @click="model.showNewest()">Show the newest messages</button>
-      <button v-else-if="hasNewBelow" type="button" class="newBelow" @click="toEnd">New text below</button>
+      <EndButton v-else :is-far="isFar" :has-new-below="hasNewBelow" @to-end="toEnd" @to-field="(isTouch(page) ? area : composer)?.focus()" />
       <p v-if="problem || history?.problem" class="problem" role="alert">{{ problem || history?.problem }}</p>
       <p v-if="answer" class="details" role="status">{{ answer }}</p>
       <p v-if="notFound" class="notice" role="status">{{ notFound }}</p>

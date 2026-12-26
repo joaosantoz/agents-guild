@@ -329,6 +329,8 @@ The terminal takes the size of the page that typed or got the focus last, so two
 
 On Linux, `node-pty` lets the other programs that the server starts inherit the PTYs, so a server that dies without closing them would leave its `attach` alive. There each `attach` starts through `setpriv --pdeathsig HUP`, which ends it with the server. On macOS `node-pty` closes them.
 
+The server writes to the PTY by itself, in `descriptor-writer.ts`. `node-pty` 1.1.0 keeps a text that waits after it closes the PTY, and writes it to whatever file got the same number. The server asks if the PTY is open right before each write, and drops what waits when it ends. While the program doesn't read, it tries again after a pause that grows to 20 ms.
+
 When the browser is slow and 4 MiB wait to go out, the server stops reading the PTY until they leave. Keys typed during that time are dropped, `Ctrl+C` too, because the screen they answer is behind. The page says which ones once it has caught up.
 
 A real browser test measured 200 letters in each case, on macOS with a Chrome without a window at 60 Hz, `hc` on the same machine, keys 30 to 120 ms apart. The time goes from the key until the screen of the page has the letter. The flood was 4.4 MB a second in one of the four terminals.
@@ -1538,7 +1540,7 @@ The user ends the wait with `confirmApproval` in the page. Any newer decision ab
 - **The approval counts as the one of the user.** No bot replaces it or takes it back. The author in the history is the bot that recorded it, and that bot can't start the card.
 - **`user_approval` keeps the numbers of the message and of the question.** The text of a saved message never changes, so it isn't copied.
 - **`GET /api/board/PROJECT/cards/NUMBER` brings it** in `approval.recorded`, or in `waitingApproval` with the reasons in `waitsBecause`. The room, the thread or the bot in it say where the message is.
-- **Only the page gives the permission,** with `POST /api/board/bots/:id/recorder`. The page doesn't have the button, or the one of `confirmApproval`, yet. The permission isn't part of any other one. It leaves with the bot, and a restored copy opens without it.
+- **Only the page gives the permission,** with `POST /api/board/bots/:id/recorder`. The permission isn't part of any other one. It leaves with the bot, and a restored copy opens without it.
 
 The app checks who wrote the words and where. It doesn't check what they mean, so a "no" recorded as a yes is on the card with its question until the user takes it back. A program that writes in `team.db` by itself can also make up a record.
 
@@ -2014,6 +2016,30 @@ The page makes the notices of the system with the `Notification` of the browser,
 
 The 15 minutes come from the same clock that tells the author of a long wait, which looks once a minute and leaves rooms out. A wait can therefore take up to two minutes more to appear.
 
+### What happened while the user was away
+
+`GET /api/team/away` tells what the bots did in the last absence of the user. Every text comes from the database, and no model writes anything. The answer isn't in the state that each page receives.
+
+**The absence.** A page tells the server that the user acted, with `POST /api/team/presence`, at most once a minute. The request has no body, and the server uses its own clock. When 60 minutes or more passed since the last action, the new one ends an absence that began at the last one. The table `presence` has one row with the last action and the last absence, changed in one transaction, so two pages make one absence. The answer has the end of the last absence, and a page that sees it change reads the absence again. Before the first action after an hour, `GET` already gives the absence, with `endedAtMilliseconds: null`.
+
+**The hours.** `core/team/hours.ts` writes the table `work_piece`, with one row for each turn of a bot and rows of the server itself, without a bot. Each row has a beginning and the last moment that was seen. It looks when `hc` tells a change and once a minute, and reads no file and no terminal.
+
+- **Outside the pieces of the server nothing is known.** A look that comes two minutes or more after the one before begins new pieces, and so does a start of the server. So the sleep of the computer, a crash and the time without `hc` are gaps, and `known` has the rest.
+- A crash loses one minute at most. A normal stop saves the last moment.
+- A bot with only work in the background isn't in a turn.
+- Pieces that ended more than 30 days ago leave the database once a day.
+
+**The answer.** The bots that stopped come first, then the ones with a failure, and then the ones that ended more cards. A bot without a turn, a card or a stop in the absence is in `withoutWork`. Who waits for the user is in [the Inbox](#lines-of-the-inbox), so it isn't here.
+
+| Field | What it has |
+| --- | --- |
+| `pieces` | the turns, cut at the absence. Two with less than 5 minutes between them are one, if the server saw the pause |
+| `ended` | the cards whose run ended as done, each once, with the first sentence of the result in one line of up to 200 characters |
+| `failed` | the runs that failed, weren't finished or were interrupted by someone else than the user, and the cards that left Done. `endedLaterAtMilliseconds` tells that the card ended after it |
+| `stop` | `off`, when the app or a bot turned it off, `limit`, or `nothingToDo` |
+
+A bot has `nothingToDo` when its last turn ended an hour or more before the end of the absence, another bot worked at least an hour more than it, and no card or message was open for it. The hour is a guess. `off` and `limit` are the ones of now: a bot that stopped in the absence and already went on has none.
+
 ## Team notes
 
 A note is one line of up to 300 characters that every bot of a project can read, such as a decision or a fact about the work. Bots use `guild note list`, `guild note add`, `guild note edit`, `guild note remove` and `guild note restore`. The request takes [the same way as a message](#how-a-bot-writes-to-another), so the server finds the bot and its project from the terminal.
@@ -2135,7 +2161,7 @@ The page has routes of its own under `/api/notes`, and the server takes every re
 - **The user brings back any removed note,** also a decision, with `POST /api/notes/PROJECT/NOTE/restore`. The limit of notes of its author doesn't count. The answer is `restored`, also when the note was already active. If another active note has the same text, nothing changes, and the answer is `alreadyThere` with its number.
 - **Every request can be repeated after a lost answer.** To save an equal text answers with the note that exists. To remove a note that the user already removed, or to decide one that is already a decision, changes nothing.
 - `GET /api/notes/PROJECT` gives 50 notes in the order of the command and how many are left. `after` gives the ones that come next. A note has `editedBy` when its last edit isn't of its author.
-- `GET /api/notes/PROJECT/changes` gives the last 50 rows of `note_change`, the newest first, and how many are left. `before` gives the ones that come next.
+- `GET /api/notes/PROJECT/changes` gives the last 50 rows of `note_change`, the newest first, and how many are left. `before` gives the ones that come next. The page asks for them only while `What changed` is open.
 
 The state of the page has no text of a note. It carries a mark, made of the last number of `note`, how many notes are active and the last number of `note_change`. When the mark changes, the page reads the parts that it shows again, one after the other, because a new note moves the limits of each part.
 

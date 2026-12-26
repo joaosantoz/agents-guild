@@ -1455,6 +1455,75 @@ dialog.opened {
     margin-top: 14px;
   }
 
+  :scope > section[aria-label="Approval"] > :is(.approvalActions, .waitingApproval) ~ label {
+    margin-top: 16px;
+  }
+
+  .recordedTalk {
+    margin-top: 8px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--control);
+  }
+
+  .recordedTalk p {
+    margin: 2px 0 0;
+  }
+
+  .recordedTalk > .who,
+  .recordedTalk .link,
+  .appChecks {
+    color: var(--quiet);
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .recordedTalk > .who {
+    margin-top: 10px;
+  }
+
+  .recordedTalk > .who:first-child {
+    margin-top: 0;
+  }
+
+  .appChecks {
+    margin: 6px 0 0;
+  }
+
+  .approvalActions {
+    margin-top: 10px;
+  }
+
+  .waitingApproval {
+    margin-top: 8px;
+  }
+
+  .waitingApproval.afterAnother {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+
+  .waitingApproval > :is(.situation, .why) {
+    margin: 0;
+  }
+
+  .waitingApproval > .situation {
+    font-weight: 600;
+  }
+
+  .waitingApproval > .why {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  @media (max-width: 560px) {
+    .approvalActions button {
+      width: 100%;
+      min-height: 44px;
+    }
+  }
+
   label.check input {
     margin: 0;
   }
@@ -5609,6 +5678,38 @@ button.cap {
   translate: -50%;
 }
 
+.goToEnd {
+  transition:
+    opacity 120ms ease-out,
+    display 120ms allow-discrete;
+}
+
+.goToEnd[hidden] {
+  display: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@starting-style {
+  .goToEnd {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goToEnd {
+    transition: none;
+  }
+}
+
+@media (hover: none) {
+  .goToEnd::after {
+    position: absolute;
+    inset: -4px;
+    content: "";
+  }
+}
+
 .stand {
   display: flex;
   gap: 12px;
@@ -6244,6 +6345,40 @@ button.cap {
 
 .boardPermissions > p {
   padding: 11px 14px;
+}
+
+.noteChanges summary {
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.noteChanges ol {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.noteChanges li {
+  position: relative;
+  padding: 0 0 12px 30px;
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.noteChanges li > .picture {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.noteChanges .label {
+  color: var(--quiet);
+}
+
+.noteChanges li .text {
+  margin-top: 2px;
+  font-size: 14px;
 }
 
 .changeLine,

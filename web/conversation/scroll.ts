@@ -15,3 +15,13 @@ export function moveAfter(previous: Conversation | null | undefined, next: Conve
   if (isAtEnd) return "end";
   return addedBelow ? "offer" : "stay";
 }
+
+type Press = { readonly key: string; readonly shiftKey: boolean; readonly altKey: boolean; readonly ctrlKey: boolean; readonly metaKey: boolean; readonly defaultPrevented: boolean; readonly target: unknown };
+
+const hasOwnKeys = (target: unknown): boolean => typeof target === "object" && target !== null && "closest" in target && typeof target.closest === "function" && Boolean(target.closest("input, textarea, select, [contenteditable]"));
+
+// The keys with which the browser scrolls a list to its beginning. In a field they move the cursor.
+export function goesToStart({ key, shiftKey, altKey, ctrlKey, metaKey, defaultPrevented, target }: Press): boolean {
+  if (defaultPrevented || shiftKey || altKey || hasOwnKeys(target)) return false;
+  return key === "Home" ? !metaKey : key === "ArrowUp" && metaKey && !ctrlKey;
+}

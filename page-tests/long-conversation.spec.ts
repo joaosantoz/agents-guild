@@ -43,6 +43,15 @@ async function withEntries(page: Page, team: Team, entries: readonly Conversatio
 
 type Area = ReturnType<typeof conversationOf>;
 const spaces = (area: Area) => area.evaluate((element) => ({ above: element.scrollTop, below: element.scrollHeight - element.scrollTop - element.clientHeight, screen: element.clientHeight }));
+// The older part waits until the test lets it arrive.
+async function holdOlder(page: Page) {
+  const { promise: free, resolve: arrives } = Promise.withResolvers<void>();
+  await page.route(/\/conversation\?.*before=/, async (route) => {
+    await free;
+    await route.fallback();
+  });
+  return { arrives };
+}
 const frames = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 const numbersOf = async (area: Area) => (await area.locator(".entry").allInnerTexts()).flatMap((text) => /Answer (-?\d+)\./.exec(text)?.[1] ?? []).map(Number);
 
@@ -130,4 +139,32 @@ test("the button at the start draws what came before with the keyboard, and keep
   await page.keyboard.press("Enter");
   await expect.poll(() => drawn.count()).toBeGreaterThan(count);
   expect(Math.abs(((await last.boundingBox())?.y ?? 0) - top)).toBeLessThanOrEqual(1);
+});
+
+test("the Home key goes once to the beginning of what was loaded, and the line stays when the older part comes", async ({ page, team }) => {
+  const { area, asked } = await withEntries(page, team, replies(0, 300), { older: replies(-60, 0) });
+  const older = await holdOlder(page);
+  await area.focus();
+  await page.keyboard.press("Home");
+  await expect(area.getByText("Answer 0.")).toBeInViewport();
+  expect(await numbersOf(area)).toEqual(Array.from({ length: 300 }, (_, index) => index));
+  expect((await spaces(area)).above).toBe(0);
+  const place = () => area.getByText("Answer 0.").evaluate((element) => element.getBoundingClientRect().top);
+  const before = await place();
+  await older.arrives();
+  await expect.poll(async () => (await numbersOf(area))[0]).toBeLessThan(0);
+  await frames(page);
+  expect(Math.abs(await place() - before)).toBeLessThanOrEqual(1);
+  expect(asked()).toBe(1);
+});
+
+test("the Home key in the field moves only its cursor", async ({ page, team }) => {
+  const { drawn } = await withEntries(page, team, replies(0, 300));
+  const count = await drawn.count();
+  const field = page.getByRole("textbox", { name: "Message to maple" });
+  await field.fill("water the seeds");
+  await field.press("Home");
+  await page.keyboard.type("Please ");
+  await expect(field).toHaveValue("Please water the seeds");
+  expect(await drawn.count()).toBe(count);
 });
