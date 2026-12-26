@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createClaude } from "../server/adapters/claude/agent.ts";
 import type { Sent } from "../server/core/ports/deliveries.ts";
 import { receivedIn } from "../server/core/team/received.ts";
 import { goOnText, startOf, textToSend } from "../server/core/team/text.ts";
@@ -7,6 +8,7 @@ import { goOnText, startOf, textToSend } from "../server/core/team/text.ts";
 const sent = (mark: string, text: string, changes: Partial<Sent> = {}): Sent => ({ mark, kind: "message", text, author: { kind: "bot", bot: 2, name: "bay" }, delivery: 1, message: 1, room: null, state: "finished", parts: null, ...changes });
 const typed = (text: string) => ({ text, sent: null });
 const from = (known: readonly Sent[]) => (marks: readonly string[]) => known.filter(({ mark }) => marks.includes(mark));
+const inRoom = (before: string) => `<guild id="plan" room="plans">\n${before}<guild-message from="user">\n\`/a/two.png\`\n</guild-message>\n</guild>`;
 const bytes = (value: string) => new TextEncoder().encode(JSON.stringify(value)).length - 2;
 const hello = sent("one", "hello\nwith <guild> and é");
 const helloSent = textToSend(hello.text, { mark: "one", from: "bay" });
@@ -20,6 +22,24 @@ test("only another kind of line break and a missing space at the end are forgive
   const text = textToSend(spaced.text, { mark: "one", from: "bay" });
   for (const same of [text, text.replaceAll("\n", "\r\n"), text.replaceAll("\n", "\r"), text.replace("you  ", "you"), `${text}\n`]) assert.deepEqual(receivedIn(same, from([spaced])), [{ text: spaced.text, sent: spaced }], JSON.stringify(same));
   for (const other of [text.replace("hello", "Hello"), text.replace("hello", " hello"), text.replace("hello\n", "hello \n"), text.replace("hello\n", "hello\n\n"), text.replace("you", "you and me")]) assert.deepEqual(receivedIn(other, from([spaced])), [typed(other)], JSON.stringify(other));
+});
+
+test("a path that the agent got between backticks is the one of the delivery, also after the parts of the app and in a room", () => {
+  const { asTyped } = createClaude(["claude"]);
+  const typedIn = (text: string) => asTyped?.(text) ?? assert.fail();
+  const parts = "<guild-quote>\n/a/one.png\n</guild-quote>\n";
+  const picture = sent("one", "look\n  /a/two.png\n'/a/three.png'  ", { parts });
+  const text = textToSend(picture.text, { mark: "one", from: "bay", quote: parts });
+  assert.equal(typedIn(text).split("`").length, 7);
+  for (const same of [text, typedIn(text)]) assert.deepEqual(receivedIn(same, from([picture])), [{ text: picture.text, sent: picture }]);
+  const quoted = sent("one", "look\n`/a/two.png`");
+  assert.deepEqual(receivedIn(textToSend(quoted.text, { mark: "one", from: "bay" }), from([quoted])), [{ text: quoted.text, sent: quoted }]);
+  const other = typedIn(text).replace("two", "four");
+  assert.deepEqual(receivedIn(other, from([picture])), [typed(other)]);
+  const words = textToSend("look at\n`this`", { mark: "one", from: "bay" });
+  assert.deepEqual(receivedIn(words, from([sent("one", "look at\nthis")])), [typed(words)]);
+  const room = sent("plan", "", { room: { id: 1, name: "plans" }, parts });
+  assert.deepEqual(receivedIn(inRoom(typedIn(parts)), from([room])), [{ text: inRoom(""), sent: room }]);
 });
 
 test("a header that isn't in the database, or that has another text, is typed text", () => {

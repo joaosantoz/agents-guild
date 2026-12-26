@@ -94,7 +94,7 @@ The app never deletes a worktree or a branch. When you no longer need them, use 
 
 ## Messages
 
-Under each open terminal there is a box. Write there and press `Send`, or Ctrl+Enter (Cmd+Enter on macOS). While the agent works or has a question open, the message waits in the page and goes when the agent stops. `Edit` takes it back. In Claude Code, a message that begins with `!` arrives as text, with a space before it, and doesn't run a command. If you type in the terminal or press `Stop` while it waits, it isn't sent: look at the terminal and send again. A message that waits isn't sent if the page closes or its terminal leaves the screen, also when another terminal takes its place. Its text is still in the box when you open the terminal again.
+Under each open terminal there is a box. Write there and press `Send`, or Ctrl+Enter (Cmd+Enter on macOS). While the agent works or has a question open, the message waits in the page and goes when the agent stops. `Edit` takes it back. In Claude Code, a message that begins with `!` arrives as text, with a space before it, and doesn't run a command. A line with only the path of an image arrives between backticks, and Claude Code doesn't attach the image. If you type in the terminal or press `Stop` while it waits, it isn't sent: look at the terminal and send again. A message that waits isn't sent if the page closes or its terminal leaves the screen, also when another terminal takes its place. Its text is still in the box when you open the terminal again.
 
 The answer is one of these:
 
