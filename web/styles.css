@@ -6308,6 +6308,172 @@ button.cap {
   text-align: left;
 }
 
+.facts > .folderRow {
+  flex-wrap: wrap;
+}
+
+.facts > .folderRow dd:not(.folderNote) {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.facts .folderNote {
+  width: 100%;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: left;
+}
+
+.modelRow .folderNote:not(:empty) {
+  box-sizing: border-box;
+  padding: 0 14px 11px;
+}
+
+.folderDialog {
+  width: min(560px, calc(100vw - 32px));
+  overflow-wrap: anywhere;
+}
+
+.folderDialog h2 {
+  outline: 0;
+}
+
+.folderDialog :is(form > *, p.problem) {
+  margin-top: 12px;
+}
+
+.folderDialog form > h2 {
+  margin-top: 0;
+}
+
+.folderDialog .path {
+  color: var(--text);
+}
+
+.folderPaths {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--control);
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.folderPaths > div {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+
+.folderPaths dd {
+  margin: 0;
+}
+
+.folderPaths strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.folderPoints {
+  display: grid;
+  gap: 6px;
+  padding-left: 20px;
+}
+
+.folderPoints .isLost {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.otherFolders {
+  margin-top: 20px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.otherFolders .titleLine {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.otherFolders .titleLine button {
+  flex: none;
+}
+
+.otherFolders h3 {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.otherFolders ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.otherFolders li + li {
+  border-top: 1px solid var(--line);
+}
+
+.otherFolders label {
+  display: grid;
+  grid-template-columns: auto 28px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 0;
+  font-weight: 400;
+}
+
+.otherFolders label input {
+  margin: 4px 0 0;
+}
+
+.otherFolders label strong {
+  font-weight: 600;
+}
+
+.otherFolders .about,
+.otherFolders .path,
+.otherFolders .after {
+  display: block;
+}
+
+.otherFolders .after {
+  color: var(--quiet);
+  line-height: 18px;
+}
+
+.otherFolders .after.problem {
+  margin: 0;
+  color: var(--text);
+}
+
+.folderDialog .actions {
+  position: sticky;
+  bottom: -24px;
+  margin-bottom: -24px;
+  padding: 12px 0 24px;
+  background: var(--float);
+}
+
+.folderDialog .actions [aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (max-width: 560px) {
+  .folderDialog .actions button {
+    flex: 1;
+    min-height: 44px;
+  }
+}
+
 .boardPermissions {
   margin: 0;
   padding: 0;

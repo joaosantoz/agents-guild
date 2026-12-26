@@ -78,9 +78,9 @@ export function teamOf(page: Page, folder: string, url: string) {
     const text = await response.text();
     return text ? JSON.parse(text) : null;
   };
-  const offBot = async (project: number, name: string): Promise<number> => {
-    mkdirSync(`${folder}/${name}`, { recursive: true });
-    return (await post("team/bots", { project, name, agent: "claude", folder: `${folder}/${name}`, description: "", reusesFolder: false })).id;
+  const offBot = async (project: number, name: string, own = `${folder}/${name}`): Promise<number> => {
+    mkdirSync(own, { recursive: true });
+    return (await post("team/bots", { project, name, agent: "claude", folder: own, description: "", reusesFolder: false })).id;
   };
   return {
     folder,

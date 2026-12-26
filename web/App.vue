@@ -60,6 +60,8 @@ import TaskForm from "./tasks/TaskForm.vue";
 import { focusChoice, provideOldModels } from "./old/models.ts";
 import { provideTeamActions } from "./team/actions.ts";
 import BotForm from "./team/BotForm.vue";
+import { provideFolderChanges } from "./team/folder/asked.ts";
+import FolderDialog from "./team/folder/FolderDialog.vue";
 import BotProfile from "./team/BotProfile.vue";
 import ProjectForm from "./team/ProjectForm.vue";
 import { afterCommand, type CreatedBot, withCreated, withoutText } from "./team/command.ts";
@@ -165,6 +167,8 @@ const marksOfProject = (id: number) => {
 };
 
 const teamActions = provideTeamActions({ ask, team: () => known.value, rows: () => rows.value, areAgentsLive: () => areAgentsLive.value });
+const folderChanges = provideFolderChanges();
+const folderBot = computed(() => bots.value.find(({ id }) => id === folderChanges.asked.value?.bot) ?? null);
 
 const oldModels = provideOldModels({ ask, team: () => known.value, rows: () => rows.value, areAgentsLive: () => areAgentsLive.value });
 
@@ -513,6 +517,15 @@ function toggleProfile(): void {
   files.closeText();
 }
 
+async function folderChanged(bot: number, text: string): Promise<void> {
+  teamActions.forgetFolder();
+  folderChanges.end(bot, text);
+  oldModels.of(bot).forget();
+  void oldModels.of(bot).read();
+  await nextTick();
+  if (openedBot.value?.id === bot) (document.getElementById("folder-of-bot") ?? document.querySelector<HTMLElement>(".conversation .write textarea"))?.focus();
+}
+
 async function closeFile(): Promise<void> {
   const anchor = openedFile.value?.asked.anchor;
   files.closeText();
@@ -820,5 +833,6 @@ onUnmounted(() => {
   <PictureDialog v-if="openedPicture" :key="openedPicture.id" :opened="openedPicture" :bots="bots" @close="closePicture" @turn="files.turn" />
   <CategoriesDialog v-if="openedCategories" :key="openedCategories.view.project" :view="openedCategories.view" :changes="known?.categoryChanges ?? []" :now="now" :project="projectNamed(openedCategories.view.project)?.name ?? ''" :bots="bots.filter((bot) => bot.project === openedCategories?.view.project)" :is-from-bot="openedCategories.isFromBot" :is-connected="isConnected" :ask="ask" @close="shownCategories = null" />
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
+  <FolderDialog v-if="known && folderBot" :key="folderBot.id" :bot="folderBot" :team="known" :was-missing="folderChanges.asked.value?.isMissing ?? false" :is-connected="isConnected" :ask="ask" @close="folderChanges.close" @changed="folderChanged" />
   <TeamQuestion v-if="known" :team="known" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
 </template>

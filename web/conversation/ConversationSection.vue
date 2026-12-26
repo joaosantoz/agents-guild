@@ -39,6 +39,7 @@ import { botText } from "../team/text.ts";
 import ConversationEntries from "./ConversationEntries.vue";
 import { createConversationModel, lastMessageAtOf } from "./model.ts";
 import type { OpenedBotConversation } from "./open.ts";
+import { useFolderChanges } from "../team/folder/asked.ts";
 import ProblemBox from "./ProblemBox.vue";
 import { queuesIn } from "./queues.ts";
 import { conversationRequests, sentRequests } from "./requests.ts";
@@ -88,6 +89,7 @@ const labels = useCardLabels(ask, () => [...entries.value.flatMap((entry) => (en
 const empty = computed(() => conversation.value && !parted.value.waiting.length && emptyText(conversation.value));
 const isReady = computed(() => conversation.value?.isLoaded && !entries.value.length && !parted.value.waiting.length && !conversation.value.problem && conversation.value.older === null);
 const questions = useQuestions();
+const folderChanges = useFolderChanges();
 const oldModels = useOldModels();
 const old = oldModels.of(bot.id);
 const isOff = computed(() => bot.state.kind === "off");
@@ -433,7 +435,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
     </div>
     <div class="foot">
       <EndButton :is-far="isFar && !isChoosing" :has-new-below="hasNewBelow" @to-end="toEnd" @to-field="(isTouch(page) ? area : letter)?.focus()" />
-      <p v-if="!isChoosing && old.problem.value" class="problem" role="alert">{{ old.problem.value.text }}</p>
+      <p v-if="!isChoosing && old.problem.value" class="problem" role="alert">{{ old.problem.value.text }}<template v-if="old.problem.value.isFolderMissing">{{ " " }}<button type="button" class="link" @click="folderChanges.ask(bot.id, true)">Change folder…</button></template></p>
       <StandLine :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" :again="again" :is-whole="isChoosing && (isOff || (areAgentsLive && isWorking))" :ask="ask" :is-connected="isConnected" :has-terminal="ownRow !== null" :last-stop="lastStopOf(known)" @again="chooseAgain" @turn-on="turnOn" @show-work="emit('showWork')" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
       <LetterForm ref="letter" :key="team.id" :team="team.id" :bot="bot" :project="project" :ask="ask" :is-connected="isConnected" />
     </div>
