@@ -6647,10 +6647,14 @@ button.cap {
   border-top: 1px solid var(--line);
 }
 
+/* A name in two lines has the same space below it as a short one. */
 .boardPermissions .check {
+  box-sizing: border-box;
   min-height: 44px;
   margin: 0;
+  padding-block: 12px;
   font-size: 14px;
+  line-height: 20px;
   cursor: pointer;
 }
 
@@ -6855,6 +6859,7 @@ button.cap {
 }
 
 .modelRow .change,
+.modelRow .held,
 .modelRow .problem {
   margin: 0;
   padding: 0 14px 11px;
@@ -6881,6 +6886,14 @@ button.cap {
 .change.review,
 .change.alert {
   color: var(--text);
+}
+
+.change .author {
+  margin-top: 4px;
+}
+
+.change.alert .author::before {
+  content: none;
 }
 
 .change .name {

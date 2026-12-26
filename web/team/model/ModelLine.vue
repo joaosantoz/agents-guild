@@ -9,7 +9,7 @@ import type { Sent } from "../requests.ts";
 import { botText } from "../text.ts";
 import ModelDialog from "./ModelDialog.vue";
 import { modelRequests } from "./requests.ts";
-import { changeLine, type LineAction, partsOf, usedText } from "./texts.ts";
+import { authorTexts, changeLine, heldText, type LineAction, partsOf, usedText } from "./texts.ts";
 
 // The profile has every line, and the conversation only the ones that wait, are being done or failed.
 const { bot, model, row, now, ask, isOnlyUrgent = false } = defineProps<{ readonly bot: BotView; readonly model: BotModel; readonly row: AgentRow | null; readonly now: number; readonly ask: Ask; readonly isOnlyUrgent?: boolean }>();
@@ -29,6 +29,8 @@ async function closed(): Promise<void> {
 const requests = modelRequests((path, body) => ask(path, body), () => crypto.randomUUID());
 const line = computed(() => (isOnlyUrgent && model.change?.kind === "done" ? null : changeLine(bot, model, now)));
 const parts = computed(() => (line.value && model.change ? partsOf(line.value.text, model.change) : []));
+const authors = computed(() => (line.value && model.change ? authorTexts(model.change) : []));
+const held = computed(() => (isOnlyUrgent ? null : heldText(model, now)));
 const isSending = ref(false);
 const refused = shallowRef<{ readonly change: number; readonly message: string; readonly isTooLate: boolean } | null>(null);
 const problem = computed(() => {
@@ -71,11 +73,13 @@ function act(action: LineAction): void {
 </script>
 
 <template>
-  <div v-if="line || problem" :class="isOnlyUrgent ? 'modelNotice' : null">
+  <div v-if="line || problem || held" :class="isOnlyUrgent ? 'modelNotice' : null">
     <div v-if="line" :class="['change', line.tone]">
       <p role="status"><template v-for="(part, index) in parts" :key="index"><span v-if="part.isName" class="name">{{ part.text }}</span><template v-else>{{ part.text }}</template></template></p>
+      <p v-for="text in authors" :key="text" class="details author">{{ text }}</p>
       <button v-for="action in line.actions" :key="action" type="button" class="link" :disabled="isSending" :aria-label="labels[action]()" @click="act(action)">{{ names[action] }}</button>
     </div>
+    <p v-if="held" class="details held">{{ held }}</p>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
   </div>
   <!-- The styles of the profile and of the conversation never reach the dialog. -->

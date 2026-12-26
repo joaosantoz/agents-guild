@@ -123,6 +123,7 @@ import { checkRoutes } from "./http/checks.ts";
 import { waitRoutes } from "./http/waits.ts";
 import { boardRoutes } from "./http/board.ts";
 import { botFolderRoutes } from "./http/bot-folders.ts";
+import { botMemoryRoute } from "./http/bot-memory.ts";
 import { botOperatorRoutes, botOrganizerRoutes, botModelChangerRoutes, botRecorderRoutes, botPermissionRoutes, botStartRoutes } from "./http/bot-starts.ts";
 import { modelRoutes } from "./http/models.ts";
 import { usageRoute } from "./http/usage.ts";
@@ -419,6 +420,8 @@ function workOf({ board }: OpenTeam, { live, queue, limitQuestions, wake }: Runn
 }
 
 async function start(path: string, development: Development | null): Promise<void> {
+  // The program that reads the log can end first. What is lost is a line of the log, so only these two streams ignore their errors.
+  [process.stdout, process.stderr].forEach((stream) => stream.on("error", () => undefined));
   const read = await configurationAt(path);
   const { configuration } = read;
   if (read.warning && !development) console.error(read.warning);
@@ -558,6 +561,8 @@ async function start(path: string, development: Development | null): Promise<voi
       ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models), ...permissionRoutes(runningTeam.permissions), ...questionRoutes(runningTeam.questions)] : []),
 
       ...(runningTeam ? botFolderRoutes(runningTeam.botFolders) : []),
+
+      ...(team ? [botMemoryRoute(files, () => team.store.projects().flatMap(({ id }) => team.store.bots(id)))] : []),
 
       ...(restores ? restoreRoutes(restores) : []),
 

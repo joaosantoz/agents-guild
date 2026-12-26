@@ -1,4 +1,4 @@
-import type { ChosenBot, CreatedSetup, RefusedPart, SetupCreationStore } from "../ports/setup-creation.ts";
+import type { ChosenBot, CreatedSetup, RefusedPart, SetupCreationStore, LeadLeftOut } from "../ports/setup-creation.ts";
 import type { SetupFile, SetupFiles } from "../ports/team-setup.ts";
 import type { Instructions, InstructionsWriter } from "./bots.ts";
 import { optionOf } from "./model-rules.ts";
@@ -18,7 +18,7 @@ export type SetupChoice = {
 };
 type Refused = Extract<CreatedSetup, { readonly kind: "refused" }>;
 export type SetupCreation =
-  | { readonly kind: "created"; readonly bots: readonly (InProject & { readonly id: number; readonly instructions: Instructions })[] }
+  | { readonly kind: "created"; readonly bots: readonly (InProject & { readonly id: number; readonly instructions: Instructions })[]; readonly leadsLeftOut: readonly LeadLeftOut[] }
   | { readonly kind: "fileChanged" }
   | { readonly kind: "notInFile" }
   | { readonly kind: "refused"; readonly part: RefusedPart; readonly reason: Refused["reason"] | "agentNotSupported" | "modelNotOffered" };
@@ -71,6 +71,6 @@ export function createSetupCreation({ setup, files, home, programs, store, write
     if (created.kind === "refused") return created;
     const answered = [];
     for (const { id, project, name, agent, folder } of created.bots) answered.push({ id, project, name, instructions: await writeInstructions({ name, agent, folder }) });
-    return { kind: "created", bots: answered };
+    return { kind: "created", bots: answered, leadsLeftOut: created.leadsLeftOut };
   };
 }

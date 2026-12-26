@@ -45,7 +45,7 @@ function folderIn(folder: string, home: string): string {
   return `~/${folder.slice(home === "/" ? 1 : home.length + 1)}`;
 }
 
-const inFile = ({ project, name, category, description, agent, folder, model, class: ownClass, color }: BotHere, home: string): SetupFile["bots"][number] => ({ project, name, category, description, agent, folder: folderIn(folder, home), model, class: ownClass, color });
+const inFile = ({ project, name, category, description, agent, folder, model, class: ownClass, color, lead = null }: BotHere, home: string): SetupFile["bots"][number] => ({ project, name, category, description, agent, folder: folderIn(folder, home), model, class: ownClass, color, lead });
 
 function whyOut(bot: BotHere, project: ProjectHere | undefined, state: FolderHere | undefined, home: string): WhyBotStaysOut | null {
   if (!project) return { kind: "projectLeftOut" };

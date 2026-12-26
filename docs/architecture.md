@@ -890,7 +890,7 @@ A socket path can have 103 bytes. A longer `team.folder` is refused before the d
 
 A bot with the permission `start and stop bots` runs `guild stop BOT --reason "TEXT"` to turn off another bot of its project. With `guild start BOT` it [turns one on again](#a-bot-that-turns-another-on).
 
-Only a request with the token and the origin of the page gives this permission, `POST /api/board/bots/:id/operator`, and the page has no button for it yet. No command gives it. `manage the board` and `start cards` don't include it. It stays through a restart and an update, a restored copy opens without it, and a bot that is being removed can't receive it.
+Only a request with the token and the origin of the page gives this permission, `POST /api/board/bots/:id/operator`, from the profile of the bot. No command gives it. `manage the board` and `start cards` don't include it. It stays through a restart and an update, a restored copy opens without it, and a bot that is being removed can't receive it.
 
 The bot that stops is the one of the terminal, never a name in the command. One transaction reads that it is on and its session is open, that it has the permission, and that the other bot is in the same project, is on and isn't being removed. The same transaction saves the stop in `bot_order` and turns the bot off. If the user takes the permission back or turns one of the two bots off while the stop waits for its turn, the stop is refused and nothing is saved. A bot can't stop itself.
 
@@ -909,13 +909,14 @@ There is no limit on how many bots a bot can stop, because a stop may be an emer
 
 ### A bot that organizes the team
 
-The description of a bot is what the others read about it, in `guild bots` and in the rooms. A bot with the permission `organize the team` can change the description of any bot of its project, also its own, choose its look and organize the categories:
+The description of a bot is what the others read about it, in `guild bots` and in the rooms. A bot with the permission `organize the team` can change the description of any bot of its project, also its own, choose its look and its lead, and organize the categories:
 
 | Command | Who can run it |
 | --- | --- |
-| `guild team show`, with the categories, the description, the category and the look of each bot, and the classes and colors that exist | any bot of the project |
+| `guild team show`, with the categories, the description, the category, the look and the lead of each bot, and the classes and colors that exist | any bot of the project |
 | `guild team describe BOT --version VERSION "TEXT"` | a bot with the permission |
 | `guild team look BOT --version VERSION`, with `--class CLASS`, `--color COLOR` or both | a bot with the permission |
+| `guild team lead BOT LEAD` or `--none`, with `--version VERSION` | a bot with the permission |
 | `guild team move BOT "CATEGORY"` or `--none`, with `--version VERSION` | a bot with the permission |
 | `guild team category create`, `rename` or `order`, with `--version VERSION` | a bot with the permission |
 | Edit, remove or bring back [any note](#team-notes) that isn't a decision | a bot with the permission |
@@ -930,6 +931,9 @@ One transaction checks that the session of the author is open, that it has the p
 - **A new text of the user closes all the open changes of that bot,** so an undo never takes back what the user wrote later.
 - **`POST /api/team/bots/ID/describe` takes the version that the page showed.** If a bot changed the description while the user was writing, the answer is `description_changed` and nothing is saved. The dialog keeps the text of the user, shows the present one, and saves over it only when the user asks again. Without a version, the text of the user replaces the one of the bot.
 - **The class and the color are one change,** `lookChange` in the state of the bot, with an undo that brings both back. It has the version of the look, and any choice of the user closes the open ones. A name outside the lists is refused with the list. The change is only in the database, so the terminal and the turn of the bot go on.
+- **The lead of a bot only organizes the team.** It is another bot of the same project, or none when the bot answers to the user. It gives no permission and approves nothing, and no text for a bot says that it has to obey its lead. The user chooses it with `POST /api/team/bots/ID/lead`, and the open changes of bots to it are `leadChange`, with an undo as for the look.
+- **No bot leads itself, directly or through others.** The transaction that writes the lead looks for a circle, and a trigger of the database refuses one too. Of two changes that would close a circle together, the second is refused. An undo that would close one changes nothing, and its answer is `lead_circle`.
+- **The removal of a lead leaves its bots without one, in the same transaction.** `lead.removed`, in the state of each of them, has the name of the removed bot until somebody chooses again. The open changes that go to that lead or back to it are closed in `team_change` with `removal`.
 - **The categories have two more kinds of open changes:** the category of each bot, and the creation, the names and the order of the categories of a project together. `categoryChanges`, in the state of the team, has the newest of each. Their version is the one of the categories of the project. Only the newest of its kind can be undone.
 - **The creation of a category that has bots can't be undone.** The answer is `category_in_use`. When a category leaves, by its removal or by the undo, the moves to it and from it are closed, with the older ones of the same bots.
 - **A change of the categories by the user closes the ones of bots that it replaces.** The choice of a category for one bot closes only the moves of this bot.
@@ -966,7 +970,7 @@ A bot with the permission `change models` can choose the model and the effort of
 | `guild model BOT --model MODEL --effort EFFORT --reason "TEXT"` | a bot with the permission |
 | Undo or cancel a change | only the user |
 
-Only a request with the token and the origin of the page gives the permission, `POST /api/board/bots/:id/model-changer`, and the page has no button for it yet. No command gives it, and no other permission includes it. It stays through a restart and an update, leaves with the bot, and a restored copy opens without it.
+Only a request with the token and the origin of the page gives the permission, `POST /api/board/bots/:id/model-changer`, from the profile of the bot. No command gives it, and no other permission includes it. It stays through a restart and an update, leaves with the bot, and a restored copy opens without it.
 
 The change is a row of `model_change` with an author, and from there it goes [the same way as one of the user](#model-of-a-bot). It waits for the same things, asks the model first and keeps the messages. The command ends when the change is saved, so the bot reads the result later with `guild models`. A bot can't accept to stop a work in the background, so its change always waits for that work to end.
 
@@ -2910,13 +2914,13 @@ A class or a color of a bot that this version doesn't know is accepted, as in th
   "bots": [
     {
       "project": "Garden", "name": "maple", "category": "Builders", "description": "Plants the roses", "agent": "claude",
-      "folder": "~/garden/maple", "model": { "name": "large", "effort": "high" }, "class": "druid", "color": "green"
+      "folder": "~/garden/maple", "model": { "name": "large", "effort": "high" }, "class": "druid", "color": "green", "lead": null
     }
   ]
 }
 ```
 
-Every field is required. `category`, `model`, `class` and `color` can be null. The readers of the fields, in `core/team/file-fields.ts`, are also the ones of [the file of a team](#the-file-of-a-team), but neither format is accepted in the place of the other. There is no field for permissions, so a file with one is refused.
+Every field is required, except `lead`. `category`, `model`, `class`, `color` and `lead` can be null. `lead` is the name of another bot of the same project, in the file or not. A file without it says nothing about the lead of that bot, so the comparison leaves it out. A bot that leads itself in the file, directly or through others, makes the file refused. The readers of the fields, in `core/team/file-fields.ts`, are also the ones of [the file of a team](#the-file-of-a-team), but neither format is accepted in the place of the other. There is no field for permissions, so a file with one is refused.
 
 - **The path is relative to the configuration file that has it.** In the local file, null turns off the one of the shared file.
 - **`~/` at the beginning of a folder is the home of the user of the server.** No other shortcut or variable is known.
@@ -2947,6 +2951,8 @@ One transaction creates everything or nothing. The error says why, and `part` in
 - **The folder of a removed bot,** unless the request says that the user knows it, with `reusesFolder`.
 - **An agent that can't be in a team, or a model that it doesn't offer.**
 
+A lead that wasn't chosen and isn't here doesn't stop the creation. Its bot is created without one, and `leadsLeftOut` in the answer says which.
+
 The rules for a new bot are the ones of the page, in `adapters/sqlite/creations.ts`. A second equal request finds the names and the folders taken, and creates nothing.
 
 Each bot begins off and without permissions, and only the user opens it for the first time. Its model is saved as a change that waits, so [the model is asked](#model-of-a-bot) before that opening. After the transaction, the server writes the instructions in each folder where they don't exist. If it stops before that, the bots exist without this text, and each one receives the command when it opens.
@@ -2966,7 +2972,7 @@ A folder inside the home of the user of the server is written with `~/`. The nam
 | `notAccepted` | The reader of the format would refuse a value. `problems` says which, such as a control character in the description |
 | `projectLeftOut` | The project of the bot is in `projectsLeftOut`, because the reader would refuse its name or its prefix |
 
-Removed bots are in neither list. The server checks each project and each bot with the reader of the format, so one bad value doesn't make the whole file useless. If the file would have more than 1 MB, the answer is `setup_too_large`.
+The lead of a bot is written also when that lead is in `botsLeftOut`. Removed bots are in neither list. The server checks each project and each bot with the reader of the format, so one bad value doesn't make the whole file useless. If the file would have more than 1 MB, the answer is `setup_too_large`.
 
 ### How a team enters from a file
 

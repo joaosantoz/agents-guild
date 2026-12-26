@@ -13,6 +13,8 @@ export type SetupBotValues = {
   readonly model: SetupModel | null;
   readonly class: string | null;
   readonly color: string | null;
+  // The name of the bot of the same project that leads it, or null. Left out in a file that says nothing about leads: then nothing is compared.
+  readonly lead?: string | null;
 };
 
 // "canUse" is false when the app can't change this field of a bot that exists.
@@ -54,6 +56,7 @@ export type CreateSetupRequest = {
   // "folder" is the `folder.path` that the page showed. "reusesFolder" says that the user knows that a removed bot had this folder.
   readonly bots: readonly (InProject & { readonly folder: string; readonly reusesFolder: boolean })[];
 };
-export type CreateSetupAnswer = { readonly bots: readonly (InProject & { readonly id: number; readonly instructions: "written" | "kept" | "failed" })[] };
+// "leadsLeftOut" has each bot that was created without the lead of the file, because that bot was not chosen and is not here.
+export type CreateSetupAnswer = { readonly bots: readonly (InProject & { readonly id: number; readonly instructions: "written" | "kept" | "failed" })[]; readonly leadsLeftOut: readonly (InProject & { readonly lead: string })[] };
 // In the error of a refusal, beside its code and its message. Nothing was created.
 export type SetupRefusalDetails = { readonly part: { readonly kind: "project"; readonly name: string } | ({ readonly kind: "category" | "bot" } & InProject) };

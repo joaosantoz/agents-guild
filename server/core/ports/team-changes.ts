@@ -1,4 +1,5 @@
 import type { OrderBot } from "./bot-orders.ts";
+import type { LeadStore } from "./leads.ts";
 import type { ChosenLook, SavedLook } from "./store.ts";
 
 // The newest change of a bot that the user can still undo. "before" is text of the user, so it goes only to the page.
@@ -7,7 +8,7 @@ export type DescriptionChange = { readonly id: number; readonly bot: number; rea
 // The class and the color of before, both null when the user didn't choose.
 export type LookChange = Omit<DescriptionChange, "before"> & { readonly before: Omit<SavedLook, "version"> };
 
-export type BotRole = { readonly look: SavedLook; readonly name: string; readonly category: string | null; readonly description: string; readonly version: number; readonly isCaller: boolean };
+export type BotRole = { readonly lead: { readonly version: number; readonly name: string | null }; readonly look: SavedLook; readonly name: string; readonly category: string | null; readonly description: string; readonly version: number; readonly isCaller: boolean };
 
 // The author is the bot of the session, and never a name that somebody gives.
 export type DescribeAsBot = { readonly session: number; readonly name: string; readonly version: number; readonly description: string };
@@ -40,9 +41,9 @@ export type OpenCategoryChange = { readonly id: number; readonly project: number
 type DescribeRefusal = "callerNotFound" | "mayNotOrganize" | "notFound" | "beingRemoved" | "changed" | "sameDescription" | "descriptionTooLong";
 export type DescribedAsBot = { readonly kind: "described"; readonly version: number } | { readonly kind: DescribeRefusal };
 
-export type Undone = "undone" | "notFound" | "changed" | "categoryInUse";
+export type Undone = "undone" | "notFound" | "changed" | "categoryInUse" | "leadCircle";
 
-export interface TeamChangeStore {
+export interface TeamChangeStore extends Pick<LeadStore, "chooseLeadAsBot" | "leadChanges"> {
   // Null when the session ended.
   rolesFor(session: number): RolesOfProject | null;
   // Without a version, the text of the user replaces any other.
@@ -53,6 +54,6 @@ export interface TeamChangeStore {
   lookChanges(): readonly LookChange[];
   changeCategoriesAsBot(request: ChangeCategoriesAsBot, nowMilliseconds: number): CategoriesChangedAsBot;
   categoryChanges(): readonly OpenCategoryChange[];
-  // The version is the one of the description, the one of the look, or the one of the categories of the project.
+  // The version is the one of the description, the one of the look, the one of the lead, or the one of the categories of the project.
   undoChange(change: number, version: number, nowMilliseconds: number): Undone;
 }
