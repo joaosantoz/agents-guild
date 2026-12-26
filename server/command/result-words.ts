@@ -1,4 +1,5 @@
 import type { CommandAnswer, CommandResultKind, ResultAction } from "../../contract/command.ts";
+import { inputRule, isFromInput } from "./input.ts";
 
 export const resultUsage = `Usage:
   guild card result CARD --run RUN done "WHAT YOU DID"
@@ -16,6 +17,7 @@ With --card, the app starts it again by itself when that other card is done.
 Copy the command from the message of the app that started the card: it has the number of the run.
 --worktree is only for a card whose message shows it.
 Run it alone, and don't hide its output. The result counts when your turn ends.
+${inputRule}
 `;
 
 const kinds: Readonly<Record<string, CommandResultKind>> = { done: "done", waiting: "waiting", "not-finished": "not finished", "needs-user": "needs user" };
@@ -29,7 +31,7 @@ export function resultActionOf(words: readonly string[]): AskedResult | null {
   const [command, card, runOption, run = "", kind = "", text, ...others] = hasOption ? words.slice(0, -2) : words;
   const result = Object.hasOwn(kinds, kind) ? kinds[kind] : undefined;
   if (command !== "result" || !card || runOption !== "--run" || !/^[1-9]\d{0,14}$/.test(run) || !result || others.length) return null;
-  return { action: { kind: "giveResult", card, run: Number(run), result, text: text ?? "", worktree: option === "--worktree" ? value : null, waitsFor: option === "--card" ? value : null }, fieldFromInput: text === undefined ? "text" : null };
+  return { action: { kind: "giveResult", card, run: Number(run), result, text: text ?? "", worktree: option === "--worktree" ? value : null, waitsFor: option === "--card" ? value : null }, fieldFromInput: isFromInput(text) ? "text" : null };
 }
 
 export const resultText = ({ receipt }: Extract<CommandAnswer, { readonly kind: "resultSaved" }>): string => `The result is saved, and counts when your turn ends. Receipt: ${receipt}`;

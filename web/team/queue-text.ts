@@ -131,7 +131,10 @@ export function pauseText({ because, sinceMilliseconds }: TeamPause, now: number
   return `Paused since ${since}. The bots end what they are doing, and nothing else goes out.`;
 }
 
-export const goOnText = ({ willGoOut }: TeamPause): string => (willGoOut ? `Continue and send ${messagesText(willGoOut)}` : "Continue");
+export const goOnText = ({ willGoOut }: TeamPause): string => (willGoOut ? `Resume and send ${messagesText(willGoOut)}` : "Resume");
+
+// The button of the bar. It says how many messages go out before the user presses it.
+export const pauseButtonOf = (pause: TeamPause | null): { readonly text: string; readonly label: string; readonly tip: string } => (pause ? { text: "Resume", label: "Resume messages", tip: pause.willGoOut ? goOnText(pause) : "Resume messages" } : { text: "Pause", label: "Pause messages", tip: "Pause messages" });
 
 const goneText = "This message isn't in the list anymore. Look at the bot before you decide.";
 

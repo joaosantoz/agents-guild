@@ -137,11 +137,11 @@ test("while the team is paused or the bot is off, no text says that the bot goes
     const { state, note } = limitedMessage(delivery({ limit: limit(changes), ...own }), "maple", now, hold) ?? assert.fail();
     return [state, plain(note)];
   };
-  assert.deepEqual(said(paused), ["Waits for the limit", "The limit ends at 15:00. maple goes on only after you continue the messages."]);
+  assert.deepEqual(said(paused), ["Waits for the limit", "The limit ends at 15:00. maple goes on only after you resume the messages."]);
   assert.deepEqual(said(off, { untilMilliseconds: null }), ["Waits for the limit", "maple goes on only after you turn it on."]);
-  assert.deepEqual(said({ isPaused: true, isOff: true }, { moment: "soon" }), ["The limit ended", "maple goes on only after you turn it on and continue the messages."]);
-  assert.equal(said(paused, { triedAtMilliseconds: at(13, 20) })[1], "Tried at 13:20. The limit ends at 15:00. maple goes on only after you continue the messages.");
-  assert.equal(said(paused, { untilMilliseconds: null }, { state: "waiting" })[1], "It goes out only after you continue the messages.");
+  assert.deepEqual(said({ isPaused: true, isOff: true }, { moment: "soon" }), ["The limit ended", "maple goes on only after you turn it on and resume the messages."]);
+  assert.equal(said(paused, { triedAtMilliseconds: at(13, 20) })[1], "Tried at 13:20. The limit ends at 15:00. maple goes on only after you resume the messages.");
+  assert.equal(said(paused, { untilMilliseconds: null }, { state: "waiting" })[1], "It goes out only after you resume the messages.");
   assert.equal(said(off, {}, { state: "waiting" })[1], "The limit ends at 15:00. It goes out only after you turn maple on.");
   assert.equal(plain(limitedCard(delivery({ state: "waiting" }), "maple", now, off)?.note), "The limit ends at 15:00. maple goes on only after you turn it on.");
   assert.deepEqual([holdOf(false, bot), holdOf(true, bot)], [null, paused]);
@@ -150,9 +150,9 @@ test("while the team is paused or the bot is off, no text says that the bot goes
 test("the call of a room and the count of the notice also know who is held", () => {
   const call = (held: Held, changes: Partial<LimitOfDelivery> = {}) => plain(limitCalls(teamWith(delivery({ limit: limit(changes) }), held), now).get(7));
   assert.equal(call({}), "maple waits for the limit until 15:00.");
-  assert.equal(call({ isPaused: true }), "maple waits for the limit until 15:00, and goes on only after you continue the messages.");
+  assert.equal(call({ isPaused: true }), "maple waits for the limit until 15:00, and goes on only after you resume the messages.");
   assert.equal(call({ isOff: true }, { untilMilliseconds: null }), "maple waits for the limit, and goes on only after you turn it on.");
-  assert.equal(call({ isPaused: true }, { moment: "soon" }), "The limit ended. maple goes on only after you continue the messages.");
+  assert.equal(call({ isPaused: true }, { moment: "soon" }), "The limit ended. maple goes on only after you resume the messages.");
   assert.deepEqual([goingOn(teamWith(delivery()), [1, 2]), goingOn(teamWith(delivery(), { isOff: true }), [1, 2]), goingOn(teamWith(delivery(), { isPaused: true }), [1, 2])], [2, 1, 0]);
   assert.deepEqual([none({}), none({ untilMilliseconds: null }), none({ hasEnded: true })], ["Claude Code reached its limit until 15:00.", "Claude Code reached its limit and didn't say until when.", "The limit of Claude Code ended."]);
 });
