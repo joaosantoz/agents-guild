@@ -250,7 +250,7 @@ test("each way to write to an archived bot, start it or give it work is refused,
 test("the database refuses an archived bot that is on or pinned", async (context) => {
   const { team, archive, write } = await place(context);
   archive();
-  assert.throws(() => team().sessions.begin(maple, "another", 11), /archived/);
+  assert.throws(() => team().sessions.begin(maple, "another", 11), /can't open, because it is archived/);
   assert.throws(() => write("update bot set is_on = 1 where id = 1"), /CHECK/);
   assert.throws(() => write("update bot set pinned_ms = 1 where id = 1"), /CHECK/);
 });
@@ -273,7 +273,7 @@ test("a message without a name after the one of an archived bot calls nobody, an
   const members = [{ bot: 1, name: "maple", isArchived: true } as const, { bot: 2, name: "biscuit" }];
   const message = { author: { kind: "user" }, depth: 0, members } as const;
   assert.deepEqual(callsOf({ ...message, text: "and now?", lastWriter: { bot: 1, absence: "archived" } }), { mentions: [], absent: { bot: 1, because: "archived" } });
-  assert.deepEqual(callsOf({ ...message, text: "@biscuit, tell `maple`", lastWriter: null }), { mentions: [{ bot: 2, kind: "call" }], absent: null });
+  assert.deepEqual(callsOf({ ...message, text: "@biscuit, what did @@maple say?", lastWriter: null }), { mentions: [{ bot: 2, kind: "call" }], absent: null });
 });
 
 test("the user can't call an archived bot again, nor send it again a message that ended", async (context) => {
@@ -289,15 +289,18 @@ test("the user can't call an archived bot again, nor send it again a message tha
 });
 
 test("the app writes nothing to an archived bot, also about a card that it had started, and coming back brings no old notice", async (context) => {
-  const { team, archive, card, startByBot, waiting, rows } = await place(context);
+  const { team, archive, card, startByBot, startByUser, waiting, rows } = await place(context);
   card(maple);
+  card(cedar);
   assert.equal(startByBot(1, biscuit), "started");
+  assert.equal(startByUser(2), "started");
   archive(biscuit);
-  assert.deepEqual(rows("select state from card_run"), [["open"]]);
+  assert.deepEqual(rows("select state from card_run"), [["open"], ["open"]]);
   assert.equal(team().board.cancelRun(key(1), 1, 12).kind, "cancelled");
   assert.deepEqual(waiting(biscuit), []);
   team().store.bringBackBot(biscuit, 20);
-  archive(maple);
+  // The end of any run tells every starter that wasn't told yet.
+  assert.equal(team().board.cancelRun(key(2), 2, 21).kind, "cancelled");
   assert.deepEqual(waiting(biscuit), []);
 });
 

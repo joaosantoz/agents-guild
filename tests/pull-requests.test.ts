@@ -118,6 +118,8 @@ test("a wrong link, reviewer, card or text saves nothing and says why", async (c
   assert.match(await refused("t1", "opened", `https://git.example.com/${"a".repeat(300)}`), /too long/);
   assert.match(await refused("t1", "opened", link, "--reviewer", "ant"), /another bot has to be its reviewer/);
   assert.match(await refused("t1", "opened", link, "--reviewer", "nobody"), /There is no bot nobody/);
+  writeIn(path, "update bot set is_on = 0, archived_ms = 1 where id = 2");
+  assert.match(await refused("t1", "opened", link, "--reviewer", "bay"), /The bot bay is archived, so it can't review/);
   assert.match(await refused("t1", "returned", link, " "), /The reason is empty/);
   assert.match(await refused("t1", "returned", link, "a\u001b[2J"), /control character/);
   for (const card of ["ONE-2", "TWO-1"]) assert.match((await runAs(team, "t1", ["card", "pr", card, "opened", link])).errors, /There is no card/);

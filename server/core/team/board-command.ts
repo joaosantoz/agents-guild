@@ -266,9 +266,15 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
       throw new Refusal(recordReasons[result.kind]);
     }
 
+    function reviewerNamed(name: string): number {
+      const id = botNamed(name);
+      if (bots.some((bot) => bot.id === id && bot.isArchived)) throw new Refusal(`The bot ${nameOf(id)} is archived, so it can't review. Only the user can bring it back.`);
+      return id;
+    }
+
     function tellPullRequest({ card: asked, action: done, link, reviewer, reason }: Extract<BoardAction, { readonly kind: "tellPullRequest" }>): BoardAnswer {
       const key = cardKey(asked);
-      const result = board.tellPullRequest(key, { bot: callerId, action: done, link, reviewer: reviewer === null ? null : botNamed(reviewer), reason });
+      const result = board.tellPullRequest(key, { bot: callerId, action: done, link, reviewer: reviewer === null ? null : reviewerNamed(reviewer), reason });
       if (result.kind === "told" || result.kind === "unchanged") return { kind: "pullRequestTold", key: keyOf(key.number), action: done, link: String(plainLink(link)), isChanged: result.kind === "told" };
       if (result.kind === "textRefused") throw new Refusal(reasonOfText(result));
       if (isMissing(result)) throw noCard(asked);

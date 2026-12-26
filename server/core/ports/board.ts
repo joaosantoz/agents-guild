@@ -147,7 +147,7 @@ export type BoardPlace = {
   readonly bot: number;
   readonly project: number;
   readonly cardPrefix: string;
-  readonly bots: readonly { readonly id: number; readonly name: string; readonly isRemoved: boolean }[];
+  readonly bots: readonly { readonly id: number; readonly name: string; readonly isRemoved: boolean; readonly isArchived: boolean }[];
 };
 
 export interface BoardStore {

@@ -601,7 +601,7 @@ The server archives only a bot that is off and has nothing halfway: a terminal t
 
 `GET /api/team/bots/ID/waiting` has what the page says before the user confirms: the cards that aren't done and which of them have an open run, the messages of the user and the other ones, the open questions and the reminders. The answer to `archive` has the same list, read in the transaction. A second click gets `ended: null` and changes nothing.
 
-While the bot is archived, whoever writes to it, starts it, gives it a card, adds it to a room or pins it gets `bot_archived`, or the same reason in the terminal. It can't be chosen as a lead. A call by its name in a room calls nobody and says so, and `@everyone` leaves it out. The app writes no notice to it. A card that it had started goes on, and if the card ends meanwhile, the bot isn't told when it comes back.
+While the bot is archived, whoever writes to it, starts it, gives it a card, adds it to a room or pins it gets `bot_archived`, or the same reason in the terminal. It can't be chosen as a lead, nor named as the reviewer of a pull request. A call by its name in a room calls nobody and says so, and `@everyone` leaves it out. The app writes no notice to it. A card that it had started goes on, and if the card ends meanwhile, the bot isn't told when it comes back.
 
 The bots that it leads answer to the user meanwhile. `bot.lead` doesn't change, and the server gives no lead while that bot is archived, so it is their lead again when it comes back. If the user chose another one, that choice stays.
 
