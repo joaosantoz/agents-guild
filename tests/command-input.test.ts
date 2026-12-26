@@ -11,7 +11,7 @@ import { actionOf, usage } from "../server/command/words.ts";
 import { socketPathOf } from "../server/http/command.ts";
 import { runAs, teamIn } from "./command-team.ts";
 
-const values: Readonly<Record<string, string>> = { COLUMN: "todo", RUN: "1", V: "1", VERSION: "1", NOTE: "1", MESSAGE: "1", PRIORITY: "low", TYPE: "bug", RESULT: "done" };
+const values: Readonly<Record<string, string>> = { MINUTES: "30", NUMBER: "1", COLUMN: "todo", RUN: "1", V: "1", VERSION: "1", NOTE: "1", MESSAGE: "1", PRIORITY: "low", TYPE: "bug", RESULT: "done" };
 
 // Each line of the help once for each of its texts, with only that text as "-".
 function withEachText(line: string): readonly (readonly string[])[] {

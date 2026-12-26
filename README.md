@@ -143,6 +143,17 @@ The browser keeps what you write under a terminal, as plain text, until the serv
 
 What you write to a bot of the team or to a room is kept in the same way until the server says that the message was saved. If the answer was lost, you can send it again, also after a reload, and the message is saved only once. When the page is open in two tabs, each one keeps its own text and a reload shows the last one written. Removing the bot or the room deletes its text. A text of another team, or of a team before a copy was restored, is deleted after 30 days without a change. If the browser refuses to keep a text, the page says so.
 
+### Reminders of a bot
+
+A bot that waits for something outside the app, such as a build, can ask to be called later. It runs `guild reminder add 30 "Look at the build"` and ends its turn, and after 30 minutes the text arrives in its conversation as a message. The message says that the bot set the reminder itself and when.
+
+- A reminder goes once, from 15 minutes to 24 hours later. Each bot can have 3 waiting, with up to 1,000 characters each.
+- A bot sets, sees and cancels only its own reminders, with `guild reminder list` and `guild reminder cancel NUMBER`.
+- They survive a restart of the app. If the computer sleeps or the app is closed at the hour, the reminder goes when they return, and says how late it is.
+- The message waits in the queue as any other, so a bot that is off receives it when you turn it on. Removing a bot cancels its reminders.
+
+Each reminder begins a turn, which uses tokens of your plan. In that turn, the names that the bot writes in a room call nobody, and you can make those calls in the page. It can still write to another bot with `guild message`.
+
 ## List of bots and rooms
 
 In a server with a team, the list at the left has the bots of every [project](#projects). Press one to open its conversation. The second line of a bot says what it does now, the question that it asks you, its problem or its last message, and at the right is for how long or since when. The order never changes by itself.

@@ -889,6 +889,20 @@ The command had the name `team` before. At each start, the server looks for the 
 
 A socket path can have 103 bytes. A longer `team.folder` is refused before the database is created.
 
+### A reminder that a bot sets for itself
+
+`guild reminder add MINUTES TEXT` saves one row in `own_reminder`, with the hour when it was set and the hour when it is due. The bot comes from the terminal, [as in a message](#how-a-bot-writes-to-another), so no request can name another bot.
+
+- **The same text that already waits answers with its number and saves nothing.** A bot can repeat the command after a lost answer.
+- **One transaction takes the reminder and puts its message in the queue.** It writes the message and the delivery, and fills `sent_ms`. If the server stops in the middle, the reminder is still waiting. A clock that goes back can't send it again, because `sent_ms` is already there.
+- **One timer serves all the reminders.** `core/team/own-reminders.ts` waits for the next one that is due, for at most 1 minute at a time, because a timer doesn't count the time that the computer sleeps and the clock can change. Without a reminder there is no timer. If the database fails, it tries again after 30 s.
+- **The author of the message is the app.** The text says that the bot set the reminder and when, that the user didn't ask for it, and that it gives no permission. From 5 minutes late on, it also says how late. `message.reminder` points to the reminder, also in a message that the user sends again.
+- The message goes to the conversation that is open when it leaves the queue. A pause, a limit and a bot that is off hold it as any other message.
+- **In the turn of a reminder, a name that the bot writes in a room calls nobody.** No message of the user or of a bot began that turn, so its depth is already at [the limit of three answers](#how-a-room-calls-its-bots). Otherwise two bots could go on calling each other without the user, one reminder after another. `guild message` still arrives, and the bot that receives it calls nobody either.
+- Removing a bot cancels the reminders that wait. While the removal isn't finished, none is sent.
+
+The state of the page has the reminders that wait in `reminders` of each bot. A message that was one has `reminder` in the queue and in the conversation, with the text of the bot apart from what the app adds. `POST /api/team/bots/ID/reminders/NUMBER/cancel` answers `cancelled`, `alreadyCancelled` or `alreadySent`.
+
 ### A bot that stops another
 
 A bot with the permission `start and stop bots` runs `guild stop BOT --reason "TEXT"` to turn off another bot of its project. With `guild start BOT` it [turns one on again](#a-bot-that-turns-another-on).
@@ -2252,6 +2266,8 @@ erDiagram
   CRASH |o--o{ SESSION : ends
   DELIVERY |o--o| DELIVERY : continues
   BOT ||--o{ TURN_STOP : "is stopped by the user in"
+  BOT ||--o{ OWN_REMINDER : "sets for itself"
+  OWN_REMINDER |o--o{ MESSAGE : "is sent in"
   SESSION ||--o{ TURN_STOP : "has its turn stopped in"
   DELIVERY |o--o{ TURN_STOP : "is stopped in"
   CARD_RUN |o--o{ TURN_STOP : "is stopped in"
@@ -2414,6 +2430,7 @@ erDiagram
     int quoted FK "the message it replies to"
     int run FK "of the messages of a run"
     text run_part "card, answer, reminder or check"
+    int reminder FK "that the bot set for itself"
   }
   DELIVERY {
     int id PK
@@ -2677,6 +2694,15 @@ erDiagram
     text kind "stop. start isn't used yet"
     text reason "of a stop"
     int created_ms
+  }
+  OWN_REMINDER {
+    int id PK
+    int bot FK
+    text text "up to 1,000 characters"
+    int set_ms
+    int due_ms
+    int sent_ms "when its message entered the queue"
+    int cancelled_ms
   }
   TURN_STOP {
     int id PK
