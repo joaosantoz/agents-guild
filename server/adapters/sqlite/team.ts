@@ -68,7 +68,7 @@ import { createStore } from "./store.ts";
 import { createQuestionAnswerStore } from "./question-answers.ts";
 import type { AwayStore, HoursStore } from "../../core/ports/away.ts";
 import type { OwnReminderStore } from "../../core/ports/own-reminders.ts";
-import { createOwnReminderStore } from "./own-reminders.ts";
+import { cancelDueReminders, createOwnReminderStore } from "./own-reminders.ts";
 import { createAwayStore, createHoursStore } from "./away.ts";
 import type { PullRequestLookStore } from "../../core/ports/pull-request-looks.ts";
 import type { SilenceStore } from "../../core/ports/silences.ts";
@@ -216,6 +216,7 @@ function startCopy(database: DatabaseSync, isCopy: boolean, folder: string, nowM
     database.prepare("update crash set closed_ms = ? where closed_ms is null").run(nowMilliseconds);
     forgetSaid(database);
     endAllWaits(database, nowMilliseconds);
+    cancelDueReminders(database, nowMilliseconds);
     database.prepare("update team set id = ?, is_copy = 0").run(randomUUID());
     saveFolder(database, folder);
   });

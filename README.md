@@ -681,7 +681,7 @@ The app never goes back by itself. To do it:
 
 4. Start the server. For a copy with a name that begins with `before-`, start the older version of the app: the present one would change the database again.
 
-What was written after the copy isn't in it. The messages that waited are cancelled, because they may have gone out already, and the page lists them so you can send each one again. A card that a bot was working on is cancelled too. No bot can start cards until you give that permission again, and each Check has to be confirmed again. A bot that was on in the copy opens its terminal again. If its old terminal is still open, the page asks you to close that one first.
+What was written after the copy isn't in it. The messages that waited are cancelled, because they may have gone out already, and the page lists them so you can send each one again. For the same reason, a [reminder of a bot](#reminders-of-a-bot) whose hour has passed is cancelled, also if it never went, and the page doesn't list it. The reminders for later still go. A card that a bot was working on is cancelled too. No bot can start cards until you give that permission again, and each Check has to be confirmed again. A bot that was on in the copy opens its terminal again. If its old terminal is still open, the page asks you to close that one first.
 
 To undo it, stop the server, move the files `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and move the ones in `before-going-back-...` to their place.
 
