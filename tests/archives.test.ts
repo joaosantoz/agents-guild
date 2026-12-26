@@ -18,6 +18,7 @@ import type { ArchiveRefusal, Archived } from "../server/core/ports/archives.ts"
 import { createTeamCommand } from "../server/core/team/command.ts";
 import type { Answer } from "../server/http/routes.ts";
 import { knownLooks, teamRoutes } from "../server/http/team.ts";
+import { choicesWith, notArchivedOf } from "../web/team/archived.ts";
 import { noUsage, noWorktrees, resultsOf, startsOf } from "./command-team.ts";
 import { deliveringWorld } from "./delivering-world.ts";
 import { writeInRoom } from "./room-messages.ts";
@@ -408,6 +409,31 @@ test("a bot reads that the other is archived, and no command archives or brings 
   const sent = await run(caller, { kind: "message", to: ["maple"], text: "hello" });
   assert.deepEqual(sent, { kind: "refused", reason: "maple is archived, so it receives no messages. Only the user can bring it back. Nothing was saved." });
   for (const words of [["archive", "maple"], ["bring-back", "maple"], ["unarchive", "maple"]]) assert.equal(actionOf(words), null, words.join(" "));
+});
+
+test("an archived bot isn't in the lists of the commands nor in the members of a room, and is there again when it comes back", async (context) => {
+  const { team, archive } = await place(context);
+  const { store, board, notes, rooms, roomsPage } = team();
+  const run = createTeamCommand({ team: command, store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, looks: knownLooks, usage: noUsage, rooms, now: () => 11 });
+  const caller = Promise.resolve({ kind: "bot", session: biscuit } as never);
+  const shown = async () => {
+    const [beside, roles] = [await run(caller, { kind: "bots" }), await run(caller, { kind: "showTeam" })];
+    assert.ok(beside.kind === "bots" && roles.kind === "team");
+    return { beside: beside.bots.map(({ name }) => name), roles: roles.bots.map(({ name }) => name), members: roomsPage.summaries().map(({ members }) => members) };
+  };
+  const all = { beside: ["maple", "cedar"], roles: ["maple", "biscuit", "cedar"], members: [[maple, biscuit, cedar]] };
+  assert.deepEqual(await shown(), all);
+  archive();
+  assert.deepEqual(await shown(), { beside: ["cedar"], roles: ["biscuit", "cedar"], members: [[biscuit, cedar]] });
+  store.bringBackBot(maple, 20);
+  assert.deepEqual(await shown(), all);
+});
+
+const ids = (some: readonly { readonly id: number }[]) => some.map(({ id }) => id);
+
+test("the page offers no archived bot to choose, except the one that a card already has", () => {
+  const bots = [{ id: maple, archivedAtMilliseconds: 5 }, { id: biscuit }, { id: cedar, archivedAtMilliseconds: 6 }];
+  assert.deepEqual([ids(notArchivedOf(bots)), ids(choicesWith(bots, maple)), ids(choicesWith(bots, null))], [[biscuit], [maple, biscuit], [biscuit]]);
 });
 
 test("the queue ends a message that waits, or that waits for another try, and leaves one in doubt", () => {

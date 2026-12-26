@@ -129,8 +129,12 @@ export function pauseText({ because, sinceMilliseconds }: TeamPause, now: number
 
 export const goOnText = ({ willGoOut }: TeamPause): string => (willGoOut ? `Resume and send ${messagesText(willGoOut)}` : "Resume");
 
-// The button of the bar. It says how many messages go out before the user presses it.
-export const pauseButtonOf = (pause: TeamPause | null): { readonly text: string; readonly label: string; readonly tip: string } => (pause ? { text: "Resume", label: "Resume messages", tip: pause.willGoOut ? goOnText(pause) : "Resume messages" } : { text: "Pause", label: "Pause messages", tip: "Pause messages" });
+export const pauseAllText = (projects: number): string => (projects > 1 ? "Pause all the bots of every project" : "Pause all the bots");
+
+export function workText(bots: number, working: number): string {
+  const some = working === 1 ? "1 works" : `${working} work`;
+  return `${bots === 1 ? "1 bot" : `${bots} bots`}. ${working === 0 ? "None works" : some} now.`;
+}
 
 const goneText = "This message isn't in the list anymore. Look at the bot before you decide.";
 

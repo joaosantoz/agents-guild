@@ -29,9 +29,10 @@ export function placeOf(root: string, file: string, line: number | undefined, st
   return `${relative(root, file)}:${exact ?? line ?? 1}`;
 }
 
-export async function runTests(root: string, files: readonly string[], whole: Writable, signal: AbortSignal): Promise<Tests> {
-  const none: Tests = { name: "tests", code: 1, problems: ["No test was chosen. Name the files: npm run changed -- tests/state.test.ts"], files: 0, passed: 0, failed: 0, skipped: 0, real: 0 };
-  if (files.length === 0) return none;
+type Files = { readonly chosen: readonly string[]; readonly rules: readonly string[]; readonly isUntested: boolean };
+
+export async function runTests(root: string, { chosen, rules, isUntested }: Files, whole: Writable, signal: AbortSignal): Promise<Tests> {
+  const files = [...new Set([...chosen, ...rules])];
   process.env.AGENTS_GUILD_WITHOUT_REAL = "1";
   const ended: { readonly passed: boolean; readonly test: Ended }[] = [];
   const errors = new Map<string, string>();
@@ -53,11 +54,13 @@ export async function runTests(root: string, files: readonly string[], whole: Wr
     return `${placeOf(root, file, test.line, stack)} ${test.name}\n${message}`;
   });
   const empty = files.filter((file) => !tests.some(({ test }) => test.file === `${root}${file}`) && !failures.some(({ test }) => test.file === `${root}${file}`));
+  const ofTheChange = chosen.length === 0 ? ran : ran.filter(({ test }) => chosen.some((file) => test.file === `${root}${file}`));
   const all = [
+    ...(isUntested ? ["No test was chosen. Name the files: npm run changed -- tests/state.test.ts"] : []),
     ...(signal.aborted ? ["Stopped before the end"] : []),
     ...problems,
     ...empty.map((file) => `${file} has no test`),
-    ...(ran.length === 0 && problems.length + empty.length === 0 ? ["Every test was skipped or left out, so nothing was tested"] : []),
+    ...(ofTheChange.length === 0 && problems.length + empty.length === 0 ? ["Every chosen test was skipped or left out, so nothing of the change was tested"] : []),
   ];
   const skipped = tests.filter(isSkipped);
   const real = skipped.filter(({ test }) => isReal(test.name)).length;

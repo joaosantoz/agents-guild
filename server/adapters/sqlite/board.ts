@@ -5,7 +5,7 @@ import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type 
 import { runCancelledByUser, type RunEnd, type RunRules, runStartTakenBack } from "../../core/ports/runs.ts";
 import type { Author } from "../../core/ports/deliveries.ts";
 import { normalName } from "../../core/ports/names.ts";
-import type { AnswerToSend, Ending, ResultStore, ResultToSave } from "../../core/ports/results.ts";
+import type { AnsweredToClose, AnswerToSend, Ending, ResultStore, ResultToSave } from "../../core/ports/results.ts";
 import type { CheckRunStore } from "../../core/ports/check-runs.ts";
 import type { BotStartView, SavedStarts } from "../../core/ports/bot-starts.ts";
 import type { LastOrder, OperatorChange } from "../../core/ports/bot-orders.ts";
@@ -15,7 +15,7 @@ import { cardIdOf, namedWait, saveWaitChange, waitedCardReader } from "./card-wa
 import { checkRows, lastCheckOf, runningCheck, saveCheckRun, saveEnd, worktreeBase, worktreeOf } from "./check-runs.ts";
 import { joinedHistory, placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
-import { askUser as saveQuestion, cancelReminders, endQuestion, hasWaitingResult, marksAfterResult, openResult, questionOf, resultViewOf, saveEnding, type SavedResult, saveResult, silentRuns, waitingResults } from "./results.ts";
+import { askUser as saveQuestion, cancelReminders, endQuestion, hasWaitingResult, marksAfterResult, openResult, questionOf, questionViewOf, resultViewOf, saveAnswered, saveEnding, type SavedResult, saveResult, silentRuns, waitingResults } from "./results.ts";
 import { startAndStopBots } from "./sessions.ts";
 import { cancelWithoutPermission, changeModels } from "./bot-model-changes.ts";
 import { organizeTheTeam } from "./team-changes.ts";
@@ -80,6 +80,7 @@ const isWrite = (decision: { readonly kind: string }): decision is CardWrite => 
 
 const isResultToSave = (decision: { readonly kind: string }): decision is ResultToSave => decision.kind === "save";
 const isRunAgain = (decision: { readonly kind: string }): decision is { readonly kind: "runAgain"; readonly check: number } => decision.kind === "runAgain";
+const isAnsweredToClose = (decision: { readonly kind: string }): decision is AnsweredToClose => decision.kind === "close";
 const isAnswerToSend = (decision: { readonly kind: string }): decision is AnswerToSend => decision.kind === "send";
 
 const cardColumns = "card.*, card_epic.epic";
@@ -549,6 +550,18 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
         if (!isResultToSave(decision)) return decision;
         saveResult(database, waited && cardIdOf(database, waited), { ...result, text: decision.text }, view.openDelivery, nowMilliseconds);
         return { kind: "saved" };
+      }),
+
+    closeAnswered: ({ session, run: id }, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const view = questionViewOf(database, session, id);
+        if (!view) return { kind: "sessionEnded" };
+        const open = view.run && !view.run.hasEnded ? openRunOf(database, Number(one("select card from card_run where id = ?", id)?.["card"])) : null;
+        const asked = open?.check === null ? "question" : "check";
+        const decision = decide({ ...view, asks: open?.needsUser ? asked : null });
+        if (!isAnsweredToClose(decision)) return decision;
+        saveAnswered(database, id, decision.turn, nowMilliseconds);
+        return { kind: "closed" };
       }),
 
     waitingResults: () => waitingResults(database),

@@ -23,10 +23,12 @@ import { useOutside } from "./files/useOutside.ts";
 import FileNote from "./files/FileNote.vue";
 import { provideFiles } from "./files/provided.ts";
 import { provideImages } from "./images/provided.ts";
+import { ignoreRepeat } from "./held-key.ts";
 import Icon from "./Icon.vue";
 import { crashNeed, crashesOf, withoutCuts } from "./inbox/crashes.ts";
 import { endedIn } from "./away/model.ts";
 import { useAway } from "./away/page.ts";
+import InboxButton from "./inbox/InboxButton.vue";
 import InboxSection from "./inbox/InboxSection.vue";
 import { keyOf, pageTitle, type Place, shownLines } from "./inbox/lines.ts";
 import { destinationOf, isIn, isNextKey, type LastOpened, type Need, nextOf, steadyNeeds } from "./inbox/needs.ts";
@@ -49,7 +51,7 @@ import MenuButton from "./list/MenuButton.vue";
 import ListEdge from "./list/ListEdge.vue";
 import { closesByItself, isNarrow, isStoredClosed, saveClosed, type Side } from "./list/order.ts";
 import { type ListSize, longestIn, saveWidth, storedWidth } from "./list/width.ts";
-import { formChoices, type FormKind, formTitle, inBar, type Middle, ofProject as pagesOfProject, type PageKind, pageNames } from "./list/places.ts";
+import { formChoices, type FormKind, formTitle, inBar, type Middle, type PageKind, pageNames } from "./list/places.ts";
 import RoomPicture from "./list/RoomPicture.vue";
 import { knowsAgents, noticesOf } from "./notices.ts";
 import { waitsInTitle } from "./page-title.ts";
@@ -62,7 +64,7 @@ import { roomRequests } from "./rooms/requests.ts";
 import RoomForm from "./rooms/RoomForm.vue";
 import RoomProfile from "./rooms/RoomProfile.vue";
 import { categoriesIn, partsOf } from "./categories/groups.ts";
-import { withNew } from "./list/room-row.ts";
+import { newText, withNew } from "./list/room-row.ts";
 import { notPinnedOf } from "./list/pins.ts";
 import RoomsSection from "./rooms/RoomsSection.vue";
 import { isNew, seeShown } from "./rooms/seen.ts";
@@ -74,14 +76,15 @@ import TaskForm from "./tasks/TaskForm.vue";
 import { focusChoice, provideOldModels } from "./old/models.ts";
 import { provideTeamActions } from "./team/actions.ts";
 import SetupPage from "./setup/SetupPage.vue";
+import { notArchivedOf } from "./team/archived.ts";
 import BotForm from "./team/BotForm.vue";
 import { provideFolderChanges } from "./team/folder/asked.ts";
 import FolderDialog from "./team/folder/FolderDialog.vue";
 import BotProfile from "./team/BotProfile.vue";
 import ProjectForm from "./team/ProjectForm.vue";
 import { afterCommand, type CreatedBot, withCreated, withoutText } from "./team/command.ts";
-import { changePause } from "./team/requests.ts";
-import { pauseButtonOf } from "./team/queue-text.ts";
+import PauseLine from "./team/PauseLine.vue";
+import { workText } from "./team/queue-text.ts";
 import TeamQuestion from "./team/TeamQuestion.vue";
 import { opened as withOpened, panelOf, replaced, type Layout, type OpenTerminal } from "./terminals/open.ts";
 
@@ -144,6 +147,7 @@ const projects = computed(() => known.value?.projects ?? []);
 const categories = computed(() => known.value?.categories ?? []);
 const categoriesOf = (id: number) => categories.value.find((one) => one.project === id) ?? null;
 const bots = computed(() => known.value?.bots ?? []);
+const notArchived = computed(() => notArchivedOf(bots.value));
 watch(bots, (all) => (createdBots.value = afterCommand(createdBots.value, all)));
 const rooms = computed<readonly RoomView[]>((previous) => state.value?.rooms ?? previous ?? []);
 const newRooms = computed(() => (seenRooms.value >= 0 ? rooms.value.filter((room) => isNew(room, localStorage)) : []));
@@ -228,6 +232,8 @@ const shownSide = computed<Side>(() => {
 });
 const isOwnTerminalOpen = computed(() => shownSide.value === "terminal" && terminals.value.some(({ key }) => key === ownTerminal.value?.key));
 const isGridKept = computed(() => shownSide.value === "terminal" || (shownSide.value === "file" && side.value === "terminal" && terminals.value.length > 0));
+// The terminals are in the place of the middle, or over it in a narrow page. Its button of the Inbox is then at their corner.
+const isMiddleCovered = computed(() => shownSide.value === "terminal" && (layout.value > 1 || isNarrow(width.value)));
 const isWithoutMiddle = computed(() => shownSide.value === "terminal" && layout.value > 1);
 const shownConversation = computed(() => (middle.value.kind === "conversation" && !isWithoutMiddle.value ? opened.value : null));
 const isOverNames = ref(false);
@@ -333,6 +339,15 @@ function openPage(page: PageKind): void {
   showPage(page);
 }
 
+// The terminals give their place to the Inbox, and come back with the button of the terminal. Their button leaves with them, so the focus goes to the same one of the page.
+const inboxButton = useTemplateRef("inboxButton");
+async function openInboxFromTerminals(): Promise<void> {
+  side.value = null;
+  showPage("inbox");
+  await nextTick();
+  inboxButton.value?.$el.focus();
+}
+
 // A form has no address: it is over the place that opened it.
 const isCardOpen = ref(false);
 const spot = computed<Spot>((previous) => {
@@ -397,19 +412,10 @@ function leaveGoneThread(room: number, first: number): void {
   showRoom(room, first);
 }
 
-const pauseButton = computed(() => pauseButtonOf(known.value?.queue.pause ?? null));
+const workingBots = computed(() => [...rowOfBots.value.values()].filter(({ face }) => face === "works" || face === "thinks").length);
 
-// Enter that is held presses the button again and again, and each press would undo the one before.
-function ignoreRepeat(event: KeyboardEvent): void {
-  if (event.repeat) event.preventDefault();
-}
-
-// The button changes under the pointer, so the second click of a double one would undo the first. It isn't disabled while it sends, or it would lose the focus.
-function changePauseOnce({ detail }: MouseEvent): void {
-  if (detail > 1 || teamActions.isSending.value) return;
-  const action = known.value?.queue.pause ? "go-on" : "pause";
-  void teamActions.send("pause", () => changePause(ask, action));
-}
+const bar = useTemplateRef("bar");
+const nameInBar = (page: (typeof inBar)[number]): string => [pageNames[page], page === "rooms" ? newText(newRooms.value.length) : ""].filter(Boolean).join(", ");
 
 function openForm(form: FormKind, ofForm: number | null = form === "bot" || form === "room" ? project.value : null): void {
   if (!forms.value.some((one) => one.form === form && one.project === ofForm)) forms.value = [...forms.value, { form, project: ofForm }];
@@ -820,15 +826,14 @@ onUnmounted(() => {
         <button type="button" class="seek" :disabled="!projects.length" aria-label="Search" :title="shortcutText(onApple)" @click="openSearch"><Icon name="search" /><span>Search</span><kbd>{{ shortcutName(onApple) }}</kbd></button>
         <MenuButton v-if="state" button-class="round" label="New" :items="newForms" :chosen="null" @choose="(chosen) => openNew(chosen as FormKind | 'category')"><Icon name="plus" /></MenuButton>
       </div>
-      <BotList v-if="state" :projects="projects" :categories="categories" :waits-of="waitsOfBots" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :new-rooms="newRooms.length" :ended="endedIn(away)" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :waits="waits" :others="attentionText(otherRows)" :is-closed="isSmall" :has-team="state.team !== null" :ask="ask" @open="openFromList" @page="openPage" />
+      <BotList v-if="state" :projects="projects" :categories="categories" :waits-of="waitsOfBots" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :others="attentionText(otherRows)" :is-closed="isSmall" :ask="ask" @open="openFromList" @page="openPage" />
       <div v-else class="rows bonesOfRows">
         <p class="hidden" role="status">{{ connection === "connecting" ? "Reading the bots…" : "" }}</p>
         <template v-if="connection !== 'refused'"><span v-for="row in 5" :key="row" /></template>
       </div>
-      <ListNotices @open-usage="openPage('usage')" :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isShown('others')) openPage('others'); }" @drop="(text) => (createdBots = withoutText(createdBots, text))" @open-list="toggleList" />
-      <div v-if="state?.team" class="dock">
-        <button v-for="page in inBar" :key="page" type="button" :aria-pressed="isShown(page)" :aria-label="pageNames[page]" :title="pageNames[page]" @click="openPage(page)"><Icon :name="page" /><span>{{ pageNames[page] }}</span></button>
-        <button v-if="known && (known.queue.pause || bots.length)" type="button" :aria-disabled="teamActions.isSending.value" :aria-label="pauseButton.label" :title="pauseButton.tip" @keydown.enter="ignoreRepeat" @click="changePauseOnce"><Icon :name="known.queue.pause ? 'play' : 'pause'" /><span>{{ pauseButton.text }}</span></button>
+      <ListNotices @open-usage="openPage('usage')" :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isShown('others')) openPage('others'); }" @drop="(text) => (createdBots = withoutText(createdBots, text))" @open-list="toggleList" @lost="bar?.querySelector('button')?.focus()" />
+      <div v-if="state?.team" ref="bar" class="dock">
+        <button v-for="page in inBar" :key="page" type="button" :aria-pressed="isShown(page) || (page === 'rooms' && middle.kind === 'conversation' && opened?.kind === 'room')" :aria-label="nameInBar(page)" :title="nameInBar(page)" @keydown.enter="ignoreRepeat" @click="openPage(page)"><Icon :name="page" /><span>{{ pageNames[page] }}</span><span v-if="page === 'rooms' && newRooms.length" class="newDot" /></button>
       </div>
       <ListEdge v-if="hasEdge" :size="listSize" :most="longestList" @small="(isNowSmall) => (isListClosed = isNowSmall)" @choose="chooseList" @toggle="toggleList" />
     </aside>
@@ -840,7 +845,7 @@ onUnmounted(() => {
           <button v-if="middle.kind === 'conversation' && openedName !== null" ref="pill" type="button" class="cap" :aria-expanded="shownSide === 'profile'" :aria-label="`${openedThread === null ? '' : 'Thread · '}${openedName}, profile`" @click="toggleProfile">
             <BotPicture v-if="openedBot" :bot="openedBot.id" :size="26" :face="rowOfBots.get(openedBot.id)?.face ?? 'awake'" is-live /><RoomPicture v-else-if="openedRoom" :members="openedRoom.members" :size="28" /><span class="cut">{{ openedThread === null ? "" : "Thread · " }}{{ openedName }}</span>
           </button>
-          <MenuButton v-else-if="shownPage && pagesOfProject.includes(shownPage) && projects.length > 1" button-class="cap" :items="projects.map(({ id, name }) => ({ id, text: isShown('rooms') ? withNew(name, newRooms.filter((room) => room.project === id).length) : name }))" :chosen="project" @choose="(id) => enter(Number(id))"><Icon :name="shownPage as 'rooms' | 'board' | 'team' | 'notes' | 'usage'" /><span class="cut">{{ pageNames[shownPage] }} · {{ projectNamed(project)?.name }}</span><Icon name="down" /></MenuButton>
+          <MenuButton v-else-if="shownPage && inBar.some((page) => page === shownPage) && projects.length > 1" button-class="cap" :items="projects.map(({ id, name }) => ({ id, text: isShown('rooms') ? withNew(name, newRooms.filter((room) => room.project === id).length) : name }))" :chosen="project" @choose="(id) => enter(Number(id))"><Icon :name="shownPage as 'rooms' | 'board' | 'team' | 'notes' | 'usage'" /><span class="cut">{{ pageNames[shownPage] }} · {{ projectNamed(project)?.name }}</span><Icon name="down" /></MenuButton>
           <p v-else-if="shownPage" class="cap"><Icon :name="shownPage === 'others' ? 'terminal' : shownPage" /><span class="cut">{{ pageNames[shownPage] }}</span></p>
           <p v-else-if="middle.kind === 'form'" class="cap"><Icon name="plus" /><span class="cut">{{ formTitle(middle.form) }}</span></p>
           <NeedsLine v-if="!isShown('inbox')" :needs="elsewhere" :has-one-here="elsewhere.length < steady.length" :now="now" :is-apple="onApple" @open="openNeed" @inbox="lookAtInbox" @lost="pill?.focus()" />
@@ -848,6 +853,7 @@ onUnmounted(() => {
         <div class="atEnd">
           <button v-if="middle.kind !== 'conversation'" type="button" class="round" :aria-label="openedName === null ? 'Close' : `Close and go back to ${openedName}`" title="Close" @click="goTo({ kind: 'conversation' })"><Icon name="close" /></button>
           <button v-else-if="ownTerminal && !isOwnTerminalOpen && openedBot?.model.change?.kind !== 'changing'" ref="terminalButton" type="button" class="named" :aria-label="`Open the terminal of ${openedName}`" title="Terminal" :disabled="!ownTerminal.isReachable" @click="openTerminal(ownTerminal)"><Icon name="terminal" /><span>Terminal</span></button>
+          <InboxButton v-if="state?.team && !isMiddleCovered" ref="inboxButton" :waits="waits" :ended="endedIn(away)" :is-open="isShown('inbox')" @open="openPage('inbox')" />
         </div>
       </div>
       <PasteAddress v-if="refusal" :title="pasteTitle(refusal)" :text="pasteText(refusal, origin)" :origin="origin" :is-first="!refusal.hadState" :status-of="statusOfToken" @open="openWithToken" />
@@ -876,7 +882,8 @@ onUnmounted(() => {
         <OthersSection v-if="usedPages.has('others')" v-show="isShown('others')" :state="state" :team="known" :rows="otherRows" :are-agents-live="areAgentsLive" :now="now" :wanted-restore="wantedRestore" :ask="ask" @open="openTerminal" />
         <RoomsSection v-if="usedPages.has('rooms') && state.team" v-show="isShown('rooms')" class="narrowPage" :rooms="rooms" :bots="bots" :project="project" :new-rooms="newRoomIds" :now="noon" @open="(room) => showRoom(room, null, true)" @create="openForm('room')" />
         <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedOnBoard" :ask="ask" @open-card="openCard" />
-        <TeamChart v-if="isShown('team') && known" :bots="bots.filter((bot) => bot.project === project)" :categories="project === null ? [] : (categoriesOf(project)?.categories ?? [])" :row-of="(bot) => rowOfBots.get(bot)" :is-connected="isConnected" :ask="ask" @open="(bot) => showBot(bot, null, null, {})" />
+        <PauseLine v-if="isShown('team') && known && (known.queue.pause || notArchived.length)" :pause="known.queue.pause" :work="workText(notArchived.length, workingBots)" :projects="projects.length" :now="noon" :ask="ask" />
+        <TeamChart v-if="isShown('team') && known" :bots="notArchived.filter((bot) => bot.project === project)" :categories="project === null ? [] : (categoriesOf(project)?.categories ?? [])" :row-of="(bot) => rowOfBots.get(bot)" :is-connected="isConnected" :ask="ask" @open="(bot) => showBot(bot, null, null, {})" />
         <NotesSection v-if="usedPages.has('notes') && state.team" v-show="isShown('notes')" class="narrowPage" :team="state.team" :project="project" :mark="state.notes" :is-shown="isShown('notes')" :now="now" :ask="ask" />
         <UsageSection v-if="usedPages.has('usage') && state.team" v-show="isShown('usage')" class="narrowPage" :project="project" :mark="state.usage" :is-shown="isShown('usage')" :ask="ask" />
         <div v-for="one in forms" v-show="isFormShown(one)" :key="`${one.form} ${one.project}`" class="narrowPage form" :class="{ isWide: one.form === 'setup' }">
@@ -885,7 +892,7 @@ onUnmounted(() => {
           <SetupPage v-else-if="one.form === 'setup' && known" :team="known" :is-shown="isFormShown(one)" :is-connected="isConnected" :ask="ask" @open-profile="openProfileOf" />
           <template v-for="ofForm in projects.filter(({ id }) => id === one.project)" :key="ofForm.id">
             <BotForm v-if="one.form === 'bot' && known" :team="known.id" :now="now" :project="ofForm" :agents="known.agents" :next-number="Math.max(0, ...bots.map(({ id }) => id)) + 1" :ask="ask" @close="(notice, created) => closeBotForm(one, notice, created)" />
-            <RoomForm v-else-if="one.form === 'room'" :project="ofForm" :bots="bots" :requests="requestsOfRooms" @created="(id, isLast) => roomCreated(one, id, isLast)" @close="closeForm(one)" />
+            <RoomForm v-else-if="one.form === 'room'" :project="ofForm" :bots="notArchived" :requests="requestsOfRooms" @created="(id, isLast) => roomCreated(one, id, isLast)" @close="closeForm(one)" />
           </template>
         </div>
       </div>
@@ -894,17 +901,19 @@ onUnmounted(() => {
       <aside v-if="shownSide === 'profile'" class="profile" :aria-label="`Profile of ${openedName}`">
         <div class="atEnd"><button type="button" class="round" aria-label="Close the profile" title="Close the profile" @click="closeProfile"><Icon name="close" /></button></div>
         <BotProfile v-if="openedBot" :sends-during-work="projects.find(({ id }) => id === openedBot?.project)?.sendsDuringWork ?? null" :is-only-project="projects.length < 2" :categories="categoriesOf(openedBot.project)" :category-changes="known?.categoryChanges ?? []" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :is-paused="Boolean(known?.queue.pause)" :key="openedBot.id" :bot="openedBot" :bots="bots" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
-        <RoomProfile v-else-if="openedRoom" :key="openedRoom.id" :room="openedRoom" :bots="bots" :requests="requestsOfRooms" :ask="ask" />
+        <RoomProfile v-else-if="openedRoom" :key="openedRoom.id" :room="openedRoom" :bots="notArchived" :requests="requestsOfRooms" :ask="ask" />
       </aside>
     </Transition>
     <FilePane v-if="shownSide === 'file' && openedFile" :key="openedFile.id" :opened="openedFile" :bots="bots" @again="files.readAgain" @close="closeFile" />
-    <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />
+    <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal">
+      <InboxButton v-if="state?.team && isMiddleCovered" :waits="waits" :ended="endedIn(away)" :is-open="false" @open="openInboxFromTerminals" />
+    </TerminalGrid>
   </div>
   <CardWindow v-if="known && wantedCard" :team="known" :rooms="rooms" :mark="state?.board ?? null" :wanted="wantedCard" :is-connected="isConnected" :ask="ask" :board-behind="isShown('board') ? project : null" @show-in-board="showOnBoard" @cover="(isOpen) => (isCardOpen = isOpen)" />
   <SpokenItems :inbox="seenInbox ?? null" :team="readyTeam" />
   <LargeImage v-if="largeImage" :large="largeImage" :images="sentImages" @close="closeImage" @remove="removeImage" />
   <PictureDialog v-if="openedPicture" :key="openedPicture.id" :opened="openedPicture" :bots="bots" @close="closePicture" @turn="files.turn" />
-  <CategoriesDialog v-if="openedCategories" :key="openedCategories.view.project" :view="openedCategories.view" :changes="known?.categoryChanges ?? []" :now="now" :project="projectNamed(openedCategories.view.project)?.name ?? ''" :bots="bots.filter((bot) => bot.project === openedCategories?.view.project)" :is-from-bot="openedCategories.isFromBot" :is-connected="isConnected" :ask="ask" @close="shownCategories = null" />
+  <CategoriesDialog v-if="openedCategories" :key="openedCategories.view.project" :view="openedCategories.view" :changes="known?.categoryChanges ?? []" :now="now" :project="projectNamed(openedCategories.view.project)?.name ?? ''" :bots="notArchived.filter((bot) => bot.project === openedCategories?.view.project)" :is-from-bot="openedCategories.isFromBot" :is-connected="isConnected" :ask="ask" @close="shownCategories = null" />
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
   <FolderDialog v-if="known && folderBot" :key="folderBot.id" :bot="folderBot" :team="known" :was-missing="folderChanges.asked.value?.isMissing ?? false" :is-connected="isConnected" :ask="ask" @close="folderChanges.close" @changed="folderChanged" />
   <TeamQuestion v-if="known" :team="known" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />

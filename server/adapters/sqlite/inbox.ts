@@ -4,6 +4,7 @@ import type { InboxStore, UserCall } from "../../core/ports/inbox.ts";
 import { cardMessageColumns, cardMessageOf, joinCardMessage } from "./card-messages.ts";
 import { checkOfRun } from "./check-runs.ts";
 import { inTransaction } from "./rows.ts";
+import { lastWrittenAfter } from "./written-after.ts";
 import { shownRoom, threadOf } from "./threads.ts";
 import type { WaitingFor } from "../../core/ports/bot-orders.ts";
 import { offReasonOf } from "./sessions.ts";
@@ -32,6 +33,11 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
     const row = waitingOfBot.get(bot);
     return { cards: Number(row?.["cards"]), messages: Number(row?.["messages"]), rooms: Number(row?.["rooms"]) };
   }
+
+  const writtenIn = (row: Row) => {
+    const written = lastWrittenAfter(database, Number(row["bot"]), Number(row["asked_ms"]));
+    return written ? { written } : {};
+  };
 
   return {
     troubles: (nowMilliseconds) => ({
@@ -68,7 +74,7 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
 
     questions: () =>
       all(`select card.project, card.number, card_run.id, card_run.bot, card_run.version, card_result.text, card_run.asked_ms from card_run join card on card.id = card_run.card left join card_result on card_result.id = card_run.question where card_run.state = 'needs user' and ${checkOfRun} is null order by card_run.asked_ms, card_run.id`)
-        .map((row) => ({ project: Number(row["project"]), number: Number(row["number"]), run: Number(row["id"]), question: Number(row["version"]), bot: Number(row["bot"]), text: typeof row["text"] === "string" ? row["text"] : null, sinceMilliseconds: Number(row["asked_ms"]) })),
+        .map((row) => ({ project: Number(row["project"]), number: Number(row["number"]), run: Number(row["id"]), question: Number(row["version"]), bot: Number(row["bot"]), text: typeof row["text"] === "string" ? row["text"] : null, sinceMilliseconds: Number(row["asked_ms"]), ...writtenIn(row) })),
 
     pendingChecks: () =>
       all("select card.number, card.title, card_run.bot, card_run.asked_ms, check_run.state from card_run join card on card.id = card_run.card join check_run on check_run.id = (select max(id) from check_run where run = card_run.id) where card_run.state = 'needs user' and check_run.was_returned = 0 and check_run.ended_ms is not null order by card_run.asked_ms, card_run.id")

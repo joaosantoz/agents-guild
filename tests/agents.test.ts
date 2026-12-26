@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { AgentView } from "../contract/state.ts";
-import { createDevin } from "../server/adapters/devin/agent.ts";
-import { createDroid } from "../server/adapters/droid/agent.ts";
+import { createDevin } from "../server/adapters/harnesses/devin/agent.ts";
+import { createDroid } from "../server/adapters/harnesses/droid/agent.ts";
 import { followAgents } from "../server/core/agents/live.ts";
 import { applyChange, applyMachines, nothingKnown, type TerminalsState } from "../server/core/agents/state.ts";
 import { agentsIn } from "../server/core/agents/view.ts";
