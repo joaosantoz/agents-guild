@@ -69,7 +69,7 @@ export const creationRefusals: Refusals<CreationRefusal> = {
   invalidName,
   nameOfUser,
   descriptionTooLong,
-  folderNotFound: failure(400, "folder_not_found", "This folder doesn't exist. Give its whole path."),
+  folderNotFound: failure(400, "folder_not_found", "This folder doesn't exist or can't be reached. Give its whole path."),
   folderOfTeam: failure(409, "folder_of_team", "The folder of the team keeps its database. Choose one outside it that doesn't contain it."),
   folderTaken: failure(409, "folder_taken", "Another bot has this folder."),
   folderOverlapsBot: failure(409, "folder_overlaps_bot", "This folder is inside the folder of another bot, or contains it."),
@@ -84,7 +84,7 @@ export const openingRefusals: Refusals<OpeningRefusal> = {
   beingRemoved,
   stillClosing: failure(409, "still_closing", "The last terminal of this bot is still closing. Try again in a moment."),
   agentNotConfigured: failure(409, "agent_not_configured", "The agent of this bot isn't in the configuration."),
-  folderMissing: failure(409, "folder_missing", "The folder of this bot isn't there anymore, or became a link."),
+  folderMissing: failure(409, "folder_missing", "The folder of this bot isn't there anymore, can't be reached, or became a link."),
   conversationUnreadable: failure(409, "conversation_unreadable", "The last conversation of this bot can't be read, so it wasn't opened."),
   conversationMissing: failure(409, "conversation_missing", "The conversation that was chosen for this bot isn't in its folder anymore. Choose another, or begin a new one."),
   conversationNotOffered: failure(409, "conversation_not_offered", "This bot is on, or a message already began to go to it, so it can't choose another conversation."),
@@ -395,8 +395,10 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       },
     },
     botRoute("remove", async (id) => {
-      const result = await team.remove(id);
+      const result = await team.remove(id).catch(() => null);
+      if (!result) return terminalsUnavailable;
       if (result === "modelChanging") return modelChanging;
+      if (typeof result === "object") return withDetails(openingRefusals[result.kind], { address: result.address });
       return result === "notFound" ? botNotFound : { status: 202, body: { isRemoved: result === "removed" } satisfies RemovalAnswer };
     }),
     botRoute("box-is-empty", (id, body) => {

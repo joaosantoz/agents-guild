@@ -5,6 +5,7 @@ import test, { type TestContext } from "node:test";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
+import { teamRoutes } from "../server/http/team.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 import { world } from "./team-world.ts";
 
@@ -50,6 +51,50 @@ test("closing the old terminal brings back once a bot that was on, and leaves of
   assert.deepEqual(rows("select bot, ended_ms is null from session order by id"), [[1, 0], [1, 1]]);
   assert.deepEqual(sessions.stateOf(2, null), { kind: "off", reason: null });
   assert.deepEqual(await sessions.turnOn(2), { kind: "turnedOn" });
+});
+
+test("a bot isn't removed while its old terminal is open, and is removed after the user closes it", async (context) => {
+  const { sessions, terminals, ofAnt, rows } = await restoredWorld(context);
+  const saved = () => rows("select is_on, removing_ms, removed_ms from bot where id = 1");
+  const before = saved();
+  assert.deepEqual(await sessions.remove(1), { kind: "oldTerminal", address: "t1" });
+  assert.deepEqual([saved(), terminals.closed], [before, []]);
+  terminals.isReachable = false;
+  await assert.rejects(sessions.remove(1));
+  assert.deepEqual(saved(), before);
+  terminals.isReachable = true;
+  await sessions.closeOldTerminal(1, ofAnt);
+  assert.equal(await sessions.remove(1), "removed");
+});
+
+test("a bot of a restored team without an old terminal is removed as before", async (context) => {
+  const { sessions, terminals } = await restoredWorld(context);
+  terminals.change("t2", { isLive: false });
+  assert.equal(await sessions.remove(2), "removed");
+  assert.deepEqual(terminals.closed, []);
+});
+
+test("a removal that had begun in the copy waits until the user closes the old terminal", async (context) => {
+  const { sessions, terminals, ofBay, rows, write } = await restoredWorld(context);
+  write("update bot set removing_ms = 1, is_on = 0 where id = 2");
+  await sessions.look(2);
+  assert.deepEqual(sessions.stateOf(2, null), { kind: "stuck", problem: { kind: "oldTerminal", address: "t2" } });
+  assert.deepEqual([rows("select removed_ms from bot where id = 2"), terminals.closed], [[[null]], []]);
+  assert.equal(await sessions.closeOldTerminal(2, ofBay), "closed");
+  assert.deepEqual(rows("select removed_ms is not null from bot where id = 2"), [[1]]);
+});
+
+const removing = async (remove: () => Promise<unknown>) => {
+  const route = teamRoutes({ remove } as never, {} as never).find(({ pattern }) => pattern === "/api/team/bots/:id/remove") ?? assert.fail();
+  const { status, body } = await route.answer({ parameters: { id: "3" }, body: {} } as never);
+  const { error } = body as { readonly error?: { readonly code: string; readonly address?: string } };
+  return [status, error?.code, error?.address];
+};
+
+test("the page is told which terminal to close, or that the terminals didn't answer", async () => {
+  assert.deepEqual(await removing(async () => ({ kind: "oldTerminal", address: "t1" })), [409, "old_terminal", "t1"]);
+  assert.deepEqual((await removing(() => Promise.reject(new Error("SECRET")))).slice(0, 2), [503, "terminals_unavailable"]);
+  assert.equal((await removing(async () => "removed"))[0], 202);
 });
 
 const differences: Readonly<Record<string, Partial<Terminal>>> = {

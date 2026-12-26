@@ -41,7 +41,7 @@ const offReasons: Readonly<Record<NonNullable<Extract<BotState, { kind: "off" }>
 };
 
 const problems: Readonly<Record<BotProblem["kind"], string>> = {
-  folderMissing: "Its folder isn't there anymore, or became a link.",
+  folderMissing: "Its folder isn't there anymore, can't be reached, or became a link.",
   conversationUnreadable: "Its last conversation can't be read.",
   conversationMissing: "The conversation that you chose isn't there anymore.",
   conversationOpen: "Its conversation is open in another program. Close it there first.",

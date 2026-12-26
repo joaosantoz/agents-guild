@@ -97,6 +97,8 @@ test("when nobody tells which marks are later, a turn stays open", () => {
 
 const kindOfReceipt = (...entries: readonly Entry[]) => turnOfReceipt(entries, "one").turn.kind;
 
+const withLater = (...entries: readonly Entry[]) => turnOfReceipt(entries, "one", (mark) => mark === "later");
+
 test("the turn that has the receipt decides, whoever began it", () => {
   const receipt: Entry = { ...base, kind: "receipt", receipt: "one" };
   const typed: Entry = { ...base, kind: "received", text: "go on" };
@@ -113,4 +115,7 @@ test("the turn that has the receipt decides, whoever began it", () => {
   });
   assert.equal(kindOfReceipt(receipt, received("other"), ended("complete")), "open", "the end can be of the other message");
   assert.equal(kindOfReceipt(receipt, ended("complete"), received("other"), receipt, ended("failed")), "finished", "shown again");
+  assert.deepEqual(withLater(receipt, received("quote"), reply("done"), ended("complete")), { turn: { kind: "finished", answer: "done" }, receipts: ["one"], isPast: false });
+  assert.equal(withLater(receipt, received("quote", "later"), ended("complete")).turn.kind, "open");
+  assert.deepEqual(withLater(receipt, reply("done"), ended("complete"), received("quote"), reply("other"), ended("complete")).turn, { kind: "finished", answer: "done" }, "after the end, a quote is of another turn");
 });

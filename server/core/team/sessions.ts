@@ -4,6 +4,7 @@ import type { Agent, TeamAgent } from "../ports/agent.ts";
 import type { Background } from "../ports/background.ts";
 import type { Conversations, Found } from "../ports/conversations.ts";
 import type { Folders } from "../ports/folders.ts";
+import { isUnreachable } from "../ports/folders.ts";
 import type { Models, ModelStore } from "../ports/models.ts";
 import type { OldConversations } from "../ports/old-conversations.ts";
 import type { OldTeam } from "../ports/restores.ts";
@@ -66,7 +67,8 @@ export type Sessions = {
   readonly startObstacle: (start: BotStart) => Promise<StartedAsBot | null>;
   readonly startAsBot: (start: BotStart) => Promise<StartedAsBot>;
   readonly stopAsBot: (stop: BotStop, isChanging: () => boolean) => Promise<StoppedAsBot>;
-  readonly remove: (bot: number) => Promise<"removed" | "removing" | "notFound">;
+  // Fails when nobody can know if an old terminal is open, and then nothing is written.
+  readonly remove: (bot: number) => Promise<Removal>;
   readonly look: (bot: number) => Promise<void>;
   readonly closeOfChange: (bot: number, session: number) => Promise<void>;
   readonly turnOffAtLimit: (bot: number) => Promise<void>;
@@ -83,6 +85,9 @@ export type Sessions = {
 
 // A terminal that hc doesn't know anymore may have been closed by somebody, so it isn't a crash.
 const wasLost = (terminal: Terminal | null): boolean => terminal?.end?.reason === "serverDied" || terminal?.end?.reason === "serverStopped";
+
+export type OldTerminalOpen = { readonly kind: "oldTerminal"; readonly address: string };
+export type Removal = "removed" | "removing" | "notFound" | OldTerminalOpen;
 
 export function createSessions({ team, oldTeams = [], store, sessions, models, terminals, folders, command, imagesOf, agents, programs, background, now, newConversation }: SessionsOptions): Sessions {
   const startedAtMilliseconds = now();
@@ -104,14 +109,26 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     return result;
   }
 
+  function oldTerminalIn(bot: SessionBot, listed: readonly Terminal[]): OldTerminalOpen | null {
+    const old = oldTerminalOf(bot, listed, agents, oldTeams);
+    return old && { kind: "oldTerminal", address: formatAddress(old.terminal.session.address) };
+  }
+
+  // Only a team that came back from a copy has old terminals, so the others never wait for the list.
+  const oldTerminalOpen = async (bot: SessionBot): Promise<OldTerminalOpen | null> => (oldTeams.length ? oldTerminalIn(bot, await terminals.list()) : null);
+
   async function obstacleOf(bot: SessionBot): Promise<Obstacle | null> {
     const { id, folder } = bot;
-    if ((await folders.realPath(folder)) !== folder) return { kind: "folderMissing" };
+    const realFolder = await folders.realPath(folder).catch((error: unknown) => {
+      if (isUnreachable(error)) return null;
+      throw error;
+    });
+    if (realFolder !== folder) return { kind: "folderMissing" };
     const live = (await terminals.list()).filter(isHere);
     const sameName = live.find(({ name }) => name === terminalName(team, id));
     if (sameName) return { kind: "nameInUse", address: formatAddress(sameName.session.address) };
-    const old = oldTerminalOf(bot, live, agents, oldTeams);
-    if (old) return { kind: "oldTerminal", address: formatAddress(old.terminal.session.address) };
+    const old = oldTerminalIn(bot, live);
+    if (old) return old;
     const places = [...new Set(live.flatMap(foldersOf))];
     const realPaths = new Map(await Promise.all(places.map(async (place) => [place, (await folders.realPath(place).catch(() => null)) ?? place] as const)));
     const other = agentIn(folder, live, agents, realPaths);
@@ -316,8 +333,12 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     if (bot.session && (await followSession(bot, bot.session)) === "open") return;
     const rest = sessions.bot(id);
     if (rest?.isOn) return reopen(rest);
+    const isRemoving = rest !== null && rest.removingSinceMilliseconds !== null;
+    // The copy can have a removal that had already begun.
+    const old = isRemoving ? await oldTerminalOpen(rest) : null;
+    if (old) return void problems.set(id, old);
     problems.delete(id);
-    if (rest && rest.removingSinceMilliseconds !== null) store.removeBot(id, now());
+    if (isRemoving) store.removeBot(id, now());
   }
 
   // After the first message the choice is over, so nothing could be confirmed.
@@ -404,8 +425,11 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     await settle(id);
   }
 
-  async function remove(id: number): Promise<"removed" | "removing" | "notFound"> {
-    if (!sessions.bot(id)) return "notFound";
+  async function remove(id: number): Promise<Removal> {
+    const bot = sessions.bot(id);
+    if (!bot) return "notFound";
+    const old = await oldTerminalOpen(bot);
+    if (old) return old;
     sessions.startRemoval(id, now());
     await settle(id).catch(() => undefined);
     return sessions.bot(id) ? "removing" : "removed";

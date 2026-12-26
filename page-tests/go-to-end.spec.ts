@@ -127,3 +127,25 @@ test.describe("without a mouse", () => {
     await expect(page.getByRole("textbox", { name: field })).not.toBeFocused();
   });
 });
+
+// The browser tells a scroll before the new size of the area, so both have to be in the same frame.
+for (const [name, open] of Object.entries({ conversation, room, thread })) {
+  test(`who is at the end of a ${name} stays there when the field grows in the frame of a scroll`, async ({ page, team }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    const { area, field } = await open(page, team);
+    await scrollTo(area, 0);
+    await settle(area);
+    const box = page.getByRole("textbox", { name: field });
+    const before = await area.evaluate((element) => element.clientHeight);
+    await box.evaluate((element: HTMLTextAreaElement, text) => new Promise<void>((done) => setTimeout(() => {
+      const list = element.closest("section")?.querySelector(".entries");
+      if (list) list.scrollTop -= 10;
+      element.value = text;
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+      done();
+    })), long(1));
+    await settle(area);
+    expect(await area.evaluate((element) => element.clientHeight)).toBeLessThan(before - 40);
+    await expect.poll(() => below(area)).toBeLessThanOrEqual(1);
+  });
+}

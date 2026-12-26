@@ -159,3 +159,31 @@ test("the end is far only when it is more than one screen away, after a scroll, 
   toTop();
   assert.equal(isFar.value, true);
 });
+
+test("who is at the end stays there when the scroll is told before a smaller area, and who went up stays up", () => {
+  const { area, isAtEnd, measure, toEnd, resized } = areaOf(600);
+  toEnd();
+  Object.assign(area, { clientHeight: 250, scrollTop: 590 });
+  measure();
+  assert.deepEqual([isAtEnd(), area.scrollTop], [true, 1000], "the new size may never be told");
+  Object.assign(area, { clientHeight: 200, scrollTop: 700 });
+  measure();
+  assert.equal(isAtEnd(), false);
+  resized();
+  assert.equal(area.scrollTop, 700);
+});
+
+test("who left the end isn't taken back when the area gets smaller, nor who scrolls down in a text that they opened", () => {
+  const { area, isAtEnd, measure, toEnd } = areaOf(600);
+  toEnd();
+  area.scrollTop = 540;
+  measure();
+  Object.assign(area, { clientHeight: 250, scrollTop: 545 });
+  measure();
+  assert.deepEqual([isAtEnd(), area.scrollTop], [false, 545]);
+  Object.assign(area, { clientHeight: 400 });
+  toEnd();
+  Object.assign(area, { scrollHeight: 1700, scrollTop: 650 });
+  measure();
+  assert.deepEqual([isAtEnd(), area.scrollTop], [false, 650]);
+});

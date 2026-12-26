@@ -258,3 +258,14 @@ test("the limit of an agent makes no notice, because there is nothing to do", ()
   wait();
   assert.deepEqual(shown, []);
 });
+
+test("a bot that begins to work in silence is told once, and a limit isn't", () => {
+  const { see, wait, shown } = tab();
+  const silent = { ...common, kind: "silent", doing: null } as const;
+  see([]);
+  see([silent, { ...common, kind: "limit", agent: "claude", bots: [1], nextTryAtMilliseconds: null }]);
+  wait();
+  see([silent]);
+  wait();
+  assert.deepEqual(shown.map(({ title, body, line }) => [title, body, line]), [["maple", "Has nothing new for 20 minutes", "silent 1"]]);
+});
