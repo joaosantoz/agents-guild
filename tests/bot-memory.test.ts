@@ -43,6 +43,11 @@ test("the line of the profile has each size, and a word when the memory is large
   assert.equal(memoryText({ files: [files[0], { name: "MEMORY.md", kind: "unknown" }], isLarge: true }), "AGENTS.md 1 KB, MEMORY.md not known. Large");
 });
 
+test("a size is rounded down, and a file with a few bytes isn't empty", () => {
+  const textOf = (bytes: number) => memoryText({ files: [{ name: "MEMORY.md", kind: "sized", bytes }], isLarge: false });
+  assert.deepEqual([0, 1, 25_599, 25_600].map(textOf), ["MEMORY.md 0 KB", "MEMORY.md 1 KB", "MEMORY.md 24 KB", "MEMORY.md 25 KB"]);
+});
+
 test("a server that doesn't answer leaves the line out", async () => {
   assert.equal(await memoryOfBot(async () => new Response(null, { status: 404 }), 1), null);
   assert.equal(await memoryOfBot(async () => Promise.reject(new Error("offline")), 1), null);

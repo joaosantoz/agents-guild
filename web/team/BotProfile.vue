@@ -102,7 +102,7 @@ async function turnOn(): Promise<void> {
     <div><dt>Agent</dt><dd>{{ bot.agent }}</dd></div>
     <ModelRow :bot="bot" :row="agent" :now="now" :ask="ask" />
     <div><dt>Folder</dt><dd>{{ bot.folder }}</dd></div>
-    <MemoryRow :key="bot.id" :bot="bot.id" :ask="ask" />
+    <MemoryRow :key="bot.folder" :bot="bot.id" :ask="ask" />
     <div><dt>Project</dt><dd>{{ project }}</dd></div>
     <CommandRow :bot="bot" />
   </dl>
