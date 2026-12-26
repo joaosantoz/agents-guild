@@ -1759,7 +1759,7 @@ The page reads the board again when its mark in the state changes. The mark coun
 
 The page starts, cancels and answers with three routes under `/api/board/:project/cards/:number`, only with the token and the origin of the page: `start`, `cancel` and `answer`. The identifier of `start` and `answer` has to be a UUID, and any other is a 400.
 
-A bot gives its result with `guild card result CARD --run RUN`. The request takes [the same way as a message](#how-a-bot-writes-to-another). A refusal never says the number of the run, because the bot could then use a run that it didn't receive. If the answer of the server is lost, the bot can run the command again, since the last result of the turn is the one that counts.
+A bot gives its result with `guild card result CARD --run RUN`. The request takes [the same way as a message](#how-a-bot-writes-to-another). A refusal says no number of a run, because the bot could then use a run that it didn't receive. The one exception: when the run has ended and the same bot has another open run of the same card, the refusal says its number. Until the message of that run leaves the queue, its result is still refused, and the refusal says so. If the answer of the server is lost, the bot can run the command again, since the last result of the turn is the one that counts.
 
 The question that removes a bot lists its cards with an open run, at most five. It reads the board before it opens, and says so when it can't.
 

@@ -1,5 +1,5 @@
 import type { CardKey, CardView } from "../ports/board.ts";
-import type { AnswerToSend, AnswerView, ResultEffect, ResultKind, ResultStore, ResultToSave, ResultView, RunResult } from "../ports/results.ts";
+import type { AnswerToSend, AnswerView, OtherRun, ResultEffect, ResultKind, ResultStore, ResultToSave, ResultView, RunResult } from "../ports/results.ts";
 import type { WorktreePlace } from "../ports/check-worktrees.ts";
 import { withPlainLines } from "../text.ts";
 import { type BotProblem, movedToDone, problemWithBot, problemWithLongText, type TextProblem } from "./board.ts";
@@ -11,7 +11,7 @@ export type AskedWorktree = { readonly kind: "notLooked" | "own" } | ({ readonly
 
 export type ResultRequest = { readonly card: number; readonly run: number; readonly kind: ResultKind; readonly text: string; readonly worktree?: AskedWorktree | null; readonly waitsFor?: number | null };
 
-export type ResultRefusal = TextProblem | { readonly kind: "notYourRun" | "runEnded" | "runInCheck" | "noOpenMessage" | "worktreeNotAllowed" | "worktreeOnlyWithDone" | "cardOnlyWithWaiting" | "waitsForItself" | "waitedNotFound" | "waitedIsDone" | "waitsForTooMany" | "waitsInCircle" } | { readonly kind: "lookAtWorktree"; readonly base: string };
+export type ResultRefusal = TextProblem | { readonly kind: "runEnded"; readonly openRun: OtherRun | null } | { readonly kind: "notYourRun" | "runInCheck" | "noOpenMessage" | "worktreeNotAllowed" | "worktreeOnlyWithDone" | "cardOnlyWithWaiting" | "waitsForItself" | "waitedNotFound" | "waitedIsDone" | "waitsForTooMany" | "waitsInCircle" } | { readonly kind: "lookAtWorktree"; readonly base: string };
 
 export type AnswerRequest = { readonly request: string; readonly question: number; readonly text: string };
 
@@ -35,7 +35,7 @@ function problemWithNamedWait(wait: ResultView["wait"], kind: ResultKind): Resul
 
 export function decideResult({ bot, openDelivery, run, wait }: ResultView, { card, kind, text, worktree = null, waitsFor = null }: Omit<ResultRequest, "run">, hasReceipts: boolean): ResultToSave | ResultRefusal {
   if (!run || run.bot !== bot || run.card !== card || !run.wasSent) return { kind: "notYourRun" };
-  if (run.hasEnded) return { kind: "runEnded" };
+  if (run.hasEnded) return { kind: "runEnded", openRun: run.openRun };
   if (run.isInCheck) return { kind: "runInCheck" };
   if (!hasReceipts && openDelivery === null) return { kind: "noOpenMessage" };
   const problem = problemWithLongText("result", text) ?? (worktree && problemWithWorktree(worktree, kind, run.worktreeBase)) ?? (waitsFor === null ? null : problemWithNamedWait(wait, kind));
