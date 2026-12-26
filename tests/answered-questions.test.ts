@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
+import { endedRunsOf } from "../server/adapters/sqlite/runs.ts";
 import { createBoardPage } from "../server/core/team/board-page.ts";
 import { createCrashes } from "../server/core/team/crashes.ts";
+import { failuresToTell } from "../server/core/team/run-counts.ts";
 import { asked, reply, started, type World } from "./card-world.ts";
 import { complete, interrupted } from "./delivering-world.ts";
 
@@ -65,7 +68,10 @@ test("a turn that is cut leaves the question, and one that was answered in it en
   const other = await askedAndTold(context);
   assert.equal(other.answered(), "closed");
   await other.ends(interrupted);
-  assert.equal(other.state(), "interrupted");
+  const ended = () => other.team().inbox.troubles(other.clock.now).ended.length;
+  assert.deepEqual([other.state(), ended()], ["interrupted", 1]);
+  other.startCard(1);
+  assert.equal(ended(), 0, "a new start of the card closes the line");
 });
 
 test("a Stop in the turn of the answer, or in one that came after it, is of the card", async (context) => {
@@ -89,6 +95,10 @@ test("after a crash in the turn of the answer the card goes on, and the user has
   await world.look(maple);
   const crashes = createCrashes({ store: world.team().crashes, runs: world.runs(), boardRevision: () => world.team().boardPage.revision(), onChange: () => undefined, now: () => world.clock.now });
   const [crash] = crashes.open();
+  const database = new DatabaseSync(world.path, { readOnly: true });
+  const [cut] = endedRunsOf(database, 1);
+  database.close();
+  assert.equal(failuresToTell(Array.from({ length: 3 }, () => ({ ...(cut ?? assert.fail("no run")), isStartedByUser: false }))), null, "a crash isn't a failure of the bot");
   assert.deepEqual([world.state(), crash?.turns.map(({ run, stays }) => [run?.id, stays])], ["interrupted", [[1, null]]]);
   assert.equal(crashes.goOn(crash?.id ?? 0, crash?.turns.map(({ delivery }) => delivery) ?? []).length, 1);
   assert.deepEqual(world.rows("select state from card_run order by id"), [["interrupted"], ["open"]]);
@@ -161,6 +171,7 @@ test("in a room only a message of the user that called the bot counts", async (c
   assert.deepEqual(written(world), [undefined]);
   const room = roomOf("plans");
   post(room, "@maple the second one", [maple]);
+  post(room, "@biscuit and you?", [biscuit]);
   assert.deepEqual([written(world), world.questions()[0]?.written?.room], [[["@maple the second one", "waits"]], room]);
   await receives(world);
   assert.deepEqual([written(world), world.answered(), world.state()], [[["@maple the second one", "inTurn"]], "closed", "open"]);

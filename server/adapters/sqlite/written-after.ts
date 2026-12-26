@@ -14,7 +14,7 @@ const writtenToBot = (which: string): string => `with turn as (select id, messag
     union select turn.id, turn.state, message.id from turn join mention on mention.carried_by = turn.id and mention.waits = 0 join message on message.id = mention.message where turn.room is not null and message.author = 'user'
     union select turn.id, turn.state, message.id from turn join mention on mention.bot = ?1 and mention.waits = 1 join message on message.id = mention.message and message.room = turn.room where turn.state = 'waiting' and message.author = 'user')
   select said.*, exists (select 1 from mark where mark.delivery = said.delivery and mark.refused_ms is null) as was_sent, exists (select 1 from early_try where early_try.delivery = said.delivery and early_try.ended_ms is null) as is_early
-  from said join message on message.id = said.message where message.created_ms > ?2 ${which} order by message.id desc, said.delivery desc`;
+  from said ${which} order by said.message desc, said.delivery desc`;
 
 function stateOf({ state, is_early: isEarly }: Row): WrittenAfter["state"] {
   if (isEarly === 1 || state === "sending" || state === "arrived") return "inTurn";
@@ -49,7 +49,7 @@ const firstIn = (written: Generator<Written>, isWanted: (one: Written) => boolea
 };
 
 export function lastWrittenAfter(database: DatabaseSync, bot: number, askedAtMilliseconds: number): WrittenAfter | null {
-  const last = firstIn(writtenAfter(database, bot, askedAtMilliseconds, "and said.state in ('waiting', 'sending', 'arrived')"), isPending) ?? firstIn(writtenAfter(database, bot, askedAtMilliseconds), () => true);
+  const last = firstIn(writtenAfter(database, bot, askedAtMilliseconds, "where said.state in ('waiting', 'sending', 'arrived')"), isPending) ?? firstIn(writtenAfter(database, bot, askedAtMilliseconds), () => true);
   if (!last) return null;
   const { delivery: _delivery, wasSent: _wasSent, ...written } = last;
   return written;
