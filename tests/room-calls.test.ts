@@ -51,6 +51,13 @@ test("a name after code, a link or a quote calls", () => {
   texts.forEach((text) => assert.deepEqual(calledIn(text), [1], text));
 });
 
+test("a name in italics or bold with underscores calls, and one that they join to a word doesn't", () => {
+  ["_@ant_", "_@ant look_", "_look, @ant_", "__@ant__ look", "___@ant___", "(_@ant_)", "**_@ant_**", "_@ant_.", "_@ant's turn_"].forEach((text) => assert.deepEqual(calledIn(text), [1], text));
+  ["me_@ant", "me__@ant", "me._@ant", "a/_@ant", String.raw`\_@ant`, "____@ant", "@ant_b", "@ant__b", "@ant_@b", "@ant_-b", "@ant____", "`_@ant_`"].forEach((text) => assert.deepEqual(calledIn(text), [], text));
+  assert.deepEqual(calledIn("_@@ant_"), []);
+  assert.deepEqual(calledIn("@ant_ @ant", { members: [...members, { bot: 4, name: "ant_" }] }), [4, 1]);
+});
+
 test("a name ends where the word ends, and the longest name wins", () => {
   ["@ant.", "(@ant)", "**@ant**", "@ant, please", "@ant: look", "@ant's", "@ant-", "@ant/"].forEach((text) => assert.deepEqual(calledIn(text), [1], text));
   ["@anthem", "@ant_b", "@ant-b", "@ant/b", "@ant@b", "@anté", "@ zoe", "@zoe"].forEach((text) => assert.deepEqual(calledIn(text), [], text));
@@ -87,6 +94,6 @@ test("call again needs a turn that failed or was interrupted, and no other call 
 
 test("a long text with many marks is read in time", () => {
   const start = performance.now();
-  ["`a".repeat(200_000), "[".repeat(400_000), "<".repeat(400_000), "a.".repeat(200_000), "@".repeat(400_000), "- ".repeat(200_000), "@ant ".repeat(80_000)].forEach((text) => callsIn(text));
+  ["`a".repeat(200_000), "[".repeat(400_000), "<".repeat(400_000), "a.".repeat(200_000), "@".repeat(400_000), "_".repeat(400_000), "_@ant_ ".repeat(60_000), "- ".repeat(200_000), "@ant ".repeat(80_000)].forEach((text) => callsIn(text));
   assert.ok(performance.now() - start < 5000);
 });

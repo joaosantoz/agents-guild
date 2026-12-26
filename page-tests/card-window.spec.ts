@@ -33,8 +33,26 @@ async function openPlan(page: Page, team: Team, text = plan) {
 
 const answerOfCard = (number: number) => new RegExp(`/api/board/\\d+/cards/${number}$`);
 
+// The message can be in the conversation while it is still in the queue of the bot. What waits leaves the page with the
+// state that empties the queue, and that is a drawing that has nothing to do with a card.
+function endOfQueue(page: Page): () => Promise<void> {
+  let hasQueued = false;
+  let hasEnded = false;
+  page.on("websocket", (socket) => socket.on("framereceived", ({ payload }) => {
+    const queued: number | undefined = JSON.parse(String(payload)).team?.queue.bots.length;
+    hasQueued ||= Boolean(queued);
+    hasEnded ||= hasQueued && queued === 0;
+  }));
+  return async () => {
+    await expect.poll(() => hasEnded).toBe(true);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+}
+
 test("a card opens over a conversation, and closing it leaves the place, the draft and the focus as they were", async ({ page, team }) => {
+  const queueEnded = endOfQueue(page);
   const { conversation, link } = await openPlan(page, team);
+  await queueEnded();
   const field = page.getByRole("form", { name: "Message to maple" }).getByRole("textbox");
   await field.fill("not sent yet");
   await link.scrollIntoViewIfNeeded();
