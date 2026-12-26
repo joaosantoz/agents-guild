@@ -38,6 +38,7 @@ test("a bot that another one turned off tells something and counts as waiting fo
   assert.equal(asksUser({ ...off, reason: "stopped by a bot", waiting: none }), false);
   for (const one of ["cards", "messages", "rooms"]) assert.equal(asksUser({ ...off, reason: "stopped by a bot", waiting: { ...none, [one]: 1 } }), true, one);
   assert.equal(asksUser({ kind: "limit", bot: 1, sinceMilliseconds: 1, agent: "claude", bots: [1], nextTryAtMilliseconds: null }), false);
+  assert.equal(asksUser({ kind: "silent", bot: 1, sinceMilliseconds: 1, doing: null }), false);
   assert.equal(asksUser({ ...off, reason: "terminal closed" }), true);
 });
 

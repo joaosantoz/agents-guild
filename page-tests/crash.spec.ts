@@ -166,3 +166,14 @@ test("outside the Inbox the crash is one that waits, with three pictures, and le
   await need.click();
   await expect(line).toBeFocused();
 });
+
+test("when all go on and nothing else waits, the answer stays without the heading of what waits", async ({ page, team }) => {
+  const { line } = await withCrash(page, team, ([first = 0, second = 0]) => [card(first, 28), card(second, 31)]);
+  await openInbox(page);
+  const heading = inbox(page).getByRole("heading", { name: "Waiting for you" });
+  await expect(heading).toBeVisible();
+  await button(page, "Continue 2").click();
+  await expect(line.getByRole("status")).toHaveText("2 bots go on, one every 20 seconds.");
+  await expect(heading).toHaveCount(0);
+  await expect(inbox(page).getByText("Nothing waits for you.")).toBeVisible();
+});
