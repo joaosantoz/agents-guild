@@ -84,6 +84,7 @@ flowchart TD
   ps["adapters/ps"] -.->|implements| ports
   checks["adapters/checks"] -.->|implements| ports
   macos["adapters/macos"] -.->|implements| ports
+  desktop["adapters/desktop"] -.->|implements| ports
   github["adapters/github"] -.->|implements| ports
   command["command: what a bot runs in its terminal"] -.-> contract
   files["adapters/files"] -.->|implements| ports
@@ -103,6 +104,7 @@ flowchart TD
   main -.-> ps
   main -.-> checks
   main -.-> macos
+  main -.-> desktop
   main -.-> github
   main -.-> files
 ```
@@ -130,6 +132,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Repository links | if a folder is a worktree of a repository, for [a Check](#a-check-in-a-worktree) | `git`, which runs directly |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
 | Files | the bytes of a file in the folder of a bot, up to a limit, or why it wasn't read | `files` |
+| File opener | give a checked file to the program that the system uses for it, or say that this file has a program of its own | `desktop` |
 | Image files | write, finish, read and remove the file of an [image of a message](#images-of-a-message) | `files` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
@@ -3320,6 +3323,25 @@ A message asks by itself only for the pictures that it names, when they are less
 The size is the one that the user sees. The browser turns a JPEG by the orientation in its EXIF, and also a PNG whose EXIF comes before the pixels, so the server changes the width for the height in both. A GIF grows to fit its first frame. This was seen in Chromium 156, which doesn't turn a WebP. Other browsers weren't tried. A JPEG can also give its density in the EXIF, and then Chromium shows it with fewer points than the headers say.
 
 Two files are read at a time. The others wait up to 10 seconds and are then refused. A reading in a disk that doesn't answer can't be cancelled, so it keeps its place until it ends. The log has the pattern of the route and never the path.
+
+### A file in the program of the system
+
+`POST /api/team/bots/:id/open-file` opens a file outside of the page, in the program that the system uses for it. The body has `path` and, to look in every folder, `folders: "all"`. The token and the origin of the page are needed, and the socket of the bots has no action for it. A bot can already start any program as the user, so the risk here is another one: a click of the user, on a path that a bot wrote, must never run something.
+
+The folder, the links, the closed names and the regular file are checked by the functions of [the reading](#files-that-a-message-names). Then the kind has to agree twice, in `opened-kinds.ts`:
+
+- The ending of the real name is one of `html`, `htm`, `svg`, `png`, `jpg`, `jpeg`, `gif`, `webp`, `pdf`, `txt`, `md`, `csv`, `json` or `log`, because the system chooses the program by it.
+- The first 4 KB are of that kind. A text is UTF-8 without a zero byte, and an HTML or an SVG also begins with `<`. The size doesn't count.
+
+The system receives the real path as one argument, without a shell. A server started through SSH opens nothing, and neither does one on Linux without a screen: the answer is `cannot_open_here`. On macOS, `/usr/bin/open` runs without any variable of the server. `xdg-open`, on Linux, gets only the ones that find the screen and the choices of the user. It can stay until that program closes, so the server waits 3 seconds for a problem and never ends it. Linux was tried only with a false `xdg-open`.
+
+macOS can keep a program for one file. A text with the mark `com.apple.LaunchServices.OpenWith` can lead to the Terminal, which was seen on macOS 26. The server reads the names of the marks with `/usr/bin/xattr` and refuses a file that has this one or `com.apple.ResourceFork`, where an old alias keeps its target. A new alias has the bytes of another kind. If the marks can't be read, the file isn't opened.
+
+Two requests for the same real path within one second open it once and get the same answer.
+
+An HTML page opens as `file://`. Its requests to the server have the origin `null`, which is refused. The page can still use the internet, as any page that the user opens by hand.
+
+**A file changed after the check opens as it is then.** The system receives a path, and a copy wouldn't have the files beside the page, so the server can't close this gap.
 
 ### Images of a message
 

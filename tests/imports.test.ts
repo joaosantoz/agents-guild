@@ -9,7 +9,7 @@ const root = new URL("../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 const filesIn = (folder: string) => readdirSync(new URL(folder, root), { recursive: true, withFileTypes: true }).filter((entry) => !entry.isDirectory());
 const rules = rulesFrom(read("docs/architecture.md"));
-const adapters = ["adapters/hc", "adapters/coder", "adapters/droid", "adapters/devin", "adapters/claude", "adapters/antigravity", "adapters/git", "adapters/sqlite", "adapters/files", "adapters/ps", "adapters/checks", "adapters/macos", "adapters/github"];
+const adapters = ["adapters/hc", "adapters/coder", "adapters/droid", "adapters/devin", "adapters/claude", "adapters/antigravity", "adapters/git", "adapters/sqlite", "adapters/files", "adapters/ps", "adapters/checks", "adapters/macos", "adapters/desktop", "adapters/github"];
 const arrows = [
   "web -> contract",
   "http -> contract",
