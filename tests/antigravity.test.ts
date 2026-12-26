@@ -40,6 +40,21 @@ test("a conversation is of a bot only with its folder in the history and the mar
   assert.deepEqual(await Promise.all([find(ant, "m1"), find(ant, "m2"), find(bay, "m2"), find(ant, "said")]), [first, null, second, null]);
 });
 
+test("the reading and the search go on after a line with a time before 1970, or without a real one", async (context) => {
+  for (const created_at of ["0001-01-01T00:00:00Z", "1969-12-31T23:59:59Z", "soon"]) {
+    const { ant, history, write, conversations } = world(context);
+    history(ant, first);
+    const lines = [answer(), { ...marked("m1"), created_at }];
+    write(first, ...lines);
+    const found = await conversations.find(ant, "m1", 0);
+    assert.equal((await conversations.read(ant, first, found?.position ?? assert.fail())).entries.length, 1);
+    const { position, entries } = await conversations.read(ant, first, null);
+    assert.equal(entries.at(-1)?.atMilliseconds, Date.parse("2026-01-01T00:00:05.999Z"), "the time of the line before");
+    write(first, ...lines, typed("later"));
+    assert.equal((await conversations.read(ant, first, position)).entries.length, 1);
+  }
+});
+
 test("the same mark in two conversations proves nothing", async (context) => {
   const { ant, history, write, conversations } = world(context);
   for (const id of [first, second]) {

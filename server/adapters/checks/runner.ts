@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,13 +57,15 @@ export function createCheckRunner({ environment, limitMilliseconds = longestChec
 
     run: ({ command, folder, folderIdentity }, save) => {
       if (identityOf(folder) !== folderIdentity) return { ended: Promise.resolve(without("folderChanged")), stop: () => undefined };
-      const child = spawn(process.execPath, [keeper], { env: clean, detached: true, stdio: ["pipe", "pipe", "ignore"] });
-      const write = (word: string) => void child.stdin.write(`${word}\n`);
-      const stop = () => void child.stdin.end();
-      child.stdin.on("error", () => undefined);
+      // Without a free descriptor, Node gives a child without its streams.
+      const child: ChildProcess = spawn(process.execPath, [keeper], { env: clean, detached: true, stdio: ["pipe", "pipe", "ignore"] });
+      const write = (word: string) => void child.stdin?.write(`${word}\n`);
+      const stop = () => void child.stdin?.end();
+      child.stdin?.on("error", () => undefined);
 
       const failed = new Promise<CheckResult>((resolve) => void child.once("error", () => resolve(without("notStarted"))));
       const followed = async (): Promise<CheckResult> => {
+        if (!child.stdout) return failed;
         let saved: CheckProcess | null = null;
         for await (const line of linesOf(child.stdout)) {
           const message = JSON.parse(line) as KeeperMessage;

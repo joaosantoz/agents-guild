@@ -14,6 +14,22 @@ import { textToSend } from "../server/core/team/text.ts";
 import { turnOf } from "../server/core/team/turn.ts";
 import { claude, claudeLine, devin, droid, droidLine, entriesOf, filesOf, fixture, header, type Line, short, since, text, time, world } from "./conversation-kinds.ts";
 
+[claude, droid].forEach((kind) => {
+  test(`${kind.name}: a quote in a newer conversation isn't the message, and a copy of the conversation goes on in the newest file`, async (context) => {
+    const { write, conversations, folder } = world(context, kind);
+    const find = async () => (await conversations.find(folder, "one", since))?.conversation;
+    const message = [kind.received(header("one"), time(5)), ...kind.reply("answer")];
+    write("first", message, time(10));
+    write("second", [kind.received("hello", time(20)), kind.received(`why? ${header("one")}`, time(30))], time(30));
+    assert.equal(await find(), "first");
+    write("copy", [...message, kind.received("go on", time(40)), kind.received(`why? ${header("one")}`, time(41))], time(41));
+    assert.equal(await find(), "copy");
+    const found = await conversations.find(folder, "one", since);
+    assert.equal(found?.arrivedAtMilliseconds, since + 5000);
+    assert.equal(short((await conversations.read(folder, "copy", found.position)).entries)[1], "reply answer");
+  });
+});
+
 const five = (resetsAt: unknown) => ({ resetsAt, rateLimitType: "five_hour" });
 const account = (untilMilliseconds: number | null) => ({ of: "account", model: null, untilMilliseconds }) as const;
 
@@ -45,6 +61,16 @@ const account = (untilMilliseconds: number | null) => ({ of: "account", model: n
     write("newer", [kind.received(header("one"))], time(20));
     assert.equal(await find(), "newer");
     assert.equal(await conversations.find(folder, "one", since + 21_000), null);
+  });
+
+  test(`${kind.name}: a quote of the header after the message isn't the message`, async (context) => {
+    const { write, conversations, folder } = world(context, kind);
+    write("one", [kind.received("older"), kind.received(header("one")), ...kind.reply("answer"), kind.received(`explain ${header("one")}`), ...kind.reply("explained")]);
+    const found = await conversations.find(folder, "one", since);
+    assert.ok(found);
+    const { entries } = await conversations.read(folder, "one", found.position);
+    assert.deepEqual(short(entries).slice(0, 2), [`received ${header("one")}`, "reply answer"]);
+    assert.deepEqual(turnOf(entries, "one"), { kind: "finished", answer: "answer" });
   });
 
   test(`${kind.name}: a line longer than one reading arrives whole, and the reading goes on`, async (context) => {
@@ -138,6 +164,20 @@ const account = (untilMilliseconds: number | null) => ({ of: "account", model: n
     chmodSync(pathOf("one"), 0o600);
     assert.ok(await conversations.find(folder, "one", since));
   });
+
+  for (const wrong of ["0001-01-01T00:00:00Z", "1969-12-31T23:59:59.999Z", "soon"]) {
+    test(`${kind.name}: the reading and the search go on after a line with the time ${wrong}`, async (context) => {
+      const { write, pathOf, conversations, folder } = filesOf(context, kind);
+      write("one", [...kind.reply("before"), kind.received(header("one"), wrong)]);
+      const found = await conversations.find(folder, "one", since);
+      const again = await conversations.read(folder, "one", found?.position ?? assert.fail());
+      assert.deepEqual([short(again.entries), again.entries[0]?.atMilliseconds], [[`received ${header("one")}`], 0]);
+      const { entries, position } = await conversations.read(folder, "one", null);
+      assert.equal(entries.at(-1)?.atMilliseconds, since + 5000, "the time of the line before");
+      appendFileSync(pathOf("one"), `${JSON.stringify(kind.received("later"))}\n`);
+      assert.deepEqual(short((await conversations.read(folder, "one", position)).entries), ["received later"]);
+    });
+  }
 
   for (const wrong of ["link without a target", "folder", "file that disappears during the search"] as const) {
     test(`${kind.name}: a ${wrong} beside the right file doesn't stop the search`, async (context) => {

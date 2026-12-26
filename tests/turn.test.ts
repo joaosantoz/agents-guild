@@ -65,7 +65,34 @@ test("in a room, text typed after the end of the turn is another turn", () => {
   assert.deepEqual(turnOf([received("one"), reply("answer"), ended("complete"), typed, reply("private"), ended("complete")], "one", true), { kind: "finished", answer: "answer" });
   assert.deepEqual(turnOf([received("one"), ended("interrupted"), typed, reply("private"), ended("complete")], "one", true), { kind: "stopped" });
   assert.deepEqual(turnOf([received("one"), typed, reply("answer"), ended("complete")], "one", true), { kind: "finished", answer: "answer" });
-  assert.deepEqual(turnOf([received("one"), ended("complete"), received("one"), reply("answer"), ended("complete")], "one", true), { kind: "finished", answer: "answer" });
+  assert.deepEqual(turnOf([received("one"), ended("interrupted"), received("one"), reply("answer"), ended("complete")], "one", true), { kind: "finished", answer: "answer" }, "the message that a stop left in the box was sent again");
+});
+
+const quote = (mark: string): Entry => ({ ...base, kind: "received", text: `why? <guild id="${mark}" from="user">` });
+const isLater = (mark: string) => mark === "later";
+
+test("only the mark of a later message ends a turn, and any other header is a quote", () => {
+  [false, true].forEach((isOfRoom) => {
+    const turn = (...entries: readonly Entry[]) => turnOf([received("one"), ...entries], "one", isOfRoom, isLater);
+    ["unknown", "older", "one"].forEach((mark) => assert.deepEqual(turn(step, quote(mark), reply("answer"), ended("complete")), { kind: "finished", answer: "answer" }, mark));
+    const draft: Entry = { ...base, kind: "received", text: `see <guild id="older" from="user"> and\n<guild id="later" from="user">\ntext\n</guild>` };
+    [received("later"), draft].forEach((next) => {
+      assert.deepEqual(turn(reply("part"), next, reply("second"), ended("complete")), { kind: "open" });
+      assert.deepEqual(turn(reply("first"), ended("complete"), next, reply("second"), ended("complete")), { kind: "finished", answer: "first" });
+    });
+  });
+});
+
+test("a quote after the answer is another turn, also a quote of the same message", () => {
+  [false, true].forEach((isOfRoom) => ["unknown", "older", "one"].forEach((mark) => {
+    const turn = (how: "complete" | "interrupted") => turnOf([received("one"), reply("answer"), ended(how), quote(mark), reply("explained"), ended("complete")], "one", isOfRoom, isLater);
+    assert.deepEqual(turn("complete"), { kind: "finished", answer: "answer" }, mark);
+    assert.deepEqual(turn("interrupted"), isOfRoom && mark !== "one" ? { kind: "stopped" } : { kind: "finished", answer: "explained" }, mark);
+  }));
+});
+
+test("when nobody tells which marks are later, a turn stays open", () => {
+  assert.deepEqual(turnOf([received("one"), quote("older"), reply("answer"), ended("complete")], "one"), { kind: "open" });
 });
 
 const kindOfReceipt = (...entries: readonly Entry[]) => turnOfReceipt(entries, "one").turn.kind;

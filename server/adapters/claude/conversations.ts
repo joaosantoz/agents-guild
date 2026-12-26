@@ -1,6 +1,7 @@
 import type { WorkChange } from "../../core/ports/background.ts";
-import { type Conversations, type Entry, receiptsIn, receiptStart } from "../../core/ports/conversations.ts";
+import { type Conversations, type Entry, receiptsIn } from "../../core/ports/conversations.ts";
 import { answersIn } from "./question.ts";
+import { uselessInConversation } from "./long-lines.ts";
 import { limitOf } from "./refusals.ts";
 import { workChangesIn, worksEndedIn } from "./works.ts";
 import { withoutPasteMarks } from "./pasted.ts";
@@ -91,7 +92,7 @@ function receiptsOf(line: Fields, atMilliseconds: number): readonly Entry[] {
 
 export function createClaudeConversations(home: string, places: ClaudePlaces = createClaudePlaces(home)): Conversations {
   return conversationsIn(places, {
-    uselessWhenLong: [{ content: `"type":"tool_result"`, unless: receiptStart }, { content: `"type":"api-request-blob"` }],
+    uselessWhenLong: uselessInConversation,
     isSubagent: () => false,
     entriesOf,
     worksOf,

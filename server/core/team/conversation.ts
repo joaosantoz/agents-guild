@@ -47,14 +47,16 @@ const longestText = 64 * 1024;
 const longestPart = 512 * 1024;
 const longestTitle = 300;
 
+// From the newest to the oldest, so the text that is left out is never the last answer.
 function withinLimit(entries: readonly PageEntry[]): readonly PageEntry[] {
   let left = longestPart;
-  return entries.map((entry) => {
+  const fromTheNewest = entries.toReversed().map((entry) => {
     if (!("text" in entry)) return entry;
     const text = startOf(entry.text, Math.min(longestText, left));
     left -= new TextEncoder().encode(JSON.stringify(text)).length;
     return { ...entry, text, cutFrom: text.length < entry.text.length ? entry.text.length : null };
   });
+  return fromTheNewest.toReversed();
 }
 
 function numberOf({ text, atMilliseconds }: Extract<Entry, { kind: "reply" }>, answers: readonly SavedAnswer[]): number | null {

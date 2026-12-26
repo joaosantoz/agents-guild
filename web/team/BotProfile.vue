@@ -21,6 +21,9 @@ import ChangeLine from "./ChangeLine.vue";
 import { jobChange, lookChange } from "./changes.ts";
 import CommandRow from "./CommandRow.vue";
 import DetailsDialog from "./DetailsDialog.vue";
+import { useFolderChanges } from "./folder/asked.ts";
+import FolderRow from "./folder/FolderRow.vue";
+import { saysMissing } from "./folder/text.ts";
 import ModelRow from "./model/ModelRow.vue";
 import { changeBot, undoChange } from "./requests.ts";
 import { canRemove, canTurnOff, canTurnOn } from "./text.ts";
@@ -32,6 +35,7 @@ const { bot, bots, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: 
 const emit = defineEmits<{ choose: []; categories: [] }>();
 
 const { isSending, refusalOf, send, show, askToRemove } = useTeamActions();
+const folderChanges = useFolderChanges();
 const looks = useLooks();
 const look = useLook(() => bot.id);
 const isEditing = ref(false);
@@ -81,7 +85,7 @@ async function turnOn(): Promise<void> {
     <button v-if="bot.oldTerminal" type="button" class="small" :disabled="isSending" :aria-label="`Close the old terminal of ${bot.name}`" @click="show({ kind: 'closeOld', bot, terminal: bot.oldTerminal })">Close old terminal…</button>
     <button v-if="canRemove(bot) && !isChangingModel" type="button" class="small" :disabled="isSending" :aria-label="`Remove ${bot.name}`" @click="askToRemove(bot)">Remove…</button>
   </div>
-  <p v-if="refusal" class="problem" role="alert">{{ refusal.message }}</p>
+  <p v-if="refusal" class="problem" role="alert">{{ refusal.message }}<template v-if="saysMissing(bot, refusal)">{{ " " }}<button type="button" class="link" @click="folderChanges.ask(bot.id, true)">Change folder…</button></template></p>
   <p v-if="stoppedBy" class="turnedOff">{{ turnedOffAt(stoppedBy, now) }}</p>
   <template v-if="bot.description">
     <h3>Job</h3>
@@ -100,7 +104,7 @@ async function turnOn(): Promise<void> {
   <dl class="part facts">
     <div><dt>Agent</dt><dd>{{ bot.agent }}</dd></div>
     <ModelRow :bot="bot" :row="agent" :now="now" :ask="ask" />
-    <div><dt>Folder</dt><dd>{{ bot.folder }}</dd></div>
+    <FolderRow :bot="bot" />
     <div><dt>Project</dt><dd>{{ project }}</dd></div>
     <CommandRow :bot="bot" />
   </dl>

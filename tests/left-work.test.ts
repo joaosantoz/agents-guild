@@ -49,6 +49,28 @@ test("an answer has the works that began in its turn and still ran at its end, t
   for (const [name, [lines, expected]] of Object.entries(cases)) assert.deepEqual(await leftBy(context, lines), expected, name);
 });
 
+test("a work that began or stopped in a line over 64 KB is the same as in a short one", async (context) => {
+  const long = "x".repeat(70_000);
+  const cases: Readonly<Record<string, readonly [Line, readonly unknown[]]>> = {
+    "a subagent": [answered("s", { status: "async_launched", agentId: "b", description: "agent b", prompt: long }, 3), [["a", "command", "work a", 2], ["b", "subagent", "agent b", 3]]],
+    "a subagent that began again": [answered("s", { resumedAgentId: "b", message: long }, 3), [["a", "command", "work a", 2], ["b", "subagent", null, 3]]],
+    "a command": [answered("s", { backgroundTaskId: "b", stdout: long }, 3), [["a", "command", "work a", 2], ["b", "command", null, 3]]],
+    "a stop": [answered("s", { message: long, task_id: "a", task_type: "local_bash" }, 3), []],
+  };
+  for (const [name, [line, expected]] of Object.entries(cases)) assert.deepEqual(await leftBy(context, [mine, ...command("a"), line, ends]), expected, name);
+});
+
+test("a long output of another tool isn't parsed, also when its text names the fields of a work", async (context) => {
+  const { folder, conversations, write } = filesOf(context, claude);
+  const names = JSON.stringify({ backgroundTaskId: "a", status: "async_launched", resumedAgentId: "a", task_type: "x", answers: { a: "b" } });
+  write("one", [answered("s", { stdout: `${names}${"x".repeat(70_000)}` }, 3), mine]);
+  const { mock } = context.mock.method(JSON, "parse");
+  await conversations.read(folder, "one", null);
+  const count = mock.callCount();
+  mock.restore();
+  assert.equal(count, 1);
+});
+
 test("a message that entered the turn that a notice began has only the works that began in that turn, after it", async (context) => {
   const lines = [claude.received(header("zero")), ...command("old"), ends, notice("old"), began, ...command("before"), mine, ...command("a"), ends];
   assert.deepEqual(await leftBy(context, lines), [["a", "command", "work a", 2]]);
