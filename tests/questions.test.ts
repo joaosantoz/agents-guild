@@ -34,6 +34,7 @@ function world(isOn = { permissions: false, questions: true }) {
   let requests = 0;
   let session = 7;
   let fails = false;
+  let isDatabaseBroken = false;
   let status: { state: string; blockedKind: string | null; message: string | null; at: number } = { state: "working", blockedKind: null, message: null, at: 900 };
   const written: Entry[] = [];
   const timers: { run: () => void; at: number }[] = [];
@@ -52,7 +53,10 @@ function world(isOn = { permissions: false, questions: true }) {
   };
   const common = {
     readers: new Map([["claude", createClaudePermissions(["claude"], hook)]]),
-    sessions: { bot: () => ({ agent: "claude", folder: "/work/maple", session: { id: session, terminal: { address, createdAtMilliseconds: 10 } } }) as never, lastConversation: () => "talk" },
+    sessions: { bot: () => {
+      if (isDatabaseBroken) throw new Error("database disk image is malformed");
+      return { agent: "claude", folder: "/work/maple", session: { id: session, terminal: { address, createdAtMilliseconds: 10 } } } as never;
+    }, lastConversation: () => "talk" },
     listed: () => [terminal()],
     newRequest: () => `request-${(requests += 1)}`,
     now: () => now,
@@ -110,6 +114,7 @@ function world(isOn = { permissions: false, questions: true }) {
     answer: (given: readonly PartAnswer[], request = view().open?.request ?? "", input = questions.textOf(1, request)?.input ?? "") => questions.answer(1, request, input, given),
     write: (...parts: readonly AnsweredPart[]) => void written.push({ kind: "answered", id: "a", atMilliseconds: (now += 10), parts }),
     fail: (value: boolean) => void (fails = value),
+    breakDatabase: (value: boolean) => void (isDatabaseBroken = value),
     endSession: () => void (session = 8),
     changes: () => changes,
     waits: () => timers.length,
@@ -328,6 +333,31 @@ test("a session that ended takes its questions with it", async () => {
   await place.changed();
   assert.deepEqual([place.view().open, place.replies], [null, [null]]);
   assert.deepEqual(place.answer([chose("Which color?", "Red")], "request-1", asks(color)), { kind: "closed" });
+});
+
+test("a change of a terminal while the database can't be read answers nothing, and the next one follows the question", async () => {
+  const { questions, breakDatabase, endSession, replies, errors, view } = await opened();
+  endSession();
+  breakDatabase(true);
+  questions.terminalsChanged();
+  assert.deepEqual([errors.map(String), replies], [["Error: database disk image is malformed"], []]);
+  breakDatabase(false);
+  questions.terminalsChanged();
+  assert.deepEqual([errors.length, replies, view().open], [1, [null], null]);
+});
+
+test("the last look at an answer while the database can't be read answers nothing, and is tried again", async () => {
+  const { say, pass, questions, breakDatabase, replies, errors } = await opened();
+  await say("working");
+  await pass(9000);
+  breakDatabase(true);
+  await pass(1000);
+  const failed = errors.length;
+  assert.ok(failed > 0);
+  assert.deepEqual(replies, []);
+  breakDatabase(false);
+  await pass(30_000);
+  assert.deepEqual([errors.length, replies, questions.viewOf(1, 7, "claude", null).last?.how], [failed, [null], "notKnown"]);
 });
 
 test("a conversation that can't be read confirms nothing", async () => {

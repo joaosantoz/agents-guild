@@ -304,7 +304,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     tellPage();
     rooms.ask();
   };
-  const wake = createWake({ now: Date.now, after, onWake: () => delivering.lookAtAll() });
+  const wake = createWake({ now: Date.now, after, onWake: () => delivering.lookAtAll(), onError: (error) => writeLog(`The queue wasn't looked at after the computer woke, and tries again: ${problemOf(error)}`) });
   const sight = { team: team.id, live: sessions, programs, boxOf: messages.boxOf, isAtRest: background.isAtRest, rooms: rooms.sight, awakeSince: wake.since };
   const delivering: Delivering = createDelivering({
     ...sight,
