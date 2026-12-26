@@ -4,18 +4,21 @@ import { createServer, STATUS_CODES, type IncomingMessage, type ServerResponse }
 import type { AddressInfo, Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
-import { applicationProtocol, entryOfRequest, entryOfSocket, refusePlace, type Access } from "../security/access.ts";
+import { applicationProtocol, entryOfRequest, entryOfSocket, refusePlace, valuesOf, type Access } from "../security/access.ts";
 import { failures, policyWithStyleNonce, refusals, securityHeaders } from "./answers.ts";
 import { readBody, readBytes } from "./body.ts";
 import { EndableSocket } from "./endable-socket.ts";
+import type { Entry } from "../security/entries.ts";
 import type { Page } from "./page.ts";
-import { findRoutes, sessionRoute, type Answer, type Parameters, type Route, type SocketRoute } from "./routes.ts";
+import { findRoutes, sessionRoute, type Answer, type AskedRoute, type OpenRoute, type Parameters, type SocketRoute } from "./routes.ts";
 
 export { createAccess } from "../security/access.ts";
+export { createKeyProofs } from "../security/key-proofs.ts";
 export { createToken } from "../security/token.ts";
 
 const listeningAddress = "127.0.0.1";
 const longestMessage = 64 * 1024;
+const longestOpenBody = 4 * 1024;
 
 export type LogEntry = {
   readonly method: string;
@@ -27,7 +30,8 @@ export type ServerOptions = {
   readonly port: number;
   readonly access: Access;
   readonly page: Page;
-  readonly routes: readonly Route[];
+  readonly routes: readonly AskedRoute[];
+  readonly openRoutes?: readonly OpenRoute[];
   readonly sockets: readonly SocketRoute[];
   readonly log: (entry: LogEntry) => void;
 };
@@ -62,7 +66,14 @@ function pageOutcome(page: Page, method: string, path: string): Outcome {
 
 const refusedToken: Outcome = { ...refusals.token, route: "refused" };
 
-async function apiOutcome(routes: readonly Route[], request: IncomingMessage, method: string, isAllowed: () => boolean): Promise<Outcome> {
+const originOf = (request: IncomingMessage) => valuesOf(request.rawHeaders, "origin")[0] ?? null;
+
+async function openOutcome({ pattern, answer }: OpenRoute, request: IncomingMessage, origin: string): Promise<Outcome> {
+  const body = await readBody(request, longestOpenBody);
+  return { ...("refusal" in body ? body.refusal : answer({ body: body.value, origin })), route: pattern };
+}
+
+async function apiOutcome(routes: readonly AskedRoute[], request: IncomingMessage, method: string, { asker }: Entry, isAllowed: () => boolean): Promise<Outcome> {
   const found = findRoutes(routes, pathOf(request));
   const [first] = found;
   if (!first) return { ...failures.notFound, route: "unknown" };
@@ -73,7 +84,7 @@ async function apiOutcome(routes: readonly Route[], request: IncomingMessage, me
   if (!isAllowed()) return refusedToken;
   if ("refusal" in body) return { ...body.refusal, route: route.pattern };
   const query = new URLSearchParams(request.url?.split("?").slice(1).join("?"));
-  return { ...(await route.answer({ parameters, query, body: body.value })), route: route.pattern };
+  return { ...(await route.answer({ parameters, query, body: body.value, asker, origin: originOf(request) })), route: route.pattern };
 }
 
 export function write(response: ServerResponse, { status, body, type, headers }: Outcome): void {
@@ -97,7 +108,7 @@ export function refuseUpgrade(socket: Duplex, { status, body }: Answer): void {
 
 const accept = async (webSocket: WebSocket, { route, parameters }: { readonly route: SocketRoute; readonly parameters: Parameters }) => route.accept(webSocket, parameters);
 
-export async function startServer({ port, access, page, routes, sockets, log }: ServerOptions): Promise<RunningServer> {
+export async function startServer({ port, access, page, routes, openRoutes = [], sockets, log }: ServerOptions): Promise<RunningServer> {
   const allRoutes = [sessionRoute, ...routes];
   const webSockets = new WebSocketServer({ WebSocket: EndableSocket, noServer: true, maxPayload: longestMessage, perMessageDeflate: false, handleProtocols: () => applicationProtocol });
 
@@ -105,8 +116,11 @@ export async function startServer({ port, access, page, routes, sockets, log }: 
     const refusal = refusePlace(request.rawHeaders, access, !readsOnly(method));
     if (refusal) return { ...refusals[refusal], route: "refused" };
     if (!pathOf(request).startsWith("/api/")) return pageOutcome(page, method, pathOf(request));
+    const origin = originOf(request);
+    const open = method === "POST" && origin !== null ? openRoutes.find(({ pattern }) => pattern === pathOf(request)) : undefined;
+    if (open && origin !== null) return openOutcome(open, request, origin);
     const entry = entryOfRequest(request.rawHeaders, access);
-    return entry ? apiOutcome(allRoutes, request, method, () => access.entries.isOpen(entry)) : refusedToken;
+    return entry ? apiOutcome(allRoutes, request, method, entry, () => access.entries.isOpen(entry)) : refusedToken;
   }
 
   async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {

@@ -3381,7 +3381,7 @@ The browser doesn't tell the page why a WebSocket was refused. `GET /api/session
 
 A proxy between the browser and the server can write the subprotocols in its log, and the token with them.
 
-**The server knows by which entry each page came.** An entry (`security/entries.ts`) has a token of its own and says who asks: the address of the terminal, or a browser that the app remembers. Today only the address has one. Each request and each WebSocket keeps its entry from the start.
+**The server knows by which entry each page came.** An entry (`security/entries.ts`) has a token of its own and says who asks: the address of the terminal, or [a browser that the app remembers](#a-browser-that-enters-by-its-key). Each request and each WebSocket keeps its entry from the start.
 
 An entry ends in one step, without waiting for anything:
 
@@ -3389,7 +3389,7 @@ An entry ends in one step, without waiting for anything:
 - Its WebSockets end with `terminate()`. After `close()`, a client that ignores it is still heard for up to 30 seconds, and could go on typing in a terminal. `ws` also gives the messages that had already arrived when `terminate()` was called, so `http/endable-socket.ts` drops them. A key that waits for [the answer of its machine](#keys-that-would-arrive-late) is lost too.
 - A request whose body is still arriving is refused when the body ends, because the server looks at the entry again right before the route answers. An action that had already begun finishes.
 
-The other entries go on. The server can also change the token of the address while it runs. The entry of the old one ends first, and then the terminal shows the new address in the same form as at the start. No route does this yet.
+The other entries go on. The server can also change the token of the address while it runs. The entry of the old one ends first, and then the terminal shows the new address in the same form as at the start. Removing a remembered browser does this.
 
 Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP allows no outside scripts, processes receive a list of arguments and never a shell line, except [the command of a Check](#the-process-of-a-check), and logs have no token, prompt or terminal text. Titles, status and output come from agents and are shown only as text.
 
@@ -3403,9 +3403,42 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 **The token doesn't protect the app from the bots.** They run with the same access as the user, so they can read the database and look for the token. Bots talk to the team through a command on a Unix socket, and everything that comes from there is signed as the bot that [the system says](#how-a-bot-writes-to-another). A bot that goes looking for the token can still speak as the user, and only another user or another machine would change that.
 
+### A browser that enters by its key
+
+The token of the address changes at each start, so a saved tab or an icon would ask for the new address each time. A remembered browser makes a pair of P-256 keys and keeps the private one, and the table `browser` has only the public one. It then enters by signing a number that the server gives.
+
+| Route | Who can use it | What it does |
+| --- | --- | --- |
+| `POST /api/browsers` | a page that came by the address | saves the public key, the origin and a name, and gives the token of the new browser. At most 20 that aren't removed |
+| `POST /api/entry/number` | anyone with the right `Host` and `Origin` | gives the identifier of the team and a number |
+| `POST /api/entry` | the same | receives the identifier of the browser, the number and the signature, and gives the token of that browser |
+| `GET /api/browsers`, `POST /api/browsers/seen` | any page that entered | the list, and up to which addition this browser has seen |
+| `POST /api/browsers/:browser/remove`, `POST /api/browsers/remove-all` | any page that entered | removes one, or all |
+
+The two routes of the entry are the only ones without a token. They are in a list of their own, `openRoutes`, and their body has at most 4 KB. A test calls every address that `server/http` has and finds only these two open.
+
+**The server keeps nothing for a number that it gives.** `security/key-proofs.ts` makes it from random bytes, the time and an HMAC with a secret of this start. It is good for 60 seconds, in this start only. A number that came with a right signature is kept in the memory for that time and refused when it comes again. Any local program can call these routes, so a list of open numbers or a limit of tries would let it keep the user out.
+
+**What is signed** is a list in JSON with a fixed text, the identifier of the team, the origin and the number (`signedText`, in `contract/browsers.ts`). The origin is the one of the `Origin` header, and has to be the one saved with the browser. An unknown browser, a removed one, a wrong signature and a number that isn't good get the same answer.
+
+**A remembered browser can't add another one.** Its token can be stolen while the page is open, but it stops at the next restart, and the route refuses a new key from it. Whoever has it can still do what the page does, such as typing in a terminal. When the same key is added again, as after a lost answer, the answer has no token, because a public key isn't a secret. The browser enters with a signature.
+
+**Each browser has one token,** the same in all its windows and only in the memory of the server.
+
+**Remove does everything in one step:** the key leaves the table, the token stops, the connections end, and the token of the address changes, because the removed browser had the old one and could add itself again. The other browsers go on. A page that came by the address receives the new token in the answer, if that page asked for the Remove. The row stays with the hours of the addition and of the removal, so a program can't add a browser and erase the trace.
+
+**Each browser answers for itself which ones it has seen.** One that was added by somebody else can't answer for the browsers of the user, and one that is added later sees the ones of before as new. A page that came by the address shares its answer with the others that did, until the restart. The list is read from the table, so it also has a row that another program wrote there.
+
+The bots have no command and no event for any of this. `startCopy` deletes the browsers of a restored copy together with the permissions, because one that was removed after the copy would enter again.
+
+**What this doesn't stop:**
+
+- A bot runs as the same user of the computer. It can find the token of the address and add a browser of its own, which stays after a restart, or copy the files of a remembered browser. The list shows the first case and not the second. With the address, it can also answer that the browser was seen, and then the pages that came by the address don't show it as new until the restart. A remembered browser still does.
+- The key belongs to the address of the page, and the browser can't tell which program answers there. While the app is off, another program or another user of the computer can take its port. If the user opens the icon then, the page of that program can sign with the key, wait for the server and enter. The private key never leaves the browser, but the list shows nothing.
+
 ### Files that a message names
 
-`GET /api/team/bots/:id/file?path=` opens a file so that the page can show it. It needs the token, like every route of the API, and the socket of the bots has no action for it. The path is relative to the folder of the bot, or whole and inside it. The files of a removed bot open while its folder exists, because its messages stay in the rooms.
+`GET /api/team/bots/:id/file?path=` opens a file so that the page can show it. It needs a token, like the other routes that read the team, and the socket of the bots has no action for it. The path is relative to the folder of the bot, or whole and inside it. The files of a removed bot open while its folder exists, because its messages stay in the rooms.
 
 With `folders=all`, the same request also looks in the folders of the other bots of the project and in `team.opensFolders`, a list of the configuration. The page sends only the bot and the path, and the server finds the folder. Without that word, only the folder of the bot counts, so a small picture that appears by itself never comes from another one. The answer has the real path in `File-Path`, with `encodeURIComponent`, and the number of the bot that has the folder in `File-Bot`. Without `File-Bot`, the folder is one of the list. The folder of a removed bot opens only for its own messages, or if a new bot or the list has it.
 

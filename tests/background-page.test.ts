@@ -46,7 +46,7 @@ test("the conversation never says that nothing runs when it isn't known", () => 
   assert.equal(text(bot(running(0), off)), "The bot is off, so it isn't known if work that it left goes on.");
 });
 
-const state = (terminals: ApplicationState["terminals"]): ApplicationState => ({ terminals, coder: { kind: "ready" }, agents: [], workspaces: [], team: null, board: null, rooms: null, notes: null, usage: null, inbox: null, awake: null });
+const state = (terminals: ApplicationState["terminals"]): ApplicationState => ({ terminals, coder: { kind: "ready" }, agents: [], workspaces: [], team: null, board: null, rooms: null, notes: null, usage: null, inbox: null, awake: null, browsers: null });
 
 test("without the server or without hc, the conversation says that the work isn't known, as the question does", () => {
   const notKnown = "It isn't known if this bot has work in the background.";

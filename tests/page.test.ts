@@ -16,7 +16,7 @@ const agent: AgentView = {
   address: "t1", createdAtMilliseconds: now - 60 * minute, machine: null, isReachable: true, agent: "droid", title: "Example", hasReportedStatus: true, status: "done", blockedKind: null, statusMessage: null,
   statusChangedAtMilliseconds: now - 3 * minute, noMessageBoxBecause: null, heldBecause: null, turn: 1, turnSeenInHerdr: 0, location: null, repository: null, branch: null,
 };
-const state: ApplicationState = { terminals: "connected", coder: { kind: "ready" }, agents: [], workspaces: [], team: null, board: null, rooms: null, notes: null, usage: null, inbox: null, awake: null };
+const state: ApplicationState = { terminals: "connected", coder: { kind: "ready" }, agents: [], workspaces: [], team: null, board: null, rooms: null, notes: null, usage: null, inbox: null, awake: null, browsers: null };
 const rowOf = (changes: Partial<AgentView>) => rowsOf([{ ...agent, ...changes }], new Map(), now)[0] ?? assert.fail();
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
