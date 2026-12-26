@@ -208,7 +208,7 @@ export type CardLabel = {
 
 export type CardLabelsAnswer = { readonly labels: readonly CardLabel[] };
 
-// What the user allows to a bot on the board. `nextStartAtMilliseconds` is null while the starts of the last 24 hours are below their limit.
+// What the user allows to a bot on the board.
 // `waiting` starts end if the permission is taken back, and the `running` ones go on.
 export type BotPermissionsAnswer = {
   readonly isManager: boolean;
@@ -223,7 +223,7 @@ export type BotPermissionsAnswer = {
   readonly isRecorder: boolean;
   // The last bot that it turned on or off, or null.
   readonly lastOrder: { readonly kind: "start" | "stop"; readonly on: { readonly bot: number; readonly name: string }; readonly atMilliseconds: number } | null;
-  readonly starts: { readonly open: number; readonly mostOpen: number; readonly inADay: number; readonly mostInADay: number; readonly nextStartAtMilliseconds: number | null; readonly waiting: number; readonly running: number };
+  readonly starts: { readonly open: number; readonly mostOpen: number; readonly waiting: number; readonly running: number };
 };
 
 export type StarterChangedAnswer = { readonly cancelled: number; readonly goesOn: number };
