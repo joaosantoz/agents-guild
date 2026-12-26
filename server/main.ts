@@ -612,6 +612,7 @@ async function start(path: string, development: Development | null): Promise<voi
   dailyCopy = team && followDailyCopy({ copy: (day) => copyDaily(day, team), lastGoodCopy: team.store.lastGoodCopy, now: Date.now, after, tell: (notice) => console.error(textOf(notice)), onChange: source.changed });
 
   awake?.start();
+  void images?.separate();
 
   const stop = async () => {
     awake?.stop();

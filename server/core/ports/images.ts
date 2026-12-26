@@ -16,6 +16,9 @@ export const mostImages = 5;
 
 export const endingOf: Readonly<Record<ImageType, string>> = { "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp" };
 
+// Each writer has its own unfinished name, because a message can go out while a start still separates the same file.
+export const unfinishedCopy = { ofMessage: ".part", ofStart: ".start.part" };
+
 export type ShownImage = Image & { readonly isDeleted: boolean };
 
 // What a bot receives for an image. `notSeen`: its terminal opened without the rule to read images.
@@ -48,6 +51,9 @@ export interface ImageStore {
   spaceOf(owner: ImageOwner): ImagesSpace;
 }
 
+// What a bot received, by its path in the folder of that bot.
+export type ImageOfBot = { readonly id: string; readonly path: string };
+
 // A file is unfinished until its line is in the database.
 export interface ImageFiles {
   sha256Of(bytes: Uint8Array): string;
@@ -59,6 +65,10 @@ export interface ImageFiles {
   finished(): Promise<readonly string[]>;
   has(id: string): Promise<boolean>;
   read(id: string): Promise<ReadFile>;
+  removeUnfinishedOfBots(): Promise<void>;
+  // The ones that an earlier version gave as a second name of the saved file.
+  sharedWithBots(): Promise<readonly ImageOfBot[]>;
+  separate(image: ImageOfBot): Promise<void>;
   // The unfinished one too.
   remove(id: string): Promise<void>;
 }
