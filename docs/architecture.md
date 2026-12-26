@@ -1369,7 +1369,7 @@ These cards are refused, each with its reason:
 | Limit | How it is counted |
 | --- | --- |
 | 8 open cards | the runs that this bot started and that haven't ended |
-| 20 starts in 24 hours | the runs that this bot started, also the cancelled ones. The refusal says when the next one can begin |
+| 40 starts in 24 hours | the runs that this bot started, also the cancelled ones. The refusal says when the next one can begin |
 | 3 failures in a row | the runs of the card that ended as `failed`, `interrupted` or `not finished`, whoever started them. A wait for other cards that ended before the bot received anything doesn't count. A run that was cancelled, or that the user ended, doesn't count. After this only the user starts the card, and that start or a `done` begins the count again |
 
 The limits come from the saved runs, so a restart changes nothing. If the clock goes back, the starts that are now in the future still count.
