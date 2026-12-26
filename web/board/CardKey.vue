@@ -43,9 +43,11 @@ function leave(event: PointerEvent): void {
 
 const drop = (): void => void (key.value && keyBox.drop(key.value));
 
+let placed: DOMRect | undefined;
 function place(): void {
   const line = key.value?.getBoundingClientRect();
   if (!box.value || !line) return;
+  placed = line;
   if (!box.value.matches(":popover-open")) box.value.showPopover();
   const { left, top } = boxPlace(line, box.value.getBoundingClientRect(), { width: document.documentElement.clientWidth, height: window.innerHeight });
   Object.assign(box.value.style, { left: `${left}px`, top: `${top}px` });
@@ -58,9 +60,10 @@ function escape(event: KeyboardEvent): void {
   keyBox.hide();
 }
 
-// The list of the bots or a terminal can scroll by itself, and the key stays in its place.
-function scroll({ target }: Event): void {
-  if (target instanceof Node && target.contains(key.value)) keyBox.hide();
+// The board behind an open card, or a terminal, can scroll while the key stays in its place.
+function scroll(): void {
+  const now = key.value?.getBoundingClientRect();
+  if (now?.left !== placed?.left || now?.top !== placed?.top) keyBox.hide();
 }
 
 watch(isShown, (isOpen, _, onCleanup) => {
