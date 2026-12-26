@@ -201,7 +201,7 @@ test("the profile says which bot changed the model, why, and until when an undo 
   const change = { id: 7, to: { model: "moss-1", effort: "low" }, from: reed, by: { bot: 2, name: "clover", reason: "Small cards <b>need</b> less.", replacesUser: true }, kind: "done", confirmation: "confirmed", endedAtMilliseconds: Date.now() };
   model = { change, before: { ...reed, change: 7 } };
   push();
-  const line = page.locator(".modelRow:not(.categoryRow)");
+  const line = page.locator(".modelRow:not(.categoryRow, .leadRow)");
   await expect(line).toContainText('clover asked for it: "Small cards <b>need</b> less."');
   await expect(line).toContainText("It replaced your choice of reed-2, high effort.");
   await line.getByRole("button", { name: /^Undo: maple returns to reed-2/ }).click();
