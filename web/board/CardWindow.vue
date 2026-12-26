@@ -15,7 +15,8 @@ import { byName } from "./epics.ts";
 import { type BoardModel, type CardTexts, createBoardModel, hasWritten } from "./model.ts";
 import { focusWork, linkAt, placeOfLink } from "./open-dialog.ts";
 import { boardRequests } from "./requests.ts";
-import { changeAnchor } from "./text.ts";
+import { changeAnchor, lastCommentOf } from "./text.ts";
+import { stampText } from "../list/time.ts";
 import type { WantedCard } from "./wanted-card.ts";
 
 // The only open card of the page. Its reading of the board is its own, so the page behind stays as it is.
@@ -41,6 +42,7 @@ const note = shallowRef<{ readonly card: Going; readonly isGone: boolean } | nul
 const unread = shallowRef<Going | null>(null);
 const way = shallowRef<readonly Step[]>([]);
 const dialog = useTemplateRef("dialog");
+const details = useTemplateRef("details");
 const title = useTemplateRef("title");
 let opener: Element | null = null;
 // The gray shapes can take the place of the card before the answer, and the scroll and the link go with it.
@@ -49,6 +51,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 
 const shown = computed(() => (isWaiting.value || unread.value ? null : present.value));
 const card = computed(() => shown.value?.model.opened.value ?? null);
+const lastComment = computed(() => lastCommentOf(card.value?.history ?? []));
 const named = computed<CardPlaceOnWay | null>(() => unread.value ?? (isWaiting.value ? going.value : null) ?? present.value?.card ?? null);
 const isOpen = computed(() => named.value !== null);
 const project = computed(() => named.value?.project ?? null);
@@ -137,10 +140,20 @@ async function show(next: Going, model: BoardModel): Promise<void> {
   if (last && last.model !== model) leaveCard(last);
   await nextTick();
   if (present.value.model !== model) return;
+  if (next.back || next.comment) await details.value?.formatAll();
+  if (present.value.model !== model) return;
   if (next.back) putBack(next.back);
   else if (last && last.model !== model) putBack({ scroll: 0, link: null });
   if (next.isToAnswer) focusWork(card.value?.work?.kind === "waitsForCards");
   if (next.comment) document.getElementById(changeAnchor("change", next.comment))?.scrollIntoView({ block: "center" });
+}
+
+// A long comment is read from its beginning.
+async function toLastComment(): Promise<void> {
+  await details.value?.formatAll();
+  const line = lastComment.value && document.getElementById(changeAnchor(lastComment.value.source, lastComment.value.id));
+  line?.scrollIntoView({ block: "start" });
+  line?.focus({ preventScroll: true });
 }
 
 function goInside(label: CardPlaceOnWay): void {
@@ -218,10 +231,11 @@ onUnmounted(() => clearTimeout(timer));
     <header>
       <button v-if="before" type="button" class="back" :aria-label="`Back to ${keyOf(before)}`" :title="`Back to ${keyOf(before)}`" @click="goBack"><Icon name="back" /><span>{{ keyOf(before) }}</span></button>
       <h2 ref="title" tabindex="-1">{{ keyOf(named) }}</h2>
+      <button v-if="lastComment" type="button" class="link lastComment" @click="toLastComment">Last comment {{ stampText(lastComment.createdAtMilliseconds, Date.now()) }}</button>
       <button v-if="boardBehind !== project" type="button" class="toBoard" aria-label="Open in Board" title="Open in Board" @click="showInBoard"><Icon name="board" /><span>Open in Board</span></button>
       <button type="button" class="round" aria-label="Close" title="Close" autofocus @click="closeAtOnce(dialog)"><Icon name="close" /></button>
     </header>
-    <CardDetails v-if="card && shown" :key="nameOfCard(shown.card)" :team="team.id" :model="shown.model" :card="card" :prefix="prefixOf(project)" :prefixes="prefixes" :bots="bots" :queue="team.queue" :is-connected="isConnected" :ask="ask" :epics="epics" :rooms="rooms" :bot-name="botName" @open-card="goInside" />
+    <CardDetails v-if="card && shown" ref="details" :key="nameOfCard(shown.card)" :team="team.id" :model="shown.model" :card="card" :prefix="prefixOf(project)" :prefixes="prefixes" :bots="bots" :queue="team.queue" :is-connected="isConnected" :ask="ask" :epics="epics" :rooms="rooms" :bot-name="botName" @open-card="goInside" />
     <div v-else-if="unread" class="unread">
       <p class="problem" role="alert">The card couldn't be read.</p>
       <button type="button" @click="go({ ...unread, isLast: () => true })">Try again</button>

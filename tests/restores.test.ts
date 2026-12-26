@@ -184,6 +184,25 @@ test("a call that a failed turn carried before the copy goes again, unless the u
   }
 });
 
+const mixed = `
+  insert into room (project, name, created_ms) values (1, 'other', 1);
+  insert into message (project, author, author_bot, text, created_ms) values (1, 'bot', 1, 'direct', 2), (1, 'app', null, 'of the app', 3);
+  insert into delivery (message, project, bot) values (2, 1, 2), (3, 1, 2);`;
+
+test("each message of a restored copy says its own room and author, once", async (context) => {
+  const { open } = await teamWith(context, `${inRoom}${mixed}insert into member (room, project, bot, position, joined_after, seen) values (2, 1, 1, 0, 0, 0), (2, 1, 2, 1, 0, 0);${asCopy}`);
+  const { restored } = await open();
+  assert.deepEqual(restored.part(1, null)?.messages.map(({ text, author, room, bot }) => [text, author, room, bot]), [["of the app", "app", null, "bay"], ["direct", "bot", null, "bay"], ["@ant x", "user", "plans", "ant"]]);
+});
+
+test("a direct message of a restored copy goes to its own bot, also with a call of a room and a removed bot in the copy", async (context) => {
+  const { path, open } = await teamWith(context, `${inRoom}${mixed}${asCopy}`);
+  const { restored } = await open();
+  writeIn(path, "update bot set removed_ms = 9 where id = 1");
+  assert.equal(restored.send(2), "sent");
+  assert.deepEqual(rowsIn(path, "select message, bot, room from delivery where state = 'waiting'"), [[2, 2, null]]);
+});
+
 test("each restore has its notice, and closing one keeps the other and both lists", async (context) => {
   const { path, open } = await teamWith(context, `${people}${messages}${asCopy}`);
   const first = await open(9);
