@@ -22,6 +22,9 @@ export const countsOf = (database: DatabaseSync): Counts => new Map(tablesOf(dat
 
 export const tableWithFewerRows = (counts: Counts, others: Counts): string | null => [...others].find(([table, count]) => (counts.get(table) ?? count) < count)?.[0] ?? null;
 
+// node:sqlite throws on a number that JavaScript can't hold, and the whole query fails with it.
+export const isReadable = (...columns: readonly string[]): string => columns.map((column) => `coalesce(${column}, 0) between ${Number.MIN_SAFE_INTEGER} and ${Number.MAX_SAFE_INTEGER}`).join(" and ");
+
 export function requireIntact(database: DatabaseSync): void {
   const answer = textOf(database, "pragma quick_check(1)");
   if (answer !== "ok") throw new Error(answer);

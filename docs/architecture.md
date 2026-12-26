@@ -3246,6 +3246,7 @@ Where only one line fits, as in the list, a message with images and no text says
 | Files of a conversation can't be read for the [tokens](#tokens-and-limits) | the last numbers of that bot, with their hour | reads them again when the page asks, and each 10 minutes if the bot has no good reading of today |
 | The system doesn't say who opens a connection of `guild` | a notice above the list, with what to look at | closes the socket of the command until the next start. The page and the messages of the user go on |
 | Index of the search damaged, without space or without permission | the search says why | makes a damaged index again. Messages, rooms and the board go on |
+| A number of `team.db` is too large to be read, after damage or a change by hand | in `team` or `restore`, the server doesn't start, and the message names the table and how to go back to a copy | in `said` or `silence`, starts without that row. The list may not show the last text of that bot, or a notice of a silence may come again |
 | Computer of the server stops | bots return in new terminals, with interrupted work marked | [the recovery](#when-the-server-or-the-machine-stops) after the server starts again |
 
 ## Decisions
