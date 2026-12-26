@@ -1,14 +1,19 @@
-import type { CommandNote, SavedNoteAnswer } from "../../contract/notes.ts";
+import type { CommandNote, NoteAuthor, NoteChangeView, SavedNoteAnswer } from "../../contract/notes.ts";
 import type { BotView } from "../../contract/team.ts";
 import { timeText } from "../team/queue-text.ts";
 
 export const receivedText = "Each bot receives these notes with its next message, and again when they change.";
 
+const nameOf = (author: NoteAuthor): string => (author.kind === "user" ? "You" : `${author.name}${author.isRemoved ? " (removed)" : ""}`);
+
 export function noteTitle({ author, editedBy, createdAtMilliseconds }: CommandNote, now: number): string {
-  const name = author.kind === "user" ? "You" : `${author.name}${author.isRemoved ? " (removed)" : ""}`;
-  const editor = editedBy?.kind === "bot" ? `, edited by ${editedBy.name}${editedBy.isRemoved ? " (removed)" : ""}` : "";
-  return `${name}${editor} · ${timeText(createdAtMilliseconds, now)}`;
+  const editor = editedBy?.kind === "bot" ? `, edited by ${nameOf(editedBy)}` : "";
+  return `${nameOf(author)}${editor} · ${timeText(createdAtMilliseconds, now)}`;
 }
+
+const doings: Readonly<Record<NoteChangeView["kind"], string>> = { edited: "edited", removed: "removed", restored: "brought back" };
+
+export const changeTitle = ({ by, kind, note }: NoteChangeView): string => `${nameOf(by)} ${doings[kind]} the note ${note}`;
 
 export const savedText = ({ kind, note }: SavedNoteAnswer): string => (kind === "saved" ? `Note ${note} is saved.` : `Note ${note} already says this, so nothing was saved.`);
 
