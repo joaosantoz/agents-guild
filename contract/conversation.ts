@@ -22,7 +22,7 @@ export type ConversationEntry =
   | (Common & { readonly kind: "step"; readonly title: string })
   | (Common & { readonly kind: "ended"; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null });
 
-export const mostSentAsked = 200;
+export const mostSentAsked = 50;
 
 // The answer to GET /api/team/bots/ID/sent?messages=1,2. A message that this bot didn't send isn't there.
 export type SentStatesAnswer = { readonly sent: readonly { readonly message: number; readonly to: readonly Receiver[] }[] };

@@ -97,7 +97,7 @@ import { createCheckRuns, type CheckRuns } from "./core/team/check-runs.ts";
 import { checkRoutes } from "./http/checks.ts";
 import { waitRoutes } from "./http/waits.ts";
 import { boardRoutes } from "./http/board.ts";
-import { botOperatorRoutes, botPermissionRoutes, botStartRoutes } from "./http/bot-starts.ts";
+import { botOperatorRoutes, botOrganizerRoutes, botPermissionRoutes, botStartRoutes } from "./http/bot-starts.ts";
 import { modelRoutes } from "./http/models.ts";
 import { usageRoute } from "./http/usage.ts";
 import { createClaudeLimits } from "./adapters/claude/limits.ts";
@@ -296,7 +296,7 @@ function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner,
     background,
     models,
     enterProof: createEnterProof({ sessions: team.sessions, background, now: Date.now, after }),
-    live: createLiveTeam({ background, images, said, models, permissions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
+    live: createLiveTeam({ background, images, said, models, permissions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, now: Date.now, after }), delivering, queue,
     laterTexts: followLaterTexts({ store: team.laterTexts, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The later texts of the bot ${bot} weren't read: ${problemOf(error)}`) }),
     results: followResults({ store: team.board, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: () => {
       queue.changed();
@@ -441,7 +441,7 @@ async function start(path: string, development: Development | null): Promise<voi
     port: development ? 0 : configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models), ...permissionRoutes(runningTeam.permissions)] : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []), ...(waits ? waitRoutes(waits) : []), ...(boardPage ? [...boardRoutes(boardPage), ...botPermissionRoutes(boardPage), ...botStartRoutes(boardPage), ...botOperatorRoutes(boardPage)] : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []), ...(images ? imageRoutes(images) : []), ...(search ? searchRoutes(search) : []), ...(usage ? [usageRoute(usage)] : []), ...(rooms && roomsPage && runningTeam ? roomRoutes(createRoomMessages(rooms, Date.now, runningTeam.images), roomsPage) : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models), ...permissionRoutes(runningTeam.permissions)] : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []), ...(waits ? waitRoutes(waits) : []), ...(boardPage ? [...boardRoutes(boardPage), ...botPermissionRoutes(boardPage), ...botStartRoutes(boardPage), ...botOperatorRoutes(boardPage), ...botOrganizerRoutes(boardPage)] : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []), ...(images ? imageRoutes(images) : []), ...(search ? searchRoutes(search) : []), ...(usage ? [usageRoute(usage)] : []), ...(rooms && roomsPage && runningTeam ? roomRoutes(createRoomMessages(rooms, Date.now, runningTeam.images), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {

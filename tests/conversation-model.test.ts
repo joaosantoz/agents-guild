@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { type ConversationAnswer, type ConversationEntry, mostSentAsked, type SentStatesAnswer } from "../contract/conversation.ts";
+import type { BotQueue, OpenDelivery } from "../contract/queue.ts";
 import type { ShownQuote } from "../contract/quotes.ts";
-import { createConversationModel, mostPartsBack, type Position, type Read } from "../web/conversation/model.ts";
+import { createConversationModel, lastMessageAtOf, mostPartsBack, type Position, type Read } from "../web/conversation/model.ts";
+import { queuesIn } from "../web/conversation/queues.ts";
 import { conversationRequests, sentRequests } from "../web/conversation/requests.ts";
 import { moveAfter } from "../web/conversation/scroll.ts";
 import { entryOf } from "../web/conversation/target.ts";
@@ -18,12 +20,14 @@ type Call = { readonly bot: number; readonly position: Position; readonly answer
 function world() {
   const calls: Call[] = [];
   const askedStates: { readonly bot: number; readonly messages: readonly number[]; readonly answer: (sent: SentStatesAnswer["sent"] | null) => Promise<unknown> }[] = [];
+  const queues = { text: "", asked: [] as (readonly number[])[] };
   const model = createConversationModel(
     (bot, position) =>
       new Promise((resolve) => {
         calls.push({ bot, position, answer: (read) => (resolve(read), settle()) });
       }),
     (bot, messages) => new Promise((resolve) => void askedStates.push({ bot, messages, answer: (sent) => (resolve(sent), settle()) })),
+    (bots) => (queues.asked.push(bots), queues.text),
     (value) => ({ value }),
   );
   const last = () => calls.at(-1) ?? assert.fail("nothing was read");
@@ -33,7 +37,7 @@ function world() {
     void model.show(bot);
     await last().answer(part(["b", "c"]));
   };
-  return { model, calls, askedStates, last, shown, ids, opened };
+  return { model, calls, askedStates, queues, last, shown, ids, opened };
 }
 
 test("the last part comes first, then what was written since, and what came before", async () => {
@@ -133,7 +137,7 @@ const message = { kind: "message", ...common, delivery: 1, message: 1, quote: nu
 
 test("each entry says where its text came from, and who sent it", () => {
   assert.deepEqual([from({ kind: "typed", ...common }), from({ kind: "reply", message: null, ...common })], ["Typed in the terminal", "maple"]);
-  assert.deepEqual([from(message), from({ ...message, author: { kind: "app" } }), from({ ...message, author: { kind: "bot", bot: 2, name: "pebble" } })], ["You", "The app", "pebble"]);
+  assert.deepEqual([from(message), from({ ...message, author: { kind: "app" } })], ["You", "The app"]);
   assert.equal(from({ kind: "room", ...common, room: 1, roomName: "launch", delivery: 1, state: "finished" }), "Room launch");
   assert.match(said({ kind: "typed", ...common, cutFrom: 90_000 })?.cut ?? "", /90,000 characters/);
   assert.equal(said({ kind: "ended", id: "3", atMilliseconds: 0, how: "complete", reason: null }), undefined);
@@ -398,36 +402,62 @@ test("a message that the bot sent goes to its time, also when it arrives after w
   assert.deepEqual(ids(), ["b", "c", "t", "d", "e", "s", "f"]);
 });
 
-test("the state of what the bot sent is asked by its number until each receiver is done, also after it left the last part", async () => {
-  const { model, calls, askedStates, last, shown, opened } = world();
+test("the state of what the bot sent is asked by its number only when a receiver changes, also after it left the last part", async () => {
+  const { model, calls, askedStates, queues, last, shown, opened } = world();
   await opened();
   void model.poll();
   await last().answer(answer([sent("s", 1, "waiting", 7), sent("t", 2, "finished", 8), at("d", 3)]));
-  const before = calls.length;
-  void model.poll();
-  assert.deepEqual([askedStates.at(-1)?.bot, askedStates.at(-1)?.messages, calls.length], [1, [7], before], "the last part isn't read again");
-  await askedStates.at(-1)?.answer(null);
-  await last().answer(answer([]));
-  void model.poll();
-  await askedStates.at(-1)?.answer([{ message: 7, to: [{ ...receiver, state: "finished" }] }]);
-  assert.deepEqual(last().position, { after: "c/n" });
-  await last().answer(answer([]));
-  assert.deepEqual(shown().entries.flatMap((entry) => (entry.kind === "sent" ? [entry.to.map(({ state }) => state)] : [])), [["finished"], ["finished", "finished"]]);
-  void model.poll();
-  assert.equal(askedStates.length, 2);
+  const looks = async (states: SentStatesAnswer["sent"] | null) => {
+    const [before, parts] = [askedStates.length, calls.length];
+    void model.poll();
+    if (askedStates.length > before) await askedStates.at(-1)?.answer(states);
+    await settle();
+    assert.deepEqual([calls.length, last().position], [parts + 1, { after: "c/n" }], "the last part isn't read again");
+    await last().answer(answer([]));
+    return askedStates.length - before;
+  };
+  const same = shown().entries;
+  assert.equal(await looks(null), 1);
+  assert.equal(await looks([{ message: 7, to: [{ ...receiver, state: "finished" }, { ...receiver, delivery: 2, state: "waiting" }] }]), 1, "no answer is asked again");
+  assert.deepEqual([askedStates.at(-1)?.bot, askedStates.at(-1)?.messages, queues.asked.at(-1)], [1, [7], [2]]);
+  assert.ok(shown().entries.every((entry, index) => entry === same[index]), "an equal state changes nothing");
+  assert.equal(await looks(null), 0);
+  queues.text = "changed";
+  assert.equal(await looks([{ message: 7, to: [{ ...receiver, state: "finished" }] }]), 1);
+  assert.deepEqual(shown().entries.map((entry, index) => entry === same[index]), [true, true, false, true, true]);
+  queues.text = "again";
+  assert.equal(await looks(null), 0, "all of them ended");
 });
 
-test("a late state of what one bot sent never shows under another, and one look asks for a limited number", async () => {
+test("many states are asked in parts, and a late one never shows under another bot", async () => {
   const { model, askedStates, last, shown, opened } = world();
   await opened();
   void model.poll();
   await last().answer(answer(Array.from({ length: mostSentAsked + 1 }, (_, index) => sent(`s${index}`, index, "waiting", index + 1))));
   void model.poll();
-  assert.deepEqual([askedStates[0]?.messages.length, askedStates[0]?.messages.at(-1)], [mostSentAsked, mostSentAsked + 1]);
+  await askedStates[0]?.answer([]);
+  assert.deepEqual(askedStates.map(({ messages }) => [messages.length, messages[0]]), [[mostSentAsked, 1], [1, mostSentAsked + 1]]);
   void model.show(2);
   await last().answer(answer([sent("s", 1, "waiting", 1)]));
-  await askedStates[0]?.answer([{ message: 1, to: [] }]);
+  await askedStates[1]?.answer([{ message: 1, to: [] }]);
   assert.deepEqual(shown().entries, [sent("s", 1, "waiting", 1)]);
+  void model.poll();
+  assert.equal(askedStates.at(-1)?.bot, 2);
+});
+
+const queueOf = (bot: number, waiting: number, ...states: readonly OpenDelivery["state"][]): BotQueue => ({ bot, waiting, box: null, stoppedByFailures: null, deliveries: states.map((state, id) => ({ id, message: id, author: { kind: "user" }, roomName: null, text: "", createdAtMilliseconds: 1, state, waitsBecause: null, reason: null, tries: 0, nextTryAtMilliseconds: null, waysOut: [] })) });
+const queuesText = (...bots: readonly BotQueue[]) => queuesIn({ bots }, [2]);
+
+test("the queues of the receivers change with each state, and other bots change nothing", () => {
+  const first = queuesText(queueOf(2, 1, "waiting"));
+  assert.equal(queuesText(queueOf(2, 1, "waiting"), queueOf(3, 1, "waiting")), first);
+  assert.equal(new Set([first, queuesText(queueOf(2, 1, "arrived")), queuesText(queueOf(2, 2, "waiting")), queuesText(queueOf(2, 0))]).size, 4);
+});
+
+test("the line of an answered permission stays after a message between bots, a step and the end of a turn", () => {
+  const ended = { kind: "ended", id: "e", atMilliseconds: 9, how: "complete", reason: null } as const;
+  assert.equal(lastMessageAtOf([at("a", 3), { kind: "step", id: "x", atMilliseconds: 5, title: "Bash" }, sent("s", 7), ended]), 3);
+  assert.equal(lastMessageAtOf([sent("s", 7)]), 0);
 });
 
 test("the states are asked in one address, and a refusal or no answer changes nothing", async () => {

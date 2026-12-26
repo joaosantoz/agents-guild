@@ -286,16 +286,22 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     }));
   }
 
-  function sentBy(bot: number, { since, beforeMilliseconds }: SentStretch): readonly SentByBot[] {
+  function sentBy(bot: number, conversation: string, { since, beforeMilliseconds }: SentStretch): readonly SentByBot[] {
     const before = beforeMilliseconds ?? Number.MAX_SAFE_INTEGER;
     const messages = "message" in since
       ? all(sentQueries.afterMessage, since.message, bot, before)
       : all(sentQueries.sinceTime, bot, since.atMilliseconds, before);
     if (!messages.length) return [];
     const receivers = receiversOf(messages.map(({ id }) => Number(id)));
+    const sessions = all("select opened_ms, ended_ms, conversation from session where bot = ? and ended_ms is not opened_ms and (ended_ms is null or ended_ms >= ?)", bot, Number(messages[0]?.["created_ms"]));
+    // The session of an import ends when it opens and has no conversation, so it says nothing about what the bot sent.
+    function isOfAnother(at: number): boolean {
+      const open = sessions.filter((session) => Number(session["opened_ms"]) <= at && (session["ended_ms"] === null || at <= Number(session["ended_ms"])));
+      return open.length > 0 && !open.some((session) => session["conversation"] === conversation);
+    }
     // An answer to a message is saved as a message too, and has no delivery.
     return messages.flatMap((row) => {
-      const to = receivers.get(Number(row["id"]));
+      const to = isOfAnother(Number(row["created_ms"])) ? undefined : receivers.get(Number(row["id"]));
       return to ? [{ message: Number(row["id"]), text: String(row["text"]), atMilliseconds: Number(row["created_ms"]), to }] : [];
     });
   }

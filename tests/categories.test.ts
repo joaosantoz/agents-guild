@@ -117,7 +117,7 @@ test("the categories, their order and their bots stay after a restart, and a dat
   const bots = old.store.bots(1);
   await old.close();
   const team = await open();
-  assert.deepEqual([team.store.categories(), team.store.bots(1)], [[{ project: 1, version: 1, categories: [] }], bots]);
+  assert.deepEqual([team.store.categories(), team.store.bots(1)], [[{ project: 1, version: 1, categories: [] }], bots.map((bot) => ({ ...bot, descriptionVersion: 1 }))]);
   team.store.createCategory(1, 1, "builders");
   team.store.createCategory(1, 2, "writers");
   team.store.orderCategories(1, 3, [2, 1]);
