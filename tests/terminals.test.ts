@@ -201,7 +201,7 @@ test("a message is typed with the condition asked, and only the five errors are 
   const address = { machine: "vm", terminal: "t1" };
   const report = async (answer: Parameters<typeof answers>[1], onlyIfIdle = false) => {
     answers(session, answer);
-    const { ending: _ending, ...given } = { ending: null, ...(await terminals.send(address, "-x\ny", { onlyIfIdle })) };
+    const { ending: _ending, ...given } = { ending: null, ...(await terminals.send(address, "-x\ny", { onlyIfIdle, createdAtMilliseconds: 1 })) };
     return given;
   };
   const passed = () => JSON.parse(readFileSync(`${session.folder}/arguments`, "utf8"));
@@ -219,7 +219,7 @@ test("a send says how its command ended, without its text", async (context) => {
   const session = fakeSession(context);
   const endingOf = async (answer: Parameters<typeof answers>[1]) => {
     answers(session, answer);
-    const report = await createTerminals(session.options).send({ machine: null, terminal: "t1" }, "secret", { onlyIfIdle: false });
+    const report = await createTerminals(session.options).send({ machine: null, terminal: "t1" }, "secret", { onlyIfIdle: false, createdAtMilliseconds: 1 });
     return "ending" in report ? report.ending : null;
   };
   assert.deepEqual(await endingOf({ output: '{"started":false,"turn":4,"status":"idle"}' }), { kind: "answered", started: false, turn: 4, status: "idle" });
@@ -233,7 +233,7 @@ test("a send that takes 10 s is ended and not confirmed", async (context) => {
   const session = fakeSession(context);
   answers(session, { waits: true });
   const started = Date.now();
-  assert.deepEqual(await createTerminals(session.options).send({ machine: null, terminal: "t1" }, "Example", { onlyIfIdle: false }), { kind: "unconfirmed", ending: { kind: "timeLimit" } });
+  assert.deepEqual(await createTerminals(session.options).send({ machine: null, terminal: "t1" }, "Example", { onlyIfIdle: false, createdAtMilliseconds: 1 }), { kind: "unconfirmed", ending: { kind: "timeLimit" } });
   assert.ok(Date.now() - started >= 9000);
 });
 
