@@ -209,6 +209,11 @@ watch(() => open.value?.request, async () => {
   if (document.activeElement === document.body) toField();
 }, { flush: "pre" });
 
+function discard(): void {
+  model.forget();
+  toField();
+}
+
 function putInMessage(text: string): void {
   model.forget();
   emit("toMessage", text);
@@ -227,7 +232,10 @@ defineExpose({ focus: focusTitle });
       </div>
       <div v-if="notice.unsent" class="unsent">
         <p class="text">{{ notice.unsent }}</p>
-        <button type="button" class="small" @click="putInMessage(notice.unsent)">Put it in the message</button>
+        <div>
+          <button type="button" class="small" @click="putInMessage(notice.unsent)">Put it in the message</button>
+          <button type="button" class="small" @click="discard">Discard</button>
+        </div>
       </div>
     </div>
     <AnsweredBox v-if="past && !(isAlone && open)" :past="past" />
@@ -247,7 +255,7 @@ defineExpose({ focus: focusTitle });
       </div>
       <div class="asked">
         <h2 :id="`${id}-title`" ref="title" tabindex="-1"><template v-if="isLastStep">Send these answers?</template><AskedText v-else-if="part" :text="part.question" /></h2>
-        <span v-if="!isLastStep" class="aside quiet">{{ elapsedText(now - open.askedAtMilliseconds) }}</span>
+        <span v-if="!isLastStep && !isAlone" class="aside quiet">{{ elapsedText(now - open.askedAtMilliseconds) }}</span>
       </div>
       <ul v-if="isLastStep" class="answerList">
         <li v-for="(one, index) in parts" :key="index">

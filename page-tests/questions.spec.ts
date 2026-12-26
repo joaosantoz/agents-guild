@@ -264,6 +264,21 @@ test("an answer without a reply can't go twice, and a text that wasn't sent goes
   expect(presses).toHaveLength(1);
 });
 
+test("a text that wasn't sent can be discarded, and the focus goes to the message", async ({ page, team }) => {
+  const { show } = await withQuestions(page, team);
+  show({ open: openOf(one) }, contentOf(one, lists));
+  await ready(page);
+  await option(page, "Another answer").click();
+  await field(page).fill("Move them to a folder");
+  show({ open: null, last: closed(one, "answeredInTerminal") });
+  await expect(box(page)).toContainText("Move them to a folder");
+  await button(page, "Discard").focus();
+  await page.keyboard.press("Enter");
+  await expect(box(page)).not.toContainText("Move them to a folder");
+  await expect(letter(page)).toBeFocused();
+  await expect(letter(page)).toHaveValue("");
+});
+
 test("a question that only the terminal answers keeps its options, and one that can't be read leads there", async ({ page, team }) => {
   const { show } = await withQuestions(page, team);
   show({ open: openOf(one, { kind: "waitEnded" }) }, contentOf(one, lists));
