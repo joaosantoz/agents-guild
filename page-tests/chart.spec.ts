@@ -127,3 +127,32 @@ test("40 bots with long names become a list with levels, and nothing goes sidewa
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect.poll(() => sidewaysOf(page)).toBe(0);
 });
+
+test("in the tree, the state of a bot is centered below its name and no word of it is cut", async ({ page, team }) => {
+  const project = await team.project("Orchard", "ORC");
+  const maple = await team.bot(project, "maple");
+  team.willAnswer("maple", { result: "done", text: "ok", waitsFor: "never" });
+  await team.writeToBot(project, maple, "Go");
+  await team.open();
+  await tab(page).click();
+  const state = chart(page).locator(".tree .chartBot .state");
+  await expect(state).toHaveText(", Working");
+  for (const text of ["Working", "Needs you", "Has a problem"]) {
+    const found = await state.evaluate((element, shown) => {
+      const node = element.lastChild as Text;
+      node.textContent = shown;
+      const range = document.createRange();
+      const boxes = [...shown.matchAll(/\S+/g)].map((word) => {
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        return range.getClientRects();
+      });
+      range.selectNodeContents(node);
+      const [written, bot] = [range, element.parentElement as HTMLElement].map((one) => one.getBoundingClientRect()).map((box) => box.left + box.width / 2) as [number, number];
+      return { cut: boxes.filter((rects) => rects.length > 1).length, lines: new Set([...range.getClientRects()].map((rect) => rect.top)).size, offCenter: Math.round(Math.abs(written - bot)) };
+    }, text);
+    expect(found.cut, `${text}: a word is cut`).toBe(0);
+    expect(found.lines, text).toBeLessThanOrEqual(text === "Has a problem" ? 2 : 1);
+    expect(found.offCenter, `${text}: not centered`).toBeLessThanOrEqual(1);
+  }
+});

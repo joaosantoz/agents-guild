@@ -13,7 +13,7 @@ const textOrNull = (value: SQLOutputValue | undefined): string | null => (typeof
 export function saveRestore(database: DatabaseSync, nowMilliseconds: number, oldTeam: string | null, cancelledRuns: number): void {
   const { lastInsertRowid } = database.prepare("insert into restore (restored_ms, old_team, cancelled_runs) values (?, ?, ?)").run(nowMilliseconds, oldTeam, cancelledRuns);
   database
-    .prepare("insert into restored_delivery (delivery, restore, outcome) select delivery.id, ?, case state when 'waiting' then 'cancelled' else 'in doubt' end from delivery join message on message.id = delivery.message where message.run is null and state in ('waiting', 'sending') and ended_ms is null")
+    .prepare("insert into restored_delivery (delivery, restore, outcome) select delivery.id, ?, case when state = 'waiting' and not exists (select 1 from early_try where early_try.delivery = delivery.id and early_try.ended_ms is null) then 'cancelled' else 'in doubt' end from delivery join message on message.id = delivery.message where message.run is null and state in ('waiting', 'sending') and ended_ms is null")
     .run(lastInsertRowid);
 }
 

@@ -44,7 +44,8 @@ export function createRoomTurnsStore(database: DatabaseSync): RoomTurnsReader {
     const called = all(
       `select delivery.id, delivery.bot, delivery.room, delivery.state, bot.is_on, session.held,
         (select min(sending_ms) from mark where delivery = delivery.id and refused_ms is null) as first_ms,
-        exists (select 1 from delivery as other where other.bot = delivery.bot and other.id <> delivery.id and other.ended_ms is null and other.state <> 'waiting') as is_in_another
+        exists (select 1 from delivery as other where other.bot = delivery.bot and other.id <> delivery.id and other.ended_ms is null and other.state <> 'waiting')
+          or exists (select 1 from early_try where early_try.bot = delivery.bot and early_try.ended_ms is null) as is_in_another
         from delivery join bot on bot.id = delivery.bot left join session on session.bot = bot.id and session.ended_ms is null
         where delivery.room = ? and delivery.ended_ms is null order by delivery.id`,
       room,
