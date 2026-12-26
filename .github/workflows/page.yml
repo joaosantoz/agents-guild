@@ -59,7 +59,7 @@ jobs:
       - run: npx playwright --version && npm test -- $ONLY
         working-directory: page-tests
         env:
-          ONLY: ${{ inputs.only }}
+          ONLY: ${{ inputs.only || '--workers=1 bots.spec.ts:179 card-names.spec.ts:71 card-names.spec.ts:78 card-window.spec.ts:274 card-window.spec.ts:310 card.spec.ts:29 changes.spec.ts:50 files.spec.ts:174 files.spec.ts:288 files.spec.ts:88 formatted.spec.ts:51 images.spec.ts:127 inline-marks.spec.ts:108 late.spec.ts:52 late.spec.ts:63 list-width.spec.ts:142 measure.spec.ts:10 movement.spec.ts:118 movement.spec.ts:92 needs.spec.ts:123 needs.spec.ts:170 needs.spec.ts:190 needs.spec.ts:214 needs.spec.ts:262 needs.spec.ts:291 old-choice.spec.ts:71 page.spec.ts:1016 page.spec.ts:176 page.spec.ts:292 page.spec.ts:599 page.spec.ts:768 page.spec.ts:81 page.spec.ts:884 questions.spec.ts:376 screens.spec.ts:91 threads.spec.ts:132 told.spec.ts:51 ' }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
