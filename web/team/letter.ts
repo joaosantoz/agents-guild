@@ -2,7 +2,7 @@ import type { NewMessageRequest } from "../../contract/queue.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Ask } from "../connection.ts";
 import type { KeptDraft } from "../drafts.ts";
-import type { DraftImage } from "../images/attached.ts";
+import { type DraftPiece, namedIn } from "../images/attached.ts";
 import type { Quoted } from "../quote.ts";
 import { type After, createSaving, lostText } from "../saving.ts";
 
@@ -34,7 +34,7 @@ export function createLetter(ask: Ask, { id, project }: Receiver, draft: KeptDra
   const { first } = draft;
   let quote = first.quote ?? null;
   let images = first.images ?? [];
-  const requestOf = (key: string, text: string): NewMessageRequest => ({ request: key, project, to: [id], text, quoted: quote?.message ?? null, ...(images.length && { images: images.map((image) => image.id) }) });
+  const requestOf = (key: string, text: string): NewMessageRequest => ({ request: key, project, to: [id], text, quoted: quote?.message ?? null, ...namedIn(images) });
   let request: NewMessageRequest | null = first.request === null ? null : requestOf(first.request, first.text);
   let letter: Letter = request ? unknown : { kind: "writing" };
 
@@ -66,7 +66,7 @@ export function createLetter(ask: Ask, { id, project }: Receiver, draft: KeptDra
       quote = next;
       change(text);
     },
-    attach: (text: string, next: readonly DraftImage[]): void => {
+    attach: (text: string, next: readonly DraftPiece[]): void => {
       images = next;
       if (letter.kind === "sending" || letter.kind === "unknown") return keep(text, request?.request ?? null);
       change(text);

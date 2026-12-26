@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import { type Conversations, type Entry, firstArrived, type Found, marksIn, type Reading, type Sought } from "../../core/ports/conversations.ts";
 import { type Fields, parsed } from "./fields.ts";
 import { findFirstLine, type Line, pointOf, pointOfTime, readFirstLine, readLines } from "./file.ts";
+import { failuresOf } from "./long-failures.ts";
 import { createPages, type PageFormat, textFor, timeIn } from "./page.ts";
 import { type ConversationFile, createPlaces, type Places, type Placing, unlessMissing } from "./places.ts";
 import { readStep, type StepFormat } from "./step.ts";
@@ -16,6 +17,8 @@ export type Format = PageFormat & {
   // Only for a page, because the readers of the turns don't need them.
   readonly answersOf?: (line: Fields, atMilliseconds: number) => readonly Entry[];
 };
+
+const toolResult = `"type":"tool_result"`;
 
 // The lines of a conversation aren't in the exact order of their times.
 const disorderMilliseconds = 60_000;
@@ -95,7 +98,13 @@ export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, 
     return line && textFor(await inTurn("page", () => pointOf(path, line.start)));
   };
 
-  const readPage = createPages({ uselessWhenLong, entriesOf: (line, time) => [...answersOf(line, time), ...entriesOf(line, time)], timeOf });
+  const failuresIn = (line: Fields, atMilliseconds: number): readonly Entry[] => (steps?.failedIn?.(line) ?? []).map((call) => ({ kind: "stepFailed", id: `${call}/failed`, atMilliseconds, call }));
+
+  const readPage = createPages({
+    uselessWhenLong: steps?.failedIn ? uselessWhenLong.map((useless) => (useless.content === toolResult ? { ...useless, shorter: failuresOf } : useless)) : uselessWhenLong,
+    entriesOf: (line, time) => [...answersOf(line, time), ...entriesOf(line, time), ...failuresIn(line, time)],
+    timeOf,
+  });
 
   return {
     exists,

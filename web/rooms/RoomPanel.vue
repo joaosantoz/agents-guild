@@ -109,7 +109,7 @@ async function done<Answer>(request: Promise<Sent<Answer>>): Promise<Answer | nu
   return null;
 }
 
-const reply = (message: RoomMessageView) => composer.value?.reply(quotedOf({ message: message.id, from: authorName(message), text: lineOf(message.images?.length ?? 0, message.text) }));
+const reply = (message: RoomMessageView) => composer.value?.reply(quotedOf({ message: message.id, from: authorName(message), text: lineOf({ images: message.images?.length ?? 0, files: message.files?.length ?? 0 }, message.text, message.files?.[0]?.name) }));
 
 async function call(message: RoomMessageView, { bot, name: called, delivery }: RoomCallView): Promise<void> {
   const result = await done(delivery === null ? requests.callOverLimit(message.id, bot) : requests.callAgain(delivery));
@@ -251,7 +251,7 @@ watch(
       <p v-if="answer" class="details" role="status">{{ answer }}</p>
       <p v-if="notFound" class="notice" role="status">{{ notFound }}</p>
       <RoomQueue :turns="busy.turns" :name-of="nameOf" :rows="rows" :notice="notice" :calls="composer?.preview || ''" @to-field="composer?.focus()" @answer="(bot) => showConversationOf(bot, { isToWrite: true, isToAnswer: true })" />
-      <RoomComposer ref="composer" :is-connected="isConnected" :team="team" :place="place" :project="project" :ask="ask" :members="members" :name-of="nameOf" :is-off="isOff" :bots="bots" @sent="history?.hasNewer ? model.showNewest() : model.refresh(busy.openCalls)" />
+      <RoomComposer ref="composer" :is-connected="isConnected" :team="team" :place="place" :project="project" :ask="ask" :members="members" :name-of="nameOf" :is-off="isOff" :bots="bots" :in-room="room.members" @sent="history?.hasNewer ? model.showNewest() : model.refresh(busy.openCalls)" />
     </div>
   </section>
 </template>

@@ -1,5 +1,6 @@
 import type { ImagesSpace } from "../../contract/images.ts";
 import type { Ask } from "../connection.ts";
+import { sizeText } from "./piece.ts";
 
 export type SpaceOwner = { readonly kind: "bot" | "room"; readonly id: number };
 
@@ -13,11 +14,8 @@ export async function spaceOf(ask: Ask, { kind, id }: SpaceOwner): Promise<Image
   }
 }
 
-const megabyte = 1024 * 1024;
-
 export function spaceText({ images, bytes }: ImagesSpace): string {
-  const size = bytes < megabyte ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / megabyte).toFixed(1)} MB`;
-  return `${images} ${images === 1 ? "image" : "images"}, ${size}`;
+  return `${images} ${images === 1 ? "image" : "images"}, ${sizeText(bytes)}`;
 }
 
 export function stayText(images: number, name: string): string {

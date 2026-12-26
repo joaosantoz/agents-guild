@@ -50,6 +50,8 @@ export type ApplicationState = {
   readonly usage: string | null;
   readonly inbox: InboxView | null;
   readonly rooms: readonly RoomView[] | null;
+  // Changes when the page has to read the remembered browsers again. Null without a team.
+  readonly browsers: string | null;
   // Null without a team.
   readonly awake: AwakeView | null;
 };

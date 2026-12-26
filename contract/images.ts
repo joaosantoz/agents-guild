@@ -23,6 +23,7 @@ export type ShownImage = SavedImage & { readonly isDeleted: boolean };
 
 // If a bot sees the images of a message. "afterOffAndOn": its terminal opened before the app gave it the rule to read them.
 // "folderRefused": the path of the folder of the team has a character that the rule can't have.
+// The files of a message have the same answers, in a field of their own.
 export type BotImages = "seen" | "afterOffAndOn" | "agentCannot" | "folderRefused";
 
 // With "images_not_seen", and nothing was saved. "limits": the agent of these bots doesn't open an image of this type or size.

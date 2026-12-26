@@ -20,9 +20,8 @@ export type CardMessage = {
 
 export type RunState = "open" | "needs user" | "done" | "not finished" | "waiting" | "failed" | "interrupted" | "cancelled";
 
-export type LastMessage = { readonly delivery: number; readonly part: RunPart; readonly state: DeliveryState; readonly session: number | null; readonly sentAtMilliseconds: number; readonly endedAtMilliseconds: number };
+export type LastMessage = { readonly delivery: number; readonly part: RunPart; readonly state: DeliveryState; readonly session: number | null; readonly endedAtMilliseconds: number };
 
-// The last run of a card that the user didn't cancel or start again, as the database has it.
 // The last message of the user to the bot after its question, or the one that it still has to read. In a room, only one that called the bot.
 // "cut": it is in doubt, or its turn failed or was interrupted.
 export type WrittenAfter = {
@@ -34,6 +33,7 @@ export type WrittenAfter = {
   readonly state: "waits" | "inTurn" | "notTheAnswer" | "cut";
 };
 
+// The last run of a card that the user didn't cancel or start again, as the database has it.
 export type SavedWork = {
   readonly card: number;
   readonly place: Card["place"];
@@ -46,6 +46,8 @@ export type SavedWork = {
   readonly reason: string | null;
   readonly endedAtMilliseconds: number | null;
   readonly question: { readonly number: number; readonly text: string | null; readonly askedAtMilliseconds: number; readonly hasNewerResult: boolean; readonly written: WrittenAfter | null };
+  // The hour of the first message of the run.
+  readonly startedAtMilliseconds: number;
   readonly receivedAtMilliseconds: number;
   // The first reminder that the bot set for itself after the last message of this open run.
   readonly comesBackAtMilliseconds: number | null;

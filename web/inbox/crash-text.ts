@@ -39,7 +39,7 @@ export function whatWasCut({ card, message }: CutTurn, prefix: string): string {
   return "Message of the app";
 }
 
-export const aboutCut = ({ card, title, message }: CutTurn): string => (card === null ? message?.firstWords || "Only images, without text." : (title ?? ""));
+export const aboutCut = ({ card, title, message }: CutTurn): string => (card === null ? message?.firstWords || "Only files, without text." : (title ?? ""));
 
 export const lostText = ({ turns }: Crash): string =>
   [

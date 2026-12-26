@@ -51,7 +51,7 @@ test("the line says how many were cut, when the app saw it, and how many can go 
 
 test("a row says what was cut, and closing says only what is lost with these rows", () => {
   assert.deepEqual([ofCard(1, 4), from("user"), from("bot", "Juniper"), from("bot"), from("app")].map((turn) => whatWasCut(turn, "ONE")), ["ONE-4", "Your message", "Message of Juniper", "Message of a bot", "Message of the app"]);
-  assert.deepEqual([aboutCut(ofCard(1, 4)), aboutCut(from("user")), aboutCut(from("user", null, ""))], ["card 4", "x", "Only images, without text."]);
+  assert.deepEqual([aboutCut(ofCard(1, 4)), aboutCut(from("user")), aboutCut(from("user", null, ""))], ["card 4", "x", "Only files, without text."]);
   const first = "If you close this, these bots don't go on from here.";
   assert.equal(lostText(crashWith(from("app"))), first);
   assert.equal(lostText(crashWith(from("user"), from("bot"), ofCard(3, 4))), `${first} Your own messages stay in the Inbox, with Send again. A message of another bot isn't sent again. You start a card on its page.`);

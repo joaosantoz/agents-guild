@@ -7,13 +7,14 @@ import { createFiles } from "../server/adapters/files/files.ts";
 import { copyTo } from "../server/adapters/sqlite/message-images.ts";
 import { createImageFiles } from "../server/adapters/files/images.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
-import { type LimitsOfAgents, mostImages } from "../server/core/ports/images.ts";
+import { fileEndings, type LimitsOfAgents, mostImages } from "../server/core/ports/images.ts";
 import { createConversation } from "../server/core/team/conversation.ts";
 import { afterEvent, type DeliveryEvent } from "../server/core/team/delivery.ts";
 import { createImageRules, imagesPartOf } from "../server/core/team/images-text.ts";
 import { createImages } from "../server/core/team/images.ts";
 import { chooseDelivery, deliveryRules } from "../server/core/team/queue.ts";
 import { receivedIn } from "../server/core/team/received.ts";
+import { problemWithReply } from "../server/core/team/quote-text.ts";
 import { createRoomMessages } from "../server/core/team/room-messages.ts";
 import { createSaid } from "../server/core/team/said.ts";
 import { bytesOf, longestText } from "../server/core/team/text.ts";
@@ -458,14 +459,20 @@ test("the list says how many images the last message had when it has no text", a
   assert.equal(line(), "look here");
 });
 
+const limitIn = (problem: string | null) => Number(/ the limit is (\d+)/.exec(problem ?? "")?.[1]);
+
 test("the images and the text fit together, with a quote too", () => {
   const rules = createImageRules("/t/images/bots", seenBy);
   const images = Array.from({ length: mostImages }, (_, index) => uuid(index));
-  const longest = (quoted: number | null) => Array.from({ length: 6000 }, (_, index) => longestText - index).find((length) => rules.problemWith({ text: "x".repeat(length), quoted, images }) === null) ?? 0;
-  const part = bytesOf(imagesPartOf(images.map((id) => ({ path: `/t/images/bots/12/${id}.png` }))));
-  assert.ok(longest(null) + part <= longestText && longest(null) > longestText - part - 200);
-  assert.ok(longest(1) < longest(null));
-  assert.match(rules.problemWith({ text: "x".repeat(longestText), images }) ?? "", /with its images the limit is \d+/);
+  const problemOf = (length: number, quoted: number | null) => rules.problemWith({ text: "x".repeat(length), quoted, images });
+  const longestEnding = Math.max(...fileEndings.map(({ length }) => length));
+  const part = bytesOf(imagesPartOf(images.map((id) => ({ path: `/t/images/bots/${Number.MAX_SAFE_INTEGER}/${id}.${"x".repeat(longestEnding)}` }))));
+  const [alone, withQuote] = [limitIn(problemOf(longestText, null)), limitIn(problemOf(longestText, 1))];
+  assert.deepEqual([alone, withQuote], [longestText - part, limitIn(problemWithReply("x".repeat(longestText))) - part]);
+  assert.ok(withQuote < alone);
+  assert.deepEqual([problemOf(alone, null), problemOf(withQuote, 1)], [null, null]);
+  assert.match(problemOf(alone + 1, null) ?? "", /with its images the limit is \d+/);
+  assert.match(problemOf(withQuote + 1, 1) ?? "", /with a quote the limit is \d+/);
   assert.deepEqual([rules.problemWith({ text: " ", images: [one] }), rules.problemWith({ text: " " })], [null, "The message is empty."]);
   assert.match(rules.problemWith({ text: "a", images: [...images, uuid(9)] }) ?? "", /can have 5 images/);
 });
@@ -473,7 +480,7 @@ test("the images and the text fit together, with a quote too", () => {
 test("a folder whose path has a meaning in the rule refuses the images, and gives no rule", () => {
   ["/a[b]/c", "/a]b", '/a"b', "/a<b", "/a&b", "/a\\b", "/a\nb"].forEach((folder) => {
     const rules = createImageRules(folder, seenBy);
-    assert.deepEqual([rules.folderOf(1), rules.seenBy, rules.viewOf("claude", null)], [null, [], "folderRefused"], folder);
+    assert.deepEqual([rules.folderOf(1), rules.seenBy, rules.viewOf("claude", null).images], [null, [], "folderRefused"], folder);
     assert.match(rules.problemWith({ text: "a", images: [one] }) ?? "", /has a character/);
     assert.equal(rules.problemWith({ text: "a" }), null);
   });
@@ -482,7 +489,7 @@ test("a folder whose path has a meaning in the rule refuses the images, and give
 
 test("the page knows if a bot sees images now", () => {
   const { viewOf } = createImageRules("/t", seenBy);
-  assert.deepEqual([viewOf("claude", null), viewOf("claude", { readsImages: true }), viewOf("claude", { readsImages: false }), viewOf("plain", null)], ["seen", "seen", "afterOffAndOn", "agentCannot"]);
+  assert.deepEqual([viewOf("claude", null), viewOf("claude", { readsImages: true }), viewOf("claude", { readsImages: false }), viewOf("plain", null)].map(({ images }) => images), ["seen", "seen", "afterOffAndOn", "agentCannot"]);
 });
 
 test("Claude Code opens with a rule that only reads the folder of its bot, new and resumed, beside the one of the command", () => {

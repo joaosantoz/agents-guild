@@ -107,6 +107,9 @@ export const lastOfRun = (parts = ""): string => {
 
 export const endQuestion = (database: DatabaseSync, run: number): void => void database.prepare("update card_run set state = 'open', question = null, asked_ms = null, version = version + 1 where id = ?").run(run);
 
+// When a run began to work. A run that waited for other cards has its first message only when they are done.
+export const startOfRun = "(select min(first_message.created_ms) from message as first_message where first_message.run = card_run.id)";
+
 // When the last message of a run first went out.
 export const sentOfRun = (delivery: string): string => `(select min(mark.sending_ms) from mark where mark.delivery = ${delivery} and mark.refused_ms is null)`;
 
@@ -116,7 +119,7 @@ export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
     .prepare(
       `select card_run.id, project.card_prefix, card.number, card_run.bot, delivery.id as delivery, delivery.session, message.run_part, ${worktreeBase} is not null as allows_worktree,
         (select max(turn_stop.asked_ms) from turn_stop where turn_stop.run = card_run.id and turn_stop.session = delivery.session and turn_stop.delivery is null and turn_stop.asked_ms >= delivery.ended_ms) as stopped_ms,
-        ${sentOfRun("delivery.id")} as sent_ms,
+        ${startOfRun} as began_ms,
         max(delivery.ended_ms, coalesce((select max(own.ended_ms) from ${messagesOfReminders("card_run.bot", sentOfRun("delivery.id"))} and own.ended_ms > delivery.ended_ms), 0)) as ended_ms
       from card_run join card on card.id = card_run.card join project on project.id = card.project join bot on bot.id = card_run.bot
       join delivery on delivery.id = ${lastOfRun()} join message on message.id = delivery.message
@@ -132,7 +135,7 @@ export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
       bot: Number(row["bot"]),
       session: Number(row["session"]),
       delivery: Number(row["delivery"]),
-      sentAtMilliseconds: Number(row["sent_ms"]),
+      startedAtMilliseconds: Number(row["began_ms"]),
       endedAtMilliseconds: Number(row["ended_ms"]),
       stopAskedAtMilliseconds: typeof row["stopped_ms"] === "number" ? row["stopped_ms"] : null,
       wasReminded: row["run_part"] === "reminder",

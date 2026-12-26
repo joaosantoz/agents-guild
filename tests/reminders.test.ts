@@ -5,6 +5,7 @@ import { createBoardCommand } from "../server/core/team/board-command.ts";
 import { boardText } from "../server/command/board-words.ts";
 import { createReminderClock } from "../server/core/team/own-reminders.ts";
 import { graceForReminders, isTimeToRemind, longestWorkWait } from "../server/core/team/reminders.ts";
+import { workOf } from "../server/core/team/run-work.ts";
 import { began, reply, started, toTodo, type World } from "./card-world.ts";
 import { complete, failed, interrupted } from "./delivering-world.ts";
 
@@ -101,7 +102,60 @@ test("a run keeps the works of its first attempt after a retry, and a refused se
   await world.ends(complete);
   const [first] = world.team().board.silentRuns();
   world.write("insert into mark (text, delivery, kind, sending_ms) select 'again', id, 'go on', sending_ms + 500 from delivery; insert into mark (text, delivery, kind, sending_ms, refused_ms) select 'refused', id, 'message', 1, 2 from delivery; update delivery set sending_ms = sending_ms + 500");
-  assert.equal(world.team().board.silentRuns()[0]?.sentAtMilliseconds, first?.sentAtMilliseconds);
+  assert.equal(world.team().board.silentRuns()[0]?.startedAtMilliseconds, first?.startedAtMilliseconds);
+});
+
+// The bot started its own card at 16:41:42 and a command at 16:48:07, in the same turn. The message of the card went out at 16:48:16.
+async function commandBeforeMessage(context: TestContext): Promise<World> {
+  const world = await started(context, 1, { reminds: true });
+  const startedAt = Number(world.rows("select started_ms from card_run").flat()[0]);
+  world.write(`update card_run set started_ms = ${startedAt - 394_000}; update message set created_ms = ${startedAt - 394_000} where run = 1`);
+  world.works.startedAtMilliseconds = startedAt - 9000;
+  world.works.running.set(1, ["npm run checks"]);
+  return world;
+}
+const lineOf = (world: World) => world.team().works.works("open").map((work) => workOf(work, world.viewOf, { hasOldCommand: () => false } as never, { isInTurn: () => false, now: () => world.clock.now }).kind);
+
+test("a command that began in the run before its message arrived holds the reminder, and the card says that it runs", async (context) => {
+  const world = await commandBeforeMessage(context);
+  await world.ends(reply("I wait for the checks"), complete);
+  await world.advance(5 * 60_000);
+  assert.deepEqual([parts(world), world.questions(), lineOf(world)], [["card"], [], ["inBackground"]]);
+  world.fromBot(2, 1, "The main branch changed");
+  await receivesNext(world);
+  await world.ends(complete);
+  await world.advance(5 * 60_000);
+  assert.deepEqual([parts(world), world.questions(), lineOf(world)], [["card"], [], ["inBackground"]]);
+  world.works.running.delete(1);
+  await world.advance(quiet);
+  assert.deepEqual(parts(world), ["card", "reminder"]);
+});
+
+test("a command that began before the reminder holds the question to the user", async (context) => {
+  const world = await started(context, 1, { reminds: true });
+  world.works.startedAtMilliseconds = world.clock.now;
+  await world.ends(complete);
+  await world.advance(quiet);
+  // The server didn't see the command until now, or its hour had passed.
+  world.works.running.set(1, ["npm run checks"]);
+  await receivesNext(world);
+  await world.ends(complete);
+  await world.advance(5 * 60_000);
+  assert.deepEqual([parts(world), world.state(), lineOf(world)], [["card", "reminder"], "open", ["inBackground"]]);
+  world.works.running.delete(1);
+  await world.advance(quiet);
+  assert.equal(world.state(), "needs user");
+});
+
+test("a command from before the run holds nothing, also when the run waited for another card", async (context) => {
+  const world = await commandBeforeMessage(context);
+  world.works.startedAtMilliseconds = Number(world.rows("select created_ms from message where run = 1").flat()[0]) - 1;
+  // The run of a card that waited is older than its first message.
+  world.write("update card_run set started_ms = started_ms - 60000");
+  await world.ends(complete);
+  assert.deepEqual(lineOf(world), ["working"]);
+  await world.advance(quiet);
+  assert.deepEqual(parts(world), ["card", "reminder"]);
 });
 
 test("the work that the run left in the background holds the reminder, for one hour at most", async (context) => {
@@ -147,7 +201,7 @@ test("the sleep of the computer doesn't count in that hour, which begins again w
 });
 
 test("only a work of the run holds the reminder, and one that the view leaves out may be of the run", () => {
-  const run = { sentAtMilliseconds: 100, endedAtMilliseconds: 200 };
+  const run = { startedAtMilliseconds: 100, endedAtMilliseconds: 200 };
   const still = { status: "done", statusChangedAtMilliseconds: 200, conversationChangedAtMilliseconds: 200 } as const;
   const isTime = (changes: Partial<Parameters<typeof isTimeToRemind>[1]>) => isTimeToRemind(run, { isSameSession: true, still, view: { kind: "notKnown" }, awakeSince: -Infinity, now: 20_200, ...changes });
   assert.deepEqual([isTime({ view: works(99) }), isTime({ view: works(100) }), isTime({ view: works(99, 2) }), isTime({})], [true, false, false, true]);

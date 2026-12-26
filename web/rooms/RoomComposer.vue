@@ -4,7 +4,8 @@ import type { RoomCallsAnswer } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { keptDraft, notKeptText } from "../drafts.ts";
-import type { Given } from "../images/attached.ts";
+import { type Given, namedIn } from "../images/attached.ts";
+import NotAdded from "../images/NotAdded.vue";
 import { seeingOf } from "../images/seeing.ts";
 import { useImages } from "../images/useImages.ts";
 import type { Quoted } from "../quote.ts";
@@ -18,7 +19,7 @@ import { createRoomDraft, type Draft } from "./draft.ts";
 import type { TalkPlace } from "./place.ts";
 import { callsText, type NameOf } from "./text.ts";
 
-const { team, place, isConnected, project, ask, members, nameOf, isOff, bots } = defineProps<{ readonly team: string; readonly isConnected: boolean; readonly place: TalkPlace; readonly project: SuggestedProject; readonly ask: Ask; readonly members: string; readonly nameOf: NameOf; readonly isOff: (bot: number) => boolean; readonly bots: readonly BotView[] }>();
+const { team, place, isConnected, project, ask, members, nameOf, isOff, bots, inRoom } = defineProps<{ readonly team: string; readonly isConnected: boolean; readonly place: TalkPlace; readonly project: SuggestedProject; readonly ask: Ask; readonly members: string; readonly nameOf: NameOf; readonly isOff: (bot: number) => boolean; readonly bots: readonly BotView[]; readonly inRoom: readonly number[] }>();
 const emit = defineEmits<{ sent: [] }>();
 
 const millisecondsAfterAKey = 150;
@@ -38,12 +39,13 @@ let newestAsk = Promise.resolve();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 const preview = computed(() => calls.value?.text === draft.value.text && callsText(calls.value.answer, nameOf, isOff, place.kind === "thread"));
+const botsOf = (ids: readonly number[]) => ids.flatMap((id) => bots.find((bot) => bot.id === id) ?? []);
 const images = useImages({
   ask,
   first: kept.first.images ?? [],
   isConnected: () => isConnected,
   isFixed: () => isSending.value,
-  seeing: () => seeingOf((calls.value?.answer.bots ?? []).flatMap((id) => bots.find((bot) => bot.id === id) ?? [])),
+  seeing: () => seeingOf(botsOf(calls.value?.answer.bots ?? []), botsOf(inRoom)),
   keep: (next) => {
     const hadText = hasMessage.value;
     actions.attach(next);
@@ -123,7 +125,7 @@ async function send(): Promise<void> {
   if (!isConnected || !hasMessage.value || !images.canSend.value || expected?.text !== text) return stopped();
   images.name();
   const message = draft.value;
-  const sent = await place.send({ id: message.id, text: message.text, bots: expected.answer.bots, quoted: message.quote?.message ?? null, ...(message.images.length && { images: message.images.map((image) => image.id) }) });
+  const sent = await place.send({ id: message.id, text: message.text, bots: expected.answer.bots, quoted: message.quote?.message ?? null, ...namedIn(message.images) });
   if (sent.kind === "done") {
     // The answer of a message that was changed or that was already saved changes nothing in the field.
     if (draft.value.id !== message.id) {
@@ -155,8 +157,7 @@ onUnmounted(() => {
     <QuoteLine v-if="draft.quote" :quote="draft.quote" @remove="reply(null)" />
     <p v-if="!isKept" class="details" role="status">{{ notKeptText }}</p>
     <p v-if="problem || notSent" class="problem" role="alert">{{ problem || notSent }}</p>
-    <p v-if="images.problem.value" role="alert" class="problem">{{ images.problem.value }}</p>
-    <p v-if="images.note.value" role="status" class="details">{{ images.note.value }}</p>
+    <NotAdded :images="images" />
     <WriteField ref="field" :value="draft.text" :project="project" :ask="ask" :name="`Message to the ${place.kind}`" :placeholder="isConnected ? `Message the ${place.kind}` : 'Nothing is sent until the connection is back'" :can-send="canSend" :longest="20000" :images="images" @write="write" @send="send" />
     <SavingLine :step="step" :can-try="canSend" @again="send" @to-field="field?.focus()" />
   </form>

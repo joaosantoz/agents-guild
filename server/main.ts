@@ -76,6 +76,7 @@ import { createRoomMessages } from "./core/team/room-messages.ts";
 import { createRoomLoop, type RoomLoop } from "./core/team/room-loop.ts";
 import { createSendRecords } from "./core/team/send-records.ts";
 import { announcedRooms, createRoomsPage } from "./core/team/rooms-page.ts";
+import { createBrowsers, type Browsers } from "./core/team/browsers.ts";
 import { announcedNotes, createNotesPage } from "./core/team/notes-page.ts";
 import { createSearch } from "./core/team/search.ts";
 import { createTeamRestores } from "./core/team/restores.ts";
@@ -122,7 +123,8 @@ import { imageRoutes } from "./http/images.ts";
 import { messageRoutes } from "./http/messages.ts";
 import { readPage, type Page } from "./http/page.ts";
 import { workspaceRoutes } from "./http/workspaces.ts";
-import { createAccess, createToken, startServer } from "./http/server.ts";
+import { browserRoutes, entryRoutes } from "./http/browsers.ts";
+import { createAccess, createKeyProofs, createToken, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
 import { noteRoutes } from "./http/notes.ts";
 import { restoreRoutes } from "./http/restores.ts";
@@ -250,11 +252,11 @@ export function startErrorOf(error: unknown): unknown {
   return isKnown ? new StartError(`team.folder: ${error.message}`) : error;
 }
 
-export async function teamOf(team: Configuration["team"]): Promise<OpenTeam | null> {
+export async function teamOf(team: Configuration["team"], filesSeenBy: readonly string[]): Promise<OpenTeam | null> {
   if (!team) return null;
   try {
     socketPathOf(team.folder);
-    return await openTeam({ folder: team.folder, now: Date.now, rules: team.user === null ? deliveryRules : { ...deliveryRules, user: userRules(team.user) } });
+    return await openTeam({ folder: team.folder, now: Date.now, rules: { ...deliveryRules, filesSeenBy, ...(team.user !== null && { user: userRules(team.user) }) } });
   } catch (error) {
     throw startErrorOf(error);
   }
@@ -486,15 +488,20 @@ async function start(path: string, development: Development | null): Promise<voi
   const agents = configured.map(({ agent }) => agent);
   const taskAgents = configured.filter(({ kind }) => !isOnlyOfTeam(kind)).map(({ entry, agent }) => ({ ...agent, name: entry }));
   const page: Page = development ? new Map() : await builtPage();
-  const team = await teamOf(configuration.team);
+  const hook = configuration.team && permissionHookOf(configuration.team.folder);
+  const answers = { permissions: configuration.team?.answersPermissions ?? false, questions: configuration.team?.answersQuestions ?? false };
+  const programs = programsOf(configured, configuration.team?.folder ?? null, answers.permissions || answers.questions ? hook : null, answers.permissions ? "all" : "questions");
+  const filesSeenBy = [...programs].filter(([, { agent }]) => agent.readsFiles).map(([entry]) => entry);
+  const team = await teamOf(configuration.team, filesSeenBy);
   const foldersOfApp = [...read.folders, ...(configuration.team ? [await realpath(configuration.team.folder)] : []), ...(configuration.github ? [await placeOfToken(configuration.github.tokenFile)] : [])];
   const token = development?.token ?? createToken();
   const showAddress = (shown: string) => console.log(addressText(read, shown));
   const access = createAccess({ allowedOrigins: configuration.allowedOrigins, token, onNewAddress: development?.onNewToken ?? showAddress });
   const readState = () => {
     const seen = readTeam?.() ?? null;
-    return applicationStateOf(liveAgents, liveWorkspaces, seen, boardPage?.revision(), roomsPage?.summaries(), notesPage?.revision(), readInbox?.(seen?.kind === "ready" ? seen : null), usage?.revision(), awake?.view());
+    return applicationStateOf(liveAgents, liveWorkspaces, seen, boardPage?.revision(), roomsPage?.summaries(), notesPage?.revision(), readInbox?.(seen?.kind === "ready" ? seen : null), usage?.revision(), awake?.view(), browsers?.revision());
   };
+  const browsers: Browsers | null = team && createBrowsers({ store: team.browsers, entries: { tokenOf: access.tokenOfBrowser, end: access.endBrowser, renewAddress: access.renewAddress }, now: Date.now, changed: () => source.changed() });
   const source = createStateSource({ read: readState, after });
   const sendHolds = createSendHolds(after);
   const ofHc = createTerminals({ command: configuration.hc, environment: process.env });
@@ -535,9 +542,6 @@ async function start(path: string, development: Development | null): Promise<voi
     onError: (error) => writeLog(`Git couldn't confirm the worktree of a Check: ${codeOf(error) ?? "unknown error"}`),
   });
   const teamCommand = configuration.team ? inShell(commandFileOf(configuration.team.folder)) : "";
-  const hook = configuration.team && permissionHookOf(configuration.team.folder);
-  const answers = { permissions: configuration.team?.answersPermissions ?? false, questions: configuration.team?.answersQuestions ?? false };
-  const programs = programsOf(configured, configuration.team?.folder ?? null, answers.permissions || answers.questions ? hook : null, answers.permissions ? "all" : "questions");
   const files = createFiles();
   const images = team && createImages({ store: team.images, files: createImageFiles({ folder: team.imagesFolder, ofBots: team.botImagesFolder, files, longest: longestPicture }), now: Date.now, onError: (error) => writeLog(`An image of a message had a problem: ${codeOf(error) ?? "unknown error"}`) });
   await images?.start();
@@ -656,6 +660,8 @@ async function start(path: string, development: Development | null): Promise<voi
 
       ...(notesPage ? noteRoutes(notesPage) : []),
 
+      ...(browsers ? browserRoutes(browsers) : []),
+
       ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs }), createConversationAround({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs })), sentStatesRoute(team.queue.sentStates), stepRoute(createOpenStep({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs, realPath: createFolders().realPath, foldersOfApp })), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp })), openFileRoute(createOpenOutside({ store: team.store, files, opener: fileOpenerOf(process.platform, process.env), openFolders: read.openFolders, foldersOfApp, now: Date.now }))] : []),
 
       ...(images ? [...imageRoutes(images), ...attachedFileRoutes(images)] : []),
@@ -666,6 +672,7 @@ async function start(path: string, development: Development | null): Promise<voi
 
       ...(rooms && roomsPage && runningTeam ? roomRoutes(createRoomMessages(rooms, Date.now, runningTeam.images), roomsPage) : []),
     ],
+    openRoutes: team && browsers ? entryRoutes({ browsers, proofs: createKeyProofs(() => performance.now()), server: team.id }) : [],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {

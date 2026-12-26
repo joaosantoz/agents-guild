@@ -11,7 +11,7 @@ const large = "9007199254740993";
 async function damagedTeam(context: TestContext, damage: string) {
   const folder = join(temporaryFolder(context), "team");
   const configured = { folder, user: null, answersPermissions: false, answersQuestions: false, keepsAwake: false };
-  const first = await teamOf(configured);
+  const first = await teamOf(configured, []);
   first?.store.createProject({ name: "one", cardPrefix: "ONE" });
   await first?.close();
   const path = join(folder, "team.db");
@@ -20,7 +20,7 @@ async function damagedTeam(context: TestContext, damage: string) {
   database.exec(damage);
   database.close();
   const open = async () => {
-    const team = await teamOf(configured);
+    const team = await teamOf(configured, []);
     context.after(() => team?.close());
     return team ?? assert.fail("no team");
   };
