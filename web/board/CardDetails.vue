@@ -46,6 +46,7 @@ const key = computed(() => `${prefix}-${card.number}`);
 const isLocked = computed(() => card.isSending || card.isGone);
 const isCommenting = computed(() => isBeingSaved(card.commentStep) && !card.isGone);
 const commentField = useTemplateRef("commentField");
+const reasonField = useTemplateRef("reasonField");
 const labels = computed(() => model.labels.value);
 const lines = computed(() => model.list.value?.lines ?? []);
 const up = computed(() => stepped(lines.value, lines.value, card.number, "up"));
@@ -72,6 +73,17 @@ function follow(label: CardLabel): void {
 watch(() => [askedFor.value, model.list.value] as const, () => void model.readLabels(allMentioned.value), { immediate: true });
 
 const theirs = (name: Field) => ({ title: card.card.title, details: card.card.details, doneWhen: card.card.doneWhen, priority: card.card.priority, cardKind: card.card.kind })[name] ?? "";
+// The button leaves with the text, so the focus goes to the field.
+function discardReason(): void {
+  model.writeReason("");
+  reasonField.value?.focus();
+}
+
+function discardComment(): void {
+  model.writeComment("");
+  commentField.value?.focus();
+}
+
 const cameBackAt = (name: KeptField): number | null => (card.cameBack.includes(name) ? (card.writtenAt[name] ?? null) : null);
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
 
@@ -290,8 +302,9 @@ function remove(): void {
     <template v-else>
       <label>
         Reason (optional)
-        <input :value="card.reason" :disabled="isLocked" @input="model.writeReason(valueIn($event))" />
+        <input ref="reasonField" :value="card.reason" :disabled="isLocked" @input="model.writeReason(valueIn($event))" />
       </label>
+      <CameBack v-if="cameBackAt('reason') !== null" :at="cameBackAt('reason') ?? 0" :now="card.nowMilliseconds" can-discard @discard="discardReason" />
       <p v-if="hasUnsavedText" class="details">Save or drop your changes before you approve.</p>
       <div class="actions">
         <button type="button" :disabled="isLocked || hasUnsavedText" @click="decide('approve')">Approve</button>
@@ -304,7 +317,7 @@ function remove(): void {
     <ol class="history">
       <li v-for="change in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)" tabindex="-1">
         <StillPicture v-if="botOf(change) !== null" :bot="botOf(change) ?? 0" :size="20" />
-        <p>{{ changeText(change, nameIn) }} <template v-if="change.field === 'pull_request'"><PullRequestLink :link="change.previous ?? ''" />{{ reviewerText(change, nameIn) }} </template><span class="details">{{ change.startedBy === undefined ? "" : "· " }}{{ stampText(change.createdAtMilliseconds, Date.now()) }}</span></p>
+        <p>{{ changeText(change, nameIn) }} <template v-if="change.field === 'pull_request'"><PullRequestLink :link="change.previous ?? ''" />{{ `${reviewerText(change, nameIn)} ` }}</template><span class="details">{{ change.startedBy === undefined ? "" : "· " }}{{ stampText(change.createdAtMilliseconds, Date.now()) }}</span></p>
         <FormattedText v-if="change.field === 'comment' && isOfBot(change)" :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" />
         <p v-else-if="change.field === 'comment'" class="text"><MentionText :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
         <div v-if="reasonOf(change) && isOfBot(change)" class="reasonOfBot">{{ reasonOf(change)?.isOfBot ? "" : "Reason: " }}<FormattedText :text="reasonOf(change)?.text ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></div>
@@ -317,7 +330,7 @@ function remove(): void {
         <textarea ref="commentField" class="short" :value="card.comment" :readonly="isCommenting" :disabled="isLocked && !isCommenting" rows="2" required @input="model.writeComment(valueIn($event))"></textarea>
       </label>
       <SavingLine :step="card.commentStep" :can-try="!isLocked && card.comment.trim() !== ''" @again="model.comment()" @to-field="commentField?.focus()" />
-      <CameBack v-if="cameBackAt('comment') !== null && !isCommenting" :at="cameBackAt('comment') ?? 0" :now="card.nowMilliseconds" can-discard @discard="model.writeComment('')" />
+      <CameBack v-if="cameBackAt('comment') !== null && !isCommenting" :at="cameBackAt('comment') ?? 0" :now="card.nowMilliseconds" can-discard @discard="discardComment" />
       <div class="actions">
         <button type="submit" :disabled="isLocked">Add comment</button>
         <button type="button" :disabled="isLocked" @click="isRemoving = true">Remove card…</button>
