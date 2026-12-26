@@ -133,3 +133,13 @@ test("the receipt of the command of the team is in the output of a tool", async 
   write(first, marked("m1"), { type: "GENERIC", status: "DONE", content: `Command output:\nguild-receipt-${receipt}\r\n` }, answer());
   assert.equal((await conversations.findReceipt?.(ant, receipt, 0))?.conversation, first);
 });
+
+test("a message has the end of the second that Antigravity wrote, so its conversation is newer than the terminal", async (context) => {
+  const { ant, history, write, conversations } = world(context);
+  history(ant, first);
+  write(first, marked("m1"), answer({ created_at: "2026-01-01T00:00:06.250Z" }), answer({ created_at: undefined }));
+  const [arrived, answered] = [Date.parse("2026-01-01T00:00:05.999Z"), Date.parse("2026-01-01T00:00:06.250Z")];
+  assert.equal((await conversations.find(ant, "m1", 0))?.arrivedAtMilliseconds, arrived);
+  const [read, page] = [await conversations.read(ant, first, null), await conversations.readPage(ant, first, null, "back")];
+  assert.deepEqual([read, page].map(({ entries }) => entries.map(({ atMilliseconds }) => atMilliseconds)), [[arrived, answered, answered, answered, answered], [arrived, answered, answered, answered, answered]]);
+});

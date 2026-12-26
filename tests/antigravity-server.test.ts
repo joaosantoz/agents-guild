@@ -74,7 +74,7 @@ async function mapleAndBiscuit(context: TestContext) {
       const state = server.states.at(-1)?.team;
       return (state?.kind === "ready" && state.bots.find((one) => one.id === id)) || null;
     };
-    const isReady = (id: number) => eventually(`the bot ${id} to be ready, and not ${JSON.stringify(bot(id)?.state)}`, () => bot(id)?.state.kind === "ready");
+    const isReady = (id: number) => eventually(`the bot ${id} to be ready, and not ${JSON.stringify(bot(id)?.state)}, and the server wrote: ${server.log()}`, () => bot(id)?.state.kind === "ready");
     const write = (text: string, to = 1) => post("messages", { request: `request-${text.replaceAll(/\W/g, "-")}`, project: 1, to: [to], text });
     const conversation = async (id = 1) => ((await (await fetch(`${server.origin}/api/team/bots/${id}/conversation`, { headers })).json()) as ConversationAnswer).entries;
     return { ...server, post, bot, isReady, write, conversation };

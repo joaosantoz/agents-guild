@@ -67,7 +67,23 @@ function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[] {
 const receiptsOf = (line: Fields, atMilliseconds: number): readonly Entry[] =>
   line.type === "GENERIC" ? receiptsIn(textOf(line.content) ?? "").map((receipt, index) => ({ kind: "receipt", id: `${String(line.step_index)}/${index}`, atMilliseconds, receipt })) : [];
 
-const format: Format = { uselessWhenLong: [], isSubagent: () => false, entriesOf, receiptsOf };
+const wholeSecond = /:\d\d(?:Z|[+-]\d\d:\d\d)$/;
+
+// Antigravity writes only the second. Its end is never before the moment when the terminal opened or the message was typed.
+function timeOf({ created_at }: Fields): number | null {
+  const text = textOf(created_at) ?? "";
+  const time = Date.parse(text);
+  if (Number.isNaN(time)) return null;
+  return wholeSecond.test(text) ? time + 999 : time;
+}
+
+const format: Format = {
+  timeOf,
+  uselessWhenLong: [],
+  isSubagent: () => false,
+  entriesOf,
+  receiptsOf,
+};
 
 export function createAntigravityConversations(home: string): Conversations {
   const { fileOf, filesOf } = createAntigravityPlaces(home);
