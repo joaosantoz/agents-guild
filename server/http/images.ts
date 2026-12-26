@@ -77,16 +77,23 @@ const unusableFile = {
 
 const typesText = (types: readonly ImageType[]): string => types.map((type) => type.slice("image/".length).toUpperCase()).join(", ").replace(/, ([^,]+)$/, " and $1");
 
+const inMegabytes = (bytes: number): number => Math.floor(bytes / (1024 * 1024));
+
+type Limits = Extract<Written, { readonly kind: "imagesNotSeen"; readonly because: "limits" }>["limits"];
+
+const limitsOfFiles = (most: Limits["mostBytesOfFile"]): string => (most ? ` The agent opens only a text of up to ${inMegabytes(most["text/plain"])} MB and a PDF of up to ${inMegabytes(most["application/pdf"])} MB.` : "");
+
 export function imagesRefused(refused: Extract<Written, { readonly kind: "imageRefused" | "imagesNotSeen" }>): Answer {
   if (refused.kind === "imageRefused") return (refused.isFile ? unusableFile : unusable)[refused.because];
   const { because, bots } = refused;
   const names = bots.map(({ name }) => name).join(", ");
-  if (refused.because !== "limits" && refused.isFile) {
-    const message = `${refused.because === "agent" ? "Can't open the files of a message" : "Open the files of a message after you turn them off and on"}: ${names}. Nothing was sent.`;
-    return { status: 409, body: { error: { code: "files_not_seen", message, because: refused.because, bots } satisfies FilesNotSeen & { readonly code: AttachedFileRefusal; readonly message: string } } };
+  if (refused.isFile) {
+    const messages = { agent: "Can't open the files of a message", offAndOn: "Open the files of a message after you turn them off and on", limits: "Can't open one of these files" };
+    const message = `${messages[because]}: ${names}.${refused.because === "limits" ? limitsOfFiles(refused.limits.mostBytesOfFile) : ""} Nothing was sent.`;
+    return { status: 409, body: { error: { code: "files_not_seen", message, because, bots } satisfies FilesNotSeen & { readonly code: AttachedFileRefusal; readonly message: string } } };
   }
   const messages = { agent: `Can't see images: ${names}.`, offAndOn: `See images after you turn them off and on: ${names}.`, limits: `Can't open one of these images: ${names}.` };
-  const limits = refused.because === "limits" ? ` The agent opens only ${typesText(refused.limits.types)} of up to ${Math.floor(refused.limits.mostBytes / (1024 * 1024))} MB.` : "";
+  const limits = refused.because === "limits" ? ` The agent opens only ${typesText(refused.limits.types)} of up to ${inMegabytes(refused.limits.mostBytes)} MB.` : "";
   const message = `${messages[because]}${limits} Nothing was sent.`;
   return { status: 409, body: { error: { code: "images_not_seen", message, because, bots } satisfies ImagesNotSeen & { readonly code: ImageRefusal; readonly message: string } } };
 }

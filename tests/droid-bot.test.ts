@@ -6,6 +6,9 @@ import test, { type TestContext } from "node:test";
 import { createDroid, createDroidBot, hasEmptyBox } from "../server/adapters/harnesses/droid/agent.ts";
 import { createStartQuestions, followStartQuestions } from "../server/core/team/start-questions.ts";
 import { isOnlyOfTeam, isTeamKind } from "../server/main.ts";
+import { createRoomMessages } from "../server/core/team/room-messages.ts";
+import { createImageRules } from "../server/core/team/images-text.ts";
+import { deliveryRules } from "../server/core/team/queue.ts";
 import { complete, deliveringWorld, interrupted } from "./delivering-world.ts";
 import { png } from "./pictures.ts";
 
@@ -23,7 +26,7 @@ type World = Awaited<ReturnType<typeof deliveringWorld>>;
 
 async function droidWorld(context: TestContext, screen = empty): Promise<World> {
   // The made-up terminals of the tests run "claude".
-  const world = await deliveringWorld(context, ["ant"], undefined, createDroidBot(["claude"]));
+  const world = await deliveringWorld(context, ["ant"], { ...deliveryRules, filesSeenBy: ["claude"] }, createDroidBot(["claude"]));
   world.terminals.screens.set(world.terminalOf(1), screen);
   return world;
 }
@@ -127,9 +130,43 @@ for (const count of [1, 3]) {
   });
 }
 
-test("Droid takes PNG, JPEG and GIF of up to 5 MB, and opens without a rule for the images", () => {
+for (const place of ["a direct message", "a room"] as const) {
+  test(`a text and a PDF in ${place} go once to Droid, each with its name and a path in the folder of the bot`, async (context) => {
+    const world = await droidWorld(context);
+    const { images, imagesFolder, botImagesFolder, queue, rooms } = world.team();
+    const { imageLimits: limits, readsFiles } = createDroidBot(["droid"]);
+    assert.ok(limits && readsFiles);
+    world.write("update session set reads_images = 1");
+    const [notes, paper] = [imageAt(1), imageAt(2)];
+    const kinds = [{ id: notes, type: "text/plain", name: "notes.md", ending: "md", content: "# SECRET" }, { id: paper, type: "application/pdf", name: "paper.pdf", ending: "pdf", content: "%PDF-1.7" }] as const;
+    kinds.forEach(({ content, ...file }) => {
+      images.add({ ...file, bytes: content.length }, createHash("sha256").update(content).digest("hex"), 1);
+      writeFileSync(join(imagesFolder, file.id), content);
+    });
+    const given = { text: "@ant what is here?", images: [notes, paper], files: [notes, paper], request: imageAt(9) };
+    const rules = createImageRules(botImagesFolder, ["claude"], { claude: limits }, ["claude"]);
+    rooms.createRoom({ project: 1, name: "plans", members: [1] }, 1);
+    const inRoom = createRoomMessages(rooms, () => world.clock.now, rules);
+    const send = () => (place === "a room" ? inRoom.save({ ...given, room: 1, expected: [1] }) : queue.saveUserMessage({ ...given, project: 1, to: [1], seenBy: ["claude"], filesSeenBy: rules.filesSeenBy, limitsOfAgents: rules.limitsOfAgents }, world.clock.now));
+    assert.deepEqual([send().kind, send().kind], ["saved", "saved"]);
+    await world.look(1);
+    world.receives(1);
+    await world.look(1);
+    world.tell(1, { kind: "reply", text: "Done" }, complete);
+    world.status(1, "done");
+    await world.look(1);
+    await world.advance(60 * second);
+    assert.deepEqual([world.terminals.sent.length, world.states()], [1, ["finished"]]);
+    const text = world.terminals.sent[0]?.text ?? "";
+    assert.deepEqual([...text.matchAll(/<guild-file name="([^"]+)" file="([^"]+)"\/>/g)].map(([, name, path]) => [name, path]), [["notes.md", join(botImagesFolder, "1", `${notes}.md`)], ["paper.pdf", join(botImagesFolder, "1", `${paper}.pdf`)]]);
+    assert.ok(!text.includes("SECRET"));
+  });
+}
+
+test("Droid takes PNG, JPEG and GIF of up to 5 MB, a text of up to 1 MB and a PDF of up to 9 MB, and opens without a rule for them", () => {
   const bot = createDroidBot(["droid"]);
-  assert.deepEqual(bot.imageLimits, { types: ["image/png", "image/jpeg", "image/gif"], mostBytes: 5_242_880 });
+  assert.deepEqual(bot.imageLimits, { types: ["image/png", "image/jpeg", "image/gif"], mostBytes: 5_242_880, mostBytesOfFile: { "text/plain": 1_048_576, "application/pdf": 9_437_184 } });
+  assert.equal(bot.readsFiles, true);
   assert.deepEqual(bot.beginCommand("ours", null, null, "/t/images/bots/1"), bot.beginCommand("ours"));
   assert.deepEqual(bot.resumeCommand("one", null, null, "/t/images/bots/1"), bot.resumeCommand("one"));
 });

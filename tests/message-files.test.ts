@@ -54,7 +54,7 @@ async function team(context: TestContext) {
   let now = 10;
   const isFile = (id: string) => id !== image;
   return {
-    ...opened, images,
+    ...opened, images, stored: opened.images,
     inRoom: createRoomMessages(rooms, () => (now += 1), createImageRules("/t", agents.seenBy, {}, agents.filesSeenBy)),
     pathOf: (bot: number, name: string) => join(opened.botImagesFolder, String(bot), name),
     write: (given: readonly string[], { to = [1], words = "look", quoted = null, request }: { to?: readonly number[]; words?: string; quoted?: number | null; request?: string } = {}) => queue.saveUserMessage({ project: 1, to, text: words, images: given, files: given.filter(isFile), quoted, ...agents, ...(request && { request }) }, now),
@@ -113,6 +113,30 @@ test("a bot whose agent doesn't open files, or that opened before the rule, is r
   assert.equal(write([image], { to: [4] }).kind, "saved");
   const answer = imagesRefused(notSeen(4, "willow") as never);
   assert.deepEqual([answer.status, answer.body], [409, { error: { code: "files_not_seen", message: "Can't open the files of a message: willow. Nothing was sent.", because: "agent", bots: [{ bot: 4, name: "willow" }] } }]);
+});
+
+test("a file larger than the agent of a bot opens is refused before anything is saved, with the sizes, and the other bots go on", async (context) => {
+  const { stored, imagesFolder, queue, rooms, count } = await team(context);
+  const megabyte = 1024 * 1024;
+  const limits = { types: ["image/png" as const], mostBytes: megabyte, mostBytesOfFile: { "text/plain": megabyte, "application/pdf": 9 * megabyte } };
+  const [exact, large, long] = [uuid(20), uuid(21), uuid(22)];
+  const add = (id: string, type: "text/plain" | "application/pdf", bytes: number) => {
+    stored.add({ id, type, name: "a", ending: "txt", bytes }, "x".repeat(64), 1);
+    writeFileSync(join(imagesFolder, id), "");
+  };
+  add(exact, "application/pdf", 9 * megabyte);
+  add(large, "application/pdf", 9 * megabyte + 1);
+  add(long, "text/plain", megabyte + 1);
+  const more = { seenBy: ["claude", "looker"], filesSeenBy: ["claude", "looker"], limitsOfAgents: { looker: limits } };
+  const write = (to: readonly number[], given: readonly string[]) => queue.saveUserMessage({ project: 1, to, text: "look", images: given, files: given.filter((id) => id !== image), ...more }, 10);
+  const beyond = { kind: "imagesNotSeen", because: "limits", isFile: true, limits, bots: [{ bot: 4, name: "willow" }] };
+  assert.deepEqual([write([4], [large]), write([4], [long]), write([1, 4], [image, exact, large])], [beyond, beyond, beyond]);
+  const inRoom = createRoomMessages(rooms, () => 10, createImageRules("/t", more.seenBy, more.limitsOfAgents, more.filesSeenBy));
+  assert.deepEqual(inRoom.save({ room: 1, text: "@maple @willow look", expected: [1, 4], request: uuid(50), images: [large], files: [large] }), beyond);
+  assert.deepEqual(count(), [0]);
+  assert.deepEqual([write([4], [image, exact]).kind, write([1], [large, long]).kind], ["saved", "saved"]);
+  const { status, body } = imagesRefused(beyond as never);
+  assert.deepEqual([status, body], [409, { error: { code: "files_not_seen", message: "Can't open one of these files: willow. The agent opens only a text of up to 1 MB and a PDF of up to 9 MB. Nothing was sent.", because: "limits", bots: [{ bot: 4, name: "willow" }] } }]);
 });
 
 test("a file that isn't there, was deleted or is an image is refused, and so is a file given as an image", async (context) => {

@@ -89,7 +89,7 @@ You can [change its model](#model-of-a-bot). The app asks `agy` for the list whe
 
 You answer permissions in the terminal. The page doesn't show the tokens, the limits or the work in the background of this agent. You can [choose its model](#model-of-a-bot). A conversation that began outside the app can't be chosen.
 
-The shared harness opens the images of a message without asking, also with every action on approval. It takes PNG, JPEG and GIF of up to 5 MB. With another type or size, nothing is sent, the page says why, and the message stays in the field. The harness makes a large image smaller before the model sees it. When it can't, the conversation says that the image wasn't opened.
+The shared harness opens the images of a message without asking, also with every action on approval. It takes PNG, JPEG and GIF of up to 5 MB. It opens texts of up to 1 MB and PDF of up to 9 MB in the same way. With another type or size, nothing is sent, the page says why, and the message stays in the field. The harness makes a large image smaller before the model sees it. When it can't, the conversation says that the image wasn't opened. It reads a text of more than about 64 KB in parts, and may not reach the middle of a very long line.
 
 The app can't know if the model of a bot sees images, because the harness says that only to the model. For a model of your own that sees them, say so in the settings of the harness: without it, the tested version hid the images from one type of model. The comments of the adapter have the field and the type.
 
@@ -387,7 +387,7 @@ After you send them, the files are above the text of the message, in their order
 
 The profile of a bot or a room shows how many images it has and their size. They stay on this computer until you delete them or remove the bot or the room, and the question before removing says how many go with it. The daily copy doesn't have them.
 
-Only Claude Code opens texts and PDF. Claude Code and the [shared harness](#the-shared-harness-in-a-team) open the images. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
+Claude Code and the [shared harness](#the-shared-harness-in-a-team) open images, texts and PDF. The shared harness has smaller limits. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
 
 When you write to a bot or to a room, type `#` to choose a card or a room of the project. Go on with part of the title, the key or the name of the room, choose with the arrows, and press Enter. The field gets the key of the card, such as `WEB-12`, or the name of the room, such as `#design`. Esc closes the list and keeps what you typed. The list has the open cards and up to 50 done cards.
 
