@@ -441,7 +441,7 @@ The adapter of `hc` reports what `hc` answered, and only the core says "sent" to
 
 A bot of the team has its own Stop, for the turn that the page shows. It presses the same key, and only the user can ask for it.
 
-- **The page sends the turn that it showed.** `turn.stop`, in the state of each bot, names the turn that runs. `POST /api/team/bots/:id/stop-turn` sends it back as `{ "turn": "..." }`. The count of `hc` doesn't tell one turn from the next by itself, because we don't know if it changes after a turn that was stopped. So the name also has the time when the agent began to work. A question in the middle doesn't end the turn.
+- **The page sends the turn that it showed.** `turn.stop`, in the state of each bot, names the turn that runs. `POST /api/team/bots/:id/stop-turn` sends it back as `{ "turn": "..." }`. The count of `hc` rises each time the agent leaves `working`, also for a question in the middle, and it arrives after the state. So the name also has the time when the agent began to work, and a question doesn't change it.
 - **The server reads the terminal again right before the key.** The key goes only if `hc` and the list of the server show the same moment of that turn. If the list is late, the server tries again for about 1 second, and then answers that nothing was pressed.
 - **It is offered only while the agent works,** without a permission or a question open, because there Esc answers it. The adapter says that its agent has a safe Stop with `stopsTurnSafely`. Only Claude Code has it.
 - **The same turn gets one key every 5 seconds.** Two clicks and two pages get the answer of the first one. A second Esc in Claude Code opens a menu if the turn already ended.

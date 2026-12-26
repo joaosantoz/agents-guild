@@ -176,6 +176,7 @@ test("a question in the middle and a new count while the agent works keep or cha
   is("working");
   assert.equal(turn(), shown);
   is("blocked");
+  is("blocked", { turn: 2 });
   assert.deepEqual([offeredTo(1), await stop(1, shown)], [null, "notOffered"]);
   is("working");
   assert.equal(turn(), shown);
