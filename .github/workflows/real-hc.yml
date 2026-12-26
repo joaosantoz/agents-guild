@@ -40,7 +40,7 @@ jobs:
     needs: choose
     if: needs.choose.outputs.needed == 'true'
     runs-on: ${{ needs.choose.outputs.system == 'macos' && 'macos-latest' || 'ubuntu-latest' }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     # GitHub keeps one waiting run in each group and cancels the one before it, so main and each branch have their own.
     # Without the event, a run by hand on main could cancel the one of a merge.
     concurrency:
@@ -69,13 +69,39 @@ jobs:
           ln -s herdr-core hc
           ./hc --version
           echo "$RUNNER_TEMP/hc" >> "$GITHUB_PATH"
+      - name: Install Claude Code
+        env:
+          VERSION: "2.1.358"
+          SHA512: "hJzq7K+oWwLZAe6VlpCAvk2WE3ZQKybzSveBE3a+9VD5ICQHkoc+J5wu1aiabJuTafMImHES9i9CQYI6LfF1KA=="
+        run: |
+          mkdir "$RUNNER_TEMP/claude"
+          cd "$RUNNER_TEMP/claude"
+          curl --fail --silent --show-error --location --output claude.tgz "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-$VERSION.tgz"
+          test "$(openssl dgst -sha512 -binary claude.tgz | base64 --wrap 0)" = "$SHA512"
+          tar --extract --gzip --file claude.tgz --strip-components 1
+          rm claude.tgz
+          find . -type f | xargs ls -l
+          ./claude --version
+          echo "$RUNNER_TEMP/claude" >> "$GITHUB_PATH"
       - run: npm ci
       - run: npm run build
-      - name: Run the tests with a temporary home folder
+      - name: Run the tests with the real Claude Code, without a network
         run: |
+          mkdir "$RUNNER_TEMP/home"
+          cat > "$RUNNER_TEMP/run.sh" <<'END'
           export HOME="$RUNNER_TEMP/home"
-          mkdir "$HOME"
-          node scripts/real-hc.ts run
+          curl --silent --max-time 3 https://api.anthropic.com > /dev/null; echo "the network answers with $?"
+          failed=0
+          for turn in 1 2 3 4 5; do
+            began=$(date +%s)
+            node --test --test-name-pattern='^real Claude Code' $(grep -l 'real Claude Code' tests/*.test.ts) > "$RUNNER_TEMP/turn.log" 2>&1 || failed=1
+            echo "== turn $turn: $(($(date +%s) - began)) s, load $(cut -d' ' -f1 /proc/loadavg)"
+            grep -E '^(✔|✖|﹣) real |^ℹ (pass|fail|cancelled|skipped)' "$RUNNER_TEMP/turn.log" | awk '!seen[$0]++'
+            sed -n '/failing tests:/,$p' "$RUNNER_TEMP/turn.log" | cut -c1-600 | head -120
+          done
+          exit $failed
+          END
+          sudo unshare --net -- bash -c "ip link set lo up; exec sudo --preserve-env=RUNNER_TEMP --user=$USER env PATH='$PATH' RUNNER_TEMP='$RUNNER_TEMP' bash '$RUNNER_TEMP/run.sh'"
 
   # It also answers when the tests aren't needed. A job that failed, or that was cancelled or skipped without that reason, fails it.
   answer:
