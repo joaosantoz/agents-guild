@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { conversationOf, expect, openRow, test, type Team, writeTo } from "./team.ts";
+import { conversationOf, expect, openRow, settle, test, type Team, writeTo } from "./team.ts";
 
 const edgeOf = (page: Page) => page.getByRole("separator", { name: "Width of the list" });
 const listOf = (page: Page) => page.getByRole("complementary", { name: "Bots and rooms" });
@@ -118,16 +118,6 @@ const wentBy = (page: Page) =>
     range.setEnd(node, letter + 1);
     return Math.abs(range.getBoundingClientRect().top - before);
   });
-
-// What the bot was doing leaves the page after its answer, and changes the height of what is above.
-async function settle(area: Locator): Promise<void> {
-  let height = -1;
-  await expect.poll(async () => {
-    const before = height;
-    height = await area.evaluate((element) => element.scrollHeight);
-    return height === before;
-  }, { intervals: [500] }).toBe(true);
-}
 
 const words = "The boat goes out in the morning and comes back at night. ";
 const paragraphs = (from: number) => Array.from({ length: 12 }, (_, index) => `Paragraph ${from + index}. ${words.repeat(6)}`).join("\n\n");

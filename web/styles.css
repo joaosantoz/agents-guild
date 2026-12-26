@@ -2716,9 +2716,14 @@ dialog.opened {
 
 /* Marks the message that was opened from another place, without its hour and its name. */
 :is(.entry, .waitingOne).found > .bubble,
-.entry.found > .beside > .bubble {
+.entry.found > .beside > :is(.bubble, .sentImages),
+.waitingOne.found > .sentImages:not(:has(~ .bubble)) {
   outline: 2px solid var(--text);
   outline-offset: 2px;
+}
+
+.found .sentImages {
+  border-radius: 12px;
 }
 
 .between.found {
@@ -4287,9 +4292,9 @@ button.cap {
   font-size: 13px;
 }
 
-/* Outside the message, in 96 px, and beside its last line. While that line is below the view, it stays at the end of the view. */
+/* Outside the message, in 96 px, and beside its last line. While that line is below the view, it stays at the end of the view: only while
+   it is seen, because a browser needs twice the time to open a long conversation when every hour does it. */
 .hour {
-  position: sticky;
   bottom: 0;
   display: flex;
   flex: none;
@@ -4325,19 +4330,21 @@ button.cap {
 
 .said:hover .hour,
 .said:focus-within .hour {
+  position: sticky;
   opacity: 1;
 }
 
 @media (hover: none) {
   .hour {
+    position: sticky;
     opacity: 1;
   }
 }
 
 /* Without space outside, one line below the message. It always has its place, and its buttons appear. */
 @container main (max-width: 919.9px) {
-  .hour,
-  .inRoom .hour,
+  .said .hour,
+  .said:is(:hover, :focus-within) .hour,
   .said.user .hour {
     position: static;
     flex-wrap: nowrap;
