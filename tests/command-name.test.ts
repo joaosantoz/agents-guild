@@ -8,6 +8,7 @@ import test, { type TestContext } from "node:test";
 import { boardUsage } from "../server/command/board-words.ts";
 import { resultUsage } from "../server/command/result-words.ts";
 import { startUsage } from "../server/command/start-words.ts";
+import { teamUsage } from "../server/command/team-words.ts";
 import { usageUsage } from "../server/command/usage-words.ts";
 import { usage } from "../server/command/words.ts";
 import { commandFileOf, inShell, oldCommandFileOf } from "../server/core/team/command-file.ts";
@@ -112,7 +113,7 @@ test("a new folder has only the new name, and a file that the app didn't write s
   assert.equal(readFileSync(target, "utf8"), oldFile(folder));
 });
 
-const values: Readonly<Record<string, string>> = { "BOT[,BOT...]": "bay,cod", COLUMN: "todo", BOT: "bay", CARD: "ONE-1", V: "1", C: "1", RUN: "1", PRIORITY: "high", TYPE: "bug", MESSAGE: "1", NOTE: "1", ROOM: "plans", NAME: "bay", RESULT: "done", TIME: "2026-01-31", FOLDER: "/tmp", FILE: "/dev/null" };
+const values: Readonly<Record<string, string>> = { "BOT[,BOT...]": "bay,cod", COLUMN: "todo", BOT: "bay", CARD: "ONE-1", V: "1", VERSION: "1", C: "1", RUN: "1", PRIORITY: "high", TYPE: "bug", MESSAGE: "1", NOTE: "1", ROOM: "plans", NAME: "bay", RESULT: "done", TIME: "2026-01-31", FOLDER: "/tmp", FILE: "/dev/null" };
 
 // Each option alone in its place, and the first of the ones that exclude each other.
 function filled(line: string): string {
@@ -126,12 +127,12 @@ test("each line of the help and of the instructions of a new bot runs as it is w
   writeIn(team.path, sessions);
   team.programs.set("t1", { processId: process.pid, isLive: true, created: 10 });
   const command = commandOf(team.folder);
-  const helps = [usage, boardUsage, resultUsage, startUsage, usageUsage].flatMap((help) => help.split("\n").filter((line) => line.startsWith("  ")).map((line) => line.trim()));
+  const helps = [usage, boardUsage, resultUsage, startUsage, teamUsage, usageUsage].flatMap((help) => help.split("\n").filter((line) => line.startsWith("  ")).map((line) => line.trim()));
   assert.ok(helps.length > 35 && helps.every((line) => line.startsWith("guild ")), helps.join("\n"));
   const instructions = commandInstructions("ant", commandFileOf(team.folder)).split("\n").filter((line) => line.startsWith(command));
   assert.equal(instructions.length, 7);
   const lines = [...helps.map((line) => line.replace("guild", () => command)), ...instructions];
-  for (const line of lines.filter((each) => !/ (?:board|card) +\(/.test(each))) {
+  for (const line of lines.filter((each) => !/ (?:board|card|team) +\(/.test(each))) {
     const { code, errors } = await run(filled(line));
     assert.ok(code === 0 || code === 1, `${filled(line)}\n${code} ${errors}`);
   }

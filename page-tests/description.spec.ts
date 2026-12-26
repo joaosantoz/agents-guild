@@ -1,15 +1,20 @@
-import { expect, openRow, test } from "./team.ts";
+import { expect, openRow, test, writeTo } from "./team.ts";
 
-test("what the user writes in the form stays when the description of the bot changes meanwhile", async ({ page, team }) => {
-  const maple = await team.bot(await team.project("website", "WEB"), "maple");
+test("a bot changes a description without a reload, and what the user writes in the form meanwhile stays", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  const maple = await team.bot(project, "maple");
+  await team.bot(project, "walter");
+  await team.letOrganize(project, maple);
+  team.willAnswer("maple", { describes: "walter", version: 1, text: "Written by a bot", waitsFor: "go" });
   await team.open();
-  await openRow(page, "maple");
-  await page.getByRole("button", { name: "maple, profile" }).click();
-  await page.getByRole("button", { name: "Edit maple" }).click();
-  const text = page.getByRole("dialog", { name: "Edit maple" }).getByRole("textbox", { name: "What it does" });
+  await writeTo(page, "maple", "describe walter");
+  await openRow(page, "walter");
+  await page.getByRole("button", { name: "walter, profile" }).click();
+  await page.getByRole("button", { name: "Edit walter" }).click();
+  const text = page.getByRole("dialog", { name: "Edit walter" }).getByRole("textbox", { name: "What it does" });
   await text.fill("Written by the user");
-  await team.describe(maple, "Written by a bot");
-  const profile = page.getByRole("complementary", { name: "Profile of maple", includeHidden: true });
+  team.goOn("go");
+  const profile = page.getByRole("complementary", { name: "Profile of walter", includeHidden: true });
   await expect(profile).toContainText("Written by a bot");
   await expect(text).toHaveValue("Written by the user");
   await page.getByRole("button", { name: "Save", exact: true }).click();
