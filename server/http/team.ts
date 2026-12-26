@@ -1,4 +1,4 @@
-import { type BotLook, type BotLookAnswer, type BotLookRequest, type BotOrdersAnswer, type BotView, botClasses, botColors, type CategoriesAnswer, type ChooseCategoryRequest, type CreatedAnswer, type NameCategoryRequest, type NewCategoryAnswer, type OrderCategoriesRequest, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type FailedCopy, type TeamState } from "../../contract/team.ts";
+import { type BotLook, type BotLookAnswer, type BotLookRequest, type BotOrdersAnswer, type BotView, botClasses, botColors, type CategoriesAnswer, type ChooseCategoryRequest, type CreatedAnswer, type NameCategoryRequest, type NewCategoryAnswer, type OrderCategoriesRequest, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type StopTurnAnswer, type FailedCopy, type TeamState } from "../../contract/team.ts";
 import type { EmptyBoxRequest, NewMessageRequest, ReleasePairRequest, SavedMessageAnswer, SendAgainAnswer, SendAgainRequest } from "../../contract/queue.ts";
 import type { ConversationHolder, OldConversationsAnswer, StartBotRequest } from "../../contract/old-conversations.ts";
 import type { LeftOver, LiveTeam } from "../core/team/live.ts";
@@ -20,6 +20,7 @@ export const knownLooks = { classes: new Set<string>(botClasses), colors: new Se
 export const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const wholeNumber = /^[1-9]\d{0,14}$/;
 const ordersShown = 5;
+const longestTurn = 100;
 const done: Answer = { status: 204 };
 export const botNotFound = failure(404, "bot_not_found", "This bot doesn't exist anymore.");
 export const projectNameTaken = failure(409, "project_name_taken", "Another project has this name.");
@@ -35,6 +36,7 @@ const undoAnswers = {
   changed: failure(409, "change_not_newest", "The team changed after the page showed it. Nothing was undone."),
   categoryInUse: failure(409, "category_in_use", "This category has bots now, so its creation can't be undone. Remove it, or move them first."),
 } as const satisfies Readonly<Record<string, Answer>>;
+const tooManyPinned = failure(409, "too_many_pinned", "3 bots are pinned. Unpin one first.");
 const beingRemoved = failure(409, "being_removed", "This bot is being removed.");
 export const terminalsUnavailable = failure(503, "terminals_unavailable", "The terminals didn't answer. Look at the state of the bot before you try again.");
 
@@ -337,6 +339,8 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       if (result.kind === "chosen") return { status: 200, body: { version: result.version } satisfies BotLookAnswer };
       return result.kind === "notFound" ? botNotFound : failure(409, "look_changed", "The class or the color of this bot changed after the page showed it.");
     }),
+    botRoute("pin", (id) => ({ pinned: done, tooManyPinned, beingRemoved, notFound: botNotFound })[team.pin(id)]),
+    botRoute("unpin", (id) => ({ unpinned: done, notFound: botNotFound })[team.unpin(id)]),
     ...categoryRoutes(team),
     botRoute("seen", (id, body) => {
       const seen = seenIn(body);
@@ -349,6 +353,14 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       answer: ({ parameters: { id = "" } }) => (wholeNumber.test(id) ? offeredTo(team, Number(id)) : botNotFound),
     },
     botRoute("stop", async (id) => ({ turnedOff: { status: 202 }, notFound: botNotFound, beingRemoved, modelChanging })[await team.turnOff(id)]),
+    botRoute("stop-turn", async (id, body) => {
+      const { turn } = fieldsOf(body);
+      if (typeof turn !== "string" || !turn || turn.length > longestTurn) return failures.invalidBody;
+      const kind = await team.stopTurn(id, turn);
+      if (kind === "notFound") return botNotFound;
+      if (kind === "notOffered") return failure(409, "stop_not_offered", "This bot can't be stopped now. It has a question open, or its program has no safe Stop. Nothing was pressed.");
+      return kind === "notRead" ? failure(503, "terminals_unavailable", "The terminal of this bot couldn't be read. Nothing was pressed.") : { status: 200, body: { kind } satisfies StopTurnAnswer };
+    }),
     botRoute("keep-off", (id, body) => {
       const { order } = fieldsOf(body);
       if (!Number.isSafeInteger(order) || Number(order) < 1) return failures.invalidBody;

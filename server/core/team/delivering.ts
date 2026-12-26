@@ -11,9 +11,10 @@ import { pairLimitOf } from "./pairs.ts";
 import { chooseDelivery, nextLookOfLimit } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
 import { seenIn, type SightOptions } from "./seen.ts";
+import type { SendRecords } from "./send-records.ts";
 import type { Sessions, TeamProgram } from "./sessions.ts";
 import { isLastTurn } from "./turn.ts";
-import { hasStopped, isTurnOver } from "./turn-end.ts";
+import { hasStopped, isTurnOver, isEndOfStop } from "./turn-end.ts";
 import { createTurnReader, type ReadTurn } from "./turn-reader.ts";
 import { graceMilliseconds } from "./usage-limits.ts";
 
@@ -31,8 +32,11 @@ export type DeliveringOptions = SightOptions & {
   readonly live: Pick<Sessions, "stateOf" | "followConversation">;
   readonly terminals: Pick<Terminals, "read" | "screen" | "send">;
   readonly menus: OpeningMenus;
+  readonly records?: SendRecords;
   readonly folders: Pick<Folders, "digestOf">;
   readonly lookForRest?: (bot: number) => Promise<boolean>;
+  // When the user last pressed Stop on the page while the bot worked on this delivery.
+  readonly stopAskedFor?: (delivery: number) => number | null;
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly newMark: () => string;
@@ -68,10 +72,11 @@ function timeOfNextTry({ waiting, open, pairs }: Line, now: number): number | nu
 const isStillAtLimit = ({ turn, entries }: ReadTurn, { state }: Delivery, mark: string): boolean => state === "arrived" && turn.kind === "failed" && turn.limit !== undefined && !turn.hasGoneOn && isLastTurn(entries, mark);
 
 export function createDelivering(options: DeliveringOptions): Delivering {
-  const { sessions, queue, live, terminals, menus, folders, programs, boxOf, lookForRest, now, after, newMark, onError, onChange } = options;
+  const { sessions, queue, live, terminals, menus, folders, programs, boxOf, records, lookForRest, stopAskedFor, now, after, newMark, onError, onChange } = options;
   const reader = createTurnReader(now);
   const works = new Map<number, Work>();
   const readings = new Set<(error: Error) => void>();
+  const toldProblems = new Map<number, number>();
   const lastUses = new Map<number, { readonly uses: number; readonly sinceMilliseconds: number }>();
   let lastDelivery = 0;
   let isStopped = false;
@@ -98,6 +103,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
 
   function save(delivery: Delivery, event: DeliveryEvent): SavedChange | null {
     const change = queue.change(delivery.id, (saved, time) => afterEvent(saved, event, time), now());
+    if (change) records?.changed(delivery, change.delivery);
     if (change) onChange?.();
     change?.freed.forEach(look);
     return change;
@@ -121,6 +127,12 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     if (!session || session.id === known.session || live.stateOf(bot.id, terminal)?.kind !== "ready") return null;
     tell(known, session.conversation === conversation ? { kind: "moved", session: session.id } : { kind: "terminalEnded", mark, turn });
     return now();
+  }
+
+  // The time of the interruption in the conversation counts too, because the status can stay the same while a work in the background goes on.
+  function isStoppedOnPage(delivery: Delivery, read: ReadTurn | null, endedAtMilliseconds: number): boolean {
+    const interruptions = read?.entries.flatMap((entry) => (entry.kind === "ended" && entry.how === "interrupted" ? [entry.atMilliseconds] : [])) ?? [];
+    return isEndOfStop(stopAskedFor?.(delivery.id) ?? null, [endedAtMilliseconds, ...interruptions]);
   }
 
   // The agent goes on only where it has the message. The first mark is the one of the message.
@@ -148,6 +160,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const mark = delivery.marks.at(-1)?.text ?? "";
     const status = place.isAtRest ? "done" : (terminal?.status?.state ?? null);
     const hasEnded = endedIn(bot, terminal, delivery);
+    if (delivery.state === "sending" && !hasEnded) records?.read(delivery, terminal, place.readAtMilliseconds);
     if (!hasEnded && delivery.state === "arrived" && !hasStopped(status) && status !== "blocked") return null;
     const read = await readTurn(place, delivery);
     if (read && isTryAskedFor(delivery)) {
@@ -157,7 +170,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     if (hasEnded && isTryAskedFor(delivery)) return moveToNextTerminal(place, delivery);
     if (hasEnded && read && isStillAtLimit(read, delivery, mark)) return waitForNextTerminal(place, delivery, mark, read);
     if (hasEnded) {
-      const change = tell(delivery, { kind: "terminalEnded", mark, turn: read?.turn ?? { kind: "absent" } });
+      const change = tell(delivery, { kind: "terminalEnded", mark, turn: read?.turn ?? { kind: "absent" }, isStoppedOnPage: isStoppedOnPage(delivery, read, now()) });
       return change?.delivery.state === "arrived" ? now() : null;
     }
     // The agent can ask what to do at its limit: that question doesn't hide how the turn ended.
@@ -173,7 +186,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     }
     const still = { status: asksAboutLimit ? "done" : status, statusChangedAtMilliseconds: terminal?.statusChangedAtMilliseconds ?? now(), conversationChangedAtMilliseconds: read.changedAtMilliseconds };
     if (!isTurnOver(read.turn, still, now())) return now() + soon;
-    if (tell(delivery, { kind: "turnRead", mark, turn: read.turn })) return now();
+    if (tell(delivery, { kind: "turnRead", mark, turn: read.turn, isStoppedOnPage: isStoppedOnPage(delivery, read, still.statusChangedAtMilliseconds) })) return now();
     const goesOnUntil = read.changedAtMilliseconds + graceMilliseconds;
     return delivery.limit && read.turn.kind === "failed" && read.turn.hasGoneOn && now() < goesOnUntil ? goesOnUntil : null;
   }
@@ -184,9 +197,14 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     }
   }
 
-  async function type({ agent }: TeamProgram, terminal: Terminal, { delivery, text }: Letter): Promise<void> {
+  async function type({ program: { agent }, readAtMilliseconds }: Place, terminal: Terminal, { delivery, text }: Letter): Promise<void> {
     const mark = delivery.marks.at(-1)?.text ?? "";
-    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, typedText([agent], text), { onlyIfIdle: terminal.status?.state === "idle" }));
+    records?.began(delivery, terminal, readAtMilliseconds);
+    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, typedText([agent], text), { onlyIfIdle: terminal.status?.state === "idle", createdAtMilliseconds: terminal.session.createdAtMilliseconds })).catch((error: unknown) => {
+      records?.ended(delivery, terminal.session, { kind: "failed", error: "noReport" });
+      throw error;
+    });
+    if (report.kind !== "refused") records?.ended(delivery, terminal.session, report.ending ?? { kind: "failed", error: "unknown" });
     save(delivery, { kind: "sendAnswered", mark, report });
   }
 
@@ -248,11 +266,18 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     }, now(), instructions);
     if (!letter) return next;
     onChange?.();
+    if (letter.problem) {
+      // The queue tries every few seconds, so the log has the cause once for each message.
+      if (toldProblems.get(bot.id) !== letter.delivery.id) onError(bot.id, letter.problem.error);
+      toldProblems.set(bot.id, letter.delivery.id);
+      save(letter.delivery, { kind: "sendAnswered", mark: letter.delivery.marks.at(-1)?.text ?? "", report: { kind: "refused", reason: letter.problem.reason } });
+      return now();
+    }
     if (await isHeldByMenu(place, terminal)) {
       save(letter.delivery, { kind: "sendAnswered", mark: letter.delivery.marks.at(-1)?.text ?? "", report: { kind: "refused", reason: "blocked" } });
       return menus.nextLook(bot.id, terminal.session) ?? now();
     }
-    await type(place.program, terminal, letter);
+    await type(place, terminal, letter);
     return now() + soon;
   }
 

@@ -32,7 +32,7 @@ test("a bot gives each result in its terminal, and sees one receipt that the rea
 test("a result can come from a file, and done, waiting and not-finished are the other ones", async (context) => {
   for (const [word, kind, isWait] of [["done", "done", 0], ["waiting", "not finished", 1], ["not-finished", "not finished", 0]] as const) {
     const { give, results, path } = await received(context);
-    assert.equal((await give(["1", "--run", "1", word], { input: "Line one\nLine two" })).code, 0);
+    assert.equal((await give(["1", "--run", "1", word, ...(kind === "done" ? ["-"] : [])], { input: "Line one\nLine two" })).code, 0);
     assert.deepEqual(results(), [[kind, "Line one\nLine two"]]);
     assert.deepEqual(rowsIn(path, "select is_wait from card_result"), [[isWait]]);
   }
@@ -82,8 +82,8 @@ test("a worktree goes from the terminal to the server, and is refused with its r
 test("the words of a result can end with a worktree or another card, also when the text comes from a file", () => {
   const words = ["result", "ONE-1", "--run", "1", "done"];
   const asked = (...more: readonly string[]) => wordsOf([...words, ...more]);
-  assert.deepEqual([asked("x", "--worktree", "/a")?.action.worktree, asked("x", "--worktree", "/a")?.action.text, asked("x")?.action.worktree], ["/a", "x", null]);
-  assert.deepEqual([asked("--worktree", "/a")?.fieldFromInput, asked("--worktree", "/a")?.action.worktree], ["text", "/a"]);
-  assert.deepEqual([asked("x", "--card", "ONE-2")?.action.waitsFor, asked("x", "--card", "ONE-2")?.action.worktree, asked("--card", "ONE-2")?.fieldFromInput, asked("x")?.action.waitsFor], ["ONE-2", null, "text", null]);
+  assert.deepEqual([asked("x", "--worktree", "/a")?.worktree, asked("x", "--worktree", "/a")?.text, asked("x")?.worktree], ["/a", "x", null]);
+  assert.deepEqual([asked("--worktree", "/a")?.text, asked("--worktree", "/a")?.worktree], ["-", "/a"]);
+  assert.deepEqual([asked("x", "--card", "ONE-2")?.waitsFor, asked("x", "--card", "ONE-2")?.worktree, asked("--card", "ONE-2")?.text, asked("x")?.waitsFor], ["ONE-2", null, "-", null]);
   assert.deepEqual([asked("x", "--worktree"), asked("x", "y", "--worktree", "/a")], [null, null]);
 });

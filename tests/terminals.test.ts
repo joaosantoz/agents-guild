@@ -199,9 +199,10 @@ test("a message is typed with the condition asked, and only the five errors are 
   const session = fakeSession(context);
   const terminals = createTerminals(session.options);
   const address = { machine: "vm", terminal: "t1" };
-  const report = (answer: Parameters<typeof answers>[1], onlyIfIdle = false) => {
+  const report = async (answer: Parameters<typeof answers>[1], onlyIfIdle = false) => {
     answers(session, answer);
-    return terminals.send(address, "-x\ny", { onlyIfIdle });
+    const { ending: _ending, ...given } = { ending: null, ...(await terminals.send(address, "-x\ny", { onlyIfIdle, createdAtMilliseconds: 1 })) };
+    return given;
   };
   const passed = () => JSON.parse(readFileSync(`${session.folder}/arguments`, "utf8"));
   assert.deepEqual(await report({ output: '{"started":true}' }, true), { kind: "started" });
@@ -214,11 +215,25 @@ test("a message is typed with the condition asked, and only the five errors are 
   for (const kind of ["unavailable", "config", "invalid_params", "something_new"]) assert.deepEqual(await report({ errorOutput: JSON.stringify({ error: { kind } }), code: 1 }), { kind: "unconfirmed" });
 });
 
+test("a send says how its command ended, without its text", async (context) => {
+  const session = fakeSession(context);
+  const endingOf = async (answer: Parameters<typeof answers>[1]) => {
+    answers(session, answer);
+    const report = await createTerminals(session.options).send({ machine: null, terminal: "t1" }, "secret", { onlyIfIdle: false, createdAtMilliseconds: 1 });
+    return "ending" in report ? report.ending : null;
+  };
+  assert.deepEqual(await endingOf({ output: '{"started":false,"turn":4,"status":"idle"}' }), { kind: "answered", started: false, turn: 4, status: "idle" });
+  assert.deepEqual(await endingOf({ output: '{"started":"secret","status":"a secret"}' }), { kind: "answered", started: null, turn: null, status: null });
+  assert.deepEqual(await endingOf({ errorOutput: '{"error":{"kind":"unavailable","message":"secret"}}', code: 1 }), { kind: "failed", error: "unavailable" });
+  assert.deepEqual(await endingOf({ errorOutput: "secret", code: 1 }), { kind: "failed", error: "unknown" });
+  assert.equal(await endingOf({ errorOutput: '{"error":{"kind":"blocked"}}', code: 1 }), null);
+});
+
 test("a send that takes 10 s is ended and not confirmed", async (context) => {
   const session = fakeSession(context);
   answers(session, { waits: true });
   const started = Date.now();
-  assert.deepEqual(await createTerminals(session.options).send({ machine: null, terminal: "t1" }, "Example", { onlyIfIdle: false }), { kind: "unconfirmed" });
+  assert.deepEqual(await createTerminals(session.options).send({ machine: null, terminal: "t1" }, "Example", { onlyIfIdle: false, createdAtMilliseconds: 1 }), { kind: "unconfirmed", ending: { kind: "timeLimit" } });
   assert.ok(Date.now() - started >= 9000);
 });
 

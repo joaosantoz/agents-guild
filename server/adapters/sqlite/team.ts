@@ -18,6 +18,7 @@ import type { RoomsPageStore } from "../../core/ports/rooms-page.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import type { ModelStore } from "../../core/ports/models.ts";
 import type { BotCopies } from "../../core/ports/bot-copies.ts";
+import type { CrashStore } from "../../core/ports/crashes.ts";
 import type { NoteStore } from "../../core/ports/notes.ts";
 import type { OldTeam, RestoreStore } from "../../core/ports/restores.ts";
 import type { SaidStore } from "../../core/ports/said.ts";
@@ -27,6 +28,7 @@ import type { SetupCreationStore } from "../../core/ports/setup-creation.ts";
 import type { BotFolderStore } from "../../core/ports/bot-folders.ts";
 import type { Store } from "../../core/ports/store.ts";
 import type { UsageStore } from "../../core/ports/usage.ts";
+import { createCrashStore } from "./crashes.ts";
 import { createBotCopies, removeUnfinishedBotCopies } from "./bot-copies.ts";
 import { createBackgroundStore } from "./background.ts";
 import { createBotFolderStore } from "./bot-folders.ts";
@@ -56,10 +58,15 @@ import { createWorkStore } from "./works.ts";
 import type { WorkStore } from "../../core/ports/works.ts";
 import { createSearchStore } from "./search.ts";
 import { createUsageStore } from "./usage.ts";
+import type { SendRecordStore } from "../../core/ports/send-records.ts";
+import { createSendRecordStore } from "./send-records.ts";
 import { createSessionStore } from "./sessions.ts";
 import { cancelModelChanges, createModelStore } from "./models.ts";
 import { createStore } from "./store.ts";
 import { createQuestionAnswerStore } from "./question-answers.ts";
+import type { SilenceStore } from "../../core/ports/silences.ts";
+import { createTurnStopStore } from "./turn-stops.ts";
+import type { TurnStopStore } from "../../core/ports/turn-stops.ts";
 import type { QuestionAnswerStore } from "../../core/ports/question-answers.ts";
 import { createTeamImport } from "./team-import.ts";
 import type { TeamImport } from "../../core/ports/team-import.ts";
@@ -88,9 +95,13 @@ export type OpenTeam = {
   readonly roomsPage: RoomsPageStore;
   readonly roomTurns: RoomTurnsStore;
   readonly laterTexts: LaterTextStore;
+  readonly silences: SilenceStore;
+  readonly sendRecords: SendRecordStore;
   readonly oldTeams: readonly OldTeam[];
   readonly restores: RestoreStore;
   readonly notes: NoteStore;
+  readonly crashes: CrashStore;
+  readonly turnStops: TurnStopStore;
   readonly botCopies: BotCopies;
   readonly inbox: InboxStore;
   readonly images: ImageStore;
@@ -189,6 +200,8 @@ function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: numb
     database.exec("delete from permission where name in ('start cards', 'start and stop bots', 'organize the team', 'change models', 'record approvals')");
     database.prepare("update card_run set starter_told_ms = ? where started_by <> bot and starter_told_ms is null").run(nowMilliseconds);
     cancelModelChanges(database, nowMilliseconds);
+    // The user may have continued it after the copy.
+    database.prepare("update crash set closed_ms = ? where closed_ms is null").run(nowMilliseconds);
     forgetSaid(database);
     endAllWaits(database, nowMilliseconds);
     database.prepare("update team set id = ?, is_copy = 0").run(randomUUID());
@@ -250,6 +263,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       background: createBackgroundStore(database),
       said: createSaidStore(database),
       questionAnswers: createQuestionAnswerStore(database),
+      turnStops: createTurnStopStore(database),
       queue: { ...deliveries.queue, giveUpLostStarts: board.giveUpLostStarts },
       board,
       boardPage: createBoardPageStore(database),
@@ -260,9 +274,12 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       roomsPage: createRoomsPageStore(database, rules.later.most),
       roomTurns: deliveries.roomTurns,
       laterTexts: deliveries.laterTexts,
+      silences: deliveries.silences,
+      sendRecords: createSendRecordStore(database),
       oldTeams: oldTeamsOf(database),
       restores: createRestoreStore(database, deliveries.rooms),
       notes: createNoteStore(database),
+      crashes: createCrashStore(database),
       inbox: createInboxStore(database, rules.longestWaitMilliseconds),
       images: createImageStore(database),
       imagesFolder: realpathSync.native(images),

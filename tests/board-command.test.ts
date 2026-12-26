@@ -112,7 +112,7 @@ test("a card or a bot of another project gets the same answer as one that doesn'
   const command = createBoardCommand(board, rules);
   const saved = () => [rowsIn(path, "select * from card"), rowsIn(path, "select * from card_change")];
   const reasonFor = (words: readonly string[]) => {
-    const answer = command(sessionOfCod, boardActionOf(words)?.action ?? assert.fail(words.join(" ")));
+    const answer = command(sessionOfCod, boardActionOf(words) ?? assert.fail(words.join(" ")));
     return answer?.kind === "refused" ? answer.reason : assert.fail(JSON.stringify(answer));
   };
   await create(ant);
@@ -150,10 +150,10 @@ test("quotes, line breaks and the longest texts arrive whole, as words and from 
   await run(ant, ["edit", "1", "--version", "1", "--details", "-"], longest);
   await run(ant, ["comment", "1", difficult]);
   await run(ant, ["comment", "1"], longest);
-  await run(ant, ["comment", "1", "-"]);
+  await run(ant, ["comment", "1", "-"], difficult);
   await run(cod, ["approve", "1", "--version", "2", "--reason", "-"], difficult);
   assert.equal(card(1).details, longest);
-  assert.deepEqual(rowsIn(path, "select value, reason from card_change where field in ('comment', 'approval') order by id"), [[difficult, null], [longest, null], ["-", null], ["yes", difficult]]);
+  assert.deepEqual(rowsIn(path, "select value, reason from card_change where field in ('comment', 'approval') order by id"), [[difficult, null], [longest, null], [difficult, null], ["yes", difficult]]);
   assert.ok((await run(ant, ["show", "1"])).output.includes(longest.replace("\n", "\n    | ")));
   assert.match(await refused(ant, ["comment", "1", "a\u0007b"]), /control character/);
   assert.deepEqual(await run(ant, ["comment", "1"], Buffer.from([0x61, 0xff])), { code: 2, output: "", errors: "The text isn't in UTF-8. Nothing was sent.\n" });

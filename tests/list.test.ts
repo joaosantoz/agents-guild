@@ -108,6 +108,8 @@ test("the line above the field has the state in words, with the time apart", () 
     return [text, time, isWork, canTurnOn];
   };
   assert.deepEqual(stand({ turn: running("command") }, { agent: agent("working") }), ["Running a command", "12 min", false, false]);
+  const isProblem = (around: Partial<Around>) => standOf(bot(), row({}, around), agent("stopped"), now).isProblem;
+  assert.deepEqual([isProblem({}), isProblem({ lines: lines(asks) }), isProblem({ agent: agent("error") })], [false, false, true]);
   assert.deepEqual(stand({}, { lines: lines(asks) }), ["maple needs you", "4 min", false, false]);
   assert.deepEqual(stand({ lastMessage: said() }), ["Stopped", "12 min ago", false, false]);
   assert.deepEqual(stand({ unseenAnswer: { entry: "a", atMilliseconds: now } }), ["Stopped", "12 min ago", false, false]);

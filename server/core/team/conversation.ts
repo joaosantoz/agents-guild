@@ -4,6 +4,8 @@ import type { QueueStore, SavedAnswer, Sent, SentByBot } from "../ports/deliveri
 import type { ShownImage } from "../ports/images.ts";
 import type { ShownQuote } from "../ports/quotes.ts";
 import type { SessionStore } from "../ports/sessions.ts";
+import { longestWayOfStop } from "./turn-end.ts";
+import type { TurnStopStore } from "../ports/turn-stops.ts";
 import { receivedIn } from "./received.ts";
 import type { TeamProgram } from "./sessions.ts";
 import { longestWayOfAnswer } from "./question-answers.ts";
@@ -21,7 +23,7 @@ export type PageEntry =
   | (Written & { readonly kind: "reply"; readonly message: number | null })
   | (Common & { readonly kind: "step"; readonly title: string })
   | (Common & { readonly kind: "answered"; readonly from: "page" | "terminal"; readonly parts: readonly AnsweredPart[] })
-  | (Common & { readonly kind: "ended"; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null });
+  | (Common & { readonly kind: "ended"; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null; readonly stoppedByUser?: { readonly card: number | null } });
 
 export type ConversationPart = {
   readonly entries: readonly PageEntry[];
@@ -35,6 +37,7 @@ export type ConversationOptions = {
   readonly sessions: Pick<SessionStore, "bot" | "lastConversation">;
   readonly queue: Pick<QueueStore, "sentWith" | "sentBy" | "lastMessage" | "answersOf" | "quotesOf" | "imagesOf">;
   readonly questionAnswers: Pick<QuestionAnswerStore, "wasSent">;
+  readonly turnStops?: Pick<TurnStopStore, "find">;
   readonly programs: ReadonlyMap<string, Pick<TeamProgram, "conversations">>;
 };
 
@@ -81,7 +84,7 @@ function inOrder(entries: readonly PageEntry[], sent: readonly PageEntry[]): rea
 
 const viewOfSent = ({ message, text, atMilliseconds, to }: SentByBot): PageEntry => ({ kind: "sent", id: `sent/${message}`, atMilliseconds, text, cutFrom: null, message, to });
 
-export function createConversation({ sessions, queue, questionAnswers, programs }: ConversationOptions): ReadConversation {
+export function createConversation({ sessions, queue, questionAnswers, turnStops, programs }: ConversationOptions): ReadConversation {
   function answersIn(entries: readonly Entry[], bot: number): readonly SavedAnswer[] {
     const times = entries.filter(({ kind }) => kind === "reply").map(({ atMilliseconds }) => atMilliseconds);
     return times.length ? queue.answersOf(bot, { from: Math.min(...times), to: Math.max(...times) }) : [];
@@ -92,7 +95,10 @@ export function createConversation({ sessions, queue, questionAnswers, programs 
     if (entry.kind === "began" || entry.kind === "notice" || entry.kind === "work" || entry.kind === "receipt") return [];
     if (entry.kind === "step") return [{ kind: "step", id, atMilliseconds, title: startOf(entry.title, longestTitle) }];
     if (entry.kind === "answered") return [{ kind: "answered", id, atMilliseconds, from: questionAnswers.wasSent(bot, entry.parts, atMilliseconds - longestWayOfAnswer, atMilliseconds) ? "page" : "terminal", parts: entry.parts }];
-    if (entry.kind === "ended") return [{ kind: "ended", id, atMilliseconds, how: entry.how, reason: entry.reason && startOf(entry.reason, longestTitle) }];
+    if (entry.kind === "ended") {
+      const stop = entry.how === "interrupted" ? (turnStops?.find(bot, atMilliseconds - longestWayOfStop, atMilliseconds) ?? null) : null;
+      return [{ kind: "ended", id, atMilliseconds, how: entry.how, reason: entry.reason && startOf(entry.reason, longestTitle), ...(stop && { stoppedByUser: stop }) }];
+    }
     if (entry.kind === "reply") return [{ kind: "reply", id, atMilliseconds, text: entry.text, cutFrom: null, message: numberOf(entry, answers) }];
     return receivedIn(entry.text, (marks) => queue.sentWith(bot, marks)).map(({ text, sent }, index) => {
       const common = { id: index ? `${id}/${index}` : id, atMilliseconds, text, cutFrom: null };

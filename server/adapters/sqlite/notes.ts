@@ -55,7 +55,13 @@ export function createNoteStore(database: DatabaseSync): NoteStore {
     const row = one("select id from note where project = ? and same_as = ? and removed_ms is null", project, sameAs);
     return row ? Number(row["id"]) : null;
   };
-  const isRemovedByUser = (project: number, sameAs: string) => one("select 1 from note where project = ? and same_as = ? and removed_by = 'user'", project, sameAs) !== undefined;
+  // Several notes can have had the text. When the user brings one of them back, the older removals of the others don't count.
+  const isRemovedByUser = (project: number, sameAs: string) =>
+    one(
+      `select 1 from note where project = ?1 and same_as = ?2 and removed_by = 'user' and coalesce((select max(id) from note_change where note_change.note = note.id and kind = 'removed'), 1) >
+        coalesce((select max(note_change.id) from note as other join note_change on note_change.note = other.id where other.project = ?1 and other.same_as = ?2 and note_change.kind = 'restored' and note_change.author = 'user'), 0)`,
+      project, sameAs,
+    ) !== undefined;
 
   function record(change: Pick<NoteChange, "note" | "kind" | "before" | "after">, { project, bot }: Pick<Place, "project" | "bot">, nowMilliseconds: number): void {
     run("insert into note_change (note, project, kind, author, author_bot, before, after, created_ms) values (?, ?, ?, ?, ?, ?, ?, ?)", change.note, project, change.kind, bot === null ? "user" : "bot", bot, change.before, change.after, nowMilliseconds);
@@ -157,11 +163,12 @@ export function createNoteStore(database: DatabaseSync): NoteStore {
         if (problem) return { kind: problem };
         if (note["removed_ms"] === null) return { kind: "notRemoved" };
         const sameAs = String(note["same_as"]);
-        if (isRemovedByUser(place.project, sameAs)) return { kind: "removedByUser" };
-        if (!place.mayOrganize && note["removed_by_bot"] !== place.bot) return { kind: "notYours" };
+        const isOfUser = place.bot === null;
+        if (!isOfUser && (note["removed_by"] === "user" || isRemovedByUser(place.project, sameAs))) return { kind: "removedByUser" };
+        if (!isOfUser && !place.mayOrganize && note["removed_by_bot"] !== place.bot) return { kind: "notYours" };
         const same = activeWith(place.project, sameAs);
         if (same !== null) return { kind: "alreadyThere", note: same };
-        const active = note["author_bot"] === null ? 0 : countOf("author_bot = ?", Number(note["author_bot"]));
+        const active = isOfUser || note["author_bot"] === null ? 0 : countOf("author_bot = ?", Number(note["author_bot"]));
         if (active >= mostOfBot) return { kind: "tooMany", active };
         run("update note set removed_ms = null, removed_by = null, removed_by_bot = null where id = ?", id);
         record({ note: id, kind: "restored", before: String(note["text"]), after: null }, place, nowMilliseconds);

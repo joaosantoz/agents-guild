@@ -26,8 +26,10 @@ function positionOf(text: string | null): Position {
   return { offset: Number(offset), time: Number(time) };
 }
 
+// One wrong entry of the folder must not stop the search: a link without a target, a folder, or a file deleted after the list. A file that exists and can't be read is still an error.
 async function newestFirst(files: readonly ConversationFile[], sinceMilliseconds: number) {
-  const dated = await Promise.all(files.map(async (file) => ({ ...file, changed: (await stat(file.path)).mtimeMs })));
+  const seen = await Promise.all(files.map(async (file) => ({ file, state: await unlessMissing(stat(file.path), null) })));
+  const dated = seen.flatMap(({ file, state }) => (state?.isFile() ? [{ ...file, changed: state.mtimeMs }] : []));
   return dated.filter(({ changed }) => changed >= Math.floor(sinceMilliseconds / 1000) * 1000).toSorted((one, other) => other.changed - one.changed);
 }
 

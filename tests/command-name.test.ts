@@ -113,7 +113,7 @@ test("a new folder has only the new name, and a file that the app didn't write s
   assert.equal(readFileSync(target, "utf8"), oldFile(folder));
 });
 
-const values: Readonly<Record<string, string>> = { "BOT[,BOT...]": "bay,cod", COLUMN: "todo", BOT: "bay", CARD: "ONE-1", V: "1", VERSION: "1", C: "1", CLASS: "mage", COLOR: "red", RUN: "1", PRIORITY: "high", TYPE: "bug", MESSAGE: "1", NOTE: "1", ROOM: "plans", NAME: "bay", RESULT: "done", TIME: "2026-01-31", FOLDER: "/tmp", FILE: "/dev/null" };
+const values: Readonly<Record<string, string>> = { "BOT[,BOT...]": "bay,cod", COLUMN: "todo", BOT: "bay", CARD: "ONE-1", V: "1", VERSION: "1", C: "1", CLASS: "mage", COLOR: "red", RUN: "1", PRIORITY: "high", TYPE: "bug", MESSAGE: "1", NOTE: "1", ROOM: "plans", NAME: "bay", RESULT: "done", TIME: "2026-01-31", FOLDER: "/tmp", FILE: "/etc/hosts" };
 
 // Each option alone in its place, and the first of the ones that exclude each other.
 function filled(line: string): string {
@@ -122,21 +122,44 @@ function filled(line: string): string {
   return chosen.replaceAll(/"[^"]*"|\S+/g, (word) => values[word] ?? word);
 }
 
-test("each line of the help and of the instructions of a new bot runs as it is written", async (context) => {
+const linesOf = (help: string) => help.split("\n").filter((line) => line.startsWith("  ")).map((line) => line.trim());
+const helps = Object.entries({ general: usage, board: boardUsage, result: resultUsage, start: startUsage, team: teamUsage, usage: usageUsage }).map(([name, help]) => [name, linesOf(help)] as const);
+// These only show another help.
+const isRun = (line: string) => !/ (?:board|card|team) +\(/.test(line);
+
+// Each line starts a program. With a few at once and a test for each help, a slow machine stays far from the limit of time.
+const mostAtOnce = 3;
+
+async function eachRuns(context: TestContext, linesFor: (folder: string) => readonly string[]): Promise<void> {
   const team = await teamIn(context);
   writeIn(team.path, sessions);
   team.programs.set("t1", { processId: process.pid, isLive: true, created: 10 });
-  const command = commandOf(team.folder);
-  const helps = [usage, boardUsage, resultUsage, startUsage, teamUsage, usageUsage].flatMap((help) => help.split("\n").filter((line) => line.startsWith("  ")).map((line) => line.trim()));
-  assert.ok(helps.length > 35 && helps.every((line) => line.startsWith("guild ")), helps.join("\n"));
-  const instructions = commandInstructions("ant", commandFileOf(team.folder)).split("\n").filter((line) => line.startsWith(command));
-  assert.equal(instructions.length, 7);
-  const lines = [...helps.map((line) => line.replace("guild", () => command)), ...instructions];
-  for (const line of lines.filter((each) => !/ (?:board|card|team) +\(/.test(each))) {
-    const { code, errors } = await run(filled(line));
-    assert.ok(code === 0 || code === 1, `${filled(line)}\n${code} ${errors}`);
-  }
+  const waiting = linesFor(team.folder).filter(isRun).map(filled);
+  const runNext = async (): Promise<void> => {
+    const line = waiting.shift();
+    if (line === undefined) return;
+    const { code, errors } = await run(line);
+    assert.ok(code === 0 || code === 1, `${line}\n${code} ${errors}`);
+    return runNext();
+  };
+  await Promise.all(Array.from({ length: mostAtOnce }, runNext));
+}
+
+test("every line of each help is a command", () => {
+  const lines = helps.flatMap(([, ofHelp]) => ofHelp);
+  assert.ok(lines.length > 35 && helps.every(([, ofHelp]) => ofHelp.length > 0) && lines.every((line) => line.startsWith("guild ")), lines.join("\n"));
 });
+
+for (const [name, lines] of helps) {
+  test(`each line of the ${name} help runs as it is written`, (context) => eachRuns(context, (folder) => lines.map((line) => line.replace("guild", () => commandOf(folder)))));
+}
+
+test("each line of the instructions of a new bot runs as it is written", (context) =>
+  eachRuns(context, (folder) => {
+    const lines = commandInstructions("ant", commandFileOf(folder)).split("\n").filter((line) => line.startsWith(commandOf(folder)));
+    assert.equal(lines.length, 7);
+    return lines;
+  }));
 
 const root = join(import.meta.dirname, "..");
 const names = "message|bots|board|card|note|room|usage|permission";

@@ -14,10 +14,12 @@ export const reasonTexts = {
   terminalNotFound: "the terminal wasn't found",
   machineNotFound: "the machine wasn't found",
   notIdle: "the agent wasn't idle",
+  imageNotCopied: "an image couldn't be copied for the bot. The disk may be full",
   noProof: "no proof that it arrived",
   markGone: "the conversation lost it",
   terminalEnded: "the terminal ended",
   stopped: "stopped",
+  stoppedByUser: "stopped by the user",
   withoutEnd: "the turn has no end",
   modelError: "error of the model",
   tooManyFailures: "the model refused it three times",
@@ -42,6 +44,9 @@ export const reasonTexts = {
 } as const satisfies Record<Extract<SendReport, { readonly kind: "refused" }>["reason"], string> & Readonly<Record<string, string>>;
 
 export type ReasonKind = keyof typeof reasonTexts;
+
+// The user stopped the turn, in the terminal or on the page.
+export const stopTexts = [reasonTexts.stopped, reasonTexts.stoppedByUser] as const;
 
 export type Retries = {
   readonly tries: number;
@@ -91,6 +96,8 @@ export type Delivery = {
   readonly endedAtMilliseconds: number | null;
   readonly retries: Retries;
   readonly limit: SavedLimit | null;
+  // It continues a turn that a crash cut, so what waited goes after it.
+  readonly goesFirst?: true;
 };
 
 export const isWaitingAtLimit = ({ state, limit, retries }: Delivery): boolean => state === "arrived" && limit !== null && retries.nextAtMilliseconds !== null;
@@ -147,7 +154,8 @@ export type Line = {
 
 export type Choice = { readonly claimed: Change | null; readonly holdsPairsWith: readonly number[]; readonly passes: readonly number[]; readonly startsCount: boolean };
 
-export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string };
+// With a problem, nothing may be typed, and the message has to go back to the queue.
+export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string; readonly problem?: { readonly reason: "imageNotCopied"; readonly error: unknown } };
 
 export type StartEnd = { readonly key: string; readonly isRemoved: boolean; readonly bot: string; readonly state: string; readonly reason: string | null; readonly waitsFor: string | null; readonly goesOnAfter: string | null; readonly endedRuns: readonly EndedRun[] };
 
@@ -186,6 +194,7 @@ export type DeliveryRules = QuoteRules & {
   readonly withPart: (text: string, part: string) => string | null;
   readonly pairWindowMilliseconds: number;
   readonly longestWaitMilliseconds: number;
+  readonly goOnSpaceMilliseconds: number;
   readonly endsLimit: (finished: Delivery, limit: AgentLimit, nowMilliseconds: number) => boolean;
   readonly limitEnded: Decide;
 };
