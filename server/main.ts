@@ -2,6 +2,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createAntigravity } from "./adapters/antigravity/agent.ts";
+import { createAntigravityConversations } from "./adapters/antigravity/conversations.ts";
 import { createClaude } from "./adapters/claude/agent.ts";
 import { createClaudeBackground } from "./adapters/claude/background.ts";
 import { createClaudeModels } from "./adapters/claude/models.ts";
@@ -132,11 +134,15 @@ type TeamParts = {
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
 type RunningTeam = { readonly permissions: Permissions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
-export const teamKind = "claude";
+const teamKind = "claude";
+const antigravityKinds = ["antigravity", "agy"];
+const isAntigravity = (kind: string): boolean => antigravityKinds.includes(kind);
+export const isTeamKind = (kind: string): boolean => kind === teamKind || isAntigravity(kind);
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
   ["droid", createDroid],
   ["devin", createDevin],
   [teamKind, createClaude],
+  ...antigravityKinds.map((kind) => [kind, createAntigravity] as const),
 ]);
 
 const noTerminals: TeamParts["live"] = () => [];
@@ -176,7 +182,7 @@ export function agentsOf({ configuration, fileOf }: ReadConfiguration): readonly
   return Object.entries(configuration.agents).map(([entry, command]) => {
     const kind = [entry, basename(command[0] ?? "")].find((name) => adapters.has(name)) ?? "";
     const create = adapters.get(kind);
-    if (!create) throw new StartError(`${fileOf(`agents.${entry}`)}: agents.${entry}: isn't an agent that this app knows. Name the entry droid, devin or claude, or begin its command with one of these programs.`);
+    if (!create) throw new StartError(`${fileOf(`agents.${entry}`)}: agents.${entry}: isn't an agent that this app knows. Name the entry droid, devin, claude or antigravity, or begin its command with one of these programs.`);
     return { entry, command, kind, agent: create(command) };
   });
 }
@@ -208,7 +214,10 @@ function programsOf(configured: readonly ConfiguredAgent[], hook: string | null)
   const oldConversations = createClaudeOldConversations(homedir(), createProcesses().startOf);
   const background = createClaudeBackground(homedir());
   const rest = createClaudeRest(homedir());
-  return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, { agent: createClaude(command, hook), conversations, oldConversations, background, rest, models: createClaudeModels(command, process.env) }]));
+  const claude = (command: readonly string[]) => ({ agent: createClaude(command, hook), conversations, oldConversations, background, rest, models: createClaudeModels(command, process.env) });
+  const antigravityConversations = createAntigravityConversations(homedir());
+  const antigravity = (command: readonly string[]) => ({ agent: createAntigravity(command), conversations: antigravityConversations });
+  return new Map(configured.filter(({ kind }) => isTeamKind(kind)).map(({ entry, command, kind }) => [entry, isAntigravity(kind) ? antigravity(command) : claude(command)]));
 }
 
 const permissionReadersOf = (configured: readonly ConfiguredAgent[], hook: string | null): TeamParts["permissionReaders"] =>
@@ -314,7 +323,7 @@ async function start(path: string, development: Development | null): Promise<voi
   if (read.warning && !development) console.error(read.warning);
   const configured = agentsOf(read);
   const agents = configured.map(({ agent }) => agent);
-  const taskAgents = configured.filter(({ kind }) => kind !== teamKind).map(({ entry, agent }) => ({ ...agent, name: entry }));
+  const taskAgents = configured.filter(({ kind }) => !isTeamKind(kind)).map(({ entry, agent }) => ({ ...agent, name: entry }));
   const page: Page = development ? new Map() : await builtPage();
   const team = await teamOf(configuration.team);
   const access = createAccess(configuration.allowedOrigins, development?.token);

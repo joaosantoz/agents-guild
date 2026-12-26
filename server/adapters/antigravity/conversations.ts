@@ -1,0 +1,84 @@
+import { basename } from "node:path";
+import { type Conversations, type Entry, receiptsIn } from "../../core/ports/conversations.ts";
+import { conversationsIn, type Format } from "../lines/conversations.ts";
+import { type Fields, fieldsOf, textOf } from "../lines/fields.ts";
+import type { ConversationFile } from "../lines/places.ts";
+import { createAntigravityPlaces } from "./places.ts";
+
+const request = /^<USER_REQUEST>\n([\s\S]*?)\n<\/USER_REQUEST>(?:\n<[A-Z_]+>|\s*$)/;
+const compact = "/compact";
+const stoppedByUser = "context canceled by user";
+const endOfTask = /content=Task id "[^"]*" finished with result:/;
+
+const fileName = (path: unknown) => basename(textOf(path) ?? "");
+const titles: Readonly<Record<string, (values: Fields) => string>> = {
+  run_command: ({ toolSummary }) => textOf(toolSummary) || "Ran a command",
+  read_file: ({ Path }) => `Read ${fileName(Path)}`,
+  write_file: ({ Path }) => `Wrote ${fileName(Path)}`,
+  edit_file: ({ Path }) => `Edited ${fileName(Path)}`,
+};
+
+function titleOf({ name, args }: Fields): string {
+  const tool = textOf(name) ?? "";
+  return titles[tool]?.(fieldsOf(args)) ?? tool;
+}
+
+type Step = { readonly line: Fields; readonly id: string; readonly atMilliseconds: number };
+
+const endOf = ({ id, atMilliseconds }: Step, how: "complete" | "interrupted" | "failed", reason: string | null): Entry =>
+  ({ kind: "ended", id: `${id}/end`, atMilliseconds, how, reason, isTemporary: how === "failed" ? "unknown" : false });
+
+function endingsOf(step: Step, hasCalls: boolean): readonly Entry[] {
+  const { status, error } = step.line;
+  const reason = textOf(error);
+  if (status === "CANCELED" || reason === stoppedByUser) return [endOf(step, "interrupted", reason)];
+  if (status === "ERROR") return [endOf(step, "failed", reason)];
+  return hasCalls ? [] : [endOf(step, "complete", null)];
+}
+
+function answered(step: Step): readonly Entry[] {
+  const { line, id, atMilliseconds } = step;
+  if (line.status === "RUNNING") return [];
+  const calls = Array.isArray(line.tool_calls) ? line.tool_calls.map(fieldsOf) : [];
+  const text = textOf(line.content);
+  return [
+    ...(text ? [{ kind: "reply", id: `${id}/0`, atMilliseconds, text } as const] : []),
+    ...calls.map((call, index) => ({ kind: "step", id: `${id}/${index + 1}`, atMilliseconds, title: titleOf(call) }) as const),
+    ...endingsOf(step, calls.length > 0),
+  ];
+}
+
+function received({ line, id, atMilliseconds }: Step): readonly Entry[] {
+  const content = textOf(line.content) ?? "";
+  const text = content.match(request)?.[1] ?? content;
+  if (!text) return [];
+  return [{ kind: "received", id, atMilliseconds, text, ...(text.trim() === compact && { isCommand: true }) }];
+}
+
+function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[] {
+  const step = { line, id: String(line.step_index), atMilliseconds };
+  if (line.type === "USER_INPUT") return received(step);
+  if (line.type === "PLANNER_RESPONSE") return answered(step);
+  if (line.type === "GENERIC" && line.status === "CANCELED") return [endOf(step, "interrupted", null)];
+  if (line.type === "SYSTEM_MESSAGE" && endOfTask.test(textOf(line.content) ?? "")) return [{ kind: "began", id: step.id, atMilliseconds }];
+  return [];
+}
+
+const receiptsOf = (line: Fields, atMilliseconds: number): readonly Entry[] =>
+  line.type === "GENERIC" ? receiptsIn(textOf(line.content) ?? "").map((receipt, index) => ({ kind: "receipt", id: `${String(line.step_index)}/${index}`, atMilliseconds, receipt })) : [];
+
+const format: Format = { uselessWhenLong: [], isSubagent: () => false, entriesOf, receiptsOf };
+
+export function createAntigravityConversations(home: string): Conversations {
+  const { fileOf, filesOf } = createAntigravityPlaces(home);
+  const findIn = (file: ConversationFile, ...asked: Parameters<Conversations["find"]>) => conversationsIn({ fileOf, filesOf: async () => [file] }, format).find(...asked);
+  return {
+    ...conversationsIn({ fileOf, filesOf }, format),
+    // With the mark in two conversations, nobody knows which one is of the bot.
+    find: async (folder, mark, sinceMilliseconds) => {
+      const files = await filesOf(folder);
+      const found = (await Promise.all(files.map((file) => findIn(file, folder, mark, sinceMilliseconds)))).filter((one) => one !== null);
+      return found.length === 1 ? (found[0] ?? null) : null;
+    },
+  };
+}

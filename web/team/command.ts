@@ -9,7 +9,7 @@ export function commandRow({ name, agent, command }: Known): CommandRow | null {
   if (!command) return null;
   if (command.kind === "inInstructions") return { title: "Its instructions say how to write to the other bots", isDoubt: false, opened: null };
   if (command.kind === "given") return { title: "The app tells it how to write to the other bots", isDoubt: false, opened: { before: "This text comes from the app, and not from you:", text: command.text, canCopy: false } };
-  const before = `The command of ${agent} in the configuration has its own option for the system text, so the app adds nothing. Put this text in the AGENTS.md of ${name}, and turn it off and on:`;
+  const before = `The app can't give this text to ${agent}: the agent has no option for it, or its command in the configuration already has one. Put this text in the AGENTS.md of ${name}, and turn it off and on:`;
   return { title: "It may not know how to write to the other bots", isDoubt: true, opened: { before, text: command.text, canCopy: true } };
 }
 
