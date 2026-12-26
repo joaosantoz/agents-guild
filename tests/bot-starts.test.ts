@@ -289,7 +289,7 @@ test("taking the permission back cancels what waits, and leaves what the bot rec
   assert.deepEqual(rowsIn(path, "select state, reason from delivery where bot = 1 order by id"), [["cancelled", "the bot that started the card lost the permission"], ["arrived", null], ["waiting", null]]);
   assert.deepEqual(rowsIn(path, "select reason, ended_by, ended_ms from card_run where id = 1"), [[runReasons.startTakenBack, "app", 7]]);
   assert.deepEqual(team().board.history(key(1)).map((change) => changeText(change, names)).slice(-1), ["The app moved it from Doing to To do"]);
-  assert.deepEqual(team().works.works({ project: 1, card: 1 }), []);
+  assert.deepEqual(team().works.works({ project: 1, cards: [1] }), []);
   assert.equal(start(2).kind, "mayNotStart");
   team().board.setStarter(biscuit, true, 8);
   assert.equal(start(1).kind, "started");

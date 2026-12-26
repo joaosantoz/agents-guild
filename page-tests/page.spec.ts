@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import type { Page, Route } from "@playwright/test";
-import { conversationOf, expect, inbox, messagesOf, openInbox, openRow, row, test, type Team, writeTo } from "./team.ts";
+import { conversationOf, expect, inbox, messagesOf, openInbox, openRoom, openRow, row, type Team, test, writeTo } from "./team.ts";
 
 test("a project and a bot are created in the page, and the bot turns on", async ({ page, team }) => {
   mkdirSync(`${team.folder}/maple`);
@@ -36,7 +36,7 @@ test("a message in a room calls a bot, which calls another", async ({ page, team
   team.willAnswer("maple", "@pebble is the plan good?");
   team.willAnswer("pebble", "The plan is good.");
   await team.open();
-  await openRow(page, "plans");
+  await openRoom(page, "plans");
   await page.getByRole("textbox", { name: "Message to the room" }).fill("@maple write the plan");
   await expect(page.getByText("Will answer: maple.")).toBeVisible();
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -105,7 +105,7 @@ async function roomWithCard(page: Page, team: Team) {
   for (let number = 1; number <= 30; number += 1) await team.writeInRoom(plans, `line ${number} of the plan`, []);
   await page.setViewportSize({ width: 500, height: 600 });
   await team.open();
-  await openRow(page, "plans");
+  await openRoom(page, "plans");
   const messages = messagesOf(page, "plans");
   await expect(messages.getByRole("button", { name: "WEB-1", exact: true })).toBeVisible();
   // A room that is out of the page hears nothing, so only the width of the window makes its lines grow meanwhile.
@@ -113,7 +113,7 @@ async function roomWithCard(page: Page, team: Team) {
     await openInbox(page);
     await expect(messages).toBeHidden();
     await page.setViewportSize({ width: 360, height: 600 });
-    await openRow(page, "plans");
+    await openRoom(page, "plans");
     await expect(messages).toBeVisible();
   };
   return { messages, growWhileHidden };
@@ -158,7 +158,7 @@ test("a later text says that it continues an earlier answer, and its quote leads
   });
   await page.setViewportSize({ width: 900, height: 500 });
   await team.open();
-  await openRow(page, "plans");
+  await openRoom(page, "plans");
   const articles = messagesOf(page, "plans").getByRole("article");
   const later = articles.filter({ hasText: "The tests passed." });
   await expect(later).toContainText(/^maple · Continues its earlier answer/);
@@ -581,7 +581,7 @@ test("the list has every project, and the board follows the open conversation un
   await team.card(website, "Paint the button");
   await team.card(garden, "Water the roses");
   await team.open();
-  for (const name of ["maple", "biscuit", "plans", "seeds"]) await expect(row(page, name)).toBeVisible();
+  for (const name of ["maple", "biscuit"]) await expect(row(page, name)).toBeVisible();
   await openRow(page, "biscuit");
   await page.getByRole("button", { name: "Board" }).click();
   await expect(page.getByRole("button", { name: /Water the roses/ })).toBeVisible();
@@ -691,7 +691,7 @@ test("on a narrow page Send stays while who answers changes", async ({ page, tea
   await team.room(project, "Release", members);
   await page.setViewportSize({ width: 420, height: 900 });
   await team.open();
-  await openRow(page, "Release");
+  await openRoom(page, "Release");
   const field = page.getByRole("textbox", { name: "Message to the room" });
   const send = page.getByRole("button", { name: "Send", exact: true });
   const first = await send.boundingBox();

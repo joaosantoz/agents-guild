@@ -1,3 +1,4 @@
+import type { ImageLimits } from "./images.ts";
 import type { ChosenModel } from "./models.ts";
 import type { Terminal } from "./terminals.ts";
 
@@ -22,8 +23,9 @@ export interface TeamAgent extends Agent {
   readonly instructionFiles: readonly { readonly name: string; readonly text: string }[];
   // False when the command of the configuration already gives a text of its own to the agent.
   readonly takesText: boolean;
-  // It can open an image, and takes a folder that it reads without asking.
+  // It can open an image in the folder that it takes, without asking.
   readonly readsImages: boolean;
+  readonly imageLimits?: ImageLimits;
   // True when the screen can lose a message at any time, not only after the conversation opened again. Then nothing is typed while "hasOpenMenu" is true.
   readonly looksBeforeEachMessage?: boolean;
   // True when one key ends the turn and leaves the agent open, so the page offers Stop.

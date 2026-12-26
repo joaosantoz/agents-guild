@@ -5,7 +5,7 @@ import type { BackgroundView, BotView } from "../contract/team.ts";
 import { entriesOf, firstChoice, hasUnknownEffort, lostModel, verdictOf, withModel } from "../web/team/model/choice.ts";
 import { hasUnseenWork, mayCostMore, planOf } from "../web/team/model/plan.ts";
 import { modelRequests, readModels } from "../web/team/model/requests.ts";
-import { changeLine, listedText, partsOf, presentText } from "../web/team/model/texts.ts";
+import { authorTexts, changeLine, heldText, listedText, partsOf, presentText } from "../web/team/model/texts.ts";
 import { noLook, nothingSaid } from "./models.ts";
 
 const now = new Date(2026, 11, 25, 12, 0).getTime();
@@ -15,7 +15,7 @@ const moss: ModelAndEffort = { model: "moss-1", effort: "medium" };
 const free: BotModel = { now: { kind: "answered", ...reed }, chosen: null, before: null, change: null, case: { kind: "free" }, heldUntilMilliseconds: null };
 const none: BackgroundView = { kind: "known", total: 0, works: [], keys: [] };
 const working = (...keys: readonly string[]): BackgroundView => ({ kind: "known", total: keys.length, works: keys.map((name) => ({ kind: "command", name, startedAtMilliseconds: 0 })), keys });
-const bot = (changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/work/maple", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, look: noLook, state: { kind: "ready" }, address: "t1", background: none, model: free, ...nothingSaid, oldTerminal: null, ...changes });
+const bot = (changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/work/maple", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, lead: { version: 1, bot: null, removed: null }, leadChange: null, look: noLook, state: { kind: "ready" }, address: "t1", background: none, model: free, ...nothingSaid, oldTerminal: null, ...changes });
 const off = bot({ state: { kind: "off", reason: null } });
 
 type Part = ModelChange extends infer Kind ? (Kind extends ModelChange ? Omit<Kind, "id" | "to" | "from" | "by"> : never) : never;
@@ -70,6 +70,28 @@ test("a change that wasn't done says why, with the words of the agent, and what 
   assert.equal(refused(null, null)?.text, "Not changed to moss-1, medium effort. claude didn't say why. maple still uses the one before.");
   assert.equal(failed("noAnswer"), "Not changed to moss-1, medium effort. claude didn't answer in 30 seconds. maple still uses reed-2, high effort.");
   assert.equal(failed("notOpened", "Bye."), 'Not changed to moss-1, medium effort. It didn\'t open with this model. claude says: "Bye." The app went back to reed-2, high effort.');
+});
+
+const authorsOf = (part: Part, replacesUser: boolean, from: ModelAndEffort | null = reed) => {
+  const { change } = changed(part, {}, from);
+  return change ? authorTexts({ ...change, by: { bot: 2, name: "clover", reason: "Small cards need less.", replacesUser } }) : [];
+};
+
+test("a change of a bot says who asked for it, why, and the choice of the user that it replaces", () => {
+  const asked = 'clover asked for it: "Small cards need less."';
+  const waiting = { kind: "waiting", waitsFor: "turn", askedAtMilliseconds: at } as const;
+  assert.deepEqual([authorsOf(waiting, true), authorsOf(done("confirmed"), true)], [[asked, "It replaces your choice of reed-2, high effort."], [asked, "It replaced your choice of reed-2, high effort."]]);
+  assert.deepEqual([authorsOf(done("confirmed"), false), authorsOf(done("confirmed"), true, null)], [[asked], [asked, "It replaced your choice."]]);
+  assert.deepEqual(authorsOf({ kind: "refused", words: null, ...ended }, true), [asked]);
+  const { change } = changed(waiting);
+  assert.deepEqual(change && authorTexts(change), []);
+});
+
+test("after an undo the profile says until when no bot changes the model", () => {
+  const until = (heldUntilMilliseconds: number | null) => heldText({ ...free, heldUntilMilliseconds }, now);
+  assert.equal(until(now + 60 * 60_000), "You undid the last change, so no bot can change it until 13:00.");
+  assert.equal(until(now + 24 * 60 * 60_000), "You undid the last change, so no bot can change it until Dec 26, 12:00.");
+  assert.deepEqual([until(now), until(null)], [null, null]);
 });
 
 const options: ModelOptionsAnswer = { options: [{ model: "reed-2", efforts: ["low", "high"], defaultEffort: "low" }, { model: "moss-1", efforts: ["low", "medium"], defaultEffort: "medium" }, { model: "fern-1", efforts: ["low", "high", "max"], defaultEffort: "low" }], present: 0 };

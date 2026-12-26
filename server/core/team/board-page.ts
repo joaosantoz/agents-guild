@@ -12,6 +12,7 @@ import type { CardWaits } from "./card-waits.ts";
 import { createRuns, type StartRequest } from "./run-start.ts";
 import { lineOfWork, type ViewOfBackground, workOf } from "./run-work.ts";
 import type { RecordedApproval } from "../ports/user-approvals.ts";
+import { shownFiles } from "./card-conflicts.ts";
 import { openPullRequests } from "./pull-requests.ts";
 import { type CardProposal, type CardRequest, createBoard, type EpicRequest } from "./board.ts";
 
@@ -109,25 +110,25 @@ export function createBoardPage({ store, team, works, waits, viewOf, onMessage, 
 
     list: (project: number, doneShown: number) => {
       if (!projects().some(({ id }) => id === project)) return null;
-      const lines = store.cards(project, {});
-      const newest = pageStore.doneNewest(project);
-      const byNumber = new Map(lines.map((line) => [line.number, line]));
-      const done = newest.slice(0, doneShown).flatMap((number) => byNumber.get(number) ?? []);
-      const ofCard = new Map(works.works({ project }).map((saved) => [saved.card, lineOfWork(workNow(saved))]));
+      const newest = pageStore.doneNewest(project, doneShown);
+      const inDone = new Map(store.cards(project, { place: "done", numbers: newest.numbers }).map((line) => [line.number, line]));
+      const lines = [...store.cards(project, { isDone: false }), ...newest.numbers.flatMap((number) => inDone.get(number) ?? [])];
+      const ofCard = new Map(works.works({ project, cards: lines.map(({ number }) => number) }).map((saved) => [saved.card, lineOfWork(workNow(saved))]));
       const withCheck = new Set(works.doneWithCheck(project));
       const lineOf = (number: number) => ofCard.get(number) ?? (withCheck.has(number) ? ({ kind: "doneWithoutCheck" } as const) : null);
-      const shown = [...lines.filter(({ place }) => place !== "done"), ...done].map((line) => ({ ...line, work: lineOf(line.number) }));
-      return { nowMilliseconds: now(), epics: store.epics(project), lines: shown, doneCount: newest.length, managers: store.managers(project) };
+      const shown = lines.map((line) => ({ ...line, work: lineOf(line.number) }));
+      return { nowMilliseconds: now(), epics: store.epics(project), lines: shown, doneCount: newest.count, managers: store.managers(project) };
     },
 
     open: (key: CardKey) => {
       const card = store.card(key);
       if (!card) return null;
-      const [saved] = works.works({ project: key.project, card: key.number });
+      const [saved] = works.works({ project: key.project, cards: [key.number] });
       const [history, waiting] = [store.history(key), waits.open(key)];
       const removedBots = pageStore.removedBots([...botsIn(history, waiting.waitsFor), ...[card.approval?.recorded, card.waitingApproval].flatMap((record) => (record ? botsOfRecord(record) : []))]);
       const pullRequests = openPullRequests(history);
-      return { card, history, ...(pullRequests.length > 0 && { pullRequests }), work: saved ? workNow(saved) : null, ...waiting, nowMilliseconds: now(), ...(removedBots.length > 0 && { removedBots }) };
+      const conflicts = store.conflictsOf(key).map(({ files, ...conflict }) => ({ ...conflict, files: shownFiles(files).shown, more: shownFiles(files).more }));
+      return { card, history, ...(pullRequests.length > 0 && { pullRequests }), ...(conflicts.length > 0 && { conflicts }), work: saved ? workNow(saved) : null, ...waiting, nowMilliseconds: now(), ...(removedBots.length > 0 && { removedBots }) };
     },
 
     start: (key: CardKey, request: StartRequest) => toldQueue(runs.start(key, request)),

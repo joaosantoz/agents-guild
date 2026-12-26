@@ -32,7 +32,7 @@ export const usage = `Usage:
   guild stop BOT --reason "TEXT"
   guild models BOT        (shows the models that BOT can use, the one in use and its last change)
   guild model BOT --model MODEL --effort EFFORT --reason "TEXT" [--replaces-user]
-  guild team              (shows how to read and change the descriptions, the looks and the categories of the bots)
+  guild team              (shows how to read and change the descriptions, the looks, the leads and the categories of the bots)
   guild board             (shows how to use the board)
   guild card              (shows how to give the result of a card, how to start one, and how to tell a pull request)
 
@@ -87,7 +87,7 @@ export function textOf(answer: CommandAnswer, words: readonly string[] = []): st
   if (answer.kind === "botStarted") return startBotText(answer);
   if (answer.kind === "botStopped") return stopText(answer);
   if (answer.kind === "models" || answer.kind === "modelAsked") return visible(modelText(answer));
-  if (answer.kind === "team" || answer.kind === "botDescribed" || answer.kind === "lookChosen" || answer.kind === "categoriesChanged") return visible(teamText(answer));
+  if (answer.kind === "team" || answer.kind === "botDescribed" || answer.kind === "lookChosen" || answer.kind === "leadChosen" || answer.kind === "categoriesChanged") return visible(teamText(answer));
   if (answer.kind === "refused") return visible(answer.reason);
   if (answer.kind === "saved") return `Message ${answer.message} is saved. ${answer.deliveries.map(deliveryText).join(", ")}`;
   if (answer.kind === "cancelled") return `Cancelled for ${answer.bots.join(", ")}.`;

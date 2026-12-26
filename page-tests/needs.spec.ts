@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { conversationOf, expect, inbox, openInbox, openRow, row, test, type Team } from "./team.ts";
+import { conversationOf, expect, inbox, openInbox, openRoom, openRow, row, type Team, test } from "./team.ts";
 
 type Lines = readonly object[];
 
@@ -293,14 +293,14 @@ test("the name of a room that is being written stays when the shortcut leads to 
   await team.room(project, "plans", [maple]);
   const show = await withLines(page);
   await team.open();
-  await openRow(page, "plans");
+  await openRoom(page, "plans");
   await show([asks(pebble)]);
   await page.getByRole("button", { name: "plans, profile" }).click();
   await page.getByRole("button", { name: "Rename", exact: true }).click();
   await page.getByLabel("Name of the room").fill("old plans");
   await page.keyboard.press("Control+j");
   await expect(letterTo(page, "pebble")).toBeFocused();
-  await openRow(page, "plans");
+  await openRoom(page, "plans");
   await expect(page.getByLabel("Name of the room")).toHaveValue("old plans");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByLabel("Name of the room")).toBeHidden();

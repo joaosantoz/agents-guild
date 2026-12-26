@@ -7,7 +7,8 @@ import test, { type TestContext } from "node:test";
 import { WebSocket } from "ws";
 import type { ApplicationState } from "../contract/state.ts";
 import { rowsOf } from "../web/agents/rows.ts";
-import { configure, endChild, freePort, isAlive, onFreePort, outputWith, root, run } from "./running.ts";
+import { endProcess, isAlive } from "./processes.ts";
+import { configure, endChild, freePort, onFreePort, outputWith, root, run } from "./running.ts";
 import { commandsOf, fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
 
 const coder = { url: "https://coder.example.com", command: `${root}tests/fakes/coder.ts` };
@@ -169,7 +170,7 @@ test("real hc: an agent goes from Working to Finished, hc events recovers, and C
   await until(() => texts(states.at(-1)).join() === "Working");
 
   const first = eventsPid();
-  process.kill(first, "SIGKILL");
+  endProcess(first, "SIGKILL");
   await until(() => states.at(-1)?.terminals === "reconnecting");
   assert.deepEqual(texts(states.at(-1)), ["Working"]);
   appendFileSync(`${session.folder}/finish`, "");

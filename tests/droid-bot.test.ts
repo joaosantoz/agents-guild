@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createDroid, createDroidBot, hasEmptyBox } from "../server/adapters/droid/agent.ts";
 import { createStartQuestions, followStartQuestions } from "../server/core/team/start-questions.ts";
 import { isOnlyOfTeam, isTeamKind } from "../server/main.ts";
 import { complete, deliveringWorld, interrupted } from "./delivering-world.ts";
+import { png } from "./pictures.ts";
 
 const second = 1000;
 const [top, bottom] = [`╭${"─".repeat(60)}╮`, `╰${"─".repeat(60)}╯`];
@@ -33,6 +37,37 @@ test("only the empty box of Droid at the end of the screen can receive a message
   assert.deepEqual([free.map(hasEmptyBox), held.map(hasEmptyBox)], [free.map(() => true), held.map(() => false)]);
 });
 
+const hints = ["Write unit tests for this file", "Set up GitHub Actions for CI/CD", "Search the documentation for this library", "Review the changes in my current branch", "Optimize the performance of this component", "Implement a REST endpoint for user data", "How do I handle errors in async functions?", "Fix all lint warnings", "Explain how the codebase is organized", "Debug why users can't login", "Create a PR with these changes", "Add proper error handling to API calls"].map((hint) => `Try "${hint}"`);
+
+for (const hint of [...hints, 'Type "Review this code for security issues"']) {
+  test(`the first message goes to a box with the hint ${hint}`, async (context) => {
+    // Between two words, and in the middle of one.
+    [hint.lastIndexOf(" "), hint.lastIndexOf(" ") + 2].forEach((place) => assert.ok(hasEmptyBox(boxWith([`> ${hint.slice(0, place)}`, hint.slice(place).trim()], below))));
+    const world = await droidWorld(context, boxWith([`> ${hint}`], below));
+    world.fromUser("hello", 1);
+    await world.look(1);
+    assert.deepEqual([world.terminals.sent.length, world.states()], [1, ["sending"]]);
+  });
+}
+
+for (const [name, rows] of [
+  ["another text after Type", ['> Type "Review this code"']],
+  ["Try in the place of Type", ['> Try "Review this code for security issues"']],
+  ["the text without quotes", ["> Review this code for security issues"]],
+  ["a hint and more words", ['> Type "Review this code for security issues" in server']],
+  ["the start of a hint", ['> Type "Review this code for']],
+  ["another space", ['> Type "Review this  code for security issues"']],
+  ["a hint and an empty line", ['> Type "Review this code for security issues"', ""]],
+] as const) {
+  test(`a text that a person wrote holds the message, although it looks like a hint: ${name}`, async (context) => {
+    const world = await droidWorld(context, boxWith(rows, below));
+    world.fromUser("hello", 1);
+    await world.look(1);
+    await world.advance(60 * second);
+    assert.deepEqual([world.terminals.sent, world.states(), world.queue().whyWaits(1).get("ant")?.kind], [[], ["waiting"], "boxMayHaveText"]);
+  });
+}
+
 test("a bot begins without an id, and goes on with the one that Droid made", () => {
   const [bot, own] = [createDroidBot(["droid"]), createDroidBot(["droid", "--append-system-prompt-file", "/work/text"])];
   assert.deepEqual([bot.takesText, bot.beginCommand("ours", null, "a text"), bot.resumeCommand("one", null, "a text")], [true, ["droid", "--append-system-prompt=a text"], ["droid", "--append-system-prompt=a text", "--resume", "one"]]);
@@ -60,6 +95,43 @@ test("a message goes once to an empty box, and the next one waits for the end of
   await world.look(1);
   await world.advance(5 * second);
   assert.deepEqual([world.terminals.sent.length, world.states()], [2, ["finished", "sending"]]);
+});
+
+const imageAt = (index: number) => `00000000-0000-4000-8000-00000000000${index}`;
+
+for (const count of [1, 3]) {
+  test(`a message with ${count} ${count === 1 ? "image" : "images"} goes once to Droid, with a path in the folder of the bot for each one`, async (context) => {
+    const world = await droidWorld(context);
+    const { images, imagesFolder, botImagesFolder, queue } = world.team();
+    const { imageLimits: limits, readsImages } = createDroidBot(["droid"]);
+    assert.ok(limits && readsImages);
+    world.write("update session set reads_images = 1");
+    const given = Array.from({ length: count }, (_, index) => imageAt(index + 1));
+    given.forEach((id) => {
+      images.add({ id, type: "image/png", width: 6, height: 4, bytes: png(6, 4).length }, createHash("sha256").update(png(6, 4)).digest("hex"), 1);
+      writeFileSync(join(imagesFolder, id), png(6, 4));
+    });
+    const message = { project: 1, to: [1], text: "what is here?", images: given, seenBy: ["claude"], limitsOfAgents: { claude: limits }, request: imageAt(9) };
+    assert.deepEqual([queue.saveUserMessage(message, world.clock.now).kind, queue.saveUserMessage(message, world.clock.now).kind], ["saved", "saved"]);
+    await world.look(1);
+    world.receives(1);
+    await world.look(1);
+    world.tell(1, { kind: "reply", text: "Done" }, complete);
+    world.status(1, "done");
+    await world.look(1);
+    await world.advance(60 * second);
+    assert.deepEqual([world.terminals.sent.length, world.states()], [1, ["finished"]]);
+    const text = world.terminals.sent[0]?.text ?? "";
+    assert.deepEqual([...text.matchAll(/<guild-image file="([^"]+)"\/>/g)].map(([, path]) => path), given.map((id) => join(botImagesFolder, "1", `${id}.png`)));
+    assert.match(text, /what is here\?/);
+  });
+}
+
+test("Droid takes PNG, JPEG and GIF of up to 5 MB, and opens without a rule for the images", () => {
+  const bot = createDroidBot(["droid"]);
+  assert.deepEqual(bot.imageLimits, { types: ["image/png", "image/jpeg", "image/gif"], mostBytes: 5_242_880 });
+  assert.deepEqual(bot.beginCommand("ours", null, null, "/t/images/bots/1"), bot.beginCommand("ours"));
+  assert.deepEqual(bot.resumeCommand("one", null, null, "/t/images/bots/1"), bot.resumeCommand("one"));
 });
 
 for (const [name, screen] of [["a menu", modelMenu], ["a text in the box", boxWith(["> draft"], below)], ["a permission", permission]] as const) {

@@ -87,6 +87,12 @@ export function noticeOf(ended: Ended, { last, hasNext, now }: { readonly last: 
   return { ...notice, unsent };
 }
 
+export function fromBeforeText(name: string, before: { readonly request: string; readonly wasTried: boolean }, last: ClosedQuestion | null): string {
+  if (before.wasTried) return `The app doesn't know if ${name} received this text of yours:`;
+  const isAnswered = last?.request === before.request && last.how !== "notKnown";
+  return isAnswered ? `${name} already has an answer to this question. This text of yours wasn't sent:` : `${name} doesn't have this question open anymore. This text of yours wasn't sent:`;
+}
+
 const byText = (from: "page" | "terminal", at: number, now: number): string => `${from === "page" ? "You answered" : "Answered in the terminal"} ${atText(at, now)}`;
 
 export function pastOf(from: "page" | "terminal", parts: readonly GivenAnswer[], at: number, now: number): Past {

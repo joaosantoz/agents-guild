@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { conversationOf, expect, messagesOf, openRow, test, type Team, writeTo } from "./team.ts";
+import { conversationOf, expect, messagesOf, openRoom, type Team, test, writeTo } from "./team.ts";
 
 const titles = Array.from({ length: 7 }, (_, index) => `Paint the door number ${index + 1} `.padEnd(80, "of the long hall ").trim());
 const sentence = "WEB-1 and WEB-2 touch the same file, so WEB-2, comes first. WEB-3 waits (see WEB-4), and WEB-5.";
@@ -88,7 +88,7 @@ test("the keys stay in their line in a conversation with a list and a table, and
   await expect(conversation.locator(".said.user .mention")).toHaveCount(6);
   await staysWholeAtEachWidth(page, conversation);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await openRow(page, "plans");
+  await openRoom(page, "plans");
   await expect(messagesOf(page, "plans").locator(".mention")).toHaveCount(6);
   await staysWholeAtEachWidth(page, messagesOf(page, "plans"));
 });

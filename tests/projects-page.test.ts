@@ -7,8 +7,9 @@ import { inboxOf, marksOf } from "../web/projects/marks.ts";
 import { memory } from "./memory-storage.ts";
 
 const team = (...ids: readonly number[]) => ({ id: "team", projects: ids.map((id) => ({ id })) });
-const bots = [{ id: 1, project: 1 }, { id: 2, project: 2 }];
 const rooms = [{ id: 7, project: 1, lastMessage: 1 }, { id: 8, project: 2, lastMessage: 1 }];
+const answer = { entry: "one", atMilliseconds: 1 };
+const bots = [{ id: 1, project: 1, unseenAnswer: null }, { id: 2, project: 2, unseenAnswer: answer }];
 const failure = (delivery: number, room: number | null) => ({ delivery, room, message: null, reason: "why", text: "text" });
 const question = (bot: number): InboxLineView => ({ kind: "question", bot, sinceMilliseconds: 0, address: `t${bot}`, isKnown: true });
 const failed = (bot: number): InboxLineView => ({ kind: "failed", bot, sinceMilliseconds: 0, failures: [failure(1, null), failure(2, 7)], lastFailureAtMilliseconds: null });
@@ -49,10 +50,10 @@ test("the lines of the Inbox go to the project of their bot", () => {
   assert.deepEqual([inboxOf(all, bots, 1)?.lines.length, inboxOf(all, bots, 2)?.lines.length, inboxOf(null, bots, 1)], [2, 1, null]);
 });
 
-test("each line counts once for its project, and a new room marks it", () => {
+test("each line counts once for its project, and an answer that nobody saw marks it", () => {
   const all = inbox(question(1), failed(1));
-  assert.deepEqual(marksOf(1, all, bots, rooms.slice(1)), { waits: 2, hasNew: false });
-  assert.deepEqual(marksOf(2, all, bots, rooms.slice(1)), { waits: 0, hasNew: true });
+  assert.deepEqual(marksOf(1, all, bots), { waits: 2, hasNew: false });
+  assert.deepEqual(marksOf(2, all, bots), { waits: 0, hasNew: true });
 });
 
 const ofBot = (id: number) => ({ kind: "bot", id, target: null, saved: null, isToWrite: false }) as const;
@@ -84,13 +85,13 @@ test("a reload opens the last conversation of this team, and without one the fir
   saveOpened("team", { kind: "room", id: 8 }, storage);
   assert.deepEqual([savedOpened("team", storage), savedOpened("other", storage)], [{ kind: "room", id: 8 }, null]);
   assert.deepEqual([existsIn(known, { kind: "room", id: 8 }), existsIn(known, { kind: "bot", id: 8 }), existsIn(known, null)], [true, false, false]);
-  assert.deepEqual([firstOf(known), firstOf({ ...known, rooms: [] }), firstOf({ ...known, rooms: [], bots: [] })], [{ kind: "room", id: 7 }, { kind: "bot", id: 1 }, null]);
+  assert.deepEqual([firstOf(known), firstOf({ ...known, bots: known.bots.slice(1) }), firstOf({ ...known, bots: [] }), firstOf({ ...known, rooms: [], bots: [] })], [{ kind: "bot", id: 1 }, { kind: "bot", id: 2 }, { kind: "room", id: 7 }, null]);
 });
 
 test("the line of an agent at its limit is in the project of each bot that waits, and counts in none", () => {
   const limit = { kind: "limit", bot: 1, agent: "claude", bots: [1, 3], sinceMilliseconds: 0, nextTryAtMilliseconds: null } as const;
   const atLimit = { lines: [limit], areQuestionsKnown: true, botsWithNameOfUser: [] };
-  const all = [{ id: 1, project: 1 }, { id: 2, project: 2 }, { id: 3, project: 3 }];
+  const all = [{ id: 1, project: 1, unseenAnswer: null }, { id: 2, project: 2, unseenAnswer: null }, { id: 3, project: 3, unseenAnswer: null }];
   assert.deepEqual([1, 2, 3].map((project) => inboxOf(atLimit, all, project)?.lines.length), [1, 0, 1]);
-  assert.equal(marksOf(1, atLimit, all, []).waits, 0);
+  assert.equal(marksOf(1, atLimit, all).waits, 0);
 });

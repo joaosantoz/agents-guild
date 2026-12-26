@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { png } from "./png.ts";
-import { conversationOf, expect, openRow, openSign, settle, test, type Team, writeTo } from "./team.ts";
+import { conversationOf, expect, openRoom, openRow, openSign, settle, test, type Team, writeTo } from "./team.ts";
 
 const edgeOf = (page: Page) => page.getByRole("separator", { name: "Width of the list" });
 const listOf = (page: Page) => page.getByRole("complementary", { name: "Bots and rooms" });
@@ -148,7 +148,7 @@ for (const { what, place, answer, texts, large, ...rest } of cases) {
     team.willAnswer("maple", place === "biscuit" ? { writesTo: "biscuit", text: answer } : answer, "Second");
     if (place === "biscuit") team.willAnswer("biscuit", "Second", "Third");
     await team.open();
-    await openRow(page, place === "plans" ? "plans" : "maple");
+    await (place === "plans" ? openRoom(page, "plans") : openRow(page, "maple"));
     const area = place === "plans" ? page.getByLabel("Messages of plans", { exact: true }) : conversationOf(page, place);
     const say = (text: string) => (place === "plans" ? team.writeInRoom(room, `@maple ${text}`, [maple]) : writeTo(page, place === "biscuit" ? "maple" : place, text));
     await say("asked" in rest ? rest.asked : "Tell me");

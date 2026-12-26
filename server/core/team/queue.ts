@@ -33,6 +33,7 @@ export const deliveryRules: TeamRules = {
   botRemoved: (delivery, now) => afterEvent(delivery, { kind: "botRemoved" }, now),
   sendDoubted: (delivery, now) => afterEvent(delivery, { kind: "sendDoubted" }, now),
   waitEnded: (delivery, now) => afterEvent(delivery, { kind: "waitEnded" }, now),
+  notNeeded: (delivery, now) => afterEvent(delivery, { kind: "notNeeded" }, now),
   textOfNotice,
   textOfOff,
   textOfStop,

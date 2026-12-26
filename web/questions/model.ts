@@ -1,5 +1,6 @@
 import type { AnsweredQuestion, BotQuestions, ClosedQuestion, OpenQuestion, PartAnswer, QuestionContent, QuestionPart } from "../../contract/question.ts";
 import type { Sent } from "../team/requests.ts";
+import type { QuestionText } from "../kept-texts.ts";
 import { answersOf, type Choice, emptyChoice, isAnswered, textsOf } from "./choices.ts";
 
 export type Given = Extract<AnsweredQuestion, { readonly kind: "alreadyAnswered" }>;
@@ -10,6 +11,7 @@ export type Draft = { readonly at: number; readonly choices: readonly Choice[] }
 // The last question that left, with what the user chose in it, and the texts of the ones before it that were never sent.
 export type Ended = { readonly request: string; readonly parts: readonly QuestionPart[]; readonly choices: readonly Choice[]; readonly attempt: Attempt | null; readonly askedAtMilliseconds: number; readonly atMilliseconds: number; readonly earlier: readonly Unsent[] };
 type Unsent = { readonly request: string; readonly text: string };
+type Before = Unsent & { readonly wasTried: boolean };
 type Left = { readonly draft: Draft; readonly attempt: Attempt | null };
 type Cell<Value> = { value: Value };
 
@@ -24,19 +26,31 @@ type Options = {
   // It returns what cancels the wait.
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly cell: <Value>(value: Value) => Cell<Value>;
+  readonly texts?: QuestionTexts;
 };
+
+// Where the page keeps an answer that wasn't sent, so it is there after the server restarts.
+export type QuestionTexts = { readonly requests: () => readonly string[]; readonly read: (request: string) => QuestionText | null; readonly keep: (request: string, text: QuestionText | null) => void };
+const noTexts: QuestionTexts = { requests: () => [], read: () => null, keep: () => {} };
 
 export const longestAnswer = 10_000;
 const mostLeft = 10;
 const noDraft: Draft = { at: 0, choices: [] };
 
-// The choices are only here, in memory, and are the same in each place that shows the question.
-export function createQuestionModel({ requests, now, after, cell }: Options) {
+// The choices are the same in each place that shows the question.
+export function createQuestionModel({ requests, now, after, cell, texts = noTexts }: Options) {
   const reading = cell<Reading | null>(null);
   const draft = cell<Draft>(noDraft);
   const attempt = cell<Attempt | null>(null);
   const ended = cell<Ended | null>(null);
   const wasChanged = cell(false);
+  // When the user wrote the answer that came back from the browser, and the texts of the questions that are not open anymore.
+  const cameBackAt = cell<number | null>(null);
+  const fromBefore = cell<readonly Before[]>(texts.requests().flatMap((request) => {
+    const kept = texts.read(request);
+    const text = textsOf(kept?.choices ?? []);
+    return text ? [{ request, text, wasTried: kept?.wasTried ?? false }] : [];
+  }));
   let open: OpenQuestion | null = null;
   let last: ClosedQuestion | null = null;
   let isStopped = false;
@@ -53,7 +67,12 @@ export function createQuestionModel({ requests, now, after, cell }: Options) {
     if (sent.kind === "refused") return void (reading.value = { ...own, problem: sent.refusal.message });
     const before = left.get(request);
     left.delete(request);
-    draft.value = before?.draft ?? { at: 0, choices: sent.answer.parts.map(() => emptyChoice) };
+    const kept = before ? null : texts.read(request);
+    // The options of another version of the question can mean something else, and only the texts are shown again.
+    const isSame = kept !== null && kept.parts === JSON.stringify(sent.answer.parts) && kept.choices.length === sent.answer.parts.length;
+    draft.value = before?.draft ?? (isSame ? { at: Math.min(Math.max(kept.at, 0), sent.answer.parts.length), choices: kept.choices } : { at: 0, choices: sent.answer.parts.map(() => emptyChoice) });
+    cameBackAt.value = isSame ? kept.writtenAt : null;
+    if (isSame) fromBefore.value = fromBefore.value.filter((one) => one.request !== request);
     if (before) attempt.value = before.attempt;
     if (ended.value) ended.value = ended.value.request === request ? null : { ...ended.value, earlier: ended.value.earlier.filter((one) => one.request !== request) };
     reading.value = { ...own, content: sent.answer };
@@ -78,6 +97,16 @@ export function createQuestionModel({ requests, now, after, cell }: Options) {
     draft.value = noDraft;
     attempt.value = null;
     wasChanged.value = false;
+    cameBackAt.value = null;
+  }
+
+  function forgetTexts(asked: readonly string[]): void {
+    asked.forEach((request) => texts.keep(request, null));
+  }
+
+  function keepText(request: string, parts: readonly QuestionPart[], wasTried = false): void {
+    const { at, choices } = draft.value;
+    texts.keep(request, choices.some(isAnswered) ? { at, parts: JSON.stringify(parts), choices, writtenAt: now(), wasTried } : null);
   }
 
   const isFree = (): boolean => attempt.value === null || attempt.value.kind === "refused";
@@ -87,10 +116,14 @@ export function createQuestionModel({ requests, now, after, cell }: Options) {
     const asked = contentOf(request)?.parts[part];
     if (!asked || !canChange(request)) return;
     draft.value = { ...draft.value, choices: draft.value.choices.map((choice, index) => (index === part ? next(choice, asked) : choice)) };
+    if (cameBackAt.value !== null) cameBackAt.value = now();
+    keepText(request, contentOf(request)?.parts ?? []);
   }
 
   // The answer can come after the wait, or after the question left. It still says what happened.
   function settle(request: string, own: Attempt, next: Attempt): void {
+    if (next.kind === "sent") forgetTexts([request]);
+    if (["refused", "alreadyAnswered", "closed"].includes(next.kind) && open?.request === request) keepText(request, contentOf(request)?.parts ?? []);
     const before = left.get(request);
     if (before?.attempt?.atMilliseconds === own.atMilliseconds) left.set(request, { ...before, attempt: next });
     if (open?.request === request && attempt.value?.atMilliseconds === own.atMilliseconds) attempt.value = next;
@@ -104,6 +137,7 @@ export function createQuestionModel({ requests, now, after, cell }: Options) {
     if (!content || !answers || !canChange(request)) return;
     const own: Attempt = { kind: "sending", atMilliseconds: now() };
     attempt.value = own;
+    keepText(request, content.parts, true);
     const cancelWait = after(longestAnswer, () => settle(request, own, { ...own, kind: "lost" }));
     const sent = await requests.answer(content, answers);
     cancelWait();
@@ -123,6 +157,8 @@ export function createQuestionModel({ requests, now, after, cell }: Options) {
     attempt,
     ended,
     wasChanged,
+    cameBackAt,
+    fromBefore,
     canChange,
     send,
     follow: ({ open: next, last: closed }: Pick<BotQuestions, "open" | "last">): void => {
@@ -151,7 +187,14 @@ export function createQuestionModel({ requests, now, after, cell }: Options) {
       const next = at + 1 < content.parts.length || missing === -1 ? at + 1 : missing;
       draft.value = { choices, at: Math.min(next, content.parts.length) };
     },
-    forget: (): void => void (ended.value = null),
+    forget: (): void => {
+      if (ended.value) forgetTexts([ended.value.request, ...ended.value.earlier.map(({ request }) => request)]);
+      ended.value = null;
+    },
+    discardBefore: (request: string): void => {
+      forgetTexts([request]);
+      fromBefore.value = fromBefore.value.filter((one) => one.request !== request);
+    },
     stop: (): void => {
       isStopped = true;
       open = null;

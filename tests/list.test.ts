@@ -20,7 +20,7 @@ import { noLook, noModel, nothingSaid } from "./models.ts";
 
 const now = new Date(2026, 4, 6, 14, 32).getTime();
 const minute = 60_000;
-const bot = (changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/t", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, look: noLook, state: { kind: "ready" }, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, turn: { kind: "none" }, oldTerminal: null, ...changes });
+const bot = (changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/t", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, lead: { version: 1, bot: null, removed: null }, leadChange: null, look: noLook, state: { kind: "ready" }, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, turn: { kind: "none" }, oldTerminal: null, ...changes });
 const agent = (situation: Situation, changes: Partial<AgentRow> = {}): AgentRow => ({ key: "t1 1", address: "t1", createdAtMilliseconds: 1, title: "maple", details: [], situation, text: situation, message: null, elapsed: "12 min", isReachable: true, isRemote: false, isTask: false, ...changes });
 const said = (author: LastMessage["author"] = { kind: "self" }, atMilliseconds = now - 20 * minute): LastMessage => ({ author, atMilliseconds, text: "The page is ready." });
 const work = { kind: "known", total: 1, works: [{ kind: "command", name: "npm test", startedAtMilliseconds: now - 3 * minute }], keys: [] } as const;
@@ -142,9 +142,9 @@ test("the keys go from row to row and stop at the ends", () => {
   assert.deepEqual([nextKey(keys, "inbox", "ArrowUp"), nextKey(keys, "others", "ArrowDown")], ["inbox", "others"]);
 });
 
-test("the list has the rooms and the bots of each project, also of an empty one, and what is folded stays so", () => {
+test("the list has the bots of each project, also of an empty one, and what is folded stays so", () => {
   const storage = memory();
-  const groups = groupsOf([{ id: 1, name: "one" }, { id: 2, name: "two" }], [], [bot({ id: 3 }), bot({ id: 1 })]);
+  const groups = groupsOf([{ id: 1, name: "one" }, { id: 2, name: "two" }], [bot({ id: 3 }), bot({ id: 1 })]);
   assert.deepEqual(groups.map(({ project, bots }) => [project.name, bots.map(({ id }) => id)]), [["one", [3, 1]], ["two", []]]);
   assert.deepEqual([...storedFolded(storage)], []);
   saveFolded(new Set([2, 5]), storage);
