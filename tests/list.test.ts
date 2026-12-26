@@ -54,7 +54,10 @@ test("a bot at rest says when its next reminder comes, and any other state wins"
   assert.equal(plain(row({ reminders: reminders.slice(1) }).text), "Back May 7, 08:32");
   const others = [row({ reminders, turn: running(null) }), row({ reminders, unseenAnswer: { entry: "a", atMilliseconds: now } }), row({ reminders, background: work }), row({ reminders, state: { kind: "off", reason: null } }), row({ reminders }, { areAgentsLive: false }), row({ reminders }, { lines: lines(asks) })];
   assert.ok(others.every(({ text }) => !text.includes("Back")));
-  const back = (own: Partial<BotView>) => plain(standOf(bot(own), row(own), agent("stopped"), now).back);
+  const back = (own: Partial<BotView>, around?: Partial<Around>) => plain(standOf(bot(own), row(own, around), agent("stopped"), now).back);
+  // In a pause it doesn't come back at that hour.
+  assert.equal(row({ reminders, lastMessage: said() }, { isPaused: true }).text, "The page is ready.");
+  assert.deepEqual([{ reminders }, { reminders, unseenAnswer: { entry: "a", atMilliseconds: now } }].map((own) => back(own, { isPaused: true })), [undefined, undefined]);
   assert.equal(back({ reminders }), "back at 14:44");
   assert.equal(back({ reminders, unseenAnswer: { entry: "a", atMilliseconds: now } }), "back at 14:44");
   assert.deepEqual([{ reminders, turn: running(null) }, { reminders, background: work }, { reminders, state: { kind: "off", reason: null } as const }, {}].map((own) => standOf(bot(own), row(own), agent("stopped"), now).back), [null, null, null, null]);

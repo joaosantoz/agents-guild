@@ -14,7 +14,7 @@ const at = (minutes: number): number => from + minutes * minute;
 const to = at(450);
 const bot = (id: number, name: string) => ({ id, name });
 // The rules read only these fields.
-const team = { projects: [{ id: 1, cardPrefix: "ONE" }], bots: [bot(1, "maple"), bot(2, "pebble"), bot(3, "cedar")] } as unknown as TeamView;
+const team = { queue: { pause: null }, projects: [{ id: 1, cardPrefix: "ONE" }], bots: [bot(1, "maple"), bot(2, "pebble"), bot(3, "cedar")] } as unknown as TeamView;
 const inbox: InboxView = { lines: [], areQuestionsKnown: true, botsWithNameOfUser: [] };
 const card = (number: number, minutes: number, text: string | null = null): AwayCard => ({ project: 1, number, title: `Card ${number}`, atMilliseconds: at(minutes), text });
 const worked = (id: number, changes: Partial<AwayBot> = {}): AwayBot => ({ bot: id, pieces: [{ beganAtMilliseconds: at(45), endedAtMilliseconds: at(90) }], ended: [], failed: [], stop: null, ...changes });
@@ -48,10 +48,11 @@ test("who waits for the user comes first, and the others keep the order of the s
 
 test("a bot that set a reminder comes back, so it isn't one that had nothing more to do", () => {
   const reminders = [{ id: 1, text: "Look", setAtMilliseconds: at(80), dueAtMilliseconds: at(470) }];
-  const own = { ...team, bots: team.bots.map((one) => (one.id === 1 ? { ...one, reminders } : one)) };
-  const rowsOf = (stop: AwayBot["stop"]) => nightOf(viewOf([worked(1, { stop })]), { team: own, inbox, waiting: [], order: [1], now: to })?.rows ?? [];
+  const own = (pause: object | null) => ({ ...team, queue: { pause }, bots: team.bots.map((one) => (one.id === 1 ? { ...one, reminders } : one)) }) as unknown as TeamView;
+  const rowsOf = (stop: AwayBot["stop"], pause: object | null = null) => nightOf(viewOf([worked(1, { stop })]), { team: own(pause), inbox, waiting: [], order: [1], now: to })?.rows ?? [];
   const [row] = rowsOf({ kind: "nothingToDo", sinceMilliseconds: at(90) });
   assert.deepEqual([row?.parts.map(({ text }) => text.replaceAll("\u00a0", " ")), row?.lines], [["no card ended", "back at 07:30"], []]);
+  assert.deepEqual(rowsOf({ kind: "nothingToDo", sinceMilliseconds: at(90) }, {}).map(({ parts, lines }) => [parts.map(({ text }) => text), lines]), [[["no card ended"], []]]);
   assert.match(rowsOf({ kind: "off", reason: "terminal closed", sinceMilliseconds: at(90) })[0]?.parts[1]?.text ?? "", /^fell at/);
 });
 

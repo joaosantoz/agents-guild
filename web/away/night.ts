@@ -96,6 +96,7 @@ export function nightOf({ absence, bots, known, withoutWork }: AwayView, { team,
   const names = new Map(team.bots.map(({ id, name }) => [id, name]));
   // One that asked to be called later still has something to do.
   const back = new Map(team.bots.map((bot) => [bot.id, backText(bot, now)]));
+  const isPaused = Boolean(team.queue.pause);
   const prefixes = new Map(team.projects.map(({ id, cardPrefix }) => [id, cardPrefix]));
   const cut = new Set((inbox?.crashes ?? []).filter(({ sinceMilliseconds }) => isIn(sinceMilliseconds)).flatMap(({ turns }) => turns.map(({ bot }) => bot)));
   const cardKey = ({ project, number }: AwayCard): string => [prefixes.get(project), number].filter(Boolean).join("-");
@@ -124,7 +125,7 @@ export function nightOf({ absence, bots, known, withoutWork }: AwayView, { team,
         ...(failed.length ? [{ text: `${failed.length} failed or came back`, isStrong: false }] : []),
         ...(first ? [{ text: `waits for you since ${sinceText(first.sinceMilliseconds)}`, isStrong: true }] : []),
         ...(stopped ? [{ text: stopped.part, isStrong: true }] : []),
-        ...(comesBack === null ? [] : [{ text: comesBack, isStrong: false }]),
+        ...(comesBack === null || isPaused ? [] : [{ text: comesBack, isStrong: false }]),
         ...(cut.has(bot) ? [{ text: "cut by the crash", isStrong: false }] : []),
       ],
       lines: [

@@ -136,3 +136,20 @@ test("a reminder that waits is a closed sign, and open it has the text, the reas
   await expect(one).not.toContainText("You set this reminder.");
   await expect(one.getByRole("button", { name: "Cancel the message 7 to maple" })).toBeVisible();
 });
+
+test("while the team is paused, only the profile speaks of the reminders", async ({ page, team }) => {
+  const { bot } = await withMaple(page, team);
+  remind(team, bot, { text: "See if the build ended", setAtMilliseconds: minutes(-3), dueAtMilliseconds: minutes(12.5) });
+  await team.open();
+  await openRow(page, "maple");
+  const back = page.getByRole("button", { name: /^back / });
+  await expect(back).toBeVisible();
+  await page.getByRole("button", { name: "Pause messages" }).click();
+  await expect(back).toHaveCount(0);
+  await expect(row(page, "maple")).not.toContainText("Back");
+  await profileButton(page).click();
+  await expect(page.getByText("The team is paused, so they wait until you resume it.")).toBeVisible();
+  await expect(part(page).getByRole("listitem")).toHaveCount(1);
+  await page.getByRole("button", { name: "Resume messages" }).click();
+  await expect(back).toBeVisible();
+});

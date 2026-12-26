@@ -14,6 +14,8 @@ import { whenText } from "./time.ts";
 export type Mark = "asks" | "problem" | "new";
 
 export type BotRow = {
+  // When it comes back by itself, while nothing holds its reminder.
+  readonly back: string | null;
   readonly state: string;
   readonly text: string;
   readonly mark: Mark | null;
@@ -29,7 +31,7 @@ export type BotRow = {
 };
 
 export type Line = { readonly line: InboxLineView; readonly shown: ShownLine };
-export type Around = { readonly agent: AgentRow | null; readonly lines: readonly Line[]; readonly areAgentsLive: boolean; readonly now: number; readonly limit?: BotLimit | null; readonly asked?: string | null };
+export type Around = { readonly agent: AgentRow | null; readonly lines: readonly Line[]; readonly areAgentsLive: boolean; readonly isPaused?: boolean; readonly now: number; readonly limit?: BotLimit | null; readonly asked?: string | null };
 
 const doingTexts: Readonly<Record<BotDoing, string>> = {
   thinking: "Thinking",
@@ -43,7 +45,7 @@ const doingTexts: Readonly<Record<BotDoing, string>> = {
 };
 
 const changing: readonly BotView["state"]["kind"][] = ["removing", "turningOff", "waiting", "opening"];
-const calm = { mark: null, face: "stopped", elapsed: null, when: null, isStrong: false, isStep: false } as const;
+const calm = { back: null, mark: null, face: "stopped", elapsed: null, when: null, isStrong: false, isStep: false } as const;
 
 function lastText({ author, text }: LastMessage): string {
   if (author.kind === "bot") return `${author.name}: ${lastLine(text)}`;
@@ -118,14 +120,14 @@ export function botRow(bot: BotView, around: Around): BotRow {
   }
   if (state.kind === "starting") return { ...calm, state: "Starting", text: "Starting", mark, face: "awake" };
   if (turn.kind === "notKnown") return { ...calm, state: "Not known", text: "Not known", mark, face: "unknown" };
-  if (unseenAnswer) return { ...calm, state: "New answer", text: lastMessage ? lastText(lastMessage) : "New answer", mark, face: "done", when: whenText(unseenAnswer.atMilliseconds, now) };
+  const back = around.isPaused ? null : backText(bot, now);
+  if (unseenAnswer) return { ...calm, back, state: "New answer", text: lastMessage ? lastText(lastMessage) : "New answer", mark, face: "done", when: whenText(unseenAnswer.atMilliseconds, now) };
   const [oldest] = background.kind === "known" ? background.works : [];
   if (oldest) return { ...calm, state: "In the background", text: "In the background", face: "works", elapsed: elapsedText(now - oldest.startedAtMilliseconds) };
-  const back = backText(bot, now);
   const row = rested(bot, now);
   if (back === null) return row;
   const text = `${back.charAt(0).toUpperCase()}${back.slice(1)}`;
-  return { ...row, text: lastMessage ? `${text} · ${row.text}` : text };
+  return { ...row, back, text: lastMessage ? `${text} · ${row.text}` : text };
 }
 
 export const shortElapsed = (elapsed: string): string => (elapsed === "under 1 min" ? "< 1 min" : elapsed);
