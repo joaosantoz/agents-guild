@@ -114,8 +114,7 @@ test("an answer that arrives late leaves the focus where the user went", async (
   await team.open();
   await talk(page, team, "ORC-1, what now?", "yes");
   await openCard(page);
-  let answer = (): void => {};
-  const held = new Promise<void>((resolve) => (answer = resolve));
+  const { promise: held, resolve: answer } = Promise.withResolvers<void>();
   await page.route(/\/confirmApproval$/, async (route) => {
     await held;
     await route.continue();
