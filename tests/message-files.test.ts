@@ -5,7 +5,7 @@ import test, { type TestContext } from "node:test";
 import { createFiles } from "../server/adapters/files/files.ts";
 import { createImageFiles } from "../server/adapters/files/images.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
-import { attachedInWords, mostImages } from "../server/core/ports/images.ts";
+import { attachedInWords, fileEndings, mostImages } from "../server/core/ports/images.ts";
 import { afterEvent } from "../server/core/team/delivery.ts";
 import { createImageRules, imagesPartOf } from "../server/core/team/images-text.ts";
 import { createImages } from "../server/core/team/images.ts";
@@ -241,9 +241,13 @@ test("where one line fits, a message without text says what it has", () => {
 test("the files and the text fit together, also with the longest names", () => {
   const rules = createImageRules("/t/images/bots", agents.seenBy, {}, agents.filesSeenBy);
   const files = Array.from({ length: mostImages }, (_, index) => uuid(index));
-  const longest = Array.from({ length: 9000 }, (_, index) => longestText - index).find((length) => rules.problemWith({ text: "x".repeat(length), images: files, files }) === null) ?? 0;
-  const part = bytesOf(imagesPartOf(files.map((id) => ({ path: `/t/images/bots/12/${id}.md`, name: "&".repeat(120) }))));
-  assert.ok(longest > 0 && longest + part <= longestText);
+  const problemOf = (length: number) => rules.problemWith({ text: "x".repeat(length), images: files, files });
+  const limit = Number(/with its files the limit is (\d+)/.exec(problemOf(longestText) ?? "")?.[1]);
+  const longestEnding = Math.max(...fileEndings.map(({ length }) => length));
+  const part = bytesOf(imagesPartOf(files.map((id) => ({ path: `/t/images/bots/${Number.MAX_SAFE_INTEGER}/${id}.${"x".repeat(longestEnding)}`, name: '"'.repeat(120) }))));
+  assert.equal(limit, longestText - part);
+  assert.equal(problemOf(limit), null);
+  assert.notEqual(problemOf(limit + 1), null);
   assert.match(rules.problemWith({ text: "a", images: [...files, uuid(9)], files }) ?? "", /can have 5 images and files/);
   assert.match(createImageRules("/a&b", ["claude"], {}, ["claude"]).problemWith({ text: "a", images: [notes], files: [notes] }) ?? "", /a message with files can't have: " & < > \[ \] or \\\./);
 });
