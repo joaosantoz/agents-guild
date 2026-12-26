@@ -5,7 +5,7 @@ import { withoutSecrets } from "./hidden-secrets.ts";
 
 const verbs = { read: "Read", edited: "Edited", wrote: "Wrote", listed: "Listed" } as const;
 
-const shortPath = (path: string, folder: string): string => (isInside(path, folder) ? path.slice(folder.length + 1) : path);
+export const shortPath = (path: string, folder: string): string => (isInside(path, folder) ? path.slice(folder.length + 1) : path);
 
 function textOf(did: Did, folder: string): string {
   if (did.kind === "ran") return `Ran ${did.command}`;
