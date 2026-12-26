@@ -52,7 +52,7 @@ export function createImageFiles({ folder, ofBots, files, longest }: ImageFilesO
   async function removeFromBots(id: string): Promise<void> {
     const names = endings.map((ending) => `${id}${ending}`).flatMap((name) => [name, ...unfinishedNamesOf(name)]);
     for (const bot of await foldersOfBots()) {
-      for (const name of names) await rm(join(bot, name), { force: true });
+      for (const name of names) await rm(join(bot, name), { recursive: true, force: true });
     }
   }
 

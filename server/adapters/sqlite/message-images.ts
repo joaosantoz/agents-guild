@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { endingOf, type ImageRow, type ImagesRefusal, type SentImage, type ShownImage } from "../../core/ports/images.ts";
@@ -33,7 +33,12 @@ export class ImageNotCopied extends Error {}
 function isOwnCopy(path: string, { bytes, sha256 }: ImageRow): boolean {
   const file = lstatSync(path, { throwIfNoEntry: false });
   if (!file?.isFile() || file.nlink > 1 || file.size !== bytes) return false;
-  return createHash("sha256").update(readFileSync(path)).digest("hex") === sha256;
+  try {
+    return createHash("sha256").update(readFileSync(path)).digest("hex") === sha256;
+  } catch {
+    // The bot can have taken the permission to read it.
+    return false;
+  }
 }
 
 export function createMessageImages(database: DatabaseSync, folder: string): MessageImages {
@@ -46,6 +51,8 @@ export function createMessageImages(database: DatabaseSync, folder: string): Mes
       if (isOwnCopy(path, image)) return path;
       if (!existsSync(join(saved, image.id))) return null;
       mkdirSync(own, { recursive: true, mode: 0o700 });
+      // Only a folder can't be replaced by a rename.
+      if (lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) rmSync(path, { recursive: true });
       copyTo(join(saved, image.id), path);
       return path;
     } catch (error) {

@@ -2992,7 +2992,7 @@ what is wrong here?
 
 **A bot sees the image that the user sent.** When the user sends an image again, the server compares the copy of the bot with the SHA-256 of the saved one, and puts the original back if the bot changed it. A file that the bot wants to keep belongs in its own folder. The text that asks the bot to go on after an error, and the first message of a thread that the bot already knows, leave its copies as they are.
 
-A copy is written as `ID.png.part` and gets its name when it is whole. If it can't be written, for example because the disk is full, nothing is typed: the message waits with that reason, and the queue tries again every 5 s. A start removes the unfinished copies that a stop left.
+A copy is written as `ID.png.part` and gets its name when it is whole. If it can't be written, for example because the disk is full, nothing is typed: the message waits with that reason, the log has the cause, and the queue tries again every 5 s. Whatever the bot put at these two names is replaced, and a link there is never followed. A start removes the unfinished copies that a stop left.
 
 An earlier version gave each bot a second name of the saved file. After it opens, the server changes them to copies, one at a time. If some can't be changed, the log says it once, and the next start tries again. An image that a bot had already changed there can't be recovered.
 

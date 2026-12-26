@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createMessages } from "../server/core/messages/messages.ts";
@@ -100,23 +100,13 @@ for (const place of ["a conversation", "a room"]) {
     await world.look(1);
     assert.deepEqual([world.states(), world.reasons(), world.terminals.sent], [["waiting"], ["an image couldn't be copied for the bot. The disk may be full"], []]);
     await world.advance(6000);
-    assert.deepEqual([world.states(), world.terminals.sent, world.errors], [["waiting"], [], []]);
+    assert.deepEqual([world.states(), world.terminals.sent, world.errors.length], [["waiting"], [], 1], "the log has the cause once");
     rmSync(folder);
     await world.advance(6000);
     assert.deepEqual([world.states(), world.terminals.sent.length, readdirSync(folder)], [["sending"], 1, [`${image}.png`]]);
     assert.ok(world.terminals.sent[0]?.text.includes(join(folder, `${image}.png`)));
   });
 }
-
-test("a copy that stops in the middle leaves nothing unfinished, and nothing is typed", async (context) => {
-  const world = await deliveringWorld(context, ["ant"]);
-  const folder = saveImage(world);
-  world.team().queue.saveUserMessage({ project: 1, to: [1], ...withImage }, world.clock.now);
-  // The new name can't take the place of a folder with something in it.
-  mkdirSync(join(folder, `${image}.png`, "in"), { recursive: true });
-  await world.look(1);
-  assert.deepEqual([world.states(), world.terminals.sent, readdirSync(folder)], [["waiting"], [], [`${image}.png`]]);
-});
 
 test("the text to go on after an error leaves the copy of the bot as it is", async (context) => {
   const world = await deliveringWorld(context, ["ant"]);

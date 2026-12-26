@@ -441,7 +441,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       return letterOf(claimed.delivery, instructions);
     } catch (error) {
       if (!(error instanceof ImageNotCopied)) throw error;
-      return { delivery: claimed.delivery, message: 0, text: "", problem: "imageNotCopied" };
+      return { delivery: claimed.delivery, message: 0, text: "", problem: { reason: "imageNotCopied", error: error.cause } };
     }
   }
 

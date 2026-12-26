@@ -69,6 +69,7 @@ const isStillAtLimit = ({ turn, entries }: ReadTurn, { state }: Delivery, mark: 
 
 export function createDelivering(options: DeliveringOptions): Delivering {
   const { sessions, queue, live, terminals, menus, folders, programs, boxOf, lookForRest, now, after, newMark, onError, onChange } = options;
+  const toldProblems = new Map<number, number>();
   const reader = createTurnReader(now);
   const works = new Map<number, Work>();
   const readings = new Set<(error: Error) => void>();
@@ -224,7 +225,10 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     if (!letter) return next;
     onChange?.();
     if (letter.problem) {
-      save(letter.delivery, { kind: "sendAnswered", mark: letter.delivery.marks.at(-1)?.text ?? "", report: { kind: "refused", reason: letter.problem } });
+      // The queue tries every few seconds, so the log has the cause once for each message.
+      if (toldProblems.get(bot.id) !== letter.delivery.id) onError(bot.id, letter.problem.error);
+      toldProblems.set(bot.id, letter.delivery.id);
+      save(letter.delivery, { kind: "sendAnswered", mark: letter.delivery.marks.at(-1)?.text ?? "", report: { kind: "refused", reason: letter.problem.reason } });
       return now();
     }
     if (await isHeldByMenu(place, terminal)) {

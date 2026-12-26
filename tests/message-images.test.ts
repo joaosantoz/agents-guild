@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
 import { createFiles } from "../server/adapters/files/files.ts";
+import { copyTo } from "../server/adapters/files/own-copy.ts";
 import { createImageFiles } from "../server/adapters/files/images.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import { mostImages } from "../server/core/ports/images.ts";
@@ -96,6 +97,53 @@ test("a bot changes only its own copy of an image, and a new send puts the origi
   assert.equal(statSync(pathOf(1)).ino, ino, "an equal copy stays");
 });
 
+test("a link, a folder or a file without permission in the place of a copy never reaches another file, and is replaced", async (context) => {
+  const { write, claim, end, pathOf, opened, images, files } = await team(context);
+  const saved = join(opened.imagesFolder, one);
+  const path = pathOf(1);
+  const mine = join(opened.imagesFolder, "..", "mine.txt");
+  writeFileSync(mine, "mine");
+  mkdirSync(join(path, ".."), { recursive: true });
+  const folderWithFile = (at: string) => {
+    mkdirSync(at);
+    writeFileSync(join(at, "file"), "");
+  };
+  const obstacles: readonly (() => void)[] = [
+    () => symlinkSync(mine, `${path}.part`),
+    () => symlinkSync(saved, `${path}.part`),
+    () => symlinkSync(saved, path),
+    () => folderWithFile(`${path}.part`),
+    () => folderWithFile(path),
+    () => {
+      writeFileSync(path, png(6, 4));
+      chmodSync(path, 0o000);
+    },
+  ];
+  for (const [index, obstruct] of obstacles.entries()) {
+    rmSync(path, { recursive: true, force: true });
+    obstruct();
+    write([one]);
+    claim(`o${index}`);
+    end(`o${index}`);
+    assert.deepEqual([lstatSync(path).isFile(), readFileSync(path), readdirSync(join(path, ".."))], [true, png(6, 4), [`${one}.png`]], String(index));
+  }
+  rmSync(path);
+  linkSync(saved, path);
+  symlinkSync(mine, `${path}.start.part`);
+  await files.separate({ id: one, path });
+  assert.deepEqual([lstatSync(path).isFile(), statSync(path).nlink, readFileSync(mine, "utf8"), readFileSync(saved)], [true, 1, "mine", png(6, 4)]);
+  folderWithFile(`${path}.part`);
+  assert.deepEqual([await images.delete(one), readdirSync(join(path, ".."))], [{ kind: "deleted" }, []]);
+});
+
+test("a copy that stops in the middle leaves nothing unfinished", async (context) => {
+  const { pathOf, opened } = await team(context);
+  // The new name can't take the place of a folder with something in it.
+  mkdirSync(join(pathOf(1), "in"), { recursive: true });
+  assert.throws(() => copyTo(join(opened.imagesFolder, one), pathOf(1)));
+  assert.deepEqual(readdirSync(join(pathOf(1), "..")), [`${one}.png`]);
+});
+
 // As an earlier version left it: the file of the bot is another name of the saved one.
 function giveSecondName({ imagesFolder }: { readonly imagesFolder: string }, path: string, id = one): void {
   mkdirSync(join(path, ".."), { recursive: true });
@@ -108,11 +156,13 @@ test("after a start, no bot shares a saved image, and only the copies that a sto
   const folder = join(pathOf(1), "..");
   linkSync(pathOf(1), join(folder, "of-the-bot.png"));
   [`${one}.png.part`, `${one}.png.start.part`, "of-the-bot.png.part"].forEach((name) => writeFileSync(join(folder, name), "half"));
+  const { ino } = statSync(join(folder, "of-the-bot.png"));
   await images.start();
   const left = [`${one}.png`, "of-the-bot.png", "of-the-bot.png.part"];
   assert.deepEqual(readdirSync(folder).toSorted(), left);
   await images.separate();
   assert.deepEqual([readdirSync(folder).toSorted(), readFileSync(pathOf(1)), statSync(pathOf(1)).mode & 0o777], [left, png(6, 4), 0o600]);
+  assert.equal(statSync(join(folder, "of-the-bot.png")).ino, ino, "a file with another name isn't touched");
   [1, 2].forEach((bot) => writeFileSync(pathOf(bot), `changed by ${bot}`));
   assert.deepEqual([readFileSync(join(opened.imagesFolder, one)), readFileSync(pathOf(1), "utf8")], [png(6, 4), "changed by 1"]);
 });
@@ -124,7 +174,9 @@ test("a message that goes out before the start separates its image has its own c
   write([one]);
   claim("a");
   writeFileSync(pathOf(1), "changed");
+  const { ino } = statSync(pathOf(1));
   for (const image of shared) await files.separate(image);
+  assert.equal(statSync(pathOf(1)).ino, ino);
   assert.deepEqual([shared, readFileSync(pathOf(1), "utf8"), readFileSync(join(opened.imagesFolder, one)), readdirSync(join(pathOf(1), ".."))], [[{ id: one, path: pathOf(1) }], "changed", png(6, 4), [`${one}.png`]]);
 });
 
