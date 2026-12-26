@@ -88,7 +88,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
   const choices = createChoices({
     sessions,
     filesOf: (agent) => programs.get(agent)?.oldConversations,
-    exists: async ({ agent, folder }, conversation) => (await programs.get(agent)?.conversations.exists(folder, conversation)) ?? false,
+    exists: async ({ agent, folder }, conversation) => (await programs.get(agent)?.conversations.exists(folder, conversation, true)) ?? false,
   });
 
   function inTurn<Value>(bot: number, step: () => Promise<Value>): Promise<Value> {
@@ -118,7 +118,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     const last = sessions.lastConversation(id);
     if (last === null) return { conversation: null, isChosen: false };
     const isChosen = sessions.isChosen(id, last);
-    if (await conversations.exists(folder, last)) return { conversation: last, isChosen };
+    if (await conversations.exists(folder, last, true)) return { conversation: last, isChosen };
     return isChosen ? { kind: "conversationMissing" } : { conversation: null, isChosen: false };
   }
 
@@ -437,7 +437,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     },
     followConversation: async (id, mark, sinceMilliseconds, isWanted = () => true) => {
       const bot = sessions.bot(id);
-      const found = (await programs.get(bot?.agent ?? "")?.conversations.find(bot?.folder ?? "", mark, sinceMilliseconds)) ?? null;
+      const found = (await programs.get(bot?.agent ?? "")?.conversations.find(bot?.folder ?? "", mark, sinceMilliseconds, sessions.lastConversation(id))) ?? null;
       if (!found || !bot?.session || !isWanted()) return null;
       return sessions.saveConversation(bot.session.id, found.conversation, found.arrivedAtMilliseconds) === "ofAnotherBot" ? null : found;
     },

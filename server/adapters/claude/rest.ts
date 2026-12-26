@@ -2,10 +2,9 @@ import type { Rest } from "../../core/ports/background.ts";
 import { blocksOf, type Fields, fieldsOf, parsed, textIn } from "../lines/fields.ts";
 import { endOfLines, linesBefore, pointInSameFile } from "../lines/file.ts";
 import { timeIn } from "../lines/page.ts";
-import { createPlaces } from "../lines/places.ts";
 import { inTurn } from "../lines/turns.ts";
 import { entriesOf, isCommand } from "./conversations.ts";
-import { placingOf } from "./places.ts";
+import { type ClaudePlaces, createClaudePlaces } from "./places.ts";
 
 const useless = [{ content: `"type":"api-request-blob"` }];
 const mostRead = 4 * 1024 * 1024;
@@ -32,9 +31,7 @@ function beginsTurn({ type, operation, attachment }: Fields): boolean {
   return (type === "queue-operation" && operation === "enqueue") || (type === "attachment" && fieldsOf(attachment).type === "queued_command");
 }
 
-export function createClaudeRest(home: string): Rest {
-  const { fileOf } = createPlaces(placingOf(home));
-
+export function createClaudeRest(home: string, { fileOf }: ClaudePlaces = createClaudePlaces(home)): Rest {
   return {
     restingSince: async (folder, conversation) => {
       for await (const line of linesBack(await fileOf(folder, conversation))) {

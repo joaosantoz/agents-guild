@@ -40,10 +40,10 @@ export const undoRefusal = ({ code, message }: Refusal, lookAt: string): string 
 
 export const organizerQuestion = (name: string, project: string) => ({
   title: `Let ${name} organize the team?`,
-  text: `It will be able to change, by itself, the job, the look and the category of each bot of ${project}, its own too. It can also create, rename and order the categories.`,
-  points: ["The other bots read the job of a bot in their messages.", "You see who made the last change and when, and you can undo it.", "It can't remove a category, a bot or a permission."],
+  text: `It will be able to change, by itself, the job, the look and the category of each bot of ${project}, its own too. It can also create, rename and order the categories, and edit, remove and bring back the notes of the project, except your decisions.`,
+  points: ["The other bots read the job of a bot in their messages.", "You see who made the last change of a bot or of the categories and when, and you can undo it.", "It can't remove a category, a bot or a permission."],
 });
 
-export const organizerText = (isOrganizer: boolean, project: string): string => (isOrganizer ? `Only the bots and the categories of ${project}.` : "It can't change the job, the look or the category of a bot.");
+export const organizerText = (isOrganizer: boolean, project: string): string => (isOrganizer ? `Only the bots, the categories and the notes of ${project}.` : "It can't change the job, the look or the category of a bot, nor the notes of others.");
 
 export const organizerTakenBackText = "Taken back. What it changed stays.";

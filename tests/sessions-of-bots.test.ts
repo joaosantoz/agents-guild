@@ -374,6 +374,7 @@ test("a bot goes back only to a conversation of its own that has a file", async 
   files.add(`${join(folder, "ant")} after-clear`);
   Object.assign(found, { conversation: "after-clear", arrivedAtMilliseconds: clock.now + 1 });
   assert.equal((await sessions.followConversation(1, "mark", 0))?.conversation, "after-clear");
+  assert.equal(found.last, "conversation-2");
   assert.deepEqual(await reopened(), ["--resume", "after-clear"]);
 });
 
@@ -464,6 +465,16 @@ test("a conversation that can't be read opens nothing, and the state says why, w
   unreadable.clear();
   assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
   assert.equal(terminals.opened.length, 2);
+});
+
+test("the opening looks again for the file of the last conversation, also in the choice", async (context) => {
+  const { start, looks, files, folder, terminals } = await world(context);
+  const sessions = await start();
+  await sessions.turnOn(1);
+  terminals.finish("t1", crash);
+  files.add(`${join(folder, "ant")} conversation-1`);
+  await sessions.look(1);
+  assert.deepEqual([looks.length > 0, looks.every((looksAgain) => looksAgain === true), terminals.opened.length], [true, true, 2]);
 });
 
 test("a failure that isn't known is shown until a look succeeds", async (context) => {

@@ -719,9 +719,9 @@ test("an old doubt is searched again at a change, and not at each second of anot
   await world.look(1);
   const find = world.conversations.find;
   const searched: string[] = [];
-  world.conversations.find = (folder, mark, since) => {
+  world.conversations.find = (folder, mark, since, last) => {
     searched.push(mark);
-    return find(folder, mark, since);
+    return find(folder, mark, since, last);
   };
   const old = String(world.rows("select mark from delivery where id = 1").flat()[0]);
   await world.advance(15_000);
@@ -788,9 +788,9 @@ test("the search of a cancelled mark has a limit, and the next message still goe
   await world.look(1);
   await world.advance(31_000);
   assert.deepEqual(world.states(), ["cancelled", "sending"]);
-  world.conversations.find = (folder, mark, since) => {
+  world.conversations.find = (folder, mark, since, last) => {
     searched.push(mark);
-    return find(folder, mark, since);
+    return find(folder, mark, since, last);
   };
   await world.advance(3 * minute);
   const searchesOfOld = () => searched.filter((mark) => mark === old).length;
