@@ -124,6 +124,7 @@ function actionOf(value: unknown): CommandAction | null {
   const fields = fieldsOf(value);
   const { kind, to, text, message } = fields;
   if (kind === "bots" || kind === "list") return { kind };
+  if (kind === "listOfUser") return typeof fields["room"] === "string" || fields["room"] === null ? { kind, room: fields["room"] } : null;
   if (kind === "cancel") return isId(message) ? { kind, message } : null;
   if (kind !== "message") return boardActionOf(fields) ?? resultActionOf(fields) ?? startActionOf(fields) ?? startBotActionOf(fields) ?? stopActionOf(fields) ?? teamActionOf(fields) ?? noteActionOf(fields) ?? roomActionOf(fields) ?? usageActionOf(value);
   const isMessage = typeof text === "string" && Array.isArray(to) && to.length > 0 && to.every((name) => typeof name === "string");

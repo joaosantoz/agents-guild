@@ -1,7 +1,9 @@
-import type { BoardCaller, BoardStore, BoardView, Caller, Card, CardCreation, CardKey, CardKind, CardTexts, CardView, CardEpicWrite, CardWrite, Epic, EpicsView, EpicWrite, MissingCard, NewCardChange, NewCardView, Place, Priority } from "../ports/board.ts";
+import type { BoardCaller, BoardStore, BoardView, Caller, Card, CardCreation, CardKey, CardKind, CardTexts, CardView, CardEpicWrite, CardWrite, Epic, EpicsView, EpicWrite, MissingCard, NewCardView, Place, Priority } from "../ports/board.ts";
 import type { OpenRun } from "../ports/runs.ts";
 import { runReasons } from "../ports/runs.ts";
 import { endWhenCardLeaves } from "./runs.ts";
+import { valuesOf, written } from "./card-writes.ts";
+import { confirmed, decideRecord } from "./user-approvals.ts";
 import { bytesOf, hasControls, withPlainLines } from "../text.ts";
 
 export const longestTitle = 200;
@@ -22,7 +24,7 @@ export type CardRefusal =
   | BotProblem
   | { readonly kind: "stale"; readonly card: Card }
   | { readonly kind: "unchanged"; readonly card: Card }
-  | { readonly kind: "notYourCard" | "onlyUser" | "onlyManager" | "ownIdea" | "approvedByUser" | "notApproved" | "cardFixed" | "hasCheck" }
+  | { readonly kind: "notYourCard" | "onlyUser" | "onlyManager" | "ownIdea" | "approvedByUser" | "notApproved" | "cardFixed" | "hasCheck" | "notWaiting" }
   | { readonly kind: "runOpen"; readonly canCancel: boolean }
   | { readonly kind: "overFixedCard" | "notInColumn"; readonly number: number };
 
@@ -40,6 +42,7 @@ export type CardRequest =
   | { readonly kind: "fix"; readonly isFixed: boolean }
   | { readonly kind: "approve"; readonly reason?: string }
   | { readonly kind: "unapprove"; readonly reason?: string }
+  | { readonly kind: "confirmApproval"; readonly change: number }
   | { readonly kind: "remove" };
 
 export type CardProposal = CardTexts & {
@@ -87,11 +90,7 @@ const isManager = (caller: BoardCaller): boolean => caller.kind === "user" || ca
 
 const mayChange = (caller: BoardCaller, { createdBy, bot }: Card): boolean => isManager(caller) || (caller.kind === "bot" && [createdBy, bot].includes(caller.bot));
 
-export const valuesOf = ({ title, details, doneWhen, place, isFixed, priority, kind, bot, createdBy, ideaOf }: Card): Values => ({ title, details, doneWhen, place, isFixed, priority, kind, bot, createdBy, ideaOf });
-
 const textOfValue = (value: Values[keyof Values]): string | null => (value === null ? null : String(value));
-
-export const written = (card: Card, changes: readonly NewCardChange[], parts: Partial<CardWrite>): CardWrite => ({ kind: "write", card: valuesOf(card), approval: "kept", isRemoved: false, order: null, changes, run: null, isReturn: false, ...parts });
 
 export function movedToDone({ card, column }: CardView): CardWrite | null {
   if (card.isFixed || card.place !== "doing") return null;
@@ -172,6 +171,7 @@ export function decideCard(view: CardView, version: number, request: CardRequest
   if (card.version !== version) return { kind: "stale", card };
   if (request.kind === "approve") return withReason(approved(view), view, request.reason);
   if (request.kind === "unapprove") return withReason(unapproved(view), view, request.reason);
+  if (request.kind === "confirmApproval") return confirmed(view, request.change);
   if (request.kind === "fix" || request.kind === "remove") return ofUser(view, request);
   if (!mayChange(caller, card)) return { kind: "notYourCard" };
   if (request.kind === "edit") return edited(view, request);
@@ -227,6 +227,7 @@ export function createBoard(store: BoardStore, now: () => number) {
   return {
     create: (caller: Caller, proposal: CardProposal) => store.create(proposal.project, caller, (view) => decideNewCard(view, proposal), now()),
     change: (caller: Caller, key: CardKey, version: number, request: CardRequest) => store.change(key, caller, (view) => decideCard(view, version, request), now()),
+    record: (bot: number, key: CardKey, version: number, message: number) => store.recordApproval(key, bot, message, (view) => decideRecord(view, version), now()),
     changeEpic: (caller: Caller, project: number, request: EpicRequest) => store.changeEpic(project, caller, (view) => decideEpic(view, request), now()),
     putInEpic: (caller: Caller, key: CardKey, epic: number | null) => store.putInEpic(key, caller, (view) => decideCardEpic(view, epic), now()),
     comment: (caller: Caller, key: CardKey, text: string): { readonly kind: "commented" } | MissingCard | TextProblem => problemWithLongText("comment", text) ?? store.comment(key, caller, withPlainLines(text), now()),
