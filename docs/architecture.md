@@ -1435,6 +1435,7 @@ After a crash, `hc` 0.1.23 says `stopped_by_restart` for each terminal that was 
 `crashes`, in the Inbox, has the turns that each crash cut, with the title of the card, or the author and the first 120 letters of the message. The page sends the ones that it showed to `POST /api/team/inbox/crashes/ID/go-on`, and only the page can ask for it.
 
 - **Each cut goes on once.** One transaction reads the list again, takes the cuts that can go on and marks each one. A second click or another page finds them taken. The line stays while there are others, until the user closes it with `crashes/ID/done`.
+- **The page has one line for each crash.** What the crash has leaves the line of its bot, also in the counts and in the notices. A click sends only the turns that the page showed as possible. After a lost answer, the page looks at the list for up to two seconds before it says that nothing went on.
 - **A bot that is off stays in the list and isn't continued.** The user can turn it on and ask again.
 - **These are left out:** what the user stopped, closed or sent again, a message that isn't confirmed, a call of a room, a bot that is being removed, one that is in another conversation now, one to which the user wrote directly after the cut, and a card that has a newer run. They keep their own lines.
 - **The queue doesn't wait for the click.** What already waited goes when the bot opens again. A message of a bot, of the app or one that already waited doesn't take the turn out of the list.

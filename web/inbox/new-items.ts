@@ -1,5 +1,7 @@
 import type { InboxLineView, InboxView } from "../../contract/inbox.ts";
 import { keyOf } from "./lines.ts";
+import { crashNotice, crashTitle, keyOfCrash } from "./crash-text.ts";
+import { crashesOf } from "./crashes.ts";
 import { asksUser } from "./waits.ts";
 
 export type Notice = { readonly title: string; readonly body: string; readonly tag: string; readonly line: string | null };
@@ -51,12 +53,12 @@ function idsOf(line: InboxLineView): readonly string[] {
 const whatOf = (line: InboxLineView): string => (line.kind === "off" && line.reason === "stopped by a bot" ? "Was turned off by another bot" : texts[line.kind]);
 
 function itemsOf({ inbox, nameOf }: Seen): Items {
-  return new Map(
-    inbox.lines.filter(asksUser).flatMap((line) => {
-      const bot = line.kind === "waitEnded" ? line.owner.name : nameOf(line.bot);
-      return bot === null ? [] : idsOf(line).map((id) => [id, { line: keyOf(line), bot, what: whatOf(line) }] as const);
-    }),
-  );
+  const crashes = crashesOf(inbox).map((crash) => [keyOfCrash(crash.crash), { line: keyOfCrash(crash.crash), bot: crashTitle(crash), what: crashNotice(crash) }] as const);
+  const lines = inbox.lines.filter(asksUser).flatMap((line) => {
+    const bot = line.kind === "waitEnded" ? line.owner.name : nameOf(line.bot);
+    return bot === null ? [] : idsOf(line).map((id) => [id, { line: keyOf(line), bot, what: whatOf(line) }] as const);
+  });
+  return new Map([...crashes, ...lines]);
 }
 
 const isQuestion = (id: string) => id.startsWith("question ");
