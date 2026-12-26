@@ -28,6 +28,8 @@ before(async () => {
   await writeFile(join(folder, "page", "index.html"), '<meta content="{style-nonce}">');
   await writeFile(join(folder, "page", "assets", "main.js"), "run();");
   await writeFile(join(folder, "page", "assets", "hat.webp"), "a drawing");
+  await writeFile(join(folder, "page", "tab.png"), "an icon");
+  await writeFile(join(folder, "page", "app.webmanifest"), "{}");
   await writeFile(join(folder, "page", "large.js"), "a".repeat(8 * 1024 * 1024));
   await symlink(join(folder, "secret.txt"), join(folder, "page", "link.txt"));
   await mkdir(join(folder, "outside"));
@@ -107,7 +109,7 @@ test("the page needs no token, only the right Host", async () => {
   assert.equal(statusOf(response), 200);
   const nonce = /<meta content="([A-Za-z0-9+/]{22}==)">/.exec(bodyOf(response))?.[1];
   assert.ok(nonce);
-  assert.equal(policyOf(response), `default-src 'none'; script-src 'self'; style-src 'self' 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
+  assert.equal(policyOf(response), `default-src 'none'; script-src 'self'; style-src 'self' 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
   assert.notEqual(bodyOf(await request("/")), bodyOf(response));
   assert.match(response, /Content-Type: text\/html; charset=utf-8/);
   assert.match(await request("/assets/main.js?v=1"), /Content-Type: text\/javascript[\s\S]*run\(\);$/);
@@ -118,6 +120,11 @@ test("the page needs no token, only the right Host", async () => {
 
 test("a drawing of the page is served as an image", async () => {
   assert.match(await request("/assets/hat.webp"), /content-type: image\/webp/i);
+});
+
+test("the icons and the manifest are served with their types, without the token", async () => {
+  assert.match(await request("/tab.png"), /content-type: image\/png\r/i);
+  assert.match(await request("/app.webmanifest"), /content-type: application\/manifest\+json\r/i);
 });
 
 test("only the files of the page are served", async () => {
@@ -132,7 +139,7 @@ test("only the files of the page are served", async () => {
 test("every answer has the headers of security and none of CORS", async () => {
   const upgraded = await upgrade("/api/echo/t4", "Host: 127.0.0.1:4317");
   for (const response of [await request("/"), await request("/api/session"), await request("/nothing"), upgraded]) {
-    assert.equal(policyOf(response)?.replace(/ .nonce-[^']+'/, ""), "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    assert.equal(policyOf(response)?.replace(/ .nonce-[^']+'/, ""), "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     assert.match(response, /Cache-Control: no-store/);
     assert.match(response, /Referrer-Policy: no-referrer/);
     assert.match(response, /X-Content-Type-Options: nosniff/);
