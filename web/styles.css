@@ -1510,6 +1510,7 @@ dialog.opened {
   }
 
   .cardStanding :is(li, p) {
+    overflow-wrap: anywhere;
     margin: 0;
     font-size: 14px;
     line-height: 20px;
@@ -1522,6 +1523,10 @@ dialog.opened {
   .cardStanding p.quiet {
     font-size: 13px;
     line-height: 18px;
+  }
+
+  .cardStanding .failedChecks {
+    color: var(--text);
   }
 
   .cardStanding .time {
