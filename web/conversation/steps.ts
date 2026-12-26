@@ -7,7 +7,8 @@ import { mostMarks, type Piece, shownFileLine } from "../permissions/command-tex
 export type Step = Pick<Extract<ConversationEntry, { readonly kind: "step" }>, "id" | "atMilliseconds" | "title" | "doing">;
 // `kind` is null for a tool that only has a name. `folder` is of the file in `what`, and `path` has both, when the line has them whole.
 export type StepLine = { readonly kind: string | null; readonly what: string; readonly isCode: boolean; readonly folder: string | null; readonly path: string | null };
-export type StepRead = { readonly kind: "read"; readonly answer: StepAnswer } | { readonly kind: "gone" | "tooLarge" | "unreadable" };
+// `isLast` is of a step still without a result after the bot went on and the page asked again.
+export type StepRead = { readonly kind: "read"; readonly answer: StepAnswer; readonly isLast?: true } | { readonly kind: "gone" | "tooLarge" | "unreadable" };
 export type ReadStep = (bot: number, step: Step) => Promise<StepRead>;
 
 const written = /^(Ran|Read|Edited|Wrote|Listed|Searched|Opened) (.+)$/s;
@@ -32,20 +33,20 @@ export function runningStep(entries: readonly ConversationEntry[], turn: BotTurn
   return turn.doing === null || turn.doing === "thinking" || turn.doing === "message" ? null : last.id;
 }
 
-// `isAtWork` says if a step of this conversation runs now. Without one, a step with no result was stopped.
-export function stateOfStep(read: StepRead | null, isRunning: boolean, isAtWork: boolean): "Failed" | "Running" | "Stopped" | null {
+// A step without a result was stopped only when the last reading says so. Until then it can have ended well.
+export function stateOfStep(read: StepRead | null, isRunning: boolean): "Failed" | "Running" | "Stopped" | null {
   if (isRunning) return "Running";
   if (read?.kind !== "read") return null;
   const { state } = read.answer;
-  if (state === "running") return isAtWork ? "Running" : "Stopped";
+  if (state === "running") return read.isLast ? "Stopped" : "Running";
   return ({ failed: "Failed", noResult: "Stopped" } as const)[state as "failed" | "noResult"] ?? null;
 }
 
-export function noResultText({ state, result }: Extract<StepAnswer, { readonly kind: "open" }>, isAtWork: boolean): string | null {
+export function noResultText({ state, result }: Extract<StepAnswer, { readonly kind: "open" }>, isLast: boolean): string | null {
   if (result === "tooLarge") return "The result is too large to show.";
   if (result?.text) return null;
   if (result?.others.length) return `The result isn't text: ${result.others.join(", ")}.`;
-  if (state === "running" && isAtWork) return "It is still running.";
+  if (state === "running" && !isLast) return "It is still running.";
   return state === "notKnown" ? "The app doesn't know the result." : "No result.";
 }
 
@@ -64,6 +65,24 @@ export function piecesOfText(text: string): readonly Piece[] {
     }
   }
   return marks > mostMarks ? [{ kind: "text", text }] : pieces;
+}
+
+const pauses = [400, 1100];
+
+// "running" says only that no result was written when the server looked. If the bot went on meanwhile, the result can be there now or come in a moment, so the page asks again before it says that the step was stopped.
+export async function readToEnd(read: () => Promise<StepRead>, running: () => string | null, wait: (milliseconds: number) => Promise<void>): Promise<StepRead> {
+  let tries = 0;
+  for (;;) {
+    const before = running();
+    const next = await read();
+    if (next.kind !== "read" || next.answer.state !== "running") return next;
+    if (running() !== before) continue;
+    if (before !== null) return next;
+    const pause = pauses[tries];
+    if (pause === undefined) return { ...next, isLast: true };
+    tries += 1;
+    await wait(pause);
+  }
 }
 
 export function stepReader(ask: Ask): ReadStep {

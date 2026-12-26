@@ -16,7 +16,7 @@ const hasAll = ref(false);
 const list = useTemplateRef("list");
 const opened = shallowRef<ReadonlySet<string>>(new Set());
 const known = shallowRef<ReadonlyMap<string, StepRead>>(new Map());
-const lines = computed(() => (hasAll.value ? steps : steps.slice(0, firstLines)).map((step) => ({ step, line: lineOfStep(step), state: stateOfStep(known.value.get(step.id) ?? null, running === step.id, running !== null) })));
+const lines = computed(() => (hasAll.value ? steps : steps.slice(0, firstLines)).map((step) => ({ step, line: lineOfStep(step), state: stateOfStep(known.value.get(step.id) ?? null, running === step.id) })));
 
 function toggleGroup(): void {
   isOpen.value = !isOpen.value;

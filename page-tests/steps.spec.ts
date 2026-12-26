@@ -1,4 +1,4 @@
-import type { Page, Route } from "@playwright/test";
+import type { Page, Route, WebSocketRoute } from "@playwright/test";
 import type { ConversationEntry, StepAnswer, StepState } from "../contract/conversation.ts";
 import type { BotDoing } from "../contract/team.ts";
 import { conversationOf, expect, openRow, type Team, test } from "./team.ts";
@@ -157,4 +157,87 @@ test("nothing scrolls sideways at 420 and 320 px, with a long command and a long
     expect(await area.evaluate((element) => [element, ...element.querySelectorAll(".steps, .stepBody, .stepText pre")].map((one) => one.scrollWidth - one.clientWidth).filter((extra) => extra > 0))).toEqual([]);
     await expect(line(/^Read prices\.ts/)).toBeInViewport();
   }
+});
+
+const last = [step(1, "Ran npm test", "command")];
+const running = opened("running", "npm test", null);
+const passed = opened("done", "npm test", "all 12 pass");
+
+const stillRunning: Answer = (route) => route.fulfill({ json: running });
+
+// The bot works on its last step until `goOn`.
+async function atWork(page: Page, team: Team, answer: Answer) {
+  let doing: BotDoing | "thinking" = "command";
+  let state: { readonly team: { readonly bots: readonly object[] } } | null = null;
+  let browser: WebSocketRoute | null = null;
+  const send = (): void => {
+    if (!state?.team?.bots) return;
+    const bots = state.team.bots.map((bot) => ({ ...bot, state: { kind: "ready" }, turn: { kind: "running", doing } }));
+    browser?.send(JSON.stringify({ ...state, team: { ...state.team, bots } }));
+  };
+  await page.routeWebSocket(/\/api\/state/, (socket) => {
+    browser = socket;
+    socket.connectToServer().onMessage((text) => {
+      state = JSON.parse(String(text));
+      send();
+    });
+  });
+  const shown = await withSteps(page, team, last, answer);
+  const goOn = (): void => {
+    doing = "thinking";
+    send();
+  };
+  await expect(shown.line(/^Ran npm test/)).toContainText("Running");
+  return { ...shown, goOn };
+}
+
+test("a step that ends while its answer is on the way shows its result, and is never said to be stopped", async ({ page, team }) => {
+  const held = Promise.withResolvers<void>();
+  let readings = 0;
+  const { group, line, goOn } = await atWork(page, team, async (route) => {
+    readings += 1;
+    if (readings > 1) return route.fulfill({ json: passed });
+    await held.promise;
+    return route.fulfill({ json: running });
+  });
+  await line(/^Ran npm test/).click();
+  await expect.poll(() => readings).toBe(1);
+  goOn();
+  await expect(line(/^Ran npm test/)).not.toContainText("Running");
+  held.resolve();
+  await expect(group.locator(".isResult")).toHaveText("all 12 pass");
+  await expect(line(/^Ran npm test/)).not.toContainText("Stopped");
+});
+
+test("a lost reading of a step that ended says so, and Try again brings the result", async ({ page, team }) => {
+  let respond = stillRunning;
+  const { group, line, goOn } = await atWork(page, team, (route, id) => respond(route, id));
+  await line(/^Ran npm test/).click();
+  await expect(group).toContainText("It is still running.");
+  respond = (route) => route.abort();
+  goOn();
+  await expect(group.getByRole("alert")).toContainText("This step can't be read now.");
+  await expect(line(/^Ran npm test/)).not.toContainText("Stopped");
+  respond = (route) => route.fulfill({ json: passed });
+  await group.getByRole("button", { name: "Try again" }).click();
+  await expect(group.locator(".isResult")).toHaveText("all 12 pass");
+});
+
+test("a result that is written after the bot goes on is waited for, and without one the step was stopped", async ({ page, team }) => {
+  let readings = 0;
+  let isWritten = true;
+  const { group, line, goOn } = await atWork(page, team, (route) => {
+    readings += 1;
+    return route.fulfill({ json: readings > 2 && isWritten ? passed : running });
+  });
+  await line(/^Ran npm test/).click();
+  await expect(group).toContainText("It is still running.");
+  goOn();
+  await expect(group.locator(".isResult")).toHaveText("all 12 pass");
+  isWritten = false;
+  await group.locator("summary").click();
+  await group.locator("summary").click();
+  await line(/^Ran npm test/).click();
+  await expect(line(/^Ran npm test/)).toContainText("Stopped");
+  await expect(group).toContainText("No result.");
 });
