@@ -68,6 +68,10 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
   const conversation = box<Conversation | null>(null);
   let shown = 0;
   let sentMark: string | null = null;
+  // The entries that left the last part before their end, by their ids. One that no part has isn't looked for again.
+  let left: ReadonlySet<string> = new Set();
+  let lost: ReadonlySet<string> = new Set();
+  let leftMark: string | null = null;
   let returns = 0;
   let newerReading: Promise<void> | null = null;
   let olderReading: Promise<void> | null = null;
@@ -99,6 +103,11 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
     }
   }
 
+  function freshen({ entries }: Conversation, found: readonly ConversationEntry[]): void {
+    const fresh = new Map(found.map((entry) => [entry.id, entry]));
+    change({ entries: keepSameList(entries, entries.map((entry) => (isUnsettled(entry) ? (fresh.get(entry.id) ?? entry) : entry))) });
+  }
+
   async function readStates(): Promise<void> {
     const current = shown;
     const before = conversation.value;
@@ -106,8 +115,30 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
     const sent = await read(before.bot, null);
     const now = conversation.value;
     if (current !== shown || !now || sent.kind !== "done") return;
-    const fresh = new Map(sent.answer.entries.map((entry) => [entry.id, entry]));
-    change({ entries: keepSameList(now.entries, now.entries.map((entry) => (isUnsettled(entry) ? (fresh.get(entry.id) ?? entry) : entry))) });
+    freshen(now, sent.answer.entries);
+    const inPart = new Set(sent.answer.entries.map(({ id }) => id));
+    left = new Set([...left, ...before.entries.filter((entry) => isUnsettled(entry) && !inPart.has(entry.id)).map(({ id }) => id)]);
+  }
+
+  // A long turn takes its message out of the last part. The parts before are read only when the queue of the bot says that something changed.
+  async function readLeftStates(): Promise<void> {
+    const current = shown;
+    const back = returns;
+    const before = conversation.value;
+    const wanted = new Set(before?.entries.filter((entry) => isUnsettled(entry) && left.has(entry.id) && !lost.has(entry.id)).map(({ id }) => id));
+    const mark = JSON.stringify([[...wanted], queuesOf(before ? [before.bot] : [])]);
+    if (!before || !wanted.size || mark === leftMark) return;
+    for (let position: Position = null; wanted.size; ) {
+      const sent: Read = await read(before.bot, position);
+      const now = conversation.value;
+      if (current !== shown || !now || sent.kind !== "done" || (position && sent.answer.startsAgain)) return;
+      freshen(now, sent.answer.entries);
+      sent.answer.entries.forEach(({ id }) => wanted.delete(id));
+      if (sent.answer.older === null) break;
+      position = { before: sent.answer.older };
+    }
+    lost = new Set([...lost, ...wanted]);
+    if (back === returns) leftMark = mark;
   }
 
   // A message can wait for days for a bot that is off, long after it left the last part. The state of the team says when a receiver changed, so nothing is asked before that.
@@ -132,7 +163,8 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
 
   async function pollOnce(): Promise<void> {
     const current = shown;
-    if (conversation.value?.entries.some(isUnsettled)) await readStates();
+    if (conversation.value?.entries.some((entry) => isUnsettled(entry) && !left.has(entry.id))) await readStates();
+    if (current === shown && conversation.value?.entries.some((entry) => isUnsettled(entry) && left.has(entry.id))) await readLeftStates();
     if (current === shown && conversation.value?.entries.some(isSentUnsettled)) await readSentStates();
     if (current === shown) await readNewer();
     if (current === shown) newerReading = null;
@@ -170,6 +202,7 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
     lookAgain: (): void => {
       returns += 1;
       sentMark = null;
+      leftMark = null;
     },
 
     show: (bot: number | null): Promise<void> => {
@@ -177,6 +210,9 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
       shown += 1;
       newerReading = null;
       olderReading = null;
+      left = new Set();
+      lost = new Set();
+      leftMark = null;
       conversation.value = bot === null ? null : empty(bot);
       return poll();
     },
