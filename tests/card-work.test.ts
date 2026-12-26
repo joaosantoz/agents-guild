@@ -57,6 +57,7 @@ test("the section says who works, since when, what the bot wrote and what happen
   assert.deepEqual([shown(finished), shown({ ...finished, kind: "notFinished" }), shown(failed), shown(removed)], [["Done by maple", "14:32", "It works"], ["maple didn't finish", "14:32", "It works"], ["Failed", "14:32", "the agent ended"], ["Interrupted", "14:32", null]]);
   assert.deepEqual(shown({ ...by, kind: "waiting", result: "the review of the study", ...ended }), ["maple waits", "since 14:32", "the review of the study"]);
   assert.deepEqual([shown({ ...by, kind: "cancelledByCopy", ...ended }), shown({ ...by, kind: "closedByMove", text: "Red?", ...ended })], [["Cancelled by a restored copy", "14:32", null], ["You moved this card, so this run ended.", null, "Red?"]]);
+  assert.deepEqual(shown({ ...removed, reason: "stopped by the user", wasBotRemoved: false, wasStoppedByUser: true }), ["Stopped by you", "14:32", null]);
   const background = statusOf({ ...by, kind: "inBackground", works, untilMilliseconds: now + 48 * minute }, null, now);
   assert.deepEqual([background.works, background.notes], [[{ name: "npm test", since: "Command · 2 min" }, { name: "Subagent", since: "1 min" }], ["maple answered without a result, and this work goes on. The app waits for it until 15:20, and then asks maple for the result."]]);
 });
