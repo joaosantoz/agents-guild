@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test, { type TestContext } from "node:test";
+import { formatAddress } from "../server/core/ports/address.ts";
 import type { ChosenModel, ConversationChange, ModelAndEffort, ModelOption, Models } from "../server/core/ports/models.ts";
 import { modelWorld, opus, sonnet } from "./model-world.ts";
 
@@ -78,6 +79,32 @@ test("a bot that doesn't open with the new model gets the one of before in its c
   world.terminals.finish(world.addressOf(), { reason: "exited", exitCode: 1 });
   await world.live().look(1);
   assert.deepEqual([world.changed.length, world.terminals.live().length], [2, 1]);
+});
+
+test("another agent that appears in the folder during the change stops the opening, and the change goes on after it leaves", async (context) => {
+  const world = await place(context);
+  const other = () => formatAddress(world.terminals.add({ directory: `${world.folder}/ant`, command: ["droid", "x"] }).session.address);
+  const places: string[] = [];
+  const appears = async () => (places.push(other()), done());
+  const seen = () => [world.changed.map(({ to }) => to), world.terminals.opened.length, world.live().stateOf(1, null)];
+  const stuck = () => ({ kind: "stuck", problem: { kind: "agentInFolder", address: places.at(-1) } });
+  world.state.change = appears;
+  world.ask(sonnet);
+  await world.pass(2000);
+  assert.deepEqual([seen(), world.view().change?.kind], [[[sonnet], 1, stuck()], "changing"]);
+  world.state.change = async () => done();
+  world.terminals.finish(places[0] ?? "", { reason: "exited", exitCode: null });
+  await world.live().look(1);
+  assert.deepEqual(seen().slice(0, 2), [[sonnet, sonnet], 2]);
+  // The new terminal ends at once, so the conversation gets the model of before.
+  world.state.change = appears;
+  world.terminals.finish(world.addressOf(), { reason: "exited", exitCode: 1 });
+  await world.live().look(1);
+  assert.deepEqual(seen(), [[sonnet, sonnet, opus], 2, stuck()]);
+  world.state.change = async () => done();
+  world.terminals.finish(places[1] ?? "", { reason: "exited", exitCode: null });
+  await world.live().look(1);
+  assert.deepEqual([seen().slice(0, 2), world.choice()], [[[sonnet, sonnet, opus, opus], 3], [null, null]]);
 });
 
 test("a server that stopped in the middle of the change does it again, and opens one terminal", async (context) => {

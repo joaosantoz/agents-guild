@@ -204,7 +204,11 @@ Work in the background ends with the terminal. The page lists it before the chan
 
 `Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. Devin doesn't tell its model, so the page can't change it.
 
-With Droid, the list comes from the program when you open the choice, in about 4 seconds, and has your custom models too. Each change opens the conversation once more, so your MCP servers and your `SessionStart` and `SessionEnd` hooks run then, and each hook leaves a line in the conversation of Droid, which the page doesn't show. The list can have models that your account can't use: the app asks the model first, and says when it is refused. The app doesn't know:
+With Droid, the list comes from the program when you open the choice, in about 4 seconds, and has your custom models too. It can have models that your account can't use: the app asks the model first, and says when it is refused.
+
+Opening the list and changing the model start the MCP servers and the `SessionStart` and `SessionEnd` hooks that you configured in Droid. After a change, each of these hooks leaves a line in the conversation of Droid, and the page doesn't show it.
+
+With Droid, the app doesn't know:
 
 - the model that a bot uses before its first change here, nor one that you choose with `/model` in the terminal;
 - if there is work in the background. The page says so and asks before each change, also for `Undo`.
