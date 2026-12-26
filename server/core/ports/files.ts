@@ -10,6 +10,13 @@ export interface FileSizes {
   size(folder: string, path: string): Promise<SizedFile>;
 }
 
+export type StartOfFile<Refusal extends string = never> = { readonly kind: "started"; readonly path: string; readonly start: Uint8Array } | { readonly kind: FileProblem | Refusal };
+
+export interface FileStarts {
+  // The first bytes of a file of any size, with the same checks as "read".
+  start<Refusal extends string = never>(folder: string, path: string, length: number, refusalOf: (realPath: string) => Refusal | null): Promise<StartOfFile<Refusal>>;
+}
+
 export interface Files {
   // The folder is the real path that was saved with the bot, and the path has no `..`. The first bytes of the file decide how many are read.
   // The real path is given to refusalOf before the file is opened.

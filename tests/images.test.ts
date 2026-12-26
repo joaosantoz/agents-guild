@@ -247,7 +247,7 @@ test("a start deletes no finished image, also one that an older copy of the data
 });
 
 test("the page asks how much space the images of a bot or a room take", async (context) => {
-  const spaces = new Map([[JSON.stringify({ bot: 3 }), { images: 2, bytes: 30, onlyHere: 1 }], [JSON.stringify({ room: 4 }), { images: 1, bytes: 10, onlyHere: 0 }]]);
+  const spaces = new Map([[JSON.stringify({ bot: 3 }), { images: 2, bytes: 30, onlyHere: 1, files: { files: 1, bytes: 5, onlyHere: 1 } }], [JSON.stringify({ room: 4 }), { images: 1, bytes: 10, onlyHere: 0, files: { files: 0, bytes: 0, onlyHere: 0 } }]]);
   const { ask } = await place(context, { store: () => ({ spaceOf: (owner) => spaces.get(JSON.stringify(owner)) ?? assert.fail(JSON.stringify(owner)) }) });
   const get = async (path: string) => JSON.parse((await ask("GET", path)).body.toString());
   assert.deepEqual([await get("/api/team/bots/3/images"), await get("/api/rooms/4/images")], [...spaces.values()]);

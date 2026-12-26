@@ -2,7 +2,7 @@ import type { SentState } from "../../contract/conversation.ts";
 import type { ReminderView, SentReminder } from "../../contract/reminders.ts";
 import type { BotView } from "../../contract/team.ts";
 import { elapsedText } from "../agents/rows.ts";
-import type { SignText } from "../conversation/signs.ts";
+import { problemsOf, type SignText } from "../conversation/signs.ts";
 import { atText, momentText } from "../list/time.ts";
 
 const latest = 5 * 60_000;
@@ -36,12 +36,9 @@ export function lostRemindersText({ reminders = [] }: Pick<BotView, "reminders">
   return reminders.length === 1 ? " Its reminder is lost." : ` Its ${reminders.length} reminders are lost.`;
 }
 
-const problems: Partial<Readonly<Record<SentState, string>>> = { failed: "Failed", unconfirmed: "Not confirmed", interrupted: "Interrupted", cancelled: "Cancelled" };
-
 // It arrives as a message of the app, and the sign says who asked for it.
 export function reminderSign({ setAtMilliseconds, dueAtMilliseconds }: SentReminder, name: string, state: SentState, atMilliseconds: number, now: number): SignText {
   const late = atMilliseconds - dueAtMilliseconds;
-  const problem = problems[state];
   const lateText = late >= latest ? `${elapsedText(late)} late` : null;
-  return { lead: `Reminder that ${name} set ${atText(setAtMilliseconds, now)}`, others: [], problems: problem ? [problem] : [], wait: state === "waiting" ? "Waiting" : lateText };
+  return { lead: `Reminder that ${name} set ${atText(setAtMilliseconds, now)}`, others: [], problems: problemsOf(state), wait: state === "waiting" ? "Waiting" : lateText };
 }

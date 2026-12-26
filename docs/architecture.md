@@ -84,6 +84,7 @@ flowchart TD
   ps["adapters/ps"] -.->|implements| ports
   checks["adapters/checks"] -.->|implements| ports
   macos["adapters/macos"] -.->|implements| ports
+  desktop["adapters/desktop"] -.->|implements| ports
   github["adapters/github"] -.->|implements| ports
   command["command: what a bot runs in its terminal"] -.-> contract
   files["adapters/files"] -.->|implements| ports
@@ -103,6 +104,7 @@ flowchart TD
   main -.-> ps
   main -.-> checks
   main -.-> macos
+  main -.-> desktop
   main -.-> github
   main -.-> files
 ```
@@ -130,6 +132,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Repository links | if a folder is a worktree of a repository, for [a Check](#a-check-in-a-worktree) | `git`, which runs directly |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
 | Files | the bytes of a file in the folder of a bot, up to a limit, or why it wasn't read | `files` |
+| File opener | give a checked file to the program that the system uses for it, or say that this file has a program of its own | `desktop` |
 | Image files | write, finish, read and remove the file of an [image of a message](#images-of-a-message) | `files` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
@@ -706,6 +709,31 @@ sequenceDiagram
 - **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice. The exception is a team restored from a copy: its waiting messages are cancelled with the reason saved, and the bots that wrote them get no notice.
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
+
+### A message sent during a turn
+
+The queue can keep a message of the user that was sent while Claude Code worked. Nothing sends one yet.
+
+Its delivery stays `waiting`, so the index of one open delivery for each session doesn't change. The row in `early_try` has its mark, the session with its conversation, and `joined`, the delivery whose turn was open. It is saved before anything is typed. A bot has one open try at most. It takes the oldest message of the user that waits, without images, and never enters the turn of a room.
+
+While the try is open, the queue sends nothing else to that bot, except the next try of `joined` after an error. Nobody can cancel the message, because the agent may already have it.
+
+| The conversation, read to its end, shows | The message |
+| --- | --- |
+| it entered the turn of `joined` | ends with `joined`, with the same state and reason and no answer |
+| it began the next turn | becomes `arrived` when `joined` has ended, and has its own turn and end |
+| it is still in the line of the agent, the terminal surely ended, and the session has the same conversation | waits in the queue again. Claude Code doesn't read that line when the conversation opens again |
+| it is still in the line of the agent | stays as it is. It becomes `unconfirmed` after 20 seconds with the agent idle |
+| no line with the mark | becomes `unconfirmed` 20 seconds after the end of `joined`, or at once if the terminal ended |
+
+A send that `hc` refuses puts the message back in the queue too. One reading decides the end of `joined` and what happened to the message, and one transaction saves both.
+
+- **After a message without any line, the way is closed for that session.** A new version of Claude Code that writes other lines then costs one message in doubt. A bot that is turned on again has a new session.
+- **The next try of `joined` can go to another conversation.** That agent never saw the message, so it waits again, right behind `joined`.
+- **Claude Code can change to another conversation while the message is in its line.** The mark is then looked for in both. With no answer in either, the message is in doubt, also after the terminal ended.
+- **After a crash, only `joined` is offered to go on.** A message that had entered its turn is in the same conversation.
+- **`joined` can end without its turn**, when the user gives it up or the bot is removed. A message that had entered it is then `interrupted`, with a reason that says that the agent received it.
+- **In a restored copy, an open try is in doubt.** If `joined` is still open in that session, the message is `cancelled` with the reason that it may have been sent, because a session has one open delivery at most.
 
 ### The record of a send without proof
 
@@ -3320,6 +3348,25 @@ A message asks by itself only for the pictures that it names, when they are less
 The size is the one that the user sees. The browser turns a JPEG by the orientation in its EXIF, and also a PNG whose EXIF comes before the pixels, so the server changes the width for the height in both. A GIF grows to fit its first frame. This was seen in Chromium 156, which doesn't turn a WebP. Other browsers weren't tried. A JPEG can also give its density in the EXIF, and then Chromium shows it with fewer points than the headers say.
 
 Two files are read at a time. The others wait up to 10 seconds and are then refused. A reading in a disk that doesn't answer can't be cancelled, so it keeps its place until it ends. The log has the pattern of the route and never the path.
+
+### A file in the program of the system
+
+`POST /api/team/bots/:id/open-file` opens a file outside of the page, in the program that the system uses for it. The body has `path` and, to look in every folder, `folders: "all"`. The token and the origin of the page are needed, and the socket of the bots has no action for it. A bot can already start any program as the user, so the risk here is another one: a click of the user, on a path that a bot wrote, must never run something.
+
+The folder, the links, the closed names and the regular file are checked by the functions of [the reading](#files-that-a-message-names). Then the kind has to agree twice, in `opened-kinds.ts`:
+
+- The ending of the real name is one of `html`, `htm`, `svg`, `png`, `jpg`, `jpeg`, `gif`, `webp`, `pdf`, `txt`, `md`, `csv`, `json` or `log`, because the system chooses the program by it.
+- The first 4 KB are of that kind. A text is UTF-8 without a zero byte, and an HTML or an SVG also begins with `<`. The size doesn't count.
+
+The system receives the real path as one argument, without a shell. A server started through SSH opens nothing, and neither does one on Linux without a screen: the answer is `cannot_open_here`. On macOS, `/usr/bin/open` runs without any variable of the server. `xdg-open`, on Linux, gets only the ones that find the screen and the choices of the user. It can stay until that program closes, so the server waits 3 seconds for a problem and never ends it. Linux was tried only with a false `xdg-open`.
+
+macOS can keep a program for one file. A text with the mark `com.apple.LaunchServices.OpenWith` can lead to the Terminal, which was seen on macOS 26. The server reads the names of the marks with `/usr/bin/xattr` and refuses a file that has this one or `com.apple.ResourceFork`, where an old alias keeps its target. A new alias has the bytes of another kind. If the marks can't be read, the file isn't opened.
+
+Two requests for the same real path within one second open it once and get the same answer.
+
+An HTML page opens as `file://`. Its requests to the server have the origin `null`, which is refused. The page can still use the internet, as any page that the user opens by hand.
+
+**A file changed after the check opens as it is then.** The system receives a path, and a copy wouldn't have the files beside the page, so the server can't close this gap.
 
 ### Images of a message
 
