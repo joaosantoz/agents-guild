@@ -16,6 +16,7 @@ const paths = {
   rooms: "M5 6h14v10h-8l-4 3.5V16H5z",
   search: "M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M16 16l4 4",
   send: "M12 19V5M6 11l6-6 6 6",
+  settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5",
   team: "M9.5 4h5v4.5h-5zM4 15.5h5V20H4zM15 15.5h5V20h-5zM12 8.5V12M6.5 15.5V12h11v3.5",
   terminal: "M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M8 10l2.5 2L8 14M12.5 15H16",
   thinking: "M6 12h.01M12 12h.01M18 12h.01",

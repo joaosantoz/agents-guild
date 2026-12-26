@@ -28,11 +28,11 @@ export const closedBy = (deliveries: readonly OpenDelivery[], { duringWork }: Ch
 
 export const closedText = (name: string): string => `From now on, your messages to ${name} wait until the turn ends. To send during the work again, turn ${name} off and on.`;
 
-export function choiceText({ name, duringWork }: Choice, isOn: boolean): { readonly text: string; readonly isWarning: boolean } {
-  if (!isOn) return { text: "They wait until the turn ends.", isWarning: false };
-  if (duringWork?.isClosed) return { text: `A message to ${name} wasn't confirmed, so they wait until the turn ends. Turn ${name} off and on to send during the work again.`, isWarning: true };
-  return { text: "They enter when the tool in use ends, not in the middle of it. Near the end of a turn, they begin the next one.", isWarning: false };
-}
+export const whenTheyEnterText = (isOn: boolean): string =>
+  isOn ? "Your messages enter when the tool in use ends, not in the middle of it. Near the end of a turn, they begin the next one." : "Your messages wait until the turn ends.";
+
+export const closedWarning = ({ name, duringWork }: Choice, isOn: boolean): string | null =>
+  isOn && duringWork?.isClosed ? `A message to ${name} wasn't confirmed, so yours wait until the turn ends. Turn ${name} off and on to send during the work again.` : null;
 
 export const everyBotText = (project: string): string => `This is for all the Claude Code bots of ${project}. What the bots write to each other always waits.`;
 

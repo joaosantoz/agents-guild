@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ConversationEntry } from "../contract/conversation.ts";
 import type { OpenDelivery } from "../contract/queue.ts";
-import { choiceText, closedBy, createEntered, duringWorkText } from "../web/conversation/during-work.ts";
+import { closedBy, closedWarning, createEntered, duringWorkText, whenTheyEnterText } from "../web/conversation/during-work.ts";
 import { shownOf } from "../web/conversation/text.ts";
 import { partedBy } from "../web/conversation/waiting.ts";
 
@@ -75,7 +75,8 @@ test("one message in doubt says that the way is closed, and the profile says it 
   assert.equal(closedBy(deliveries, closed, true), 3);
   assert.equal(closedBy(deliveries, maple, true), null);
   assert.equal(closedBy(deliveries, closed, false), null);
-  assert.deepEqual([choiceText(closed, true).isWarning, choiceText(closed, false).isWarning, choiceText(maple, true).isWarning], [true, false, false]);
-  assert.match(choiceText(maple, true).text, /^They enter when the tool in use ends/);
-  assert.equal(choiceText(maple, false).text, "They wait until the turn ends.");
+  assert.match(closedWarning(closed, true) ?? "", /wasn't confirmed, so yours wait until the turn ends/);
+  assert.deepEqual([closedWarning(closed, false), closedWarning(maple, true)], [null, null]);
+  assert.match(whenTheyEnterText(true), /^Your messages enter when the tool in use ends/);
+  assert.equal(whenTheyEnterText(false), "Your messages wait until the turn ends.");
 });
