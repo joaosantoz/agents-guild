@@ -56,6 +56,12 @@ export function inputKindOf(keys: string): InputKind {
   return Number(code) & 32 ? "mouseMove" : "mouseButton";
 }
 
+const movements = new RegExp(`^(?:${escape}\\[<\\d+;\\d+;\\d+M)+$`);
+const codes = new RegExp(`${escape}\\[<(\\d+);`, "g");
+
+// Only movement and wheel, also with a button down. A press or a release of a button makes it false.
+export const isOnlyMovement = (keys: string): boolean => movements.test(keys) && [...keys.matchAll(codes)].every(([, code]) => (Number(code) & (32 | 64)) > 0);
+
 const paste = new RegExp(`^${escape}\\[200~([^${escape}]*)${escape}\\[201~$`);
 const choice = new RegExp(`^(?:(?:${escape}[[O][A-D])+|\\t| |\\d)$`);
 const special = /[\p{Cc}@]/u;

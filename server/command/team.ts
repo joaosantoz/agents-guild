@@ -5,13 +5,14 @@ import { type CommandAction, type CommandAnswer, commandPath, type CommandReques
 import { answerIn } from "./answer.ts";
 import { askPermission } from "./permission.ts";
 import { boardUsage } from "./board-words.ts";
+import { fieldsFromInput, withInput } from "./input.ts";
 import { guild } from "./path.ts";
 import { resultUsage } from "./result-words.ts";
 import { pullRequestUsage } from "./pull-request-words.ts";
 import { startUsage } from "./start-words.ts";
 import { teamUsage } from "./team-words.ts";
 import { usageUsage } from "./usage-words.ts";
-import { actionOf, type Asked, textOf, usage } from "./words.ts";
+import { actionOf, textOf, usage } from "./words.ts";
 
 const timeLimit = 60_000;
 const codes = { refused: 1, wrongUse: 2, unknown: 3 };
@@ -39,28 +40,20 @@ async function textFromInput(help: string): Promise<string> {
   }
 }
 
-async function neededText(help: string): Promise<string> {
+const canBeEmpty = ["details", "doneWhen"];
+const canHaveLines = [...canBeEmpty, "reason", "text"];
+
+// Every field of every command follows this rule, also the ones of a new command.
+async function complete(action: CommandAction, help: string): Promise<CommandAction> {
+  if (JSON.stringify(action).includes("\ufffd")) throw new Ending(codes.wrongUse, notUtf8);
+  const [field, ...others] = fieldsFromInput(action);
+  if (field === undefined) return action;
+  if (others.length) throw new Ending(codes.wrongUse, help);
   const given = await textFromInput(help);
-  if (given === "") throw new Ending(codes.wrongUse, `There was no text in the file. Nothing was sent.\n${help}`);
-  return given;
-}
-
-// A note is one line, and a file ends with a line break.
-async function noteFromInput(note: number | null): Promise<CommandAction> {
-  const given = (await neededText(usageOf())).replace(/\r?\n$/, "");
-  return note === null ? { kind: "addNote", text: given } : { kind: "editNote", note, text: given };
-}
-
-async function complete(asked: Asked): Promise<CommandAction> {
-  if (JSON.stringify(asked).includes("\ufffd")) throw new Ending(codes.wrongUse, notUtf8);
-  if (asked.kind === "readText") return { kind: "message", to: asked.to, text: await neededText(usageOf()) };
-  if (asked.kind === "readRoomText") return { ...asked, kind: "writeInRoom", text: await neededText(usageOf()) };
-  if (asked.kind === "readNoteText") return noteFromInput(asked.note);
-  if (asked.kind !== "board" && asked.kind !== "result") return asked;
-  if (asked.fieldFromInput === null) return asked.action;
-  const help = usageOf(asked.kind === "board" ? "board" : "card");
-  const canBeEmpty = asked.fieldFromInput === "details" || asked.fieldFromInput === "doneWhen";
-  return { ...asked.action, [asked.fieldFromInput]: await (canBeEmpty ? textFromInput(help) : neededText(help)) };
+  // A file ends with a line break, and a title or a name is one line.
+  const read = canHaveLines.includes(field) ? given : given.replace(/\r?\n$/, "");
+  if (read === "" && !canBeEmpty.includes(field)) throw new Ending(codes.wrongUse, `There was no text in the file. Nothing was sent.\n${help}`);
+  return withInput(action, read);
 }
 
 const isNotListening = (error: unknown) => error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ECONNREFUSED");
@@ -147,7 +140,7 @@ async function run([socketPath = "", _guild, ...words]: readonly string[]): Prom
   if (words.length === 1 && words[0] === "permission") return askPermission(socketPath);
   const asked = actionOf(words);
   if (!asked) throw new Ending(codes.wrongUse, usageOf(words[0]));
-  const action = await complete(asked);
+  const action = await complete(asked, usageOf(words[0]));
   const answer = await ask(socketPath, action);
   const isRefusal = answer.kind === "refused" || answer.kind === "stale";
   const shown = shownOf(answer, isRefusal ? [] : words);

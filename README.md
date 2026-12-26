@@ -627,6 +627,8 @@ npm test
 
 This Chromium has no window. When a test fails, `npx playwright show-trace` opens the file that Playwright names and shows each step.
 
+To run the same tests in the WebKit of Playwright, on Linux or macOS, start the workflow by hand: `gh workflow run page.yml --ref BRANCH -f browser=webkit -f system=macos`. To run only some, add `-f only=drag.spec.ts`. It isn't a check of pull requests, and the WebKit of Playwright isn't Safari.
+
 To see your changes in the open page, run `npm run dev` in the place of `npm start`. It uses the same configuration, or the one that you give, as in `npm run dev -- /path/config.json`. The address that it prints works until you press Ctrl+C.
 
 - A change in `web/` appears without a reload when Vue allows it.
