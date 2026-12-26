@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { receiptsIn } from "../server/core/ports/conversations.ts";
+import { createResultCommand } from "../server/core/team/result-command.ts";
 import { createBoard } from "../server/core/team/board.ts";
 import { createRuns } from "../server/core/team/run-start.ts";
 import { resultActionOf as wordsOf, resultUsage } from "../server/command/result-words.ts";
@@ -76,6 +77,13 @@ test("a result for an ended run says the number of the open run of the same card
     insert into mark (text, delivery, kind, sending_ms) values ('next', 90, 'message', 2)`);
   assert.equal(await errors(), `${ended} ONE-1 has the open run 9: use --run 9. Nothing was saved.\n`);
   assert.deepEqual(results(), []);
+});
+
+test("an open run whose result is being checked is named without the advice to use it", async () => {
+  const given = { kind: "runEnded", openRun: { id: 9, wasSent: true, isInCheck: true } } as const;
+  const command = createResultCommand({ placeOf: () => ({ project: 1, bot: 1, cardPrefix: "ONE" }) }, { give: () => given }, { find: () => assert.fail() });
+  const answer = await command(1, { kind: "giveResult", card: "ONE-1", run: 1, result: "done", text: "x", worktree: null, waitsFor: null });
+  assert.deepEqual(answer, { kind: "refused", reason: "This run of ONE-1 has already ended, so it takes no more results. ONE-1 has the open run 9, and the app is checking its result. Nothing was saved." });
 });
 
 test("wrong words show how to use the command, without the number of the run", async (context) => {

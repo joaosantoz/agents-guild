@@ -12,6 +12,7 @@ export type ResultAnswer = { readonly kind: "resultSaved"; readonly receipt: str
 // The reason says no number of a run, so that a bot doesn't try numbers. The one exception is the open run of its own card.
 function openRunText(open: OtherRun | null, card: string): string {
   if (!open) return "";
+  if (open.isInCheck) return ` ${card} has the open run ${open.id}, and the app is checking its result.`;
   const use = `use --run ${open.id}.`;
   return open.wasSent ? ` ${card} has the open run ${open.id}: ${use}` : ` ${card} has the open run ${open.id}, whose message still waits in your queue. End your turn to receive it, and then ${use}`;
 }

@@ -17,7 +17,7 @@ export type NewResult = RunResult & { readonly session: number; readonly card: n
 export type AskedRun = { readonly card: number; readonly bot: number; readonly hasEnded: boolean; readonly wasSent: boolean; readonly isInCheck: boolean; readonly worktreeBase: string | null; readonly openRun: OtherRun | null };
 
 // When the asked run ended: the run of the same card and bot that is open now.
-export type OtherRun = { readonly id: number; readonly wasSent: boolean };
+export type OtherRun = { readonly id: number; readonly wasSent: boolean; readonly isInCheck: boolean };
 
 export type ResultView = { readonly bot: number; readonly agent: string; readonly openDelivery: number | null; readonly run: AskedRun | null; readonly wait: NamedWait | null };
 
