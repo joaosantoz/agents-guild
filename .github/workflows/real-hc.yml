@@ -1,10 +1,7 @@
 name: Real hc
 
-# main asks for the check "real hc" of a pull request, the last job. The runs after a merge and by hand hold nothing.
+# Only by hand, before a version is used. No pull request waits for it.
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       system:
@@ -17,35 +14,13 @@ permissions:
   contents: read
 
 jobs:
-  choose:
-    name: whether the tests with the real hc run
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    outputs:
-      needed: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.changes.outputs.needed }}
-      system: ${{ inputs.system || (github.event_name == 'push' && 'macos' || 'linux') }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "26.15.1"
-      - id: changes
-        run: node scripts/real-hc.ts needed >> "$GITHUB_OUTPUT"
-
   real-hc:
-    name: real hc on ${{ needs.choose.outputs.system }}
-    needs: choose
-    if: needs.choose.outputs.needed == 'true'
-    runs-on: ${{ needs.choose.outputs.system == 'macos' && 'macos-latest' || 'ubuntu-latest' }}
+    name: real hc on ${{ inputs.system }}
+    runs-on: ${{ inputs.system == 'macos' && 'macos-latest' || 'ubuntu-latest' }}
     timeout-minutes: 10
-    # GitHub keeps one waiting run in each group and cancels the one before it, so main and each branch have their own.
-    # Without the event, a run by hand on main could cancel the one of a merge.
+    # GitHub keeps one waiting run in each group and cancels the one before it, so each branch and system has its own.
     concurrency:
-      group: real-hc-${{ github.event_name }}-${{ github.ref }}-${{ needs.choose.outputs.system }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+      group: real-hc-${{ github.ref }}-${{ inputs.system }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,11 +29,12 @@ jobs:
         with:
           node-version: "26.15.1"
           cache: npm
-      - name: Install hc
+      - &install-hc
+        name: Install hc
         env:
           VERSION: "0.1.23"
-          TARGET: ${{ needs.choose.outputs.system == 'macos' && 'macos-aarch64' || 'linux-x86_64' }}
-          SHA256: ${{ needs.choose.outputs.system == 'macos' && '42627cb9328d181b80aaa82f64e4f404fd7df12f9f8c723269d7208d5ea76d09' || 'c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d' }}
+          TARGET: ${{ inputs.system == 'macos' && 'macos-aarch64' || 'linux-x86_64' }}
+          SHA256: ${{ inputs.system == 'macos' && '42627cb9328d181b80aaa82f64e4f404fd7df12f9f8c723269d7208d5ea76d09' || 'c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d' }}
         run: |
           mkdir "$RUNNER_TEMP/hc"
           cd "$RUNNER_TEMP/hc"
@@ -77,15 +53,43 @@ jobs:
           mkdir "$HOME"
           node scripts/real-hc.ts run
 
-  # It also answers when the tests aren't needed. A job that failed, or that was cancelled or skipped without that reason, fails it.
-  answer:
-    # GitHub keeps the checks by commit and name, so a run by hand on the commit of a pull request needs another name.
-    name: ${{ github.event_name == 'pull_request' && 'real hc' || 'real hc, outside a pull request' }}
-    needs: [choose, real-hc]
-    if: always()
+  # On Linux only, beside the other one.
+  real-claude-code:
+    name: real Claude Code
+    if: inputs.system == 'linux'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 10
+    concurrency:
+      group: real-claude-code-${{ github.ref }}
     steps:
-      - run: test "$RESULTS" = "success true success" || test "$RESULTS" = "success false skipped"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.1"
+          cache: npm
+      - *install-hc
+      # The package of npm for Linux, without its scripts.
+      - name: Install Claude Code
         env:
-          RESULTS: ${{ needs.choose.result }} ${{ needs.choose.outputs.needed }} ${{ needs.real-hc.result }}
+          VERSION: "2.1.358"
+          SHA512: "hJzq7K+oWwLZAe6VlpCAvk2WE3ZQKybzSveBE3a+9VD5ICQHkoc+J5wu1aiabJuTafMImHES9i9CQYI6LfF1KA=="
+        run: |
+          mkdir "$RUNNER_TEMP/claude"
+          cd "$RUNNER_TEMP/claude"
+          curl --fail --silent --show-error --location --output claude.tgz "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-$VERSION.tgz"
+          test "$(openssl dgst -sha512 -binary claude.tgz | base64 --wrap 0)" = "$SHA512"
+          tar --extract --gzip --file claude.tgz --strip-components 1
+          ./claude --version
+          echo "$RUNNER_TEMP/claude" >> "$GITHUB_PATH"
+      - run: npm ci
+      - run: npm run build
+      # The tests use a made-up service. Without a network, no request can reach the real one.
+      - name: Run the tests with a temporary home folder and no network
+        run: |
+          mkdir "$RUNNER_TEMP/home"
+          sudo unshare --net -- sh -c 'ip link set lo up && exec sudo --user="$1" env HOME="$2" PATH="$3" sh -c "$4"' sh "$USER" "$RUNNER_TEMP/home" "$PATH" '
+            if curl --silent --max-time 5 --output /dev/null https://registry.npmjs.org; then echo "The network is on"; exit 1; fi
+            exec node scripts/real-hc.ts run claude
+          '

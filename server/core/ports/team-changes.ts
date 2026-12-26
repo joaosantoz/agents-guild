@@ -1,12 +1,20 @@
 import type { OrderBot } from "./bot-orders.ts";
+import type { ChosenLook, SavedLook } from "./store.ts";
 
 // The newest change of a bot that the user can still undo. "before" is text of the user, so it goes only to the page.
 export type DescriptionChange = { readonly id: number; readonly bot: number; readonly author: OrderBot; readonly before: string; readonly atMilliseconds: number };
 
-export type BotRole = { readonly name: string; readonly category: string | null; readonly description: string; readonly version: number; readonly isCaller: boolean };
+// The class and the color of before, both null when the user didn't choose.
+export type LookChange = Omit<DescriptionChange, "before"> & { readonly before: Omit<SavedLook, "version"> };
+
+export type BotRole = { readonly look: SavedLook; readonly name: string; readonly category: string | null; readonly description: string; readonly version: number; readonly isCaller: boolean };
 
 // The author is the bot of the session, and never a name that somebody gives.
 export type DescribeAsBot = { readonly session: number; readonly name: string; readonly version: number; readonly description: string };
+
+// What the look leaves out stays as it is.
+export type ChooseLookAsBot = { readonly session: number; readonly name: string; readonly version: number; readonly look: ChosenLook };
+export type LookChosenAsBot = { readonly kind: "chosen"; readonly version: number } | { readonly kind: "callerNotFound" | "mayNotOrganize" | "notFound" | "beingRemoved" | "changed" | "same" };
 
 export type RolesOfProject = { readonly bots: readonly BotRole[]; readonly categories: readonly string[]; readonly categoriesVersion: number };
 
@@ -41,8 +49,10 @@ export interface TeamChangeStore {
   describeBot(id: number, description: string, version: number | null, nowMilliseconds: number): "described" | "descriptionTooLong" | "notFound" | "changed";
   describeAsBot(request: DescribeAsBot, nowMilliseconds: number): DescribedAsBot;
   descriptionChanges(): readonly DescriptionChange[];
+  chooseLookAsBot(request: ChooseLookAsBot, nowMilliseconds: number): LookChosenAsBot;
+  lookChanges(): readonly LookChange[];
   changeCategoriesAsBot(request: ChangeCategoriesAsBot, nowMilliseconds: number): CategoriesChangedAsBot;
   categoryChanges(): readonly OpenCategoryChange[];
-  // The version is the one of the description, or the one of the categories of the project.
+  // The version is the one of the description, the one of the look, or the one of the categories of the project.
   undoChange(change: number, version: number, nowMilliseconds: number): Undone;
 }

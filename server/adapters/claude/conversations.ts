@@ -1,5 +1,6 @@
 import type { WorkChange } from "../../core/ports/background.ts";
 import { type Conversations, type Entry, receiptsIn, receiptStart } from "../../core/ports/conversations.ts";
+import { answersIn } from "./question.ts";
 import { limitOf } from "./refusals.ts";
 import { workChangesIn, worksEndedIn } from "./works.ts";
 import { withoutPasteMarks } from "./pasted.ts";
@@ -96,5 +97,6 @@ export function createClaudeConversations(home: string): Conversations {
     entriesOf,
     worksOf,
     receiptsOf,
+    answersOf: answersIn,
   });
 }

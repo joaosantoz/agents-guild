@@ -170,7 +170,7 @@ server/
     claude/  lines/  sqlite/            (team)
     files/  ps/  checks/  macos/        (team)
 development/ the command npm run dev
-scripts/     the commands npm run changed and npm run proof, and the run of the tests with the real hc on GitHub
+scripts/     the commands npm run changed and npm run proof, and the run by hand, on GitHub, of the tests with the real hc and the real Claude Code. They hold no pull request, and run before a version is used
 web/
   agents/  terminals/  tasks/  workspaces/  bots/
   team/  board/  conversation/  notes/  inbox/  rooms/  search/  projects/  (team)
@@ -794,12 +794,13 @@ There is no limit on how many bots a bot can stop, because a stop may be an emer
 
 ### A bot that organizes the team
 
-The description of a bot is what the others read about it, in `guild bots` and in the rooms. A bot with the permission `organize the team` can change the description of any bot of its project, also its own, and organize the categories:
+The description of a bot is what the others read about it, in `guild bots` and in the rooms. A bot with the permission `organize the team` can change the description of any bot of its project, also its own, choose its look and organize the categories:
 
 | Command | Who can run it |
 | --- | --- |
-| `guild team show`, with the categories, and the description and the category of each bot | any bot of the project |
+| `guild team show`, with the categories, the description, the category and the look of each bot, and the classes and colors that exist | any bot of the project |
 | `guild team describe BOT --version VERSION "TEXT"` | a bot with the permission |
+| `guild team look BOT --version VERSION`, with `--class CLASS`, `--color COLOR` or both | a bot with the permission |
 | `guild team move BOT "CATEGORY"` or `--none`, with `--version VERSION` | a bot with the permission |
 | `guild team category create`, `rename` or `order`, with `--version VERSION` | a bot with the permission |
 | Remove a category | only the user |
@@ -812,8 +813,9 @@ One transaction checks that the session of the author is open, that it has the p
 - **The state of a bot brings `descriptionChange`, the newest change that is still open.** `POST /api/team/changes/ID/undo`, only of the page, brings the text of before back and closes the change, and the page then shows the one before it. The request has the version that the page showed. The transaction that writes the text also reads the version and that this is the newest open change, so two clicks undo once.
 - **A new text of the user closes all the open changes of that bot,** so an undo never takes back what the user wrote later.
 - **`POST /api/team/bots/ID/describe` takes the version that the page showed.** If a bot changed the description while the user was writing, the answer is `description_changed` and nothing is saved. The page doesn't send the version yet, and without it the text of the user replaces the one of the bot.
+- **The class and the color are one change,** `lookChange` in the state of the bot, with an undo that brings both back. It has the version of the look, and any choice of the user closes the open ones. A name outside the lists is refused with the list. The change is only in the database, so the terminal and the turn of the bot go on.
 - **The categories have two more kinds of open changes:** the category of each bot, and the creation, the names and the order of the categories of a project together. `categoryChanges`, in the state of the team, has the newest of each. Their version is the one of the categories of the project. Only the newest of its kind can be undone.
-- **The creation of a category that has bots can't be undone.** The answer is `category_in_use`. When a category leaves, by its removal or by the undo, the moves to it and from it are closed.
+- **The creation of a category that has bots can't be undone.** The answer is `category_in_use`. When a category leaves, by its removal or by the undo, the moves to it and from it are closed, with the older ones of the same bots.
 - **A change of the categories by the user closes the ones of bots that it replaces.** The choice of a category for one bot closes only the moves of this bot.
 
 ### A bot that turns another on
@@ -861,6 +863,21 @@ Requests are only in memory. The command goes to the page in the answer of `GET 
 **A bot can still send a false request.** A command that it runs with `exec` is a direct child of Claude Code too. Alone, it never appears, because `hc` doesn't say `permission`. Beside a real request, it appears without buttons, or with the same words that the terminal shows. The answer goes only to the connection that asked, so it can't allow the real command. It does close the real request on the page, and the user answers that one in the terminal.
 
 Claude Code reads only the last `--settings`. If the command in the configuration has one, the app doesn't add the hook, so that the rules of the user stay. It can't see a `--settings` inside a script. That is why the hook is off unless the configuration turns it on.
+
+### How the app answers a question
+
+`team.answersQuestions` uses the hook, the socket and the proof of the caller of [a permission](#how-the-app-answers-a-permission) for the tool `AskUserQuestion` of Claude Code. The two settings are independent. With only the questions on, the hook in `--settings` has the matcher `AskUserQuestion`, so Claude Code doesn't run it for a permission, and the server answers nothing if one arrives anyway. With the permissions on, one hook without a matcher receives both.
+
+The answer goes back in `updatedInput`, which is what the agent asked plus the field `answers`, by the exact text of each question. Several options are one text, joined with a comma and a space, and a text of the user can follow them. The [probe](probes/questions-with-claude-code.mjs) ran with Claude Code 2.1.358 and `hc` 0.1.23, and these rules come from it:
+
+- **Every part is answered, or nothing leaves.** Claude Code closes a question with only the parts that it received. The server compares the whole request, the text of each question and the label of each option with what the hook sent.
+- **A question with anything unknown stays in the terminal.** That is another field, another type, equal options, or more than four parts or four options. So does a request over 64 KB, or one from a process that the program of the terminal didn't start itself.
+- **Two questions of one turn open two hooks at once,** in any order. `hc` says `question` and, for a short one, its text, as in `answer: Which color? (Red · Blue)`. For a long one it says only `input needed`, and the page then gets the oldest that has no answer. If that isn't the one in the terminal, the answer still reaches its own question.
+- **A live hook doesn't mean an open question.** It goes on after an answer in the terminal. The server says that a question was answered only when the conversation has the answer, and compares the words to tell if they are the ones that it sent.
+
+After a change in the terminal, an answer or a new question, the server reads the end of the conversation eight times in 10 seconds. An answer that it doesn't find stays as `sent` while the terminal asks. When the terminal has left the question, it closes as `notKnown`.
+
+`question_answer` keeps the number of the request, the bot, the time and a digest of each answer, saved before the answer leaves. With it, [the conversation](#how-the-page-reads-a-conversation) says if an answer came from the page, also after the server starts again. The questions that wait are only in memory: when the server stops, their connections close and the terminal goes on asking. The page gets the text with `GET /api/team/bots/:id/question`, and it never goes into the log, the database or the `questions` of the bot in the state. As with a permission, the list of terminals still has the words that `hc` reports.
 
 ### How a room calls its bots
 
@@ -1130,9 +1147,10 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **The database decides who wrote a message.** The mark must be of a delivery to this bot, and the text under the header must be the text of that delivery, apart from the kind of line break, spaces at its end, and [backticks around a path](#sending-a-message) that is alone in its line. Everything else that the agent received is shown as typed in the terminal. Someone who copies a real header and writes other words under it gets no author.
 - **A conversation from before an import has the header of the other app,** `<hc from="..." message="N">`. The import gives the mark `imported-N` to a delivery that had arrived, so the same rule finds its author. Both the bot and the text have to be the same, after the escapes of that app are undone. Any other text with that header is shown as typed.
 - **What a bot sent comes from the database, not from the title of its command.** Each message to other bots is one entry, `sent`, at the time when it was saved, with the present name of each receiver and the state of its last delivery. The step of the command stays, because nothing in the file says which message it saved. Texts to a room and answers aren't entries of this kind.
-- **A position has two halves, `POSITION@N`,** one of the file and one of what the bot sent. Before a part, `N` is the time of its first entry, and the part before it brings what was sent until then. After a part, `N` is the last message that was saved, so one that was sent since then comes once, also when the file has nothing new. The server reads the file first and the database after it. What was sent before the conversation began isn't shown. A message sent while a session of the bot was open in another conversation isn't shown either. A session keeps only its last conversation, so after a `/clear` what came before it is shown in neither of the two. What was sent before an import has no session, and is shown by its time.
+- **A position has two halves, `POSITION@N`,** one of the file and one of what the bot sent. Before a part, `N` is the time of its first entry, and the part before it brings what was sent until then. After a part, `N` is the last message that was saved, so one that was sent since then comes once, also when the file has nothing new. The server reads the file first and the database after it. What was sent before the conversation began isn't shown. A message sent while a session of the bot was open in another conversation isn't shown either. A session keeps only its last conversation, so after a `/clear` what came before it is shown in neither of the two. What was sent before an import, or while no session was open, has nothing that says its conversation. It is shown by its time, because hiding it would take history away.
 - **The page asks only for the states of what was sent and hasn't ended,** with `GET /api/team/bots/ID/sent?messages=1,2`, and up to 50 numbers in a request. It asks when the queue of a receiver changes in the state of the team, and not every 2 seconds. A message to a bot that is off can wait for days, and may have left the last part by then.
 - **The marks of a pasted text are taken out.** Claude Code 2.1.358 saved every text of ours with more than one line, and one of 900 characters in a single line, between `<pasted_content id="4cc9">` and `</pasted_content id="4cc9">`. Its reader removes the two lines when the number is the same and they have nothing else. If a message quotes these two lines with the number of the conversation itself, the page shows it as typed.
+- **An answer to a question of the agent is one entry, `answered`,** with the words that Claude Code wrote, also when the user answered in the terminal. It says `page` when the server sent the same words up to one hour before, and `terminal` in every other case. The readers of the queue don't get this entry.
 - **The text of a room isn't checked.** The server puts it together when it sends it and doesn't keep it, so there is nothing to compare. When the mark is of a room delivery to this bot, the page gets the room and the state of the delivery, with the text exactly as the agent received it, header included. That entry has no author, because its words could be of someone who copied the header.
 - **The page formats what a bot wrote without a library.** `web/formatted/blocks.ts` turns the text into a tree with a closed list of kinds, and `FormattedText.vue` draws each kind with its own element. A room entry of a conversation isn't formatted, because its words can be of the user.
 - **A path in a message of a bot is a button.** `web/formatted/path.ts` says only if a text looks like a path. The page asks nothing about it before the click, except for a picture near the view, so opening a conversation costs no more requests. A name alone counts only in code and with an ending of a closed list, because `Math.max` has a dot too.
@@ -1344,7 +1362,7 @@ An epic is a name that groups cards of one project. It has no order, bot or prio
 
 A run is the work of one bot on a card, from the moment when the user or another bot starts it until it ends. It is a row of `card_run`, and each message that the app sends for it has its number in `message.run`.
 
-A run is `open` or `needs user` until it ends as `done`, `not finished`, `failed`, `interrupted` or `cancelled`. The database accepts one run without an end for each card. Whether the bot has the message already comes from the delivery, so it isn't saved in the run.
+A run is `open` or `needs user` until it ends as `done`, `not finished`, `waiting`, `failed`, `interrupted` or `cancelled`. In the database `waiting` is `not finished` with `is_wait`, because a new state would need the whole table written again. The database accepts one run without an end for each card. Whether the bot has the message already comes from the delivery, so it isn't saved in the run.
 
 | While the run hasn't ended | What happens to it |
 | --- | --- |
@@ -1354,7 +1372,7 @@ A run is `open` or `needs user` until it ends as `done`, `not finished`, `failed
 | A bot moves the card, or anybody changes its bot | refused, and the answer to the page says if the run can still be cancelled |
 | The user removes the bot | it ends as `interrupted` |
 | The bot that started it loses the permission or is removed, and the message still waits | it is cancelled with its message, and the card goes back to its place |
-| The bot gives [a result](#the-result-of-a-run) | it ends as `done` or `not finished`, or becomes `needs user` |
+| The bot gives [a result](#the-result-of-a-run) | it ends as `done`, `waiting` or `not finished`, or becomes `needs user` |
 | Its turn [ends without a result](#a-bot-that-ends-without-a-result) | the app reminds the bot once, and then asks the user |
 | Its turn fails for good, or is interrupted | it ends as `failed` or `interrupted`, with the reason of the delivery |
 | The user cancels its message in the queue of the bot, waiting or in doubt | it is cancelled, and the card stays in Doing |
@@ -1396,6 +1414,7 @@ These cards are refused, each with its reason:
 | 8 open cards | the runs that this bot started and that haven't ended |
 | 40 starts in 24 hours | the runs that this bot started, also the cancelled ones. The refusal says when the next one can begin |
 | 3 failures in a row | the runs of the card that ended as `failed`, `interrupted` or `not finished`, whoever started them. A wait for other cards that ended before the bot received anything doesn't count. A run that was cancelled, or that the user ended, doesn't count. After this only the user starts the card, and that start or a `done` begins the count again |
+| 5 waits without a `done` | the runs of the card that ended as `waiting`, whoever started them. A wait doesn't count as a failure, and neither of the two begins the count of the other again. After this only the user starts the card, with the same way to begin the count again |
 
 The limits come from the saved runs, so a restart changes nothing. If the clock goes back, the starts that are now in the future still count.
 
@@ -1403,7 +1422,7 @@ The limits come from the saved runs, so a restart changes nothing. If the clock 
 
 **A card that [waits for others](#cards-that-wait-for-others) can be started too.** It stays in its column, and the run keeps which bot started it. When the other cards are done, the server reads the permission, the approval, the limits and the place of the card again, without counting this run. If one of them would refuse the start now, or if the title, the details or "done when" changed after the start, the run is cancelled and its reason says why. The Check isn't read again, because only the user changes it. The user's own start doesn't have this second reading.
 
-**The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card, or that the card was removed. The text that the other bot wrote stays on the card. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled.
+**The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card, or that the card was removed. The text that the other bot wrote stays on the card, except what a card [waits for](#the-result-of-a-run): the message has its first 200 characters, in one line, between quotes and with the name of the bot that wrote them. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled.
 
 The history of the card and its work bring which bot started the run, and `guild board show` prints it.
 
@@ -1439,13 +1458,14 @@ To give the result, run one of these commands. (...)
 
 ### The result of a run
 
-The bot answers with `done`, `not finished` or `needs user`, and a text. The command also has the number of the run, because the same bot can work on the same card twice, and a late result of the first run must not end the second one. It is refused if the run has ended, or if that bot didn't receive that run for that card.
+The bot answers with `done`, `waiting`, `not finished` or `needs user`, and a text. `waiting` is for a card that can't go on now although nothing failed, or for a first part, such as a study, that is ready for a review. Its text says what it waits for, and the page shows it with the hour. The command also has the number of the run, because the same bot can work on the same card twice, and a late result of the first run must not end the second one. It is refused if the run has ended, or if that bot didn't receive that run for that card.
 
 The result is saved in `card_result` and waits for the end of the turn that has [its receipt](#how-a-result-finds-its-turn). It counts only if that turn finished. One transaction then saves its effect:
 
 | Result | With the card in Doing | With the card in another column, or removed |
 | --- | --- | --- |
 | `done` | the run ends and the app moves the card to the end of Done | the run ends |
+| `waiting` | the run ends, and who can start cards starts it again | the run ends |
 | `not finished` | the run ends | the run ends |
 | `needs user` | the run stays open and [the Inbox](#lines-of-the-inbox) shows the text | the run ends as `not finished` |
 
@@ -2190,6 +2210,7 @@ erDiagram
     int bot FK
     int card_version "the one that was started"
     text state
+    int is_wait "a not finished that only waits"
     text result_text "written by the bot"
     text reason "written by the app"
     int version
@@ -2251,6 +2272,7 @@ erDiagram
     int session FK
     int delivery FK "open when it was given"
     text kind "done, not finished or needs user"
+    int is_wait "a not finished that only waits"
     text text
     text receipt "unique"
     text worktree "the real path, empty without one"
@@ -2316,7 +2338,7 @@ erDiagram
     int id PK
     int project FK "the same for both bots"
     int author FK "the bot that made it"
-    text kind "description, category, category created, category renamed or categories ordered"
+    text kind "description, look, category, category created, category renamed or categories ordered"
     int bot FK "the one that was changed, or null"
     int category "the one that was created or renamed"
     text before "what the undo brings back"
@@ -2379,7 +2401,7 @@ erDiagram
 
 The database refuses these errors itself: a message without an author, a message that goes from one project to another, two open turns in one session, and a delivery in a session of another bot. A new bot with the name of a removed one gets another id, so it inherits no message. The folder of a removed bot is refused for a new one, unless the user chooses to reuse it.
 
-The class and the color of a bot only help the user to recognize it. The user chooses them when the bot is created or with `POST /api/team/bots/ID/look`. The `guild` command has no action for them, and no text for a bot names them. Both lists are in `contract/team.ts`, and the server refuses a name outside them. The database checks only the length, so a new class needs no migration. A saved name that this version doesn't know stays in the database, and the page receives null, the same as without a choice. Each request has the version of the look that the page showed. If it is an old one, the server refuses with `look_changed`, so a request that arrives late never replaces a newer choice.
+The class and the color of a bot only help the user to recognize it. The user chooses them when the bot is created or with `POST /api/team/bots/ID/look`, and a bot with the permission [chooses them too](#a-bot-that-organizes-the-team). Only `guild team` names them to a bot, and no message does. Both lists are in `contract/team.ts`, and the server refuses a name outside them. The database checks only the length, so a new class needs no migration. A saved name that this version doesn't know stays in the database, and the page receives null, the same as without a choice. Each request has the version of the look that the page showed. If it is an old one, the server refuses with `look_changed`, so a request that arrives late never replaces a newer choice.
 
 A category groups the bots of a project in the list, and does nothing else. It gives no permission, no message or room names it to a bot, and only `guild team` shows it. A bot with the permission [organizes them](#a-bot-that-organizes-the-team). The other requests are only of the page: `POST /api/team/projects/ID/categories` creates one, `.../categories/order` puts them in order, `POST /api/team/categories/ID/rename` and `.../remove` change one, and `POST /api/team/bots/ID/category` chooses the one of a bot, or none. A bot has at most one, always of its own project, and the database refuses another. Removing a category keeps its bots, without one. Two names of a project are the same if they differ only in capitals or in the spaces at the ends.
 
@@ -2688,7 +2710,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 **A Check makes the token worth more.** Its command runs without the permission questions of an agent, and the server knows the user only by the token. A program that runs as the user, and finds the token or writes in `team.db`, can save a Check in the name of the user. A saved Check can also run files that a bot changed, such as the scripts of `package.json`.
 
-**Answering permissions does too.** With `team.answersPermissions`, whoever has the token can allow a command that a bot asked to run. This includes a bot that finds the token, which could then allow its own.
+**Answering permissions does too.** With `team.answersPermissions`, whoever has the token can allow a command that a bot asked to run. This includes a bot that finds the token, which could then allow its own. With `team.answersQuestions`, the same is true for the answer to a question.
 
 **The token doesn't protect the app from the bots.** They run with the same access as the user, so they can read the database and look for the token. Bots talk to the team through a command on a Unix socket, and everything that comes from there is signed as the bot that [the system says](#how-a-bot-writes-to-another). A bot that goes looking for the token can still speak as the user, and only another user or another machine would change that.
 

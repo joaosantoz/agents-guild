@@ -3,7 +3,7 @@ import type { DeliveryState } from "./deliveries.ts";
 import type { WorktreePlace } from "./check-worktrees.ts";
 import type { OpenRun, RunEnd } from "./runs.ts";
 
-export const resultKinds = ["done", "not finished", "needs user"] as const;
+export const resultKinds = ["done", "not finished", "waiting", "needs user"] as const;
 
 export type ResultKind = (typeof resultKinds)[number];
 

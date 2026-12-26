@@ -10,6 +10,8 @@ export type Format = PageFormat & {
   readonly isSubagent: (firstLine: Fields) => boolean;
   readonly worksOf?: (line: Fields, atMilliseconds: number) => readonly Entry[];
   readonly receiptsOf?: (line: Fields, atMilliseconds: number) => readonly Entry[];
+  // Only for a page, because the readers of the turns don't need them.
+  readonly answersOf?: (line: Fields, atMilliseconds: number) => readonly Entry[];
 };
 
 // The lines of a conversation aren't in the exact order of their times.
@@ -31,7 +33,7 @@ async function newestFirst(files: readonly ConversationFile[], sinceMilliseconds
 
 export const createConversations = ({ root, folderName, ...format }: Placing & Format): Conversations => conversationsIn(createPlaces({ root, folderName }), format);
 
-export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, isSubagent, entriesOf, worksOf = () => [], receiptsOf, timeOf = timeIn }: Format): Conversations {
+export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, isSubagent, entriesOf, worksOf = () => [], receiptsOf, answersOf = () => [], timeOf = timeIn }: Format): Conversations {
   const foundAt = (conversation: string, { text, start }: Line): Found => {
     const arrivedAtMilliseconds = timeOf(parsed(text)) ?? 0;
     return { conversation, position: `${start}:${arrivedAtMilliseconds}`, arrivedAtMilliseconds };
@@ -77,7 +79,7 @@ export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, 
     return { entries, position: `${end}:${time}`, startsAgain, hasMore };
   };
 
-  const readPage = createPages({ uselessWhenLong, entriesOf, timeOf });
+  const readPage = createPages({ uselessWhenLong, entriesOf: (line, time) => [...answersOf(line, time), ...entriesOf(line, time)], timeOf });
 
   return {
     exists,

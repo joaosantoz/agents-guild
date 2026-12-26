@@ -1,3 +1,4 @@
+import { knownLooks } from "../server/http/team.ts";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
@@ -237,6 +238,35 @@ test("after 3 failures in a row only the user starts the card, and a cancelled r
   assert.equal(start(2).kind, "started");
 });
 
+test("a wait isn't a failure, and doesn't begin the count of the failures again", async (context) => {
+  const { create, start, started, end } = await place(context);
+  create();
+  ["waiting", "waiting", "waiting"].forEach((state) => end(started(1), state, "bot"));
+  assert.equal(start(1).kind, "started", "a fourth start of a bot");
+  create();
+  ["failed", "not finished", "waiting"].forEach((state) => end(started(2), state));
+  assert.equal(start(2).kind, "started");
+  create();
+  ["failed", "not finished", "waiting", "failed"].forEach((state) => end(started(3), state));
+  assert.equal(start(3).kind, "tooManyFailures");
+});
+
+test("the fifth wait without a done leaves the card to the user, also after a restart, and a failure between them doesn't begin the count again", async (context) => {
+  const { create, start, started, startByUser, end, restart } = await place(context);
+  create();
+  ["waiting", "waiting", "failed", "waiting", "waiting"].forEach((state) => end(started(1), state));
+  end(started(1), "waiting");
+  assert.equal(start(1).kind, "tooManyWaits");
+  await restart();
+  assert.equal(start(1).kind, "tooManyWaits");
+  end(startByUser(1), "waiting");
+  ["waiting", "waiting", "waiting"].forEach((state) => end(started(1), state));
+  assert.equal(start(1).kind, "started", "the start of the user begins the count again");
+  create();
+  ["waiting", "waiting", "waiting", "waiting", "done", "waiting"].forEach((state) => end(started(2), state));
+  assert.equal(start(2).kind, "started", "a done too");
+});
+
 test("two starts at the same time make one run", async (context) => {
   const { create, start, runs, read } = await place(context, { starters: [biscuit, cedar] });
   create();
@@ -344,7 +374,7 @@ test("a start by the command and taking the permission back wake the queue", asy
   world.terminals.change("t2", { processId: process.pid });
   const told = { queue: 0 };
   const changed = () => void (told.queue += 1);
-  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed } });
+  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, looks: knownLooks, usage: noUsage, rooms, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed } });
   const page = createBoardPage({ team: "/t/bin/guild", store: board, works, waits: { open: () => assert.fail() }, viewOf: () => assert.fail(), onMessage: changed, identityOf: () => null, command: { path: "/bin", limitMilliseconds: 1 }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => 1 });
   assert.equal(page.setStarter(1, biscuit, true).kind, "changed");
   page.create({ project: 1, title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot: maple, ideaOf: null });

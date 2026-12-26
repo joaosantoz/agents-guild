@@ -23,7 +23,7 @@ export type OpenRun = { readonly id: number; readonly needsUser: boolean; readon
 
 export type RunEnd =
   | { readonly state: "failed" | "interrupted" | "cancelled" | "not finished"; readonly reason: string; readonly by: "user" | "app" }
-  | { readonly state: "done" | "not finished"; readonly text: string; readonly by: "bot" };
+  | { readonly state: "done" | "not finished" | "waiting"; readonly text: string; readonly by: "bot" };
 
 export const runStartTakenBack: RunEnd = { state: "cancelled", reason: runReasons.startTakenBack, by: "app" };
 

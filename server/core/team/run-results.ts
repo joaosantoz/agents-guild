@@ -35,7 +35,7 @@ export function decideResult({ bot, openDelivery, run }: ResultView, { card, kin
 export function effectOf({ kind, text }: RunResult, view: CardView | null): ResultEffect {
   const isInDoing = view?.card.place === "doing";
   if (kind === "needs user" && isInDoing) return { end: null, write: null };
-  const end = { state: kind === "done" ? "done" : "not finished", text, by: "bot" } as const;
+  const end = { state: kind === "needs user" ? "not finished" : kind, text, by: "bot" } as const;
   if (kind !== "done" || !isInDoing) return { end, write: null };
   const check = view.run?.checkAtStart ?? null;
   if (check !== null) return { end: null, write: null, check };
