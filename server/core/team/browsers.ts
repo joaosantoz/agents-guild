@@ -13,7 +13,7 @@ export type BrowserAsker = { readonly kind: "address" } | { readonly kind: "brow
 export type BrowserEntries = {
   // The same token until the entry ends.
   readonly tokenOf: (browser: number) => string;
-  readonly end: (browser: number) => void;
+  readonly end: (browser: number | "all") => void;
   readonly renewAddress: () => string;
 };
 
@@ -31,8 +31,7 @@ export function createBrowsers({ store, entries, now, changed }: BrowsersOptions
   let seenByAddress = 0;
 
   // A removed browser still has the old address, and could add itself again with it.
-  const end = (removed: readonly number[], asker: BrowserAsker): { readonly token: string | null } => {
-    removed.forEach(entries.end);
+  const renew = (asker: BrowserAsker): { readonly token: string | null } => {
     const token = entries.renewAddress();
     changed();
     return { token: asker.kind === "address" ? token : null };
@@ -86,10 +85,16 @@ export function createBrowsers({ store, entries, now, changed }: BrowsersOptions
     remove: (asker: BrowserAsker, browser: number) => {
       if (!store.list().some(({ id }) => id === browser)) return { kind: "notFound" } as const;
       const removed = store.remove(browser, now());
-      return { kind: "removed", token: removed.length === 0 ? null : end(removed, asker).token } as const;
+      // Also when the row was already removed, because another program can have written that.
+      entries.end(browser);
+      return { kind: "removed", token: removed.length === 0 ? null : renew(asker).token } as const;
     },
 
-    removeAll: (asker: BrowserAsker): { readonly token: string | null } => end(store.remove("all", now()), asker),
+    removeAll: (asker: BrowserAsker): { readonly token: string | null } => {
+      store.remove("all", now());
+      entries.end("all");
+      return renew(asker);
+    },
   };
 }
 

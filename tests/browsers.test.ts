@@ -219,7 +219,13 @@ test("a page that came by the address goes on with the new token after a Remove,
   assert.deepEqual(team.browsers.list().map(({ removedAtMilliseconds }) => removedAtMilliseconds !== null), [true, true, true]);
   assert.deepEqual(rowsIn(join(folder, "team.db"), "select count(public_key) as keys from browser"), [[0]]);
   const last = await add(browserKey());
+  // Another program wrote the removal, so the table has nothing left to remove.
+  const [fifth, sixth] = [await add(browserKey()), await add(browserKey())];
+  writeIn(join(folder, "team.db"), "update browser set removed_ms = 1, public_key = null where id in (5, 6)");
+  await post("/api/browsers/5/remove", last.token);
+  assert.deepEqual([(await ask("GET", "/api/browsers", { as: fifth.token })).status, (await ask("GET", "/api/browsers", { as: sixth.token })).status], [401, 200]);
   assert.deepEqual((await post("/api/browsers/remove-all", last.token)).body, { token: null });
+  assert.equal((await ask("GET", "/api/browsers", { as: sixth.token })).status, 401);
 });
 
 test("each browser says for itself what it has seen, and a later one sees the others as new", async (context) => {
@@ -296,6 +302,7 @@ test("an update keeps the team and has no browser, and a restored copy comes wit
   const restored = await openAt5(copy);
   assert.deepEqual([restored.browsers.list(), restored.store.projects().length], [[], 1]);
   assert.notEqual(restored.id, team.id);
+  assert.equal((await restored.store.copyDaily("2026-12-27")).kind, "made");
   await restored.close();
   const same = await openAt5(folder);
   assert.equal(same.browsers.list().length, 2);

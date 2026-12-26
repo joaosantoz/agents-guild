@@ -38,7 +38,7 @@ export const entryRoutes = ({ browsers, proofs, server }: EntryOptions): readonl
 function add(browsers: Browsers, { asker, origin, body }: AskedRequest): Answer {
   const { publicKey, name } = fieldsOf(body);
   if (typeof publicKey !== "string" || typeof name !== "string") return failures.invalidBody;
-  if (asker.kind !== "address" || origin === null) return onlyWithAddress;
+  if (origin === null) return onlyWithAddress;
   const key = publicKeyOf(publicKey);
   if (!key) return invalidKey;
   if (!isBrowserName(name)) return invalidName;

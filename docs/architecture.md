@@ -3379,7 +3379,7 @@ The two routes of the entry are the only ones without a token. They are in a lis
 
 **What is signed** is a list in JSON with a fixed text, the identifier of the team, the origin and the number (`signedText`, in `contract/browsers.ts`). The origin is the one of the `Origin` header, and has to be the one saved with the browser. An unknown browser, a removed one, a wrong signature and a number that isn't good get the same answer.
 
-**A remembered browser can't add another one.** Its token can be stolen while the page is open, but it stops at the next restart, and with it nobody can save a key that would stay. When the same key is added again, as after a lost answer, the answer has no token, because a public key isn't a secret. The browser enters with a signature.
+**A remembered browser can't add another one.** Its token can be stolen while the page is open, but it stops at the next restart, and the route refuses a new key from it. Whoever has it can still do what the page does, such as typing in a terminal. When the same key is added again, as after a lost answer, the answer has no token, because a public key isn't a secret. The browser enters with a signature.
 
 **Each browser has one token,** the same in all its windows and only in the memory of the server.
 
@@ -3391,7 +3391,7 @@ The bots have no command and no event for any of this. `startCopy` deletes the b
 
 **What this doesn't stop:**
 
-- A bot runs as the same user of the computer. It can find the token of the address and add a browser of its own, which stays after a restart, or copy the files of a remembered browser. The list shows the first case and not the second.
+- A bot runs as the same user of the computer. It can find the token of the address and add a browser of its own, which stays after a restart, or copy the files of a remembered browser. The list shows the first case and not the second. With the address, it can also answer that the browser was seen, and then the pages that came by the address don't show it as new until the restart. A remembered browser still does.
 - The key belongs to the address of the page, and the browser can't tell which program answers there. While the app is off, another program or another user of the computer can take its port. If the user opens the icon then, the page of that program can sign with the key, wait for the server and enter. The private key never leaves the browser, but the list shows nothing.
 
 ### Files that a message names

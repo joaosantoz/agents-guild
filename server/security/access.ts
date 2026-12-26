@@ -10,7 +10,7 @@ export type Access = {
   readonly renewAddress: () => string;
   // One entry for each remembered browser, the same in all its windows, until it ends or the server restarts.
   readonly tokenOfBrowser: (browser: number) => string;
-  readonly endBrowser: (browser: number) => void;
+  readonly endBrowser: (browser: number | "all") => void;
 };
 
 export type AccessOptions = {
@@ -42,9 +42,10 @@ export function createAccess({ allowedOrigins, token, onNewAddress }: AccessOpti
       return opened.token;
     },
     endBrowser: (browser) => {
-      const opened = browsers.get(browser);
-      browsers.delete(browser);
-      if (opened) entries.end(opened.entry);
+      [...browsers].filter(([id]) => browser === "all" || id === browser).forEach(([id, { entry }]) => {
+        browsers.delete(id);
+        entries.end(entry);
+      });
     },
   };
 }

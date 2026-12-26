@@ -26,7 +26,8 @@ export function createBrowserStore(database: DatabaseSync): BrowserStore {
         return { kind: "added", browser: Number(lastInsertRowid) };
       }),
     keyOf: (browser) => {
-      const row = database.prepare("select public_key, origin from browser where id = ? and removed_ms is null").get(browser);
+      const row = database.prepare("select public_key, origin from browser where id = ?").get(browser);
+      // A removed one has no key.
       return row?.["public_key"] instanceof Uint8Array ? { publicKey: row["public_key"], origin: String(row["origin"]) } : null;
     },
     used: (browser, nowMilliseconds) => void database.prepare("update browser set last_used_ms = ? where id = ?").run(nowMilliseconds, browser),
