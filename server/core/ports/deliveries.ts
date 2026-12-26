@@ -1,3 +1,4 @@
+import type { SentReminder } from "./own-reminders.ts";
 import type { EndedRun } from "./bot-starts.ts";
 import type { Work } from "./background.ts";
 import type { UsageLimit } from "./conversations.ts";
@@ -37,6 +38,8 @@ export const reasonTexts = {
   notInRoom: "its message isn't in the room",
   waitEnded: "the message that it told about left the queue",
   notNeeded: "the turn that it continues doesn't need it anymore",
+  // Only while it waits. It tells the time that the app gave it from a click of "Try now", which leaves no reason.
+  goesOnAfterCrash: "it goes on after a crash",
   passedTurn: "the bot passed",
   emptyAnswer: "the bot ended its turn without an answer",
   answerRefused: "the room didn't accept its answer",
@@ -211,6 +214,7 @@ export type Sent = {
   readonly room: { readonly id: number; readonly name: string } | null;
   readonly state: DeliveryState;
   readonly parts: string | null;
+  readonly reminder?: SentReminder;
   // When the user cancelled the wait for a limit.
   readonly waitCancelledAtMilliseconds?: number;
 };
@@ -224,6 +228,12 @@ export type SentStretch = { readonly since: { readonly atMilliseconds: number } 
 
 export type UserMessage = NewImages & { readonly request?: string; readonly project: number; readonly to: readonly number[]; readonly text: string; readonly quoted?: number | null };
 
+// A message that this bot received, its answer, or one that the bot sent.
+export type Target = { readonly delivery: number; readonly what: "message" | "answer" } | { readonly message: number };
+
+// What the database knows about where a text is in a conversation. What a bot sent has no mark.
+export type SavedPlace = { readonly atMilliseconds: number; readonly mark: string | null; readonly answer: SavedAnswer | null };
+
 export type SavedAnswer = { readonly message: number; readonly text: string; readonly sentAtMilliseconds: number; readonly savedAtMilliseconds: number };
 
 export type Listed = {
@@ -235,6 +245,7 @@ export type Listed = {
   readonly images?: readonly ShownImage[];
   readonly createdAtMilliseconds: number;
   readonly cardOfOpenRun: number | null;
+  readonly reminder?: SentReminder;
 };
 
 export type Paused = { readonly sinceMilliseconds: number; readonly because: "user" | "firstStart"; readonly willGoOut: number };
@@ -257,6 +268,9 @@ export interface QueueStore {
   // Of these messages, the ones that this bot sent outside the rooms.
   sentStates(bot: number, messages: readonly number[]): readonly Pick<SentByBot, "message" | "to">[];
   lastMessage(): number;
+  // The last one that this bot wrote before a time, or 0.
+  lastMessageBefore(bot: number, atMilliseconds: number): number;
+  placeOf(bot: number, target: Target): SavedPlace | null;
   answersOf(bot: number, between: { readonly from: number; readonly to: number }): readonly SavedAnswer[];
   quotesOf(messages: readonly number[]): ReadonlyMap<number, ShownQuote>;
   imagesOf(messages: readonly number[]): ReadonlyMap<number, readonly ShownImage[]>;

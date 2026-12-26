@@ -48,6 +48,56 @@ test("a note of a bot becomes a decision of the user, and a second time changes 
   assert.deepEqual(addAs(1, "use tabs"), { kind: "alreadyThere", note: 2 });
 });
 
+test("the removal that made a note a decision says the number of that decision", async (context) => {
+  const { path, notes, addAs } = await place(context);
+  const pageAt = (now: number) => createNotesPage(notes, () => now);
+  const removals = (project = 1) => {
+    const listed = pageAt(0).changes(project, null);
+    return listed.kind === "changes" ? listed.changes.map(({ note: changed, kind, decidedAs }) => [changed, kind, decidedAs]) : [];
+  };
+  addAs(1, "Use tabs");
+  pageAt(7).decide(1, 1, "Use tabs");
+  assert.deepEqual(removals(), [[1, "removed", 2]]);
+  pageAt(8).remove(1, 2);
+  assert.deepEqual(removals(), [[2, "removed", undefined], [1, "removed", 2]]);
+
+  addAs(1, "Only removed");
+  pageAt(9).remove(1, 3);
+  pageAt(10).add(1, "Only removed", true);
+  assert.deepEqual(removals()[0], [3, "removed", undefined], "written again at another hour");
+
+  writeIn(path, "insert into project (id, name, card_prefix) values (90, 'other', 'OTHER')");
+  const other = 90;
+  pageAt(11).add(1, "In both", false);
+  pageAt(12).remove(1, 5);
+  pageAt(12).add(other, "In both", true);
+  assert.deepEqual(removals()[0], [5, "removed", undefined], "a decision of another project");
+  assert.deepEqual(removals(other), []);
+
+  pageAt(13).add(1, "Same hour", false);
+  pageAt(14).remove(1, 7);
+  pageAt(14).add(1, "Another text", true);
+  pageAt(14).add(1, "Same hour", false);
+  assert.deepEqual(removals()[0], [7, "removed", undefined], "another text, and a note that isn't a decision");
+
+  addAs(1, "Of the bot");
+  notes.remove({ kind: "session", session: 1 }, 10, 15);
+  pageAt(15).add(1, "Of the bot", true);
+  assert.deepEqual(removals()[0], [10, "removed", undefined], "a bot removed it");
+
+  pageAt(16).add(1, "Brought back", false);
+  pageAt(17).remove(1, 12);
+  pageAt(18).restore(1, 12);
+  pageAt(18).decide(1, 12, "Brought back");
+  assert.deepEqual(removals().slice(0, 2), [[12, "removed", 13], [12, "restored", undefined]]);
+
+  pageAt(19).add(1, "First a decision", true);
+  pageAt(19).remove(1, 14);
+  pageAt(19).add(1, "First a decision", false);
+  pageAt(19).remove(1, 15);
+  assert.deepEqual(removals()[0], [15, "removed", undefined], "the decision came before the note");
+});
+
 test("a decision with the text of a note that exists makes that note a decision, once", async (context) => {
   const { page, addAs, rows } = await place(context);
   addAs(1, "Use tabs");

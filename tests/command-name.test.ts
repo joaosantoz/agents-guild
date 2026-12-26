@@ -114,7 +114,7 @@ test("a new folder has only the new name, and a file that the app didn't write s
   assert.equal(readFileSync(target, "utf8"), oldFile(folder));
 });
 
-const values: Readonly<Record<string, string>> = { LINK: "https://git.example.com/app/pull/1", "BOT[,BOT...]": "bay,cod", COLUMN: "todo", BOT: "bay", CARD: "ONE-1", V: "1", VERSION: "1", C: "1", CLASS: "mage", COLOR: "red", RUN: "1", PRIORITY: "high", TYPE: "bug", MESSAGE: "1", NOTE: "1", ROOM: "plans", NAME: "bay", RESULT: "done", TIME: "2026-01-31", FOLDER: "/tmp", FILE: "/etc/hosts" };
+const values: Readonly<Record<string, string>> = { MINUTES: "30", NUMBER: "1", LINK: "https://git.example.com/app/pull/1", "BOT[,BOT...]": "bay,cod", COLUMN: "todo", BOT: "bay", CARD: "ONE-1", V: "1", VERSION: "1", C: "1", CLASS: "mage", COLOR: "red", RUN: "1", PRIORITY: "high", TYPE: "bug", MESSAGE: "1", NOTE: "1", ROOM: "plans", NAME: "bay", RESULT: "done", TIME: "2026-01-31", FOLDER: "/tmp", FILE: "/etc/hosts" };
 
 // Each option alone in its place, and the first of the ones that exclude each other.
 function filled(line: string): string {
@@ -158,7 +158,7 @@ for (const [name, lines] of helps) {
 test("each line of the instructions of a new bot runs as it is written", (context) =>
   eachRuns(context, (folder) => {
     const lines = commandInstructions("ant", commandFileOf(folder)).split("\n").filter((line) => line.startsWith(commandOf(folder)));
-    assert.equal(lines.length, 7);
+    assert.equal(lines.length, 8);
     return lines;
   }));
 

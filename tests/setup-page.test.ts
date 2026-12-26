@@ -56,7 +56,7 @@ test("the bar says what is created together with the bots", () => {
 
 test("a refusal says that nothing was created, and why", () => {
   const maple = { kind: "bot", project: "Garden", name: "maple" } as const;
-  assert.equal(refusalText({ code: "folder_not_found", message: "This folder doesn't exist.", part: maple }), "Nothing was created, because the folder of maple isn't there anymore.");
+  assert.equal(refusalText({ code: "folder_not_found", message: "This folder doesn't exist.", part: maple }), "Nothing was created, because the folder of maple isn't there anymore, or can't be reached.");
   assert.equal(refusalText({ code: "folder_taken", message: "Another bot has this folder.", part: maple }), "Nothing was created. maple: Another bot has this folder.");
   assert.equal(refusalText({ code: "not_in_setup", message: "This isn't in the file. Nothing was created.", part: null }), "Nothing was created. This isn't in the file.");
   assert.match(refusalText({ code: "setup_changed", message: "", part: null }), /^The file changed after this page showed it\./);

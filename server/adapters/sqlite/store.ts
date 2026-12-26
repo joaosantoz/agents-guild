@@ -10,6 +10,7 @@ import { deleteImagesOf } from "./image-owners.ts";
 import { createLeads, leaveBotsWithoutLead } from "./leads.ts";
 import { createMessages } from "./messages.ts";
 import { createOpenChanges } from "./open-changes.ts";
+import { cancelRemindersOf } from "./own-reminders.ts";
 import { inTransaction } from "./rows.ts";
 import { endRuns } from "./runs.ts";
 import { startAndStopBots } from "./sessions.ts";
@@ -117,6 +118,7 @@ export function createStore(database: DatabaseSync, creations: Creations, copies
         endRuns(database, "bot", id, rules.runs.endWithBot, nowMilliseconds);
         deliveries.tellStarters(nowMilliseconds);
         leaveCards(database, id, nowMilliseconds);
+        cancelRemindersOf(database, id, nowMilliseconds);
         leaveBotsWithoutLead(database, id, now);
         deliveries.userCalls.close("bot", id, nowMilliseconds);
         database.prepare("delete from member where bot = ?").run(id);

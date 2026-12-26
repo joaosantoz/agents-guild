@@ -4,6 +4,7 @@ import type { Agent, TeamAgent } from "../ports/agent.ts";
 import type { Background } from "../ports/background.ts";
 import type { Conversations, Found } from "../ports/conversations.ts";
 import type { Folders } from "../ports/folders.ts";
+import { isUnreachable } from "../ports/folders.ts";
 import type { Models, ModelStore } from "../ports/models.ts";
 import type { OldConversations } from "../ports/old-conversations.ts";
 import type { OldTeam } from "../ports/restores.ts";
@@ -106,7 +107,11 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
 
   async function obstacleOf(bot: SessionBot): Promise<Obstacle | null> {
     const { id, folder } = bot;
-    if ((await folders.realPath(folder)) !== folder) return { kind: "folderMissing" };
+    const realFolder = await folders.realPath(folder).catch((error: unknown) => {
+      if (isUnreachable(error)) return null;
+      throw error;
+    });
+    if (realFolder !== folder) return { kind: "folderMissing" };
     const live = (await terminals.list()).filter(isHere);
     const sameName = live.find(({ name }) => name === terminalName(team, id));
     if (sameName) return { kind: "nameInUse", address: formatAddress(sameName.session.address) };
