@@ -1,3 +1,4 @@
+import { imageBodyType } from "../contract/images.ts";
 import type { ApplicationState } from "../contract/state.ts";
 
 const retryDelays = [1000, 2000, 5000];
@@ -51,6 +52,7 @@ export type Ask = (path: string, body?: unknown) => Promise<Response>;
 export function askServer(path: string, token: string, body?: unknown): Promise<Response> {
   const authorization = { Authorization: `Bearer ${token}` };
   if (body === undefined) return fetch(path, { headers: authorization });
+  if (body instanceof Blob) return fetch(path, { method: "POST", headers: { ...authorization, "Content-Type": imageBodyType }, body });
   return fetch(path, { method: "POST", headers: { ...authorization, "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 

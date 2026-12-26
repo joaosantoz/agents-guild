@@ -1,6 +1,7 @@
+import { type DraftImage, draftImagesIn } from "./images/attached.ts";
 import { type Quoted, quoteIn } from "./quote.ts";
 
-export type Draft = { readonly text: string; readonly request: string | null; readonly quote?: Quoted };
+export type Draft = { readonly text: string; readonly request: string | null; readonly quote?: Quoted; readonly images?: readonly DraftImage[] };
 type TeamOwner = { readonly team: string; readonly kind: "bot" | "room" | "thread"; readonly id: number };
 type TerminalOwner = { readonly kind: "terminal"; readonly address: string; readonly createdAtMilliseconds: number };
 export type DraftOwner = TeamOwner | TerminalOwner;
@@ -17,12 +18,15 @@ const empty: Draft = { text: "", request: null };
 
 const keyOf = (owner: DraftOwner) => prefix + (owner.kind === "terminal" ? `terminal.${owner.address} ${owner.createdAtMilliseconds}` : `${owner.team}.${owner.kind}.${owner.id}`);
 
+const hasContent = ({ text, images }: Draft): boolean => text !== "" || Boolean(images?.length);
+
 function parsed(raw: string | null): (Draft & { readonly changedAtMilliseconds: number }) | null {
   try {
-    const { text, request, quote: saved, changedAtMilliseconds } = JSON.parse(raw ?? "null") ?? {};
+    const { text, request, quote: saved, images: savedImages, changedAtMilliseconds } = JSON.parse(raw ?? "null") ?? {};
     const isDraft = typeof text === "string" && (request === null || typeof request === "string") && typeof changedAtMilliseconds === "number";
     const quote = quoteIn(saved);
-    return isDraft ? { text, request, ...(quote && { quote }), changedAtMilliseconds } : null;
+    const images = draftImagesIn(savedImages);
+    return isDraft ? { text, request, ...(quote && { quote }), ...(images.length && { images }), changedAtMilliseconds } : null;
   } catch {
     return null;
   }
@@ -39,8 +43,8 @@ function attempt<Result>(work: () => Result, otherwise: Result): Result {
 export function keptDraft(owner: DraftOwner, storage: () => Storage, now: () => number, onKept: (isKept: boolean) => void) {
   const key = keyOf(owner);
   let mine = attempt(() => storage().getItem(key), null);
-  const { text, request, quote } = parsed(mine) ?? empty;
-  const first: Draft = { text, request, ...(quote && { quote }) };
+  const { text, request, quote, images } = parsed(mine) ?? empty;
+  const first: Draft = { text, request, ...(quote && { quote }), ...(images && { images }) };
   let current = first;
 
   const dropMine = () => attempt(() => {
@@ -51,13 +55,13 @@ export function keptDraft(owner: DraftOwner, storage: () => Storage, now: () => 
     current = draft;
     const next = JSON.stringify({ ...draft, changedAtMilliseconds: now() });
     const isKept = attempt(() => {
-      if (draft.text) storage().setItem(key, next);
+      if (hasContent(draft)) storage().setItem(key, next);
       else storage().removeItem(key);
       return true;
     }, false);
     if (!isKept) dropMine();
-    mine = isKept && draft.text ? next : null;
-    onKept(isKept || !draft.text);
+    mine = isKept && hasContent(draft) ? next : null;
+    onKept(isKept || !hasContent(draft));
   };
 
   return {

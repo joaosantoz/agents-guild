@@ -2,6 +2,7 @@ import type { NewMessageRequest } from "../../contract/queue.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Ask } from "../connection.ts";
 import type { KeptDraft } from "../drafts.ts";
+import type { DraftImage } from "../images/attached.ts";
 import type { Quoted } from "../quote.ts";
 
 export type Letter =
@@ -29,7 +30,9 @@ async function answerTo(ask: Ask, request: NewMessageRequest, isInDoubt: boolean
 export function createLetter(ask: Ask, { id, project }: Receiver, draft: KeptDraft, newId: () => string, onLetter: (letter: Letter) => void) {
   const { first } = draft;
   let quote = first.quote ?? null;
-  let request: NewMessageRequest | null = first.request === null ? null : { request: first.request, project, to: [id], text: first.text, quoted: quote?.message ?? null };
+  let images = first.images ?? [];
+  const requestOf = (key: string, text: string): NewMessageRequest => ({ request: key, project, to: [id], text, quoted: quote?.message ?? null, ...(images.length && { images: images.map((image) => image.id) }) });
+  let request: NewMessageRequest | null = first.request === null ? null : requestOf(first.request, first.text);
   let letter: Letter = request ? unknown : { kind: "writing" };
 
   const show = (next: Letter) => {
@@ -37,7 +40,7 @@ export function createLetter(ask: Ask, { id, project }: Receiver, draft: KeptDra
     onLetter(next);
   };
 
-  const keep = (text: string, kept: string | null) => draft.keep({ text, request: kept, ...(quote && { quote }) });
+  const keep = (text: string, kept: string | null) => draft.keep({ text, request: kept, ...(quote && { quote }), ...(images.length && { images }) });
   const keepAsNew = (text: string) => keep(text, null);
 
   return {
@@ -49,16 +52,21 @@ export function createLetter(ask: Ask, { id, project }: Receiver, draft: KeptDra
       quote = next;
       keepAsNew(text);
     },
+    attach: (text: string, next: readonly DraftImage[]): void => {
+      images = next;
+      keep(text, letter.kind === "sending" || letter.kind === "unknown" ? (request?.request ?? null) : null);
+    },
     send: async (text: string): Promise<void> => {
-      if (letter.kind === "sending" || !text.trim()) return;
+      if (letter.kind === "sending" || (!text.trim() && !images.length)) return;
       const isInDoubt = letter.kind === "unknown";
-      request = isInDoubt && request ? request : { request: newId(), project, to: [id], text, quoted: quote?.message ?? null };
+      request = isInDoubt && request ? request : requestOf(newId(), text);
       show({ kind: "sending" });
       keep(request.text, request.request);
       const answer = await answerTo(ask, request, isInDoubt);
       if (answer.kind === "saved") {
         draft.drop();
         quote = null;
+        images = [];
       }
       if (answer.kind === "refused") keepAsNew(request.text);
       show(answer);
