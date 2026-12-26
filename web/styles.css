@@ -2819,19 +2819,20 @@ dialog.opened {
   margin: 0 8px 8px;
 }
 
-.board .column > :is(.looking, .problem) {
+.board .column > .lookingInDone:not(:empty) {
+  margin: 0 8px 8px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.board .column > .lookingInDone:empty {
+  margin: 0;
+}
+
+.board .column > .problem {
   margin: 8px;
   font-size: 13px;
   line-height: 18px;
-  text-align: start;
-}
-
-.board .column > .looking {
-  color: var(--quiet);
-}
-
-.board .column > .looking:empty {
-  margin: 0;
 }
 
 .board .column > .link {

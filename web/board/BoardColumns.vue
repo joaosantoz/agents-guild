@@ -170,12 +170,10 @@ function press(event: KeyboardEvent, number: number): void {
       <section v-for="{ place, all, lines, count } in columns" :key="place" :aria-label="placeNames[place]" :data-place="place" class="column">
         <h3>{{ placeNames[place] }} <span>({{ count }})</span></h3>
         <p v-if="!lines.length && !(place === 'done' && (found.isLooking || found.problem))" class="empty">No cards.</p>
+        <p v-if="place === 'done'" class="lookingInDone" role="status">{{ found.isLooking ? "Looking in Done…" : "" }}</p>
         <ColumnCards :lines="all" :visible="visible" :prefix="prefix" :bot-name="botName" :epic-names="epicNames" :limited="limited" :is-paused="isPaused" @open="(number) => emit('open', number)" @press="press" @take="take" />
         <button v-if="place === 'done' && doneLeft > 0" type="button" class="link" @click="model.showMoreDone()">Show more ({{ doneLeft }} older)</button>
-        <template v-if="place === 'done'">
-          <p class="looking" role="status">{{ found.isLooking ? "Looking in Done…" : "" }}</p>
-          <p v-if="found.problem" class="problem" role="alert">{{ found.problem }} <button type="button" class="link" @click="lookAgain">Try again</button></p>
-        </template>
+        <p v-if="place === 'done' && found.problem" class="problem" role="alert">{{ found.problem }} <button type="button" class="link" @click="lookAgain">Try again</button></p>
       </section>
       <div ref="outline" class="outline" hidden aria-hidden="true"></div>
     </div>
