@@ -1605,7 +1605,7 @@ dialog.settings[open] {
 }
 
 .newBrowsers ul {
-  margin: 0 0 8px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -1616,15 +1616,38 @@ dialog.settings[open] {
   gap: 4px 12px;
   align-items: center;
   min-height: 36px;
+}
+
+.newBrowsers ul > li + li {
+  margin-top: 6px;
+}
+
+.newBrowsers ul p:not(.problem) {
   color: var(--quiet);
   font-size: 13px;
   line-height: 18px;
+}
+
+.newBrowsers .actions {
+  justify-content: flex-end;
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .newBrowsers ul > li:has(.actions > button + button) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .newBrowsers ul > li > .actions {
+    justify-content: flex-start;
+  }
 }
 
 .newBrowsers .problem {
   grid-column: 1 / -1;
 }
 
+.newBrowsers > button,
 .newBrowsers > .browserTimes {
   margin-top: 8px;
 }

@@ -105,6 +105,8 @@ test("the Inbox asks about the new browsers once, each page answers for itself, 
   expect(sent).toEqual([{ upTo: chrome.browser }, { upTo: chrome.browser }]);
   await expect(line(other)).toContainText("Chrome on Mac");
 
+  const [own, remove] = await Promise.all(["It was me", "Remove Chrome on Mac"].map((name) => line(other).getByRole("button", { name }).boundingBox()));
+  expect([own?.y, (own?.x ?? 0) < (remove?.x ?? 0)]).toEqual([remove?.y, true]);
   await line(other).getByRole("button", { name: "Remove Chrome on Mac" }).click();
   await expect(line(other)).toContainText("Removed. The address changed, and the new one is in the terminal of the server.");
   await expect(line(other).getByRole("button", { name: "Got it" })).toBeFocused();

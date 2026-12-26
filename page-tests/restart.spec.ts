@@ -526,7 +526,7 @@ test("a hidden page that the server refuses says so in its title, and with one n
   await expect(page).toHaveTitle("Paste the address · agents-guild");
   await expect(page.getByText("What you were writing comes back. The page shows the last known state.")).toBeVisible();
   await page.waitForTimeout(1500);
-  expect(await page.evaluate(() => (window as unknown as { told: string[] }).told)).toEqual(["agents-guild restarted: This page stopped. Paste the new address, which the server shows in its terminal."]);
+  expect(await page.evaluate(() => (window as unknown as { told: string[] }).told)).toEqual(["The address of agents-guild changed: This page stopped. Paste the new address, which the server shows in its terminal."]);
   await next.open();
   await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
   await expect(page).toHaveTitle("agents-guild");
