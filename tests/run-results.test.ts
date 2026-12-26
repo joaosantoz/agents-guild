@@ -30,6 +30,15 @@ test("not finished ends the run and leaves the card in Doing, without a line in 
   assert.deepEqual([world.run(), world.place(), world.questions()], [[["not finished", "The server is off", "bot"]], "doing", []]);
 });
 
+test("waiting ends the run, leaves the card in Doing and says for what, without a line in the Inbox", async (context) => {
+  const world = await started(context);
+  world.gives("waiting", "the review of the study");
+  await world.ends(complete);
+  assert.deepEqual([world.run(), world.place(), world.questions()], [[["not finished", "the review of the study", "bot"]], "doing", []]);
+  assert.equal(world.history().at(-1), "maple gave a result: waiting");
+  assert.deepEqual(world.errors, []);
+});
+
 test("a result of a turn that fails, is interrupted, has no end or gets a message of the app before its end is dropped with the reason", async (context) => {
   const cases: readonly (readonly [readonly Told[], string])[] = [
     [[failed(true)], dropReasons.failed],

@@ -9,6 +9,7 @@ import { runText } from "./run-text.ts";
 
 export const mostOpenStarts = 8;
 export const mostFailuresInARow = 3;
+export const mostWaitsInARow = 5;
 const day = 24 * 60 * 60_000;
 
 export type BotStartRequest = { readonly version: number; readonly check: number | null };
@@ -17,16 +18,18 @@ export type BotStartRefusal =
   | { readonly kind: "stale"; readonly card: Card }
   | { readonly kind: "botNotFound" | "botBeingRemoved"; readonly bot: number }
   | { readonly kind: "tooManyInADay"; readonly endsAtMilliseconds: number }
-  | { readonly kind: "mayNotStart" | "tooManyOpen" | "tooManyFailures" | "onlyUserStarts" | "asksUser" | "alreadyStarted" | "alreadyDone" | "fixed" | "noBot" | "withoutApproval" | "changedAfterApproval" | "approvalTakenByUser" | "approvedByStarter" | "checkChanged" | "checkNotConfirmed" | "cardTooLong" };
+  | { readonly kind: "mayNotStart" | "tooManyOpen" | "tooManyFailures" | "tooManyWaits" | "onlyUserStarts" | "asksUser" | "alreadyStarted" | "alreadyDone" | "fixed" | "noBot" | "withoutApproval" | "changedAfterApproval" | "approvalTakenByUser" | "approvedByStarter" | "checkChanged" | "checkNotConfirmed" | "cardTooLong" };
 
 const failures: readonly string[] = ["failed", "interrupted", "not finished"];
 
 // A turn that the user stopped, or a wait that the user gave up, is saved as ended by the app.
 const isEndedByUser = ({ endedBy, reason }: EndedRun): boolean => endedBy === "user" || [reasonTexts.stopped, reasonTexts.gaveUp].some((text) => reason === text || reason?.startsWith(`${text}: `));
 
-function failuresInARow(runs: BotStartView["endedRuns"]): number {
+// Only a run that is done, or a start of the user, begins the counts again. A wait isn't a failure, and a failure isn't a wait.
+function countsInARow(runs: BotStartView["endedRuns"]): { readonly failures: number; readonly waits: number } {
   const cleared = runs.findIndex(({ state, isStartedByUser }) => state === "done" || isStartedByUser);
-  return (cleared === -1 ? runs : runs.slice(0, cleared + 1)).filter((run) => run.hasBegun && failures.includes(run.state) && !isEndedByUser(run)).length;
+  const counted = (cleared === -1 ? runs : runs.slice(0, cleared + 1)).filter((run) => run.hasBegun && !isEndedByUser(run));
+  return { failures: counted.filter(({ state }) => failures.includes(state)).length, waits: counted.filter(({ state }) => state === "waiting").length };
 }
 
 // What the user stopped or put back in Backlog goes on only when the user says so.
@@ -50,7 +53,9 @@ function problemWithCard(view: BotStartView): BotStartRefusal | null {
   if (card.place === "done") return { kind: "alreadyDone" };
   if (card.isFixed) return { kind: "fixed" };
   if (isOnlyForUser(view)) return { kind: "onlyUserStarts" };
-  return failuresInARow(view.endedRuns) >= mostFailuresInARow ? { kind: "tooManyFailures" } : null;
+  const inARow = countsInARow(view.endedRuns);
+  if (inARow.failures >= mostFailuresInARow) return { kind: "tooManyFailures" };
+  return inARow.waits >= mostWaitsInARow ? { kind: "tooManyWaits" } : null;
 }
 
 // The page shows these numbers, and a start is refused by them. A start that is after now, because the clock went back, counts too.
@@ -72,6 +77,8 @@ const whyNot: Readonly<Partial<Record<BotStartRefusal["kind"], string>>> = {
   alreadyDone: "the card is in Done",
   fixed: "the user fixed the card in its place",
   onlyUserStarts: "the user put the card back in Backlog",
+  tooManyFailures: `the card failed ${mostFailuresInARow} times in a row`,
+  tooManyWaits: `the card stopped ${mostWaitsInARow} times to wait without being done`,
   withoutApproval: "the card has no approval",
   changedAfterApproval: "the card changed after its approval",
   approvalTakenByUser: "the user took back the approval",

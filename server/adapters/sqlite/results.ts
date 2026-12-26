@@ -25,7 +25,7 @@ export function resultViewOf(database: DatabaseSync, session: number, run: numbe
 }
 
 export function saveResult(database: DatabaseSync, { run, session, kind, text, receipt, worktree }: NewResult, delivery: number | null, nowMilliseconds: number): void {
-  database.prepare("insert into card_result (run, session, delivery, kind, text, receipt, given_ms, worktree, worktree_identity) values (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(run, session, delivery, kind, text, receipt, nowMilliseconds, worktree?.folder ?? null, worktree?.identity ?? null);
+  database.prepare("insert into card_result (run, session, delivery, kind, text, receipt, given_ms, worktree, worktree_identity, is_wait) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(run, session, delivery, kind === "waiting" ? "not finished" : kind, text, receipt, nowMilliseconds, worktree?.folder ?? null, worktree?.identity ?? null, Number(kind === "waiting"));
 }
 
 export function waitingResults(database: DatabaseSync): readonly ResultWait[] {
@@ -59,7 +59,7 @@ export function openResult(database: DatabaseSync, id: number): SavedResult | nu
       from card_result join card_run on card_run.id = card_result.run where card_result.id = ? and card_result.settled_ms is null and card_run.ended_ms is null`,
     )
     .get(id);
-  const kind = resultKinds.find((one) => one === row?.["kind"]);
+  const kind = row?.["is_wait"] === 1 ? "waiting" : resultKinds.find((one) => one === row?.["kind"]);
   return row && kind ? { kind, text: String(row["text"]), run: Number(row["run"]), bot: Number(row["bot"]), givenAtMilliseconds: Number(row["given_ms"]), isLate: row["is_late"] === 1, isInCheck: row["is_in_check"] === 1 } : null;
 }
 

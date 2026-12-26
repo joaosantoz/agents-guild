@@ -227,6 +227,10 @@ test("the page and the command show the text of a result and who gave it", async
   assert.equal(history(1).at(-1), "maple gave a result: not finished");
   const shown = createBoardCommand(team.board, createBoard(team.board, () => 1))(1, { kind: "showCard", card: "ONE-1" });
   assert.match(shown && shown.kind !== "refused" ? boardText(shown) : "", /maple gave a result: not finished\n +Text:\n +\| ?The test fails/);
+  writeIn(path, "update card_run set is_wait = 1");
+  const waits = createBoardCommand(team.board, createBoard(team.board, () => 1))(1, { kind: "showCard", card: "ONE-1" });
+  assert.match(waits && waits.kind !== "refused" ? boardText(waits) : "", /maple gave a result: waiting\n +Text:\n +\| ?The test fails/);
+  assert.equal(history(1).at(-1), "maple gave a result: waiting");
 });
 
 test("the lines of epics of an older version stay in the order of their numbers, before the runs", async (context) => {
