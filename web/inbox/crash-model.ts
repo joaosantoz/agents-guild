@@ -1,7 +1,7 @@
 import type { GoOnAfterCrashAnswer, GoOnAfterCrashRequest } from "../../contract/inbox.ts";
 import type { Ask } from "../connection.ts";
 import { postTo, type Sent } from "../team/requests.ts";
-import { canGoOn, type Crash, goesOnAlready, goesOnText } from "./crash-text.ts";
+import { canGoOn, type Crash, goesOnAlready, goesOnText, noneWentOn } from "./crash-text.ts";
 
 // "said" is the answer to the click, and stays after the line of the crash left.
 export type CrashState = { readonly isOpen: boolean; readonly isSending: boolean; readonly said: string | null; readonly problem: string | null };
@@ -53,7 +53,7 @@ export function createCrashModel({ requests, crashOf, isPaused, wait, onChange }
     const { goesOn } = sent.answer;
     const left = await untilGone(crash, goesOn.length ? goesOn : cuts);
     if (goesOn.length) return { said: goesOnText(goesOn.length, isPaused()) };
-    return { said: left.length ? null : goesOnAlready };
+    return { said: left.length ? noneWentOn : goesOnAlready };
   }
 
   return {

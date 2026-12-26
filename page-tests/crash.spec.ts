@@ -117,6 +117,20 @@ test("a lost answer says that it is safe to try again, and the second click cont
   expect(asked).toHaveLength(2);
 });
 
+test("a click that continues nobody has an answer too, with the reasons", async ({ page, team }) => {
+  const { set, turns, line } = await withCrash(page, team, ([first = 0, second = 0]) => [card(first, 28), card(second, 31)]);
+  await page.route("**/api/team/inbox/crashes/5/go-on", async (route) => {
+    await route.fulfill({ json: { goesOn: [] } });
+    set(turns().map((one) => ({ ...one, stays: "cardChanged" })));
+  });
+  await openInbox(page);
+  await button(page, "Continue 2").click();
+  await expect(line.getByRole("status")).toHaveText("No bot went on. The reasons are below.");
+  await expect(line).toContainText("2 bots are still cut");
+  await expect(line.getByText("The card changed after the crash. Start it on its page.")).toHaveCount(2);
+  await expect(button(page, "Hide the bots that were cut")).toBeFocused();
+});
+
 test("closing is one click, with what is lost beside it, and a message of the user has its own line only after it", async ({ page, team }) => {
   const { line } = await withCrash(page, team, eight);
   await openInbox(page);

@@ -49,6 +49,7 @@ export const lostText = ({ turns }: Crash): string =>
     ...(turns.some(({ card }) => card !== null) ? ["You start a card on its page."] : []),
   ].join(" ");
 
+export const noneWentOn = "No bot went on. The reasons are below.";
 export const goesOnAlready = "These bots go on already.";
 export function goesOnText(count: number, isPaused: boolean): string {
   if (isPaused) return `${countText(count, "bot goes", "bots go")} on when you resume the team.`;

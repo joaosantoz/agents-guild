@@ -114,7 +114,7 @@ test("the number is the one of the server, and nothing is said to go on when it 
   assert.equal(taken.state()?.said, "These bots go on already.");
   const refused = modelWith(mixed, { body: { goesOn: [] } });
   await refused.model.goOn(5);
-  assert.deepEqual([refused.state()?.said, refused.state()?.isOpen], [null, true]);
+  assert.deepEqual([refused.state()?.said, refused.state()?.isOpen], ["No bot went on. The reasons are below.", true]);
 });
 
 test("after a lost answer the list says if they went on, before the page says that nothing did", async () => {
