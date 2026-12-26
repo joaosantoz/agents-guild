@@ -57,7 +57,7 @@ async function accept(): Promise<void> {
         <button type="button" class="small" :disabled="!isConnected" :aria-disabled="isSending || undefined" @click="accept">OK</button>
         <p v-if="hasFailed" class="problem" role="alert">Not saved. Try again.</p>
       </div>
-      <p v-if="!hasLeads" class="details noLeads">No bot has a lead yet. Choose one in the profile of a bot, in “Answers to”.</p>
+      <p v-if="!hasLeads" class="details noLeads">No bot has a lead yet. Choose one in the profile of a bot, in "Answers to".</p>
       <div :class="isTree ? 'tree' : 'levels'">
         <span class="you">You</span>
         <ChartBranch :branches="branches" :lead="null" :row-of="rowOf" :is-tree="isTree" @open="(bot) => emit('open', bot)" />

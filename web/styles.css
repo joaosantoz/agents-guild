@@ -8208,7 +8208,6 @@ button.cap {
   display: grid;
   align-content: start;
   justify-content: center;
-  padding-top: 8px;
 }
 
 .together.isRow::before {

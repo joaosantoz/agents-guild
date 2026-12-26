@@ -26,6 +26,8 @@ test("the chart has each bot once under its lead, reads the job by the keyboard,
   await expect(chart(page).locator(".chartBot .name")).toHaveText(["maple", "birch", "cedar", "willow"]);
   await expect(bots(page, "maple").getByRole("button", { name: /^birch/ })).toBeVisible();
   await expect(bots(page, "birch").getByRole("listitem")).toHaveCount(1);
+  const tops = await bots(page, "you").getByRole("button", { name: /^(maple|willow)/ }).evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
+  expect(tops[1], "a bot that leads nobody stands as high as one that leads").toBe(tops[0]);
   await chart(page).getByRole("button", { name: /^birch/ }).focus();
   await page.keyboard.press("Tab");
   await expect(chart(page).getByRole("button", { name: /^cedar ?, Reviews the code ?, Off$/ })).toBeFocused();
