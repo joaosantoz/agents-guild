@@ -1,5 +1,5 @@
-import type { Direction, Entry } from "../ports/conversations.ts";
-import type { QueueStore, SavedAnswer, Sent } from "../ports/deliveries.ts";
+import type { Direction, Entry, Page } from "../ports/conversations.ts";
+import type { QueueStore, SavedAnswer, Sent, SentByBot } from "../ports/deliveries.ts";
 import type { ShownQuote } from "../ports/quotes.ts";
 import type { SessionStore } from "../ports/sessions.ts";
 import { receivedIn } from "./received.ts";
@@ -14,6 +14,7 @@ export type PageEntry =
   | (Written & { readonly kind: "message"; readonly author: Sent["author"]; readonly delivery: number; readonly message: number | null; readonly quote: ShownQuote | null } & StateOf)
   | (Written & { readonly kind: "room"; readonly room: number; readonly roomName: string; readonly delivery: number } & StateOf)
   | (Written & { readonly kind: "typed" })
+  | (Written & { readonly kind: "sent"; readonly message: number; readonly to: SentByBot["to"] })
   | (Written & { readonly kind: "reply"; readonly message: number | null })
   | (Common & { readonly kind: "step"; readonly title: string })
   | (Common & { readonly kind: "ended"; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null });
@@ -28,7 +29,7 @@ export type ConversationPart = {
 
 export type ConversationOptions = {
   readonly sessions: Pick<SessionStore, "bot" | "lastConversation">;
-  readonly queue: Pick<QueueStore, "sentWith" | "answersOf" | "quotesOf">;
+  readonly queue: Pick<QueueStore, "sentWith" | "sentBy" | "lastMessage" | "answersOf" | "quotesOf">;
   readonly programs: ReadonlyMap<string, Pick<TeamProgram, "conversations">>;
 };
 
@@ -53,10 +54,27 @@ function numberOf({ text, atMilliseconds }: Extract<Entry, { kind: "reply" }>, a
   return answers.find(isSame)?.message ?? null;
 }
 
-function placeIn(text: string | null): { readonly conversation: string; readonly position: string } | null {
-  const end = text?.lastIndexOf("/") ?? -1;
-  return text === null || end === -1 ? null : { conversation: text.slice(0, end), position: text.slice(end + 1) };
+// A position of the page has the one of the file and, for what this bot sent, a number: before it, the time where the part begins, and after it, the last message that was saved.
+type Place = { readonly conversation: string; readonly position: string; readonly sent: number | null };
+
+function placeIn(text: string | null): Place | null {
+  const [, conversation = "", position = "", sent = ""] = /^(.+)\/([^/]+)@(\d{0,15})$/.exec(text ?? "") ?? [];
+  return conversation ? { conversation, position, sent: sent ? Number(sent) : null } : null;
 }
+
+const textOf = ({ conversation, position, sent }: Place): string => `${conversation}/${position}@${sent ?? ""}`;
+
+// Each one goes before the first entry that is later than it.
+function inOrder(entries: readonly PageEntry[], sent: readonly PageEntry[]): readonly PageEntry[] {
+  const left = [...sent];
+  const placed = entries.flatMap((entry) => {
+    const next = left.findIndex(({ atMilliseconds }) => atMilliseconds >= entry.atMilliseconds);
+    return [...left.splice(0, next === -1 ? left.length : next), entry];
+  });
+  return [...placed, ...left];
+}
+
+const viewOfSent = ({ message, text, atMilliseconds, to }: SentByBot): PageEntry => ({ kind: "sent", id: `sent/${message}`, atMilliseconds, text, cutFrom: null, message, to });
 
 export function createConversation({ sessions, queue, programs }: ConversationOptions): ReadConversation {
   function answersIn(entries: readonly Entry[], bot: number): readonly SavedAnswer[] {
@@ -87,6 +105,18 @@ export function createConversation({ sessions, queue, programs }: ConversationOp
     return entries.map((entry) => (entry.kind === "message" && entry.message !== null ? { ...entry, quote: quotes.get(entry.message) ?? null } : entry));
   }
 
+  // Read after the file, so what the bot sent before the last entry is already saved.
+  function sentAround({ entries, hasNewer }: Page, bot: number, place: Place | null, direction: Direction): { readonly sent: readonly SentByBot[]; readonly begins: number | null; readonly last: number } {
+    const begins = entries[0]?.atMilliseconds ?? (direction === "back" ? (place?.sent ?? null) : null);
+    if (direction === "on" && place && place.sent !== null) {
+      const end = entries.at(-1);
+      const sent = queue.sentBy(bot, { since: { message: place.sent }, beforeMilliseconds: hasNewer && end ? end.atMilliseconds : null });
+      return { sent, begins, last: hasNewer ? (sent.at(-1)?.message ?? place.sent) : queue.lastMessage() };
+    }
+    const sent = entries.length && begins !== null ? queue.sentBy(bot, { since: { atMilliseconds: begins }, beforeMilliseconds: place?.sent ?? null }) : [];
+    return { sent, begins, last: queue.lastMessage() };
+  }
+
   return async (id, position, direction) => {
     const bot = sessions.bot(id);
     if (!bot) return "notFound";
@@ -96,13 +126,15 @@ export function createConversation({ sessions, queue, programs }: ConversationOp
     if (conversation === null || !(await conversations.exists(bot.folder, conversation))) return { entries: [], older: null, newer: null, hasNewer: false, startsAgain: position !== null };
 
     const place = placeIn(position);
-    const known = place?.conversation === conversation ? place.position : null;
-    const { entries, older, newer, hasNewer, startsAgain } = await conversations.readPage(bot.folder, conversation, known, direction);
+    const known = place?.conversation === conversation ? place : null;
+    const page = await conversations.readPage(bot.folder, conversation, known?.position ?? null, direction);
+    const { entries, older, newer, hasNewer, startsAgain } = page;
     const answers = answersIn(entries, id);
+    const { sent, begins, last } = sentAround(page, id, startsAgain ? null : known, direction);
     return {
-      entries: withinLimit(withQuotes(entries.flatMap((entry) => viewOf(entry, id, answers)))),
-      older: older && `${conversation}/${older}`,
-      newer: `${conversation}/${newer}`,
+      entries: withinLimit(inOrder(withQuotes(entries.flatMap((entry) => viewOf(entry, id, answers))), sent.map(viewOfSent))),
+      older: older && textOf({ conversation, position: older, sent: begins }),
+      newer: textOf({ conversation, position: newer, sent: last }),
       hasNewer,
       startsAgain: startsAgain || (position !== null && known === null),
     };

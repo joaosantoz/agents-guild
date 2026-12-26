@@ -27,13 +27,25 @@ export const mostPartsBack = 10;
 const unsettled: readonly string[] = ["waiting", "sending", "arrived", "unconfirmed"];
 const noAnswer = "The server didn't answer. What is below can be old.";
 
-const isUnsettled = (entry: ConversationEntry) => "state" in entry && unsettled.includes(entry.state);
+function isUnsettled(entry: ConversationEntry): boolean {
+  if (entry.kind === "sent") return entry.to.some(({ state }) => unsettled.includes(state));
+  return "state" in entry && unsettled.includes(entry.state);
+}
 
 const empty = (bot: number): Conversation => ({ bot, entries: [], older: null, newer: null, isLoaded: false, startedAgain: false, replacements: 0, problem: "" });
 
 function joined(earlier: readonly ConversationEntry[], later: readonly ConversationEntry[]): readonly ConversationEntry[] {
   const repeated = new Set(later.map(({ id }) => id));
-  return [...earlier.filter(({ id }) => !repeated.has(id)), ...later];
+  const before = earlier.filter(({ id }) => !repeated.has(id));
+  const earliest = later.reduce((least, { atMilliseconds }) => Math.min(least, atMilliseconds), Infinity);
+  const mixed = before.findIndex(({ atMilliseconds }) => atMilliseconds > earliest);
+  if (mixed === -1) return [...before, ...later];
+  // The server can save what a bot sent before the agent writes the entry that comes first.
+  const end = later.reduce((all, entry) => {
+    const place = all.findIndex((other) => (entry.kind === "sent" || other.kind === "sent") && other.atMilliseconds > entry.atMilliseconds);
+    return place === -1 ? [...all, entry] : all.toSpliced(place, 0, entry);
+  }, before.slice(mixed));
+  return [...before.slice(0, mixed), ...end];
 }
 
 export type ConversationModel = ReturnType<typeof createConversationModel>;

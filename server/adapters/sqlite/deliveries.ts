@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
-import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent } from "../../core/ports/deliveries.ts";
+import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent, type SentByBot, type SentStretch } from "../../core/ports/deliveries.ts";
 import { runStartTakenBack } from "../../core/ports/runs.ts";
 import type { AppOffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
@@ -56,21 +56,23 @@ function authorOf(row: Row): Author {
   return { kind: row["author"] === "user" ? "user" : "app" };
 }
 
-function sentOf(row: Row): Sent {
+function stateOf(row: Row): Pick<Sent, "delivery" | "state" | "waitCancelledAtMilliseconds"> {
   const state = known(deliveryStates, row["state"]);
   if (!state) throw new Error(`The delivery ${String(row["delivery"])} has a state that isn't known`);
+  return { delivery: Number(row["delivery"]), state, ...(row["reason"] === reasonTexts.gaveUp && row["limit_of"] !== null && { waitCancelledAtMilliseconds: Number(row["ended_ms"]) }) };
+}
+
+function sentOf(row: Row): Sent {
   const author = authorOf(row);
   return {
     mark: String(row["mark"]),
     kind: row["kind"] === "message" ? "message" : "goOn",
     text: String(row["text"]),
     author: author.kind === "bot" ? { ...author, name: String(row["name"]) } : author,
-    delivery: Number(row["delivery"]),
     message: Number(row["message"]),
     room: row["room"] === null ? null : { id: Number(row["room"]), name: String(row["room_name"]) },
-    state,
     parts: [row["command_text"], row["instructions_text"], row["notes_text"], row["cards_text"], row["quote_text"]].map(textOrNull).join("") || null,
-    ...(row["reason"] === reasonTexts.gaveUp && row["limit_of"] !== null && { waitCancelledAtMilliseconds: Number(row["ended_ms"]) }),
+    ...stateOf(row),
   };
 }
 
@@ -257,6 +259,29 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     });
   }
 
+  function sentBy(bot: number, { since, beforeMilliseconds }: SentStretch): readonly SentByBot[] {
+    const before = beforeMilliseconds ?? Number.MAX_SAFE_INTEGER;
+    // The plus sign keeps the other index away: what came after a message is always little.
+    const messages = "message" in since
+      ? all("select id, text, created_ms from message where id > ? and +author_bot = ? and created_ms < ? and room is null order by id", since.message, bot, before)
+      : all("select id, text, created_ms from message where author_bot = ? and created_ms >= ? and created_ms < ? and room is null order by id", bot, since.atMilliseconds, before);
+    if (!messages.length) return [];
+    // An answer to a message is saved as a message too, and has no delivery.
+    const deliveries = Map.groupBy(
+      all(
+        "select delivery.id as delivery, delivery.message, delivery.bot, delivery.state, delivery.reason, delivery.reason_detail, delivery.limit_of, delivery.ended_ms, bot.name from delivery join bot on bot.id = delivery.bot where delivery.message in (select value from json_each(?)) and delivery.room is null order by delivery.id",
+        JSON.stringify(messages.map(({ id }) => id)),
+      ),
+      (row) => Number(row["message"]),
+    );
+    return messages.flatMap((row) => {
+      // One that was sent again keeps its place, with its last delivery.
+      const last = new Map(deliveries.get(Number(row["id"]))?.map((receiver) => [Number(receiver["bot"]), receiver]));
+      const to = [...last].map(([receiver, delivery]) => ({ bot: receiver, name: String(delivery["name"]), ...stateOf(delivery), reason: [delivery["reason"], delivery["reason_detail"]].map(textOrNull).filter(Boolean).join(": ") || null }));
+      return to.length ? [{ message: Number(row["id"]), text: String(row["text"]), atMilliseconds: Number(row["created_ms"]), to }] : [];
+    });
+  }
+
   function pairWith(bot: number, other: number, nowMilliseconds: number): Pair {
     const sent = all(
       "select mark.sending_ms from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message where mark.kind = 'message' and mark.refused_ms is null and mark.sending_ms > ?1 and ((message.author_bot = ?2 and delivery.bot = ?3) or (message.author_bot = ?3 and delivery.bot = ?2) or exists (select 1 from mention join message as call on call.id = mention.message where mention.carried_by = delivery.id and ((call.author_bot = ?2 and delivery.bot = ?3) or (call.author_bot = ?3 and delivery.bot = ?2))))",
@@ -410,6 +435,10 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           `select mark.text as mark, mark.kind, mark.command_text, mark.instructions_text, mark.notes_text, mark.cards_text, mark.quote_text, delivery.id as delivery, delivery.state, delivery.reason, delivery.limit_of, delivery.ended_ms, message.id as message, message.text, message.author, message.author_bot, bot.name, ${shownRoom} as room, ${shownRoomName} as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))`,
           bot, JSON.stringify(marks),
         ).map(sentOf),
+
+      sentBy,
+
+      lastMessage: () => Number(one("select coalesce(max(id), 0) as last from message")?.["last"]),
 
       answersOf: (bot, { from, to }) =>
         all(
