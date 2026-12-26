@@ -243,8 +243,8 @@ test("with terminals in the place of the conversation, the Inbox stays at the to
     await expect(inbox(page)).toBeVisible();
     await expect(button).toBeFocused();
     await page.keyboard.press("Enter");
-    await line(page, "Open the terminal of maple").click();
     await expect(page.locator(".screen")).toBeVisible();
+    await expect(page.getByRole("main")).toBeHidden();
   }
   for (const [width, count] of [[420, "2"], [420, "1"], [320, "1"]] as const) {
     await page.setViewportSize({ width, height: 700 });

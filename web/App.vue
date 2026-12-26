@@ -224,16 +224,20 @@ const readyTeam = computed(() => (state.value?.team?.kind === "ready" ? state.va
 const needs = computed<readonly Need[]>(() => (readyTeam.value ? [...crashesOf(seenInbox.value ?? null).map(crashNeed), ...inboxLines.value.filter(({ line }) => asksUser(line)).map(({ line, shown }) => ({ key: shown.key, bot: line.bot, sinceMilliseconds: line.sinceMilliseconds, shown, isOff: line.kind === "off" && line.reason === "stopped by a bot" }))] : []));
 const openedName = computed(() => openedBot.value?.name ?? openedRoom.value?.name ?? null);
 const ownTerminal = computed(() => rowAt(openedBot.value?.address ?? null));
+// With two or four terminals, or in a narrow page, they take the place of the middle. A page or a form that the user opens after them is seen in their place, and they stay alive behind it.
+const takesMiddle = computed(() => layout.value > 1 || isNarrow(width.value));
+const isPageLast = ref(false);
+const isBehindPage = computed(() => side.value === "terminal" && terminals.value.length > 0 && takesMiddle.value && isPageLast.value && middle.value.kind !== "conversation");
 // The file covers the terminal or the profile that was open, which comes back when it closes.
 const shownSide = computed<Side>(() => {
   if (openedFile.value && middle.value.kind === "conversation" && openedName.value !== null) return "file";
-  if (side.value === "terminal") return terminals.value.length ? "terminal" : null;
+  if (side.value === "terminal") return terminals.value.length && !isBehindPage.value ? "terminal" : null;
   return side.value === "profile" && middle.value.kind === "conversation" && openedName.value !== null ? "profile" : null;
 });
 const isOwnTerminalOpen = computed(() => shownSide.value === "terminal" && terminals.value.some(({ key }) => key === ownTerminal.value?.key));
-const isGridKept = computed(() => shownSide.value === "terminal" || (shownSide.value === "file" && side.value === "terminal" && terminals.value.length > 0));
+const isGridKept = computed(() => shownSide.value === "terminal" || isBehindPage.value || (shownSide.value === "file" && side.value === "terminal" && terminals.value.length > 0));
 // The terminals are in the place of the middle, or over it in a narrow page. Its button of the Inbox is then at their corner.
-const isMiddleCovered = computed(() => shownSide.value === "terminal" && (layout.value > 1 || isNarrow(width.value)));
+const isMiddleCovered = computed(() => shownSide.value === "terminal" && takesMiddle.value);
 const isWithoutMiddle = computed(() => shownSide.value === "terminal" && layout.value > 1);
 const shownConversation = computed(() => (middle.value.kind === "conversation" && !isWithoutMiddle.value ? opened.value : null));
 const isOverNames = ref(false);
@@ -249,7 +253,9 @@ const listSize = computed<ListSize>(() => ({ isSmall: isSmall.value, width: Math
 const hasEdge = computed(() => !closesByItself(width.value, shownSide.value));
 const shownPage = computed(() => (middle.value.kind === "conversation" || middle.value.kind === "form" ? null : middle.value.kind));
 const isShown = (page: PageKind) => middle.value.kind === page;
-watch(() => isShown("inbox"), (isHere) => isHere && readAway());
+// The page of the middle that isn't behind the terminals.
+const isSeen = (page: PageKind) => isShown(page) && !isMiddleCovered.value;
+watch(() => isSeen("inbox"), (isHere) => isHere && readAway());
 const projectNamed = (id: number | null) => projects.value.find((one) => one.id === id);
 const suggestedOf = (id: number) => {
   const own = projectNamed(id);
@@ -324,28 +330,50 @@ watch(() => [opened.value?.opening, openedBot.value?.project ?? openedRoom.value
 watch(() => opened.value && `${opened.value.kind} ${opened.value.id}`, files.leave);
 // Only the user leaves a page or a form for a conversation.
 watch(opened, (next) => {
-  if (next !== settled) middle.value = { kind: "conversation" };
+  if (next !== settled) {
+    leaveTerminals();
+    middle.value = { kind: "conversation" };
+  }
   settleOpened();
 });
 
+// A conversation that is chosen in a page over the terminals is seen too. They come back with the button of the terminal.
+function leaveTerminals(): void {
+  if (isBehindPage.value) side.value = null;
+}
+
 function goTo(next: Middle): void {
   lastChoice.choose();
+  const comesBack = isBehindPage.value && next.kind === "conversation";
+  isPageLast.value = next.kind !== "conversation";
   middle.value = next;
   isListOver.value = false;
+  if (comesBack) void showTerminalsAgain();
+}
+
+async function showTerminalsAgain(): Promise<void> {
+  const isLast = lastChoice.hold();
+  see();
+  await nextTick();
+  if (isLast()) grid.value?.focusLast();
 }
 
 function openPage(page: PageKind): void {
-  if (isShown(page)) return goTo({ kind: "conversation" });
+  if (isSeen(page)) return goTo({ kind: "conversation" });
   showPage(page);
 }
 
-// The terminals give their place to the Inbox, and come back with the button of the terminal. Their button leaves with them, so the focus goes to the same one of the page.
+// The button of the terminals leaves with them, so the focus goes to the same one of the page.
 const inboxButton = useTemplateRef("inboxButton");
 async function openInboxFromTerminals(): Promise<void> {
-  side.value = null;
   showPage("inbox");
   await nextTick();
   inboxButton.value?.$el.focus();
+}
+
+function spotOfConversation(): Spot {
+  if (!opened.value) return { kind: "start" };
+  return opened.value.kind === "bot" ? { kind: "bot", bot: opened.value.id } : { kind: "room", room: opened.value.id, thread: opened.value.thread ?? null };
 }
 
 // A form has no address: it is over the place that opened it.
@@ -355,8 +383,7 @@ const spot = computed<Spot>((previous) => {
   if (kind === "form") return previous ?? { kind: "start" };
   if (kind === "inbox" || kind === "others") return { kind };
   if (kind !== "conversation") return project.value === null ? { kind: "start" } : { kind, project: project.value };
-  if (!opened.value) return { kind: "start" };
-  return opened.value.kind === "bot" ? { kind: "bot", bot: opened.value.id } : { kind: "room", room: opened.value.id, thread: opened.value.thread ?? null };
+  return spotOfConversation();
 });
 const shownHash = (): string => hashOf(spot.value);
 const isCovered = computed(() => isCardOpen.value || middle.value.kind === "form");
@@ -374,6 +401,7 @@ function openSpot(next: Spot): void {
     enter(next.project);
     return showPage(next.kind);
   }
+  if (hashOf(next) !== hashOf(spotOfConversation())) leaveTerminals();
   if (next.kind === "bot" && bots.value.some(({ id }) => id === next.bot)) showConversationOf(next.bot);
   if (next.kind === "room" && rooms.value.some(({ id }) => id === next.room)) {
     const left = opened.value?.kind === "room" && opened.value.id === next.room ? (opened.value.thread ?? null) : null;
@@ -435,6 +463,7 @@ function closeForm(closed: { readonly form: FormKind; readonly project: number |
 }
 
 async function closeBotForm(form: { readonly form: FormKind; readonly project: number | null }, notice: string | null, created?: { readonly bot: number; readonly isLastChoice: boolean }): Promise<void> {
+  if (created?.isLastChoice) leaveTerminals();
   closeForm(form);
   if (created) createdBots.value = afterCommand(withCreated(createdBots.value, created.bot, notice), bots.value);
   if (!created?.isLastChoice) return;
@@ -462,6 +491,7 @@ function projectCreated(form: { readonly form: FormKind; readonly project: numbe
 }
 
 function roomCreated(form: { readonly form: FormKind; readonly project: number | null }, created: number, isLastChoice: boolean): void {
+  if (isLastChoice) leaveTerminals();
   closeForm(form);
   if (isLastChoice) showRoom(created, null, true);
 }
@@ -483,13 +513,14 @@ function see(): void {
   seen.value = storedTurns(agents, localStorage);
 }
 
-const grid = useTemplateRef<{ focus: (key: string) => void }>("grid");
+const grid = useTemplateRef<{ focus: (key: string) => void; focusLast: () => void }>("grid");
 
 async function openTerminal(row: AgentRow): Promise<void> {
   lastChoice.choose();
   files.closeText();
   terminals.value = withOpened(terminals.value, panelOf(row, bots.value), layout.value);
   side.value = "terminal";
+  isPageLast.value = false;
   see();
   await nextTick();
   grid.value?.focus(row.key);
@@ -503,6 +534,7 @@ function replace(key: string, next: OpenTerminal): void {
 
 function arrange(next: Layout): void {
   layout.value = next;
+  isPageLast.value = false;
   terminals.value = terminals.value.slice(-next);
 }
 
@@ -680,7 +712,7 @@ function showCard(card: { readonly project: number; readonly number: number; rea
 const wantedOnBoard = shallowRef<{ readonly number: number; readonly isLast: () => boolean } | null>(null);
 function showOnBoard(card: { readonly project: number; readonly number: number }): void {
   enter(card.project);
-  if (isShown("board")) lastChoice.choose();
+  if (isSeen("board")) lastChoice.choose();
   else openPage("board");
   wantedOnBoard.value = { number: card.number, isLast: lastChoice.hold() };
 }
@@ -708,7 +740,7 @@ function openResult(ofProject: number, result: SearchResult): void {
 
 // Behind an open dialog the page stays, because the dialog belongs to it.
 function lookAtInbox(): void {
-  if (!document.querySelector("dialog[open]") && !isShown("inbox")) openPage("inbox");
+  if (!document.querySelector("dialog[open]") && !isSeen("inbox")) openPage("inbox");
 }
 
 const inboxSection = useTemplateRef("inboxSection");
@@ -826,14 +858,14 @@ onUnmounted(() => {
         <button type="button" class="seek" :disabled="!projects.length" aria-label="Search" :title="shortcutText(onApple)" @click="openSearch"><Icon name="search" /><span>Search</span><kbd>{{ shortcutName(onApple) }}</kbd></button>
         <MenuButton v-if="state" button-class="round" label="New" :items="newForms" :chosen="null" @choose="(chosen) => openNew(chosen as FormKind | 'category')"><Icon name="plus" /></MenuButton>
       </div>
-      <BotList v-if="state" :projects="projects" :categories="categories" :waits-of="waitsOfBots" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :others="attentionText(otherRows)" :is-closed="isSmall" :ask="ask" @open="openFromList" @page="openPage" />
+      <BotList v-if="state" :projects="projects" :categories="categories" :waits-of="waitsOfBots" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :chosen="opened" :page="isMiddleCovered ? null : shownPage" :is-covered="middle.kind !== 'conversation'" :others="attentionText(otherRows)" :is-closed="isSmall" :ask="ask" @open="openFromList" @page="openPage" />
       <div v-else class="rows bonesOfRows">
         <p class="hidden" role="status">{{ connection === "connecting" ? "Reading the bots…" : "" }}</p>
         <template v-if="connection !== 'refused'"><span v-for="row in 5" :key="row" /></template>
       </div>
-      <ListNotices @open-usage="openPage('usage')" :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isShown('others')) openPage('others'); }" @drop="(text) => (createdBots = withoutText(createdBots, text))" @open-list="toggleList" @lost="bar?.querySelector('button')?.focus()" />
+      <ListNotices @open-usage="openPage('usage')" :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isSeen('others')) openPage('others'); }" @drop="(text) => (createdBots = withoutText(createdBots, text))" @open-list="toggleList" @lost="bar?.querySelector('button')?.focus()" />
       <div v-if="state?.team" ref="bar" class="dock">
-        <button v-for="page in inBar" :key="page" type="button" :aria-pressed="isShown(page) || (page === 'rooms' && middle.kind === 'conversation' && opened?.kind === 'room')" :aria-label="nameInBar(page)" :title="nameInBar(page)" @keydown.enter="ignoreRepeat" @click="openPage(page)"><Icon :name="page" /><span>{{ pageNames[page] }}</span><span v-if="page === 'rooms' && newRooms.length" class="newDot" /></button>
+        <button v-for="page in inBar" :key="page" type="button" :aria-pressed="isSeen(page) || (page === 'rooms' && middle.kind === 'conversation' && opened?.kind === 'room')" :aria-label="nameInBar(page)" :title="nameInBar(page)" @keydown.enter="ignoreRepeat" @click="openPage(page)"><Icon :name="page" /><span>{{ pageNames[page] }}</span><span v-if="page === 'rooms' && newRooms.length" class="newDot" /></button>
       </div>
       <ListEdge v-if="hasEdge" :size="listSize" :most="longestList" @small="(isNowSmall) => (isListClosed = isNowSmall)" @choose="chooseList" @toggle="toggleList" />
     </aside>
