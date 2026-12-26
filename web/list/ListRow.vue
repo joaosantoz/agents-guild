@@ -5,9 +5,11 @@ import type { Face } from "../bots/motion.ts";
 import type { Mark } from "./bot-row.ts";
 import BotPicture from "./BotPicture.vue";
 import RoomPicture from "./RoomPicture.vue";
+import { useWorkLight } from "./useWorkLight.ts";
+import WorkLight from "./WorkLight.vue";
 
 // Only plain values, and no slots: a row whose values are the same isn't drawn again when the state arrives.
-const { name, state, members, isChosen } = defineProps<{
+const { name, state, members, isChosen, bot, face } = defineProps<{
   readonly name: string;
   readonly state: string;
   readonly text: string;
@@ -24,11 +26,13 @@ const { name, state, members, isChosen } = defineProps<{
 }>();
 const emit = defineEmits<{ open: [] }>();
 
+const light = useWorkLight(() => bot ?? 0, () => (bot === null ? "awake" : face));
 const ofRoom = computed(() => members.split(" ").filter(Boolean).map(Number));
 </script>
 
 <template>
-  <button type="button" class="listRow" :class="{ isBold: mark !== null, isStrong }" :aria-current="isChosen ? 'true' : undefined" @click="emit('open')">
+  <button type="button" class="listRow" :class="{ isBold: mark !== null, isStrong, isLit: light }" :style="light ?? undefined" :aria-current="isChosen ? 'true' : undefined" @click="emit('open')">
+    <WorkLight v-if="light && bot !== null" :bot="bot" />
     <BotPicture v-if="bot !== null" :bot="bot" :size="38" :mark="mark" :face="face" is-live />
     <RoomPicture v-else :members="ofRoom" :size="38" :is-new="mark === 'new'" />
     <span class="words" :class="{ hidden: isClosed }">

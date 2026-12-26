@@ -186,6 +186,8 @@ Each bot is a small figure with a class, such as Mage or Smith, and one of twelv
 
 The figure also shows what the bot does. While it thinks or works, the tool of its class moves: the Smith strikes and the Bard plays. A class without a tool, such as the Apprentice, moves its hat. The figure also looks up while it thinks, looks from side to side while it works, and has its eyes closed when it is stopped or off. A bot that needs you has wide eyes, one with a problem leans to a side, and one with an answer that you haven't seen smiles. The words and the marks beside the figure say the same. Without a connection to the server, or when the bot is off, the figure is pale.
 
+To see better who is working, turn on `Light up who is working` at the top of `Team`. Behind each bot that thinks or works, the list and the line above the message field then have a light in its color. The choice stays in this browser.
+
 Figures move in the list, above the conversation, above the message field and in the profile. In a room, only the bot that is answering moves. All of them stand still while the cursor is in a terminal, and always if your system asks for less movement.
 
 ## Folder of a bot
