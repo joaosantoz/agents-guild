@@ -26,7 +26,7 @@ const freshFor = 1000;
 const quietAfterKeys = 2000;
 
 export type DeliveringOptions = SightOptions & {
-  readonly sessions: Pick<SessionStore, "bots" | "bot" | "isResumed">;
+  readonly sessions: Pick<SessionStore, "bots" | "bot" | "isResumed" | "lastConversation">;
   readonly queue: Pick<QueueStore, "openOf" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "busy" | "giveUpLostStarts" | "line" | "claim" | "change">;
   readonly live: Pick<Sessions, "stateOf" | "followConversation">;
   readonly terminals: Pick<Terminals, "read" | "screen" | "send">;
@@ -109,7 +109,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const { text: mark = "", sendingAtMilliseconds = 0 } = delivery.marks.at(-1) ?? {};
     const conversations: Conversations = program.conversations;
     const isPresent = delivery.session === bot.session?.id;
-    const find = () => reading(longestReading, "the conversation", () => (isPresent ? live.followConversation(bot.id, mark, sendingAtMilliseconds, () => !isStopped) : conversations.find(bot.folder, mark, sendingAtMilliseconds)));
+    const find = () => reading(longestReading, "the conversation", () => (isPresent ? live.followConversation(bot.id, mark, sendingAtMilliseconds, () => !isStopped) : conversations.find(bot.folder, mark, sendingAtMilliseconds, sessions.lastConversation(bot.id))));
     const read: Conversations["read"] = (...asked) => reading(longestReading, "the conversation", () => conversations.read(...asked));
     return reader.read({ bot: bot.id, delivery: delivery.id, mark, folder: bot.folder, conversations: { read }, find, isOfRoom: delivery.room !== null });
   }
@@ -155,7 +155,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
 
   async function findLate({ bot, program }: Place, delivery: Delivery): Promise<void> {
     for (const { text: mark, sendingAtMilliseconds } of delivery.marks.filter(({ arrivedAtMilliseconds }) => arrivedAtMilliseconds === null)) {
-      if (await reading(longestReading, "the conversation", () => program.conversations.find(bot.folder, mark, sendingAtMilliseconds))) tell(delivery, { kind: "markFound", mark });
+      if (await reading(longestReading, "the conversation", () => program.conversations.find(bot.folder, mark, sendingAtMilliseconds, sessions.lastConversation(bot.id)))) tell(delivery, { kind: "markFound", mark });
     }
   }
 
@@ -330,7 +330,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const program = programs.get(bot?.agent ?? "");
     const mark = delivery.marks.at(-1);
     if (!bot || !program || !mark) throw new Error("the conversations of this bot can't be read");
-    const found = await reading(longestReading, "the conversation", () => program.conversations.find(bot.folder, mark.text, mark.sendingAtMilliseconds));
+    const found = await reading(longestReading, "the conversation", () => program.conversations.find(bot.folder, mark.text, mark.sendingAtMilliseconds, sessions.lastConversation(id)));
     if (!found) return "notFound";
     look(id);
     return "arrived";

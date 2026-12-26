@@ -4,9 +4,10 @@ import { timeText } from "../team/queue-text.ts";
 
 export const receivedText = "Each bot receives these notes with its next message, and again when they change.";
 
-export function noteTitle({ author, createdAtMilliseconds }: CommandNote, now: number): string {
+export function noteTitle({ author, editedBy, createdAtMilliseconds }: CommandNote, now: number): string {
   const name = author.kind === "user" ? "You" : `${author.name}${author.isRemoved ? " (removed)" : ""}`;
-  return `${name} · ${timeText(createdAtMilliseconds, now)}`;
+  const editor = editedBy?.kind === "bot" ? `, edited by ${editedBy.name}${editedBy.isRemoved ? " (removed)" : ""}` : "";
+  return `${name}${editor} · ${timeText(createdAtMilliseconds, now)}`;
 }
 
 export const savedText = ({ kind, note }: SavedNoteAnswer): string => (kind === "saved" ? `Note ${note} is saved.` : `Note ${note} already says this, so nothing was saved.`);

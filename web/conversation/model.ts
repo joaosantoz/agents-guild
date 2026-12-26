@@ -1,5 +1,5 @@
 import { type ConversationAnswer, type ConversationEntry, mostSentAsked, type SentStatesAnswer } from "../../contract/conversation.ts";
-
+import { keepSameList } from "../same.ts";
 import { hasTarget, type Target } from "./target.ts";
 
 export type Position = { readonly before: string } | { readonly after: string } | null;
@@ -48,6 +48,7 @@ export const lastMessageAtOf = (entries: readonly ConversationEntry[]): number =
 const empty = (bot: number): Conversation => ({ bot, entries: [], older: null, newer: null, isLoaded: false, startedAgain: false, replacements: 0, problem: "" });
 
 function joined(earlier: readonly ConversationEntry[], later: readonly ConversationEntry[]): readonly ConversationEntry[] {
+  if (!later.length) return earlier;
   const repeated = new Set(later.map(({ id }) => id));
   const before = earlier.filter(({ id }) => !repeated.has(id));
   const earliest = later.reduce((least, { atMilliseconds }) => Math.min(least, atMilliseconds), Infinity);
@@ -106,7 +107,7 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
     const now = conversation.value;
     if (current !== shown || !now || sent.kind !== "done") return;
     const fresh = new Map(sent.answer.entries.map((entry) => [entry.id, entry]));
-    change({ entries: now.entries.map((entry) => (isUnsettled(entry) ? (fresh.get(entry.id) ?? entry) : entry)) });
+    change({ entries: keepSameList(now.entries, now.entries.map((entry) => (isUnsettled(entry) ? (fresh.get(entry.id) ?? entry) : entry))) });
   }
 
   // A message can wait for days for a bot that is off, long after it left the last part. The state of the team says when a receiver changed, so nothing is asked before that.

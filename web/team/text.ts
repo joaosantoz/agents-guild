@@ -11,6 +11,14 @@ export type BotText = {
   readonly address: string | null;
 };
 
+// The words of a question that the agent asks before it begins.
+const startQuestions: Readonly<Record<NonNullable<Extract<BotState, { kind: "asking" }>["question"]>, string>> = {
+  folderTrust: "It asks if you trust its folder.",
+  login: "It asks for a login.",
+};
+
+export const startQuestionText = (state: BotState): string | null => (state.kind === "asking" && state.question ? startQuestions[state.question] : null);
+
 type Simple = Exclude<BotState["kind"], "off" | "stuck" | "ready">;
 
 const simple: Readonly<Record<Simple, Omit<BotText, "address">>> = {
@@ -29,7 +37,7 @@ const offReasons: Readonly<Record<NonNullable<Extract<BotState, { kind: "off" }>
   "not opened after a limit": "The app closed the question about the limit, and its terminal didn't open again. Turn it on, and it goes on.",
   "conversation not opened": "The conversation that you chose didn't open. Choose again, or begin a new one.",
   "conversation not chosen": "Its folder has old conversations. Choose one, or begin a new one.",
-  "opened too often": "Its agent ended 3 times in 10 minutes, so the app stopped opening it.",
+  "opened too often": "Its agent ended, or couldn't open, 3 times in 10 minutes, so the app stopped opening it. Check that it is installed.",
 };
 
 const problems: Readonly<Record<BotProblem["kind"], string>> = {
@@ -37,7 +45,7 @@ const problems: Readonly<Record<BotProblem["kind"], string>> = {
   conversationUnreadable: "Its last conversation can't be read.",
   conversationMissing: "The conversation that you chose isn't there anymore.",
   conversationOpen: "Its conversation is open in another program. Close it there first.",
-  notOpened: "Its terminal didn't open.",
+  notOpened: "Its terminal didn't open. Check that its agent is installed.",
   agentNotConfigured: "Its agent isn't in the configuration.",
   notOurTerminal: "Its terminal lost the marks of this app, so the app doesn't close it. Close it yourself.",
   terminalsUnavailable: "The terminals didn't answer.",
@@ -55,12 +63,17 @@ const instructions: Readonly<Record<NewBotAnswer["instructions"], string | null>
 
 export const instructionsText = (name: string, result: NewBotAnswer["instructions"]): string | null => instructions[result] && `${name} was created. ${instructions[result]}`;
 
+function reasonOf(state: BotState, kind: Simple): string | null {
+  const question = startQuestionText(state);
+  return question ? `${question} ${simple.asking.reason}` : simple[kind].reason;
+}
+
 export function botText({ state }: BotView, row: AgentRow | null): BotText {
   if (state.kind === "off") return { text: "Off", tone: "off", reason: state.reason && offReasons[state.reason], address: null };
   if (state.kind === "stuck") return { text: "Has a problem", tone: "error", reason: problems[state.problem.kind], address: "address" in state.problem ? state.problem.address : null };
   const isWorking = state.kind === "starting" && row?.situation === "working";
   const isAsking = state.kind === "asking" && row?.situation === "needsYou";
-  if (state.kind !== "ready" && !isWorking && !isAsking) return { ...simple[state.kind], address: null };
+  if (state.kind !== "ready" && !isWorking && !isAsking) return { ...simple[state.kind], reason: reasonOf(state, state.kind), address: null };
   return { text: row?.text ?? "On", tone: row?.situation ?? "stopped", reason: row?.message ?? (isAsking ? simple.asking.reason : null), address: null };
 }
 

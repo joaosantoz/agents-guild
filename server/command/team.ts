@@ -88,6 +88,9 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   addNote: "The note may have been saved. It is safe to run the same command again.",
   listRooms: "Try again.",
   writeInRoom: "The message may have been saved. It is safe to run the same command again.",
+  listRemovedNotes: "Try again.",
+  editNote: "The note may have been edited. It is safe to run the same command again.",
+  restoreNote: "The note may be back. It is safe to run the same command again.",
   removeNote: "The note may have been removed. It is safe to run the same command again.",
 };
 

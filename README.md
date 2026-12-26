@@ -76,6 +76,17 @@ A bot can also use the Antigravity CLI. Add its command to `agents`, such as `"a
 
 The page doesn't know the model, the tokens, the limits or the work in the background of this agent, and permissions are answered only in its terminal. A conversation that began outside the app can't be chosen.
 
+## Droid in a team
+
+A bot can use Droid with the same `"droid": ["droid"]` in `agents` that "New task" uses. Choose `droid` in the form of a new bot. The app was tested with Droid 1.41.0.
+
+- Droid asks for a login when it has none, and asks if you trust a folder that it doesn't know. The bot then shows "Needs you" and the question. Answer in its terminal, because the app never answers for you.
+- Droid makes the id of a conversation at the first message. If the bot turns off before the app sent it one, it begins a new conversation the next time, and what you typed in the terminal stays only in the old one.
+- Before each message, the app reads the screen and types only if the message box is empty. With an open menu, a permission, a text in the box or a screen that the app doesn't know, the message waits and the page says why. A new version of Droid can change that screen. If you type in the terminal between that look and the message, both texts can go out together.
+- After a Stop, the next message waits until you say that the box is empty. The app doesn't erase what is there.
+
+You answer permissions in the terminal. The page doesn't show the tokens, the limits or the work in the background of this agent, can't choose its model and can't send it images. A conversation that began outside the app can't be chosen.
+
 ## Bringing a team from a file
 
 A team that exists in another place can enter the app from one JSON file. [The architecture](docs/architecture.md#the-file-of-a-team) has the format. The app has no program that writes this file from another app.
@@ -173,7 +184,7 @@ Every bot reads the [board](#board) of its project, creates cards and changes it
 - `Manage the board`: the bot approves the ideas of other bots and changes any card of the project.
 - `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started, and the profile shows how many it has. After 2 failures in a row, the app tells the bots of the card to ask another bot for help before the next try. A bot that stops to wait for something, such as a review, didn't fail. After 5 of these waits without a finished card, only you can start it.
 - `Turn other bots on and off`: the bot turns the other bots of its project on and off. It can turn one off in the middle of its work, and has to say why. It never turns on a bot that you turned off. The conversation, the profile and the Inbox show who turned a bot off, when and why. In the conversation and the Inbox, `Keep it off` makes the choice yours, and from then on only you turn that bot on.
-- `Organize the team`: the bot changes the job, the class, the color and the category of the bots of its project, its own too, and creates, renames and orders the categories. It can't remove a category, a bot or a permission. The profile shows who changed the job, the look or the category and when, and `Undo` brings back what was there before. The changes of the categories themselves are in their dialog. If a bot changes the job while you edit it, your text stays in the dialog, and nothing is saved until you choose.
+- `Organize the team`: the bot changes the job, the class, the color and the category of the bots of its project, its own too, and creates, renames and orders the categories. It also edits, removes and brings back any [note](#notes) of the project, except your decisions. It can't remove a category, a bot or a permission. The profile shows who changed the job, the look or the category and when, and `Undo` brings back what was there before. The changes of the categories themselves are in their dialog. If a bot changes the job while you edit it, your text stays in the dialog, and nothing is saved until you choose.
 
 To take `Start cards` back, unmark it. The cards that this bot started and that still wait are cancelled, and the ones that run go on.
 
@@ -230,6 +241,8 @@ Press `Notify me of new items` to get a notice of the system when something new 
 In a server with a team, the conversation of a bot shows what was said in the last one it had, also when the bot is off. It opens at the end. Scroll up and the older parts load, and the line you are reading stays where it is.
 
 New text appears within a few seconds. If you are reading above the end, the page doesn't move and shows a `New text below` button.
+
+A message can wait because the message box of the terminal may still have text, such as after a message that isn't confirmed and that you sent again. The first message that waits for this says what to do, in the conversation and in the Inbox: look at the terminal, erase what is there and press `The box is empty`.
 
 Each text says where it came from: typed in the terminal, sent by you, by the app or by another bot, from a room, or written by the bot itself. What this bot and another one wrote to each other has only a line around it, with `To` or `From` and the name. It shows two lines, and `Show all` opens the rest. Press the name to see the same message in the conversation of the other bot. A message that didn't finish also says its state, such as `Not confirmed` or `Failed`. A message that left the last part of the conversation keeps the state it had when it was read. One that this bot sent is updated until it ends. If it was cancelled and you send it again from the list of a restored copy, it shows its new state. `Send again` in the Inbox makes another message: it appears below, and the old one keeps its state. The steps of a turn are closed in one line that you can open. Your own texts appear as you typed them. The page shows only the start of a text over 64 KB and says how long the whole text is.
 
@@ -371,7 +384,9 @@ In a server with a team, the `Notes` button shows the notes of the [project](#pr
 
 Only you can make a decision. Check `This is a decision` when you write the note, or press `Make it a decision` on one that exists. The note then becomes yours, also when a bot wrote it.
 
-You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. A note can't be edited: remove it and write another.
+You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. On the page a note can't be edited: remove it and write another.
+
+A bot edits and removes its own notes, and with the permission `Organize the team` any note that isn't a decision. It can also bring back a note that a bot removed. The other bots see who edited a note of another author.
 
 A bot receives the notes of its project with its next message, and again when they change. The part with the notes has up to 4,000 characters: decisions go in first, then the newest notes, and it says how many were left out. The notes wait for the message after that when they don't fit beside a long one. A bot can read all of them with `guild note list`.
 
@@ -419,7 +434,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `allowedOrigins` | addresses from which the page may be opened, without a path | `http://127.0.0.1:` and the port |
 | `hc` | command or path of `hc` | `hc` |
 | `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
-| `agents` | command that starts each agent. The app knows Claude Code, Antigravity, Devin and Droid, by the name `claude`, `antigravity`, `devin` or `droid`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code and Antigravity work only in a team, not in "New task" | required, with at least one |
+| `agents` | command that starts each agent. The app knows Claude Code, Antigravity, Devin and Droid, by the name `claude`, `antigravity`, `devin` or `droid`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code and Antigravity work only in a team, not in "New task", and Droid works in both | required, with at least one |
 | `repositories` | where each repository is on the computer that runs the task, the folder for its worktrees and the branch where a task starts | no repositories |
 | `team` | folder of the database of the team. The server creates it and makes [one copy a day](#going-back-to-a-copy-of-the-team) in it. It refuses a folder that other users can open, and one that they could exchange because they can write in a folder above it. The error has the command that corrects it. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
 
@@ -501,7 +516,11 @@ After you press a button, wait for `You allowed this command` or `You denied thi
 
 ### Answering questions in the app
 
-Set `"answersQuestions": true` in `team` to let the server send your answer when Claude Code asks you something with options. It works with `answersPermissions` on or off. The page doesn't have the options yet, so for now you still answer in the terminal.
+Set `"answersQuestions": true` in `team` to answer in the page when Claude Code asks you something with options. It works with `answersPermissions` on or off.
+
+The question is at the end of the conversation of the bot, and `Answer` in the Inbox opens it in its row. One question with one answer is sent when you click an option. With several answers, a text of your own or more than one question, nothing is sent before you press `Send answer` or `Send answers`. What you choose or write stays in the page while the question is open, but not after you reload it. If the question closes before you send a text, `Put it in the message` moves the text to the message field, and `Discard` deletes it.
+
+Wait for `You answered`, which appears when the conversation of Claude Code has your answer. If the page says that it doesn't know if your answer arrived, look at the terminal. The page never sends it twice.
 
 Turn each bot that is already on off and on again. The question also stays in the terminal, and the first answer counts. After one hour, only the terminal can answer.
 

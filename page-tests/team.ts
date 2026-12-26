@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realp
 import { createServer, type AddressInfo } from "node:net";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 
 export { expect };
 
@@ -222,4 +222,29 @@ export async function writeTo(page: Page, bot: string, text: string): Promise<vo
   if (!(await letter.isVisible())) await openRow(page, bot);
   await letter.getByRole("textbox").fill(text);
   await letter.getByRole("button", { name: "Send", exact: true }).click();
+}
+
+// What the bot was doing leaves the page after its answer, and changes the height of what is above.
+export async function settle(area: Locator): Promise<void> {
+  let height = -1;
+  await expect.poll(async () => {
+    const before = height;
+    height = await area.evaluate((element) => element.scrollHeight);
+    return height === before;
+  }, { intervals: [500] }).toBe(true);
+}
+
+// Drawing a message writes its time, so the times that are written count the drawings of the message of that moment.
+export async function countDrawings(page: Page, atMilliseconds: number): Promise<() => Promise<number>> {
+  await page.addInitScript((time) => {
+    const counted = globalThis as unknown as { drawings: number; Date: DateConstructor };
+    counted.drawings = 0;
+    counted.Date = class extends Date {
+      override toISOString() {
+        if (this.getTime() === time) counted.drawings += 1;
+        return super.toISOString();
+      }
+    } as DateConstructor;
+  }, atMilliseconds);
+  return () => page.evaluate(() => (globalThis as unknown as { drawings: number }).drawings);
 }

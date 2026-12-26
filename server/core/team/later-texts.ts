@@ -60,9 +60,9 @@ export function followLaterTexts({ store, sessions, programs, background, termin
     return view.kind === "known" ? view.keys : null;
   }
 
-  async function readWait({ delivery, bot, agent, folder, mark, sendingAtMilliseconds }: LaterWait): Promise<ReadTurn | null> {
+  async function readWait({ delivery, bot, agent, folder, mark, sendingAtMilliseconds, conversation }: LaterWait): Promise<ReadTurn | null> {
     const conversations = programs.get(agent)?.conversations;
-    return conversations ? reader.read({ delivery, bot, mark, folder, conversations, isOfRoom: true, find: () => conversations.find(folder, mark, sendingAtMilliseconds) }) : null;
+    return conversations ? reader.read({ delivery, bot, mark, folder, conversations, isOfRoom: true, find: () => conversations.find(folder, mark, sendingAtMilliseconds, conversation) }) : null;
   }
 
   // Returns true when the bot is stopped and a turn may be over in a moment.

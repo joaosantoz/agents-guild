@@ -24,7 +24,7 @@ test("each state of a bot has its words and its buttons", () => {
   const cases: readonly (readonly [BotState, string, string | null, string])[] = [
     [{ kind: "off", reason: null }, "Off", null, "turn on, remove"],
     [{ kind: "off", reason: "terminal closed" }, "Off", "Its terminal was closed.", "turn on, remove"],
-    [{ kind: "off", reason: "opened too often" }, "Off", "Its agent ended 3 times in 10 minutes, so the app stopped opening it.", "turn on, remove"],
+    [{ kind: "off", reason: "opened too often" }, "Off", "Its agent ended, or couldn't open, 3 times in 10 minutes, so the app stopped opening it. Check that it is installed.", "turn on, remove"],
     [{ kind: "off", reason: "conversation not chosen" }, "Off", "Its folder has old conversations. Choose one, or begin a new one.", "turn on, remove"],
     [{ kind: "removing" }, "Being removed", null, ""],
     [{ kind: "turningOff" }, "Turning off", null, "remove"],
@@ -33,8 +33,10 @@ test("each state of a bot has its words and its buttons", () => {
     [{ kind: "starting" }, "Starting", null, "turn off, remove"],
     [{ kind: "notStarted" }, "Didn't start", "Open its terminal to see why.", "turn off, remove"],
     [{ kind: "asking" }, "Needs you", "Answer in its terminal.", "turn off, remove"],
+    [{ kind: "asking", question: "folderTrust" }, "Needs you", "It asks if you trust its folder. Answer in its terminal.", "turn off, remove"],
+    [{ kind: "asking", question: "login" }, "Needs you", "It asks for a login. Answer in its terminal.", "turn off, remove"],
     [{ kind: "ready" }, "On", null, "turn off, remove"],
-    [{ kind: "stuck", problem: { kind: "notOpened" } }, "Has a problem", "Its terminal didn't open.", "turn off, remove"],
+    [{ kind: "stuck", problem: { kind: "notOpened" } }, "Has a problem", "Its terminal didn't open. Check that its agent is installed.", "turn off, remove"],
   ];
   cases.forEach(([state, text, reason, buttons]) => {
     const view = bot(state);

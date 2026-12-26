@@ -7,7 +7,7 @@ import type { Face } from "../bots/motion.ts";
 import { type BotLimit, limitRowText } from "../limits/text.ts";
 import { askedText } from "../permissions/text.ts";
 import { stoppedByOf, turnedOffBy } from "../team/bot-orders.ts";
-import { botText } from "../team/text.ts";
+import { botText, startQuestionText } from "../team/text.ts";
 import { whenText } from "./time.ts";
 
 export type Mark = "asks" | "problem" | "new";
@@ -23,10 +23,12 @@ export type BotRow = {
   readonly isStep: boolean;
   readonly limit?: BotLimit;
   readonly aboutLimit?: string;
+  // Its question is answered in its conversation.
+  readonly hasQuestion?: true;
 };
 
 export type Line = { readonly line: InboxLineView; readonly shown: ShownLine };
-export type Around = { readonly agent: AgentRow | null; readonly lines: readonly Line[]; readonly areAgentsLive: boolean; readonly now: number; readonly limit?: BotLimit | null };
+export type Around = { readonly agent: AgentRow | null; readonly lines: readonly Line[]; readonly areAgentsLive: boolean; readonly now: number; readonly limit?: BotLimit | null; readonly asked?: string | null };
 
 const doingTexts: Readonly<Record<BotDoing, string>> = {
   thinking: "Thinking",
@@ -57,21 +59,26 @@ function rested({ lastMessage }: BotView, now: number): BotRow {
   return { ...calm, state: "Stopped", text: lastText(lastMessage), when: whenText(lastMessage.atMilliseconds, now) };
 }
 
-function questionOf({ permissions: { open } }: BotView, agent: AgentRow | null): string | null {
-  if (open) return askedText(open);
+function questionOf({ state, permissions, questions }: BotView, { agent, asked }: Pick<Around, "agent" | "asked">): string | null {
+  if (permissions.open) return askedText(permissions.open);
+  if (questions.open) return asked ? oneLine(asked) : "Asks you something";
+  const atStart = startQuestionText(state);
+  if (atStart) return `${atStart} Answer in its terminal.`;
   return agent?.situation === "needsYou" ? agent.message : null;
 }
 
-const askedIn = ({ limit, isKnown }: Extract<InboxLineView, { readonly kind: "question" }>, bot: BotView, agent: AgentRow | null): string | null => (limit && isKnown ? "Asks about the limit" : questionOf(bot, agent));
+const askedIn = ({ limit, isKnown }: Extract<InboxLineView, { readonly kind: "question" }>, bot: BotView, around: Around): string | null => (limit && isKnown ? "Asks about the limit" : questionOf(bot, around));
 
-function waitingFor(bot: BotView, { agent, lines, now }: Around): BotRow | null {
+function waitingFor(bot: BotView, around: Around): BotRow | null {
+  const { agent, lines, now } = around;
+  const inPage = bot.questions.open && !bot.permissions.open ? ({ hasQuestion: true } as const) : {};
   const line = lines.find(({ shown }) => shown.tone === "needsYou");
   if (line) {
-    const asked = line.line.kind === "question" ? askedIn(line.line, bot, agent) : null;
-    return { ...calm, state: "Needs you", text: asked ?? reasonOf(line), mark: "asks", face: "asks", elapsed: elapsedText(now - line.line.sinceMilliseconds), isStrong: true, ...(line.line.kind === "question" && line.line.limit && line.line.isKnown && { aboutLimit: line.shown.notes[0] ?? "" }) };
+    const asked = line.line.kind === "question" ? askedIn(line.line, bot, around) : null;
+    return { ...calm, state: "Needs you", text: asked ?? reasonOf(line), mark: "asks", face: "asks", elapsed: elapsedText(now - line.line.sinceMilliseconds), isStrong: true, ...(line.line.kind === "question" && inPage), ...(line.line.kind === "question" && line.line.limit && line.line.isKnown && { aboutLimit: line.shown.notes[0] ?? "" }) };
   }
   if (bot.state.kind !== "asking" && agent?.situation !== "needsYou") return null;
-  return { ...calm, state: "Needs you", text: questionOf(bot, agent) ?? agent?.message ?? "Answer in its terminal.", mark: "asks", face: "asks", elapsed: agent?.situation === "needsYou" ? agent.elapsed : null, isStrong: true };
+  return { ...calm, state: "Needs you", text: questionOf(bot, around) ?? agent?.message ?? "Answer in its terminal.", mark: "asks", face: "asks", elapsed: agent?.situation === "needsYou" ? agent.elapsed : null, isStrong: true, ...inPage };
 }
 
 function problemOf(bot: BotView, { agent, lines, now, limit }: Around): BotRow | null {

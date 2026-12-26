@@ -160,6 +160,17 @@ test("a message in doubt has the ways out of the queue, and the held box can be 
   assert.deepEqual(await press(line.actions, "The box is empty"), { path: "/api/team/bots/1/box-is-empty", body: { address: "t1", createdAtMilliseconds: 3, seen: "x" }, warning: null });
 });
 
+test("the message that the box holds is in the Inbox with what to do and its buttons", async () => {
+  const held: OpenDelivery = { id: 8, message: 1, author: { kind: "user" }, roomName: null, text: "look at this", createdAtMilliseconds: now, state: "waiting", waitsBecause: { kind: "boxMayHaveText", because: "unconfirmed message" }, reason: null, tries: 0, nextTryAtMilliseconds: null, waysOut: ["cancel"] };
+  const queue: BotQueue = { bot: 1, waiting: 1, deliveries: [held], box, stoppedByFailures: null };
+  const line = show({ ...base, kind: "stopped", inDoubt: [], interrupted: [], box, waiting: 1 }, knownWith({ queue: { pause: null, bots: [queue] } }));
+  assert.equal(line.text, "look at this");
+  assert.equal(line.notes[1], "Not sent yet. Look at the terminal of maple first.");
+  assert.ok(!line.notes.some((note) => note.includes("Before you press this")), "it is said once");
+  assert.deepEqual([line.placeText, line.actions.map(({ text }) => text)], ["Open terminal", ["The box is empty", "Cancel…"]]);
+  assert.deepEqual(await press(line.actions, "Cancel…"), { path: "/api/team/deliveries/8/cancel", body: {}, warning: "The bot won't receive it." });
+});
+
 test("failures show the first ten, say how many more there are, and Done with all closes every one", async () => {
   const failures = Array.from({ length: mostItems + 2 }, (_, index) => ended(index + 1));
   const line = show({ ...base, kind: "failed", failures, lastFailureAtMilliseconds: 55 });
@@ -234,4 +245,13 @@ test("a Check that needs the user names its card, opens it and has no button of 
   assert.deepEqual([failed.state, failed.text, failed.tone, failed.place, failed.placeText, failed.actions], ["The Check of ONE-5 failed", "Export the list", "error", { kind: "card", project: 1, number: 5, isToAnswer: true }, "Open ONE-5", []]);
   assert.equal(show({ ...base, kind: "checkNeedsUser", card }).state, "The Check of ONE-5 needs you");
   assert.notEqual(failed.key, show({ ...base, kind: "checkFailed", card: { ...card, number: 6 } }).key);
+});
+
+test("a question that the page can answer has its text and its answer in the line", () => {
+  const asking = bot(1, "maple", { questions: { place: "here", open: { request: "q", askedAtMilliseconds: 0, parts: 1, answer: { kind: "here" } }, last: null } });
+  const line: InboxLineView = { ...base, kind: "question", address: "t1", isKnown: true };
+  const shown = show(line, { ...knownWith({ bots: [asking] }), askedBy: () => "Which list?" });
+  assert.deepEqual([shown.state, shown.text, shown.placeText, shown.question, shown.place], ["Asks you", "Which list?", "Answer", 1, { kind: "conversation", bot: 1, target: null, isToAnswer: true }]);
+  assert.equal(show({ ...line, isKnown: false }, knownWith({ bots: [asking] })).question, undefined);
+  assert.equal(show(line).placeText, "Open terminal");
 });

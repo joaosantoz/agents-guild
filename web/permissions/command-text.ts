@@ -55,7 +55,7 @@ function lineOf(line: string): readonly Piece[] {
   return text === line ? piecesOf(line) : [...piecesOf(text), { kind: "endSpaces", text: line.slice(text.length) }];
 }
 
-function hiddenNotice(count: number): readonly string[] {
+export function hiddenNotice(count: number): readonly string[] {
   if (!count) return [];
   return [count === 1 ? "1 hidden character is marked above." : `${count} hidden characters are marked above.`];
 }

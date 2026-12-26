@@ -51,6 +51,7 @@ test("a question wins over everything, with its text and since when it waits", (
   assert.deepEqual(parts(row(turn, { lines: lines(asks) })), ["@zoe red or white?", "asks", "4 min", null]);
   assert.deepEqual(parts(row({ state: { kind: "asking" } }, { lines: lines(open), agent: agent("needsYou", { message: "May I run npm test?" }) })), ["May I run npm test?", "asks", "4 min", null]);
   assert.deepEqual(parts(row({ state: { kind: "asking" } }, { lines: lines(open) })), ["Answer in its terminal.", "asks", "4 min", null]);
+  assert.deepEqual(parts(row({ state: { kind: "asking", question: "folderTrust" } }, { lines: lines(open) })), ["It asks if you trust its folder. Answer in its terminal.", "asks", "4 min", null]);
   assert.deepEqual(parts(row({}, { agent: agent("needsYou") })), ["Answer in its terminal.", "asks", "12 min", null]);
   assert.equal(row({}, { lines: lines(asks) }).isStrong, true);
 });
@@ -189,4 +190,12 @@ test("each state has its face, and what the app doesn't know has one of its own"
   assert.deepEqual([face({}, { agent: agent("needsYou") }), face({}, { agent: agent("error") }), face({ unseenAnswer: { entry: "a", atMilliseconds: now } }), face()], ["asks", "problem", "done", "stopped"]);
   assert.deepEqual([face({ state: { kind: "turningOff" } }), face({ state: { kind: "starting" } }), face({ state: { kind: "removing" } })], ["awake", "awake", "awake"]);
   assert.deepEqual([face({ turn: { kind: "notKnown" } }), face({ turn: running("command") }, { areAgentsLive: false }), face({ state: { kind: "off", reason: null } }, { areAgentsLive: false })], ["unknown", "unknown", "off"]);
+});
+
+test("a question that the page can answer shows its text in one line", () => {
+  const asking = { state: { kind: "asking" }, questions: { place: "here", open: { request: "q", askedAtMilliseconds: 0, parts: 1, answer: { kind: "here" } }, last: null } } as const;
+  const own = { lines: linesOf(bot(asking), open), asked: "Which list?\nThe old one?" };
+  assert.deepEqual([row(asking, own).text, row(asking, own).hasQuestion], ["Which list? The old one?", true]);
+  assert.equal(row(asking, { ...own, asked: null }).text, "Asks you something");
+  assert.equal(row({ state: { kind: "asking" } }, own).hasQuestion, undefined);
 });

@@ -2714,11 +2714,16 @@ dialog.opened {
   display: block;
 }
 
-.entry.found,
-.waitingOne.found {
+/* Marks the message that was opened from another place, without its hour and its name. */
+:is(.entry, .waitingOne).found > .bubble,
+.entry.found > .beside > :is(.bubble, .sentImages),
+.waitingOne.found > .sentImages:not(:has(~ .bubble)) {
   outline: 2px solid var(--text);
-  outline-offset: 6px;
-  border-radius: 8px;
+  outline-offset: 2px;
+}
+
+.found .sentImages {
+  border-radius: 12px;
 }
 
 .between.found {
@@ -2889,6 +2894,8 @@ kbd {
 
 .app[data-dragged] .entries .entry:not([data-read]) {
   content-visibility: auto;
+  /* What is outside a message is drawn too. */
+  overflow-clip-margin: 120px;
 }
 
 .app[data-holds] > :is(.terminals, .file) {
@@ -3804,6 +3811,7 @@ button.cap {
   overflow-anchor: none;
   scrollbar-width: thin;
   scrollbar-color: var(--on) transparent;
+  scrollbar-gutter: stable both-edges;
   mask: linear-gradient(transparent 10px, black 66px);
 }
 
@@ -3819,14 +3827,15 @@ button.cap {
 
 /* A short conversation sits just above the field. */
 .talk {
-  width: 100%;
+  /* The width of the field, also when a scroll bar takes space at the side. */
+  --wide: min(680px, 100cqi - 40px);
+  width: var(--wide);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-end;
-  max-width: 680px;
-  margin: 0 auto;
+  margin: 0 calc((100% - var(--wide)) / 2);
 }
 
 .talk > *,
@@ -3876,7 +3885,7 @@ button.cap {
 .beside {
   display: flex;
   gap: 10px;
-  align-items: center;
+  align-items: flex-end;
 }
 
 .said {
@@ -3890,7 +3899,7 @@ button.cap {
 .bubble {
   box-sizing: border-box;
   min-width: 0;
-  max-width: min(540px, 100%);
+  max-width: 100%;
   padding: 10px 16px;
   border-radius: 20px;
   background: var(--bubble);
@@ -4017,13 +4026,12 @@ button.cap {
 
 .inRoom:not(.user, .empty) {
   position: relative;
-  padding-left: 40px;
 }
 
 .inRoom > .picture {
   position: absolute;
   top: 27px;
-  left: 0;
+  left: -40px;
 }
 
 .inRoom > .name {
@@ -4235,13 +4243,21 @@ button.cap {
   min-width: 0;
 }
 
-@container main (max-width: 560px) {
-  .inRoom:not(.user, .empty) {
-    padding-left: 0;
+@container main (max-width: 919.9px) {
+  .beside,
+  .said.user .beside {
+    flex-direction: column;
+    gap: 4px;
+    align-items: flex-start;
+  }
+
+  .said.user .beside {
+    align-items: flex-end;
   }
 
   .inRoom > .picture {
     top: 0;
+    left: 0;
     scale: calc(22 / 30);
     transform-origin: 0 0;
   }
@@ -4251,7 +4267,9 @@ button.cap {
     margin: 0 0 4px 30px;
     line-height: 22px;
   }
+}
 
+@container main (max-width: 560px) {
   .roomQueue {
     padding-left: 4px;
   }
@@ -4274,13 +4292,32 @@ button.cap {
   font-size: 13px;
 }
 
+/* Outside the message, in 96 px, and beside its last line. While that line is below the view, it stays at the end of the view: only while
+   it is seen, because a browser needs twice the time to open a long conversation when every hour does it. */
 .hour {
+  bottom: 0;
   display: flex;
   flex: none;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  align-items: center;
+  width: 96px;
+  margin: 0 -106px 9px 0;
   color: var(--quiet);
   font-size: 12px;
+  line-height: 24px;
   opacity: 0;
+}
+
+.said.user .hour {
+  justify-content: flex-end;
+  margin-right: 0;
+  margin-left: -106px;
+}
+
+/* Its two lines are higher than a message of one line, and don't make it higher. */
+.inRoom .hour {
+  margin-top: -15px;
 }
 
 .entry .link {
@@ -4293,19 +4330,42 @@ button.cap {
 
 .said:hover .hour,
 .said:focus-within .hour {
+  position: sticky;
   opacity: 1;
 }
 
 @media (hover: none) {
   .hour {
+    position: sticky;
     opacity: 1;
+  }
+}
+
+/* Without space outside, one line below the message. It always has its place, and its buttons appear. */
+@container main (max-width: 919.9px) {
+  .said .hour,
+  .said:is(:hover, :focus-within) .hour,
+  .said.user .hour {
+    position: static;
+    flex-wrap: nowrap;
+    width: auto;
+    height: 20px;
+    margin: 0 16px;
+    line-height: 20px;
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .said:not(:hover, :focus-within) .hour .link {
+      opacity: 0;
+    }
   }
 }
 
 /* Two or more in a row have one line around them. */
 .between {
   box-sizing: border-box;
-  width: min(540px, 100%);
+  width: 100%;
   padding: 9px 13px 10px;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -4405,7 +4465,7 @@ button.cap {
 }
 
 .entry.steps {
-  width: min(540px, 100%);
+  width: 100%;
   border-radius: 16px;
   color: var(--quiet);
   background: color-mix(in srgb, var(--bubble) 55%, transparent);
@@ -4450,7 +4510,7 @@ button.cap {
 
 .needs {
   box-sizing: border-box;
-  width: min(540px, 100%);
+  width: 100%;
   margin-top: 12px;
   padding: 14px 18px;
   border-radius: 20px;
@@ -4767,6 +4827,310 @@ button.cap {
   }
 }
 
+/* What a bot asks, whole: nothing here is cut, and nothing scrolls inside. */
+.questions {
+  display: grid;
+  flex: none;
+  width: 100%;
+  gap: 12px;
+}
+
+.questions:has(> :not(.hidden)) {
+  margin-top: 12px;
+}
+
+.questionBox {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+}
+
+.questionBox:not(.permission) {
+  padding: 16px 8px 12px;
+}
+
+.questionBox:not(.permission) > :not(.options, .answerList) {
+  margin-inline: 8px;
+}
+
+.questionBox .asked {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.questionBox h2 {
+  min-width: 0;
+  margin: 0;
+  outline-offset: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.questionBox .aside {
+  flex: none;
+  margin-top: 2px;
+  font-size: 13px;
+}
+
+.questionBox .quiet {
+  color: var(--quiet);
+}
+
+.askedText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.partNames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.partNames button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
+  color: var(--quiet);
+  background: none;
+  font-size: 13px;
+}
+
+.partNames button[aria-current] {
+  color: var(--text);
+  background: var(--control);
+}
+
+.partNames .icon,
+.optionKey .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.options,
+.answerList {
+  display: grid;
+  gap: 2px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 0 12px;
+  align-items: start;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px;
+  border-radius: 12px;
+  background: none;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22px;
+  text-align: left;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.option[aria-pressed="true"] {
+  background: none;
+  box-shadow: none;
+}
+
+.option small {
+  grid-column: 2;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.optionKey {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  margin-top: -1px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--on);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ofSeveral .optionKey {
+  border-radius: 6px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--quiet);
+}
+
+.option:is(.isChosen, .isWritten) .optionKey,
+.answeredBox .optionKey {
+  color: var(--on-bot);
+  background: var(--bot);
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .option:hover:not(:disabled),
+  .answerList button:hover:not(:disabled) {
+    background: var(--control);
+  }
+
+  .option.isOne:hover:not(:disabled) .optionKey {
+    color: var(--on-bot);
+    background: var(--bot);
+  }
+}
+
+.otherAnswer {
+  padding: 4px 8px 0 44px;
+}
+
+.otherAnswer textarea {
+  display: block;
+  width: 100%;
+  min-height: 62px;
+  max-height: 30vh;
+  resize: none;
+  field-sizing: content;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.answerList button {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  border-radius: 12px;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+
+.answerList small,
+.answerList .said {
+  display: block;
+}
+
+.answerList small {
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.answerList .said {
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.answeredBox {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+
+.entry.answeredBox {
+  margin-top: 12px;
+}
+
+.answeredBox .was {
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.answeredBox .was:not(:first-child) {
+  margin-top: 10px;
+}
+
+.answeredBox .is {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.answeredBox .by {
+  margin-top: 8px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+
+.unsent {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 8px;
+}
+
+.unsent > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.unsent .text {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* In the Inbox the question is a part of its row, and not a box in another one. */
+.row > .questions {
+  box-sizing: border-box;
+  flex: none;
+  width: calc(100% + 32px);
+  margin: -4px -16px 0;
+  padding: 12px 16px 0;
+  border-top: 1px solid var(--line);
+}
+
+.row .questionBox:not(.permission),
+.row .questionBox.permission {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.row .questionBox:not(.permission) > :not(.options, .answerList) {
+  margin-inline: 0;
+}
+
+.row .questionBox > :is(.options, .answerList) {
+  margin-inline: -8px;
+}
+
+.row .text.short {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+@container main (max-width: 560px) {
+  .questionBox .answers .main {
+    flex: 1 0 100%;
+    order: -1;
+  }
+}
+
 .waitingList {
   display: flex;
   flex-direction: column;
@@ -4795,7 +5159,7 @@ button.cap {
 .waitingOne.isBetween {
   align-items: flex-start;
   align-self: flex-start;
-  width: min(540px, 100%);
+  width: 100%;
   max-width: 100%;
 }
 
@@ -4809,6 +5173,31 @@ button.cap {
 .waitingOne .problem {
   font-size: 13px;
   text-align: right;
+}
+
+.waitingOne .needs {
+  margin-top: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.waitingOne .needs .first {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.waitingOne .needs :is(.details, .problem) {
+  text-align: left;
+}
+
+.waitingOne .needs .actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin-top: 10px;
+}
+
+.waitingOne .needs button {
+  margin-top: 0;
 }
 
 .waitingOne .actions {
@@ -4845,7 +5234,7 @@ button.cap {
 }
 
 /* The box of a question or of a problem says enough. */
-.blank:has(~ .needs, ~ .permissions > .permission) {
+.blank:has(~ .needs, ~ .permissions > .permission, ~ .questions > :is(.questionBox, .answeredBox)) {
   display: none;
 }
 
@@ -5983,6 +6372,10 @@ button.cap {
     padding-left: 14px;
   }
 
+  .talk {
+    --wide: calc(100cqi - 24px);
+  }
+
   .foot {
     padding: 0 12px 12px;
   }
@@ -5990,22 +6383,6 @@ button.cap {
   .page {
     padding-right: 14px;
     padding-left: 14px;
-  }
-
-  .beside,
-  .said.user .beside {
-    flex-direction: column;
-    gap: 3px;
-    align-items: flex-start;
-  }
-
-  .said.user .beside {
-    align-items: flex-end;
-  }
-
-  .hour {
-    padding: 0 6px;
-    opacity: 1;
   }
 }
 

@@ -9,12 +9,14 @@ import { createClaude } from "./adapters/claude/agent.ts";
 import { createClaudeBackground } from "./adapters/claude/background.ts";
 import { createClaudeModels } from "./adapters/claude/models.ts";
 import { createClaudePermissions } from "./adapters/claude/permission.ts";
+import { createClaudePlaces } from "./adapters/claude/places.ts";
 import { createClaudeRest } from "./adapters/claude/rest.ts";
 import { createClaudeOldConversations } from "./adapters/claude/old-conversations.ts";
 import { createClaudeConversations } from "./adapters/claude/conversations.ts";
 import { createMachines } from "./adapters/coder/machines.ts";
 import { createDevin } from "./adapters/devin/agent.ts";
-import { createDroid } from "./adapters/droid/agent.ts";
+import { createDroid, createDroidBot } from "./adapters/droid/agent.ts";
+import { createDroidConversations } from "./adapters/droid/conversations.ts";
 import { createFiles } from "./adapters/files/files.ts";
 import { createImageFiles } from "./adapters/files/images.ts";
 import { createSetupFiles } from "./adapters/files/setup-files.ts";
@@ -35,7 +37,8 @@ import { createKeepAwake, type KeepAwake } from "./core/team/keep-awake.ts";
 import { type BackgroundFollower, followBackground } from "./core/team/background.ts";
 import { createBotStarts } from "./core/team/bot-starts.ts";
 import { announced, createBoardPage } from "./core/team/board-page.ts";
-import { createBotCreation } from "./core/team/bots.ts";
+import { type BotFolders, createBotFolders } from "./core/team/bot-folders.ts";
+import { createBotCreation, createInstructionsWriter } from "./core/team/bots.ts";
 import { createTeamCommand } from "./core/team/command.ts";
 import { createModelChanges, type ModelChanges } from "./core/team/model-changes.ts";
 import { createMessages } from "./core/messages/messages.ts";
@@ -58,11 +61,14 @@ import { announcedRooms, createRoomsPage } from "./core/team/rooms-page.ts";
 import { announcedNotes, createNotesPage } from "./core/team/notes-page.ts";
 import { createSearch } from "./core/team/search.ts";
 import { createTeamRestores } from "./core/team/restores.ts";
+import { createSetupCreation } from "./core/team/setup-creation.ts";
+import { createSetupWriting } from "./core/team/setup-writing.ts";
 import { createTeamSetup } from "./core/team/team-setup.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createEnterProof, type EnterProof } from "./core/team/enter-proof.ts";
 import { createDelivering, type Delivering } from "./core/team/delivering.ts";
 import { createOpeningMenus, type OpeningMenus } from "./core/team/opening-menus.ts";
+import { createStartQuestions, followStartQuestions } from "./core/team/start-questions.ts";
 import type { Follower } from "./core/team/follower.ts";
 import { followLaterTexts, type LaterTexts } from "./core/team/later-texts.ts";
 import { followReminders } from "./core/team/reminders.ts";
@@ -101,6 +107,7 @@ import { createCheckRuns, type CheckRuns } from "./core/team/check-runs.ts";
 import { checkRoutes } from "./http/checks.ts";
 import { waitRoutes } from "./http/waits.ts";
 import { boardRoutes } from "./http/board.ts";
+import { botFolderRoutes } from "./http/bot-folders.ts";
 import { botOperatorRoutes, botOrganizerRoutes, botModelChangerRoutes, botRecorderRoutes, botPermissionRoutes, botStartRoutes } from "./http/bot-starts.ts";
 import { modelRoutes } from "./http/models.ts";
 import { usageRoute } from "./http/usage.ts";
@@ -114,7 +121,8 @@ import { taskRoutes } from "./http/tasks.ts";
 import { createInboxReader, inboxRoutes } from "./http/inbox.ts";
 import { roomRoutes } from "./http/rooms.ts";
 import { searchRoutes } from "./http/search.ts";
-import { teamSetupRoute } from "./http/team-setup.ts";
+import { teamSetupRoutes } from "./http/team-setup.ts";
+import { setupWritingRoute } from "./http/setup-writing.ts";
 import { createTeamReader, knownLooks, teamRoutes } from "./http/team.ts";
 import { createTerminalSockets } from "./http/terminals.ts";
 
@@ -124,8 +132,10 @@ type ConfiguredAgent = { readonly entry: string; readonly command: readonly stri
 const coderTimeout = 20_000;
 const turnTimeout = 10 * 60_000;
 const longestStop = 10_000;
+type TeamProgram = Programs extends ReadonlyMap<string, infer Program> ? Program : never;
 type Programs = Parameters<typeof createSessions>[0]["programs"];
 type TeamParts = {
+  readonly setup: ReadConfiguration["setup"];
   readonly folder: string;
   readonly team: OpenTeam;
   readonly teamCommand: string;
@@ -142,16 +152,18 @@ type TeamParts = {
   readonly isConnected: () => boolean;
   readonly onChange: () => void;
   readonly onImagesDeleted: () => void;
+  readonly keepUsage: (bot: number) => Promise<void>;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
+type RunningTeam = { readonly botFolders: BotFolders; readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const antigravityKinds = ["antigravity", "agy"];
-const isAntigravity = (kind: string): boolean => antigravityKinds.includes(kind);
-export const isTeamKind = (kind: string): boolean => kind === teamKind || isAntigravity(kind);
+const droidKind = "droid";
+export const isOnlyOfTeam = (kind: string): boolean => kind === teamKind || antigravityKinds.includes(kind);
+export const isTeamKind = (kind: string): boolean => kind === droidKind || isOnlyOfTeam(kind);
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
-  ["droid", createDroid],
+  [droidKind, createDroid],
   ["devin", createDevin],
   [teamKind, createClaude],
   ...antigravityKinds.map((kind) => [kind, createAntigravity] as const),
@@ -222,14 +234,21 @@ function textOf(notice: CopyNotice): string {
 }
 
 function programsOf(configured: readonly ConfiguredAgent[], hook: string | null, answers: Parameters<typeof createClaude>[2]): Programs {
-  const conversations = createClaudeConversations(homedir());
+  const places = createClaudePlaces(homedir());
+  const conversations = createClaudeConversations(homedir(), places);
   const oldConversations = createClaudeOldConversations(homedir(), createProcesses().startOf);
-  const background = createClaudeBackground(homedir());
-  const rest = createClaudeRest(homedir());
+  const background = createClaudeBackground(homedir(), places);
+  const rest = createClaudeRest(homedir(), places);
   const claude = (command: readonly string[]) => ({ agent: createClaude(command, hook, answers), conversations, oldConversations, background, rest, models: createClaudeModels(command, process.env) });
   const antigravityConversations = createAntigravityConversations(homedir());
   const antigravity = (command: readonly string[]) => ({ agent: createAntigravity(command), conversations: antigravityConversations });
-  return new Map(configured.filter(({ kind }) => isTeamKind(kind)).map(({ entry, command, kind }) => [entry, isAntigravity(kind) ? antigravity(command) : claude(command)]));
+  const droidConversations = createDroidConversations(homedir());
+  const droid = (command: readonly string[]) => ({ agent: createDroidBot(command), conversations: droidConversations });
+  const creators = new Map<string, (command: readonly string[]) => TeamProgram>([[teamKind, claude], [droidKind, droid], ...antigravityKinds.map((kind) => [kind, antigravity] as const)]);
+  return new Map(configured.flatMap(({ entry, command, kind }) => {
+    const create = creators.get(kind);
+    return create ? [[entry, create(command)] as const] : [];
+  }));
 }
 
 const permissionReadersOf = (configured: readonly ConfiguredAgent[], hook: string | null): TeamParts["permissionReaders"] =>
@@ -240,7 +259,7 @@ function usageSourcesOf(configured: readonly ConfiguredAgent[]): Parameters<type
   return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry }) => [entry, source]));
 }
 
-function createTeam({ folder, team, teamCommand, permissionReaders, answers, checkRunner, checkWorktrees, terminals, agents, programs, menus, live, messages, isConnected, onChange: tellPage, onImagesDeleted }: TeamParts): RunningTeam {
+function createTeam({ folder, setup, team, teamCommand, permissionReaders, answers, checkRunner, checkWorktrees, terminals, agents, programs, menus, live, messages, isConnected, onChange: tellPage, onImagesDeleted, keepUsage }: TeamParts): RunningTeam {
   const folders = createFolders();
   const said = createSaid({ store: team.said, sentWith: team.queue.sentWith, imagesOf: team.queue.imagesOf });
   const background = followBackground({ store: team.background, programs, said, working: () => workingSessions(live(), team.id), now: Date.now, after, onChange: tellPage, onRest: (bot) => {
@@ -253,7 +272,9 @@ function createTeam({ folder, team, teamCommand, permissionReaders, answers, che
     if (removed === "removed") onImagesDeleted();
     return removed;
   } }, sessions: team.sessions, terminals, folders, command: commandFileOf(folder), agents, programs, now: Date.now, newConversation: randomUUID });
-  const create = createBotCreation({ store: team.store, sessions: team.sessions, folders, programs, instructionsOf: (name) => `# ${name}\n\n${commandInstructions(name, commandFileOf(folder))}`, now: Date.now });
+  const writeInstructions = createInstructionsWriter({ folders, programs, instructionsOf: (name) => `# ${name}\n\n${commandInstructions(name, commandFileOf(folder))}` });
+  const create = createBotCreation({ store: team.store, sessions: team.sessions, programs, writeInstructions, now: Date.now });
+  const createFromSetup = createSetupCreation({ setup, files: createSetupFiles(), home: homedir(), programs, store: team.setupCreation, writeInstructions, newRequest: randomUUID, now: Date.now });
   const rooms: RoomLoop = createRoomLoop({
     store: team.roomTurns, isPaused: () => team.queue.paused() !== null, bot: team.sessions.bot, terminals: live, isConnected, isAtRest: background.isAtRest, now: Date.now, after,
     wake: (bot) => delivering.look(bot),
@@ -312,6 +333,8 @@ function createTeam({ folder, team, teamCommand, permissionReaders, answers, che
     onError: (error) => writeLog(`A request for a permission wasn't read: ${codeOf(error) ?? "unknown error"}`),
   });
   return {
+    botFolders: createBotFolders({ store: team.botFolders, sessions: team.sessions, live: sessions, programs, terminals, agents, oldTeams: team.oldTeams, folders, runner: checkRunner, keepUsage, onChange }),
+    createFromSetup: (choice) => createFromSetup(choice).finally(onChange),
     images,
     permissions,
     questions,
@@ -357,7 +380,7 @@ async function start(path: string, development: Development | null): Promise<voi
   if (read.warning && !development) console.error(read.warning);
   const configured = agentsOf(read);
   const agents = configured.map(({ agent }) => agent);
-  const taskAgents = configured.filter(({ kind }) => !isTeamKind(kind)).map(({ entry, agent }) => ({ ...agent, name: entry }));
+  const taskAgents = configured.filter(({ kind }) => !isOnlyOfTeam(kind)).map(({ entry, agent }) => ({ ...agent, name: entry }));
   const page: Page = development ? new Map() : await builtPage();
   const team = await teamOf(configuration.team);
   const foldersOfApp = [...read.folders, ...(configuration.team ? [await realpath(configuration.team.folder)] : [])];
@@ -371,7 +394,8 @@ async function start(path: string, development: Development | null): Promise<voi
   const links = createLinks({ terminals, now: () => performance.now(), after });
   let listedTerminals = noTerminals;
   const menus = createOpeningMenus(Date.now);
-  const shownTerminals = () => menus.shownIn(listedTerminals());
+  const startQuestions = createStartQuestions();
+  const shownTerminals = () => startQuestions.shownIn(menus.shownIn(listedTerminals()));
   let teamMessageSaved = nothing;
   let isConnected = neverConnected;
   const messages = createMessages({ terminals, agents, listed: (session) => shownTerminals().find((terminal) => isSameTerminal(terminal, session)) ?? null, now: () => performance.now(), onBox: (session, held) => logged("The state of a message box wasn't saved", () => runningTeam?.queue.boxChanged(session, held), undefined), savedHeld: (session) => logged("The state of a message box couldn't be read", () => runningTeam?.queue.savedHeld(session) ?? null, "typed text"), enterProof: (session) => logged("The work in the background couldn't be read", () => runningTeam?.enterProof(session) ?? null, null), answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
@@ -408,7 +432,8 @@ async function start(path: string, development: Development | null): Promise<voi
   const files = createFiles();
   const images = team && createImages({ store: team.images, files: createImageFiles({ folder: team.imagesFolder, ofBots: team.botImagesFolder, files, longest: longestPicture }), now: Date.now, onError: (error) => writeLog(`An image of a message had a problem: ${codeOf(error) ?? "unknown error"}`) });
   await images?.start();
-  const runningTeam = configuration.team && team && checkWorktrees && createTeam({ onImagesDeleted: () => void images?.clean(), permissionReaders: permissionReadersOf(configured, hook), answers, checkRunner, checkWorktrees, folder: configuration.team.folder, team, teamCommand, terminals, agents, programs, menus, live: shownTerminals, messages, isConnected: () => isConnected(), onChange: source.changed });
+  const runningTeam = configuration.team && team && checkWorktrees && createTeam({ setup: read.setup, keepUsage: async (bot) => usageReader?.keepFilesOf(bot), onImagesDeleted: () => void images?.clean(), permissionReaders: permissionReadersOf(configured, hook), answers, checkRunner, checkWorktrees, folder: configuration.team.folder, team, teamCommand, terminals, agents, programs, menus, live: shownTerminals, messages, isConnected: () => isConnected(), onChange: source.changed });
+  const startQuestionsFollower = team && followStartQuestions({ startQuestions, sessions: team.sessions, programs, terminals, listed: () => listedTerminals(), after, onChange: source.changed, onError: (bot, error) => writeLog(`The screen of the bot ${bot} couldn't be read: ${problemOf(error)}`) });
   const awake = team && runningTeam && configuration.team && keepAwakeOf(configuration.team.keepsAwake, () => needsAwake(workOf(team, runningTeam), Date.now()), source.changed);
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
   const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
@@ -480,11 +505,15 @@ async function start(path: string, development: Development | null): Promise<voi
 
       ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models), ...permissionRoutes(runningTeam.permissions), ...questionRoutes(runningTeam.questions)] : []),
 
+      ...(runningTeam ? botFolderRoutes(runningTeam.botFolders) : []),
+
       ...(restores ? restoreRoutes(restores) : []),
 
       ...(inbox ? inboxRoutes(inbox) : []),
 
-      ...(team ? [teamSetupRoute(createTeamSetup({ setup: read.setup, files: createSetupFiles(), store: team.store, models: team.models, home: homedir(), writersOf }))] : []),
+      ...(team && runningTeam ? teamSetupRoutes(createTeamSetup({ setup: read.setup, files: createSetupFiles(), store: team.store, models: team.models, home: homedir(), writersOf }), runningTeam.createFromSetup) : []),
+
+      ...(team ? [setupWritingRoute(createSetupWriting({ files: createSetupFiles(), store: team.store, models: team.models, home: homedir() }))] : []),
 
       ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []),
 
@@ -540,6 +569,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam.reminders.start();
     runningTeam.wake.start();
     runningTeam.limitQuestions.start();
+    startQuestionsFollower?.start();
     runningTeam.delivering.lookAtAll();
     runningTeam.rooms.ask();
   }
@@ -558,6 +588,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam?.rooms.stop();
     runningTeam?.wake.stop();
     runningTeam?.limitQuestions.stop();
+    startQuestionsFollower?.stop();
     runningTeam?.live.stop();
     runningTeam?.models.stop();
     const backgroundEnded = runningTeam?.background.stop();

@@ -1,13 +1,13 @@
 import type { InboxLineView, InboxView } from "../../contract/inbox.ts";
 import type { OpenPermission } from "../../contract/permission.ts";
-import type { OpenDelivery } from "../../contract/queue.ts";
+import type { HeldBox, OpenDelivery } from "../../contract/queue.ts";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import type { Target } from "../conversation/target.ts";
-import { boxText, cancelText, emptyText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
+import { boxText, cancelText, emptyText, heldDelivery, heldText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
 import { cancelDelivery, changeBot, closeOldTerminal, goOnAfterFailures, keepOff, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
-import { goingOn } from "../limits/text.ts";
+import { cardEndText, goingOn } from "../limits/text.ts";
 import { atText, momentText } from "../list/time.ts";
 import { agentName } from "../usage/names.ts";
 import { listedKeys } from "../board/wait-list.ts";
@@ -43,12 +43,14 @@ export type ShownLine = {
   readonly actions: readonly Action[];
   readonly place: Place | null;
   readonly placeText: string;
+  // The bot whose question the Inbox can show whole in this line.
+  readonly question?: number;
 };
 
-export type Known = { readonly team: TeamView; readonly rooms: readonly RoomView[]; readonly now: number };
+export type Known = { readonly team: TeamView; readonly rooms: readonly RoomView[]; readonly now: number; readonly askedBy?: (bot: number) => string | null };
 type Line<Kind extends InboxLineView["kind"]> = Extract<InboxLineView, { readonly kind: Kind }>;
 type Ended = Line<"failed">["failures"][number];
-type Shown = Pick<ShownLine, "state" | "tone" | "text" | "notes" | "items" | "actions" | "place" | "placeText">;
+type Shown = Pick<ShownLine, "state" | "tone" | "text" | "notes" | "items" | "actions" | "place" | "placeText" | "question">;
 
 const twiceText = "The bot may have done part of the work already. If you send the message again, it may do that part twice.";
 const plain = { text: null, notes: [], items: [], actions: [], place: null, placeText: "" } as const;
@@ -86,6 +88,9 @@ function endedItem(ended: Ended, bot: BotView, what: string, known: Known): Item
   };
 }
 
+const cancelOf = (delivery: OpenDelivery, name: string, cardEnd = ""): readonly Action[] =>
+  delivery.waysOut.includes("cancel") ? [{ text: "Cancel…", label: `Cancel: ${delivery.text}`, question: { title: `Cancel this message to ${name}?`, warning: `${cancelText(delivery)}${cardEnd}`, text: delivery.text, action: "Cancel message" }, send: (ask) => cancelDelivery(ask, delivery.id) }] : [];
+
 function doubtItem(delivery: OpenDelivery, name: string): Item {
   const { id, text, waysOut } = delivery;
   return {
@@ -96,7 +101,7 @@ function doubtItem(delivery: OpenDelivery, name: string): Item {
     note: "Not confirmed. The bot may have received it. Look at its terminal.",
     actions: [
       ...(waysOut.includes("sendAgain") ? [{ text: "Send again…", label: `Send again: ${text}`, question: { title: `Send this message to ${name} again?`, warning: sendAgainText(delivery), text, action: "Send again" }, send: (ask: Ask) => sendAgainAfterWarning(ask, id) }] : []),
-      ...(waysOut.includes("cancel") ? [{ text: "Cancel…", label: `Cancel: ${text}`, question: { title: `Cancel this message to ${name}?`, warning: cancelText(delivery), text, action: "Cancel message" }, send: (ask: Ask) => cancelDelivery(ask, id) }] : []),
+      ...cancelOf(delivery, name),
     ],
   };
 }
@@ -169,10 +174,11 @@ function showPermission(bot: BotView, open: OpenPermission, address: string): Sh
   return { ...plain, state: "Needs you", tone: "needsYou", notes: [`${askedText(open)}.`], ...place };
 }
 
-function showQuestion({ address, isKnown, limit }: Line<"question">, bot: BotView, { now }: Known): Shown {
-  const { name, permissions: { open } } = bot;
+function showQuestion({ address, isKnown, limit }: Line<"question">, bot: BotView, { now, askedBy }: Known): Shown {
+  const { name, permissions: { open }, questions } = bot;
   if (limit && isKnown) return { ...plain, state: "Needs you", tone: "needsYou", notes: [limitQuestionText(name, limit, now)], place: { kind: "terminal", address }, placeText: "Open the terminal" };
   if (open && isKnown) return showPermission(bot, open, address);
+  if (questions.open && isKnown) return { ...plain, state: "Asks you", tone: "needsYou", text: askedBy?.(bot.id) ?? null, place: { kind: "conversation", bot: bot.id, target: null, isToAnswer: true }, placeText: "Answer", question: bot.id };
   return { ...plain, state: "Question open", tone: "needsYou", notes: [isKnown ? "Answer in its terminal." : "The app can't see the terminals now, so this may be answered already."], ...at(address) };
 }
 
@@ -204,16 +210,24 @@ function showOldTerminal({ address, createdAtMilliseconds }: Line<"oldTerminal">
   };
 }
 
+function boxNotes(box: HeldBox | null, hasMessage: boolean, name: string): readonly string[] {
+  if (!box) return [];
+  return hasMessage ? Object.values(heldText(box.because, name)) : [`${boxText(box.because)} ${emptyText(box.address)}`];
+}
+
 function showStopped({ inDoubt, interrupted, box, waiting }: Line<"stopped">, bot: BotView, known: Known): Shown {
   const open = known.team.queue.bots.find((queue) => queue.bot === bot.id)?.deliveries ?? [];
   const { items, notes } = limited([...open.filter(({ id }) => inDoubt.includes(id)).map((delivery) => doubtItem(delivery, bot.name)), ...interrupted.map((ended) => endedItem(ended, bot, "Interrupted", known))]);
+  const held = box && heldDelivery(open);
+  const prefix = known.team.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "";
   return {
     ...plain,
+    text: held?.text || null,
     state: inDoubt.length ? "Not confirmed" : "Stopped",
     tone: "error",
     items,
-    notes: [...(waiting ? [`${messagesText(waiting)} ${waiting === 1 ? "waits" : "wait"} for this bot.`] : []), ...(box ? [`${boxText(box.because)} ${emptyText(box.address)}`] : []), ...notes],
-    actions: box ? [simple("The box is empty", `The box of ${bot.name} is empty`, (ask) => sayBoxIsEmpty(ask, bot.id, box))] : [],
+    notes: [...(waiting ? [`${messagesText(waiting)} ${waiting === 1 ? "waits" : "wait"} for this bot.`] : []), ...boxNotes(box, held !== null, bot.name), ...notes],
+    actions: box ? [simple("The box is empty", `The box of ${bot.name} is empty`, (ask) => sayBoxIsEmpty(ask, bot.id, box)), ...(held ? cancelOf(held, bot.name, cardEndText("cancel", held, prefix)) : [])] : [],
     ...at(bot.address),
   };
 }

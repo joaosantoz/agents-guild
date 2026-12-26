@@ -31,7 +31,7 @@ test("the user gives the permission after the question, and takes it back at onc
   await openProfile(page);
   const box = page.getByRole("checkbox", { name: "Organize the team" });
   await expect(box).toBeEnabled();
-  await expect(profile(page)).toContainText("It can't change the job, the look or the category of a bot.");
+  await expect(profile(page)).toContainText("It can't change the job, the look or the category of a bot, nor the notes of others.");
   await box.click();
   const question = page.getByRole("dialog", { name: "Let walter organize the team?" });
   await expect(question).toContainText("the job, the look and the category of each bot of Orchard, its own too.");
@@ -41,7 +41,7 @@ test("the user gives the permission after the question, and takes it back at onc
   await question.getByRole("button", { name: "Give" }).click();
   expect((await given).postDataJSON()).toEqual({ project: 1, isOrganizer: true });
   await expect(box).toBeChecked();
-  await expect(profile(page)).toContainText("Only the bots and the categories of Orchard.");
+  await expect(profile(page)).toContainText("Only the bots, the categories and the notes of Orchard.");
   await box.click();
   await expect(box).not.toBeChecked();
   await expect(profile(page).getByText("Taken back. What it changed stays.")).toBeVisible();
