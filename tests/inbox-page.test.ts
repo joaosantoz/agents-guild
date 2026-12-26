@@ -264,3 +264,12 @@ test("a question that the page can answer has its text and its answer in the lin
   assert.equal(show({ ...line, isKnown: false }, knownWith({ bots: [asking] })).question, undefined);
   assert.equal(show(line).placeText, "Open terminal");
 });
+
+test("a message of a card that was interrupted or failed has the key and the title of the card, never the text for the bot", () => {
+  const ofCard = { project: 1, number: 5, title: "Paint the button", isRemoved: false, part: "card", startedBy: { kind: "user" } } as const;
+  const one = { ...ended(3), text: "<card>", ofCard };
+  const lines = [show({ ...base, kind: "stopped", inDoubt: [], interrupted: [one], box: null, waiting: 0 }), show({ ...base, kind: "failed", failures: [one], lastFailureAtMilliseconds: null })];
+  for (const { items } of lines) {
+    assert.deepEqual([items[0]?.text, items[0]?.actions.map(({ label, question }) => [label, question?.text])], ["ONE-5: Paint the button", [["Send again: ONE-5: Paint the button", "ONE-5: Paint the button"], ["Done with: ONE-5: Paint the button", undefined]]]);
+  }
+});
