@@ -1,4 +1,5 @@
 import type { AnsweredPart, Direction, Entry, Page } from "../ports/conversations.ts";
+import type { Doing } from "../ports/background.ts";
 import type { QuestionAnswerStore } from "../ports/question-answers.ts";
 import type { QueueStore, SavedAnswer, Sent, SentByBot } from "../ports/deliveries.ts";
 import type { ShownImage } from "../ports/images.ts";
@@ -11,6 +12,7 @@ import type { TurnStopStore } from "../ports/turn-stops.ts";
 import { receivedIn } from "./received.ts";
 import type { TeamProgram } from "./sessions.ts";
 import { longestWayOfAnswer } from "./question-answers.ts";
+import { stepText } from "./step-text.ts";
 import { startOf } from "./text.ts";
 
 type Common = { readonly id: string; readonly atMilliseconds: number };
@@ -23,7 +25,7 @@ export type PageEntry =
   | (Written & { readonly kind: "typed" })
   | (Written & { readonly kind: "sent"; readonly message: number; readonly to: SentByBot["to"] })
   | (Written & { readonly kind: "reply"; readonly message: number | null })
-  | (Common & { readonly kind: "step"; readonly title: string })
+  | (Common & { readonly kind: "step"; readonly title: string; readonly doing?: Doing })
   | (Common & { readonly kind: "answered"; readonly from: "page" | "terminal"; readonly parts: readonly AnsweredPart[] })
   | (Common & { readonly kind: "ended"; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null; readonly stoppedByUser?: { readonly card: number | null } });
 
@@ -95,10 +97,10 @@ export function createConversationReading({ sessions, queue, questionAnswers, tu
     return times.length ? queue.answersOf(bot, { from: Math.min(...times), to: Math.max(...times) }) : [];
   }
 
-  function viewOf(entry: Entry, bot: number, answers: readonly SavedAnswer[]): readonly PageEntry[] {
+  function viewOf(entry: Entry, bot: number, folder: string, answers: readonly SavedAnswer[]): readonly PageEntry[] {
     const { id, atMilliseconds } = entry;
     if (entry.kind === "began" || entry.kind === "notice" || entry.kind === "work" || entry.kind === "receipt") return [];
-    if (entry.kind === "step") return [{ kind: "step", id, atMilliseconds, title: startOf(entry.title, longestTitle) }];
+    if (entry.kind === "step") return [{ kind: "step", id, atMilliseconds, title: startOf(stepText(entry, folder), longestTitle), ...(entry.doing && { doing: entry.doing }) }];
     if (entry.kind === "answered") return [{ kind: "answered", id, atMilliseconds, from: questionAnswers.wasSent(bot, entry.parts, atMilliseconds - longestWayOfAnswer, atMilliseconds) ? "page" : "terminal", parts: entry.parts }];
     if (entry.kind === "ended") {
       const stop = entry.how === "interrupted" ? (turnStops?.find(bot, atMilliseconds - longestWayOfStop, atMilliseconds) ?? null) : null;
@@ -139,8 +141,9 @@ export function createConversationReading({ sessions, queue, questionAnswers, tu
     },
 
     shown: (entries: readonly Entry[], sent: readonly SentByBot[], bot: number): readonly PageEntry[] => {
+      const folder = sessions.bot(bot)?.folder ?? "";
       const answers = answersIn(entries, bot);
-      return withinLimit(inOrder(withQuotesAndImages(entries.flatMap((entry) => viewOf(entry, bot, answers))), sent.map(viewOfSent)));
+      return withinLimit(inOrder(withQuotesAndImages(entries.flatMap((entry) => viewOf(entry, bot, folder, answers))), sent.map(viewOfSent)));
     },
   };
 }

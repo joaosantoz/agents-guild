@@ -1,15 +1,23 @@
-import type { WorkChange } from "./background.ts";
+import type { Doing, WorkChange } from "./background.ts";
 
 // The agent refused to work because of its plan. Without a time, nobody knows when it accepts again.
 export type UsageLimit = { readonly of: "account" | "model"; readonly model: string | null; readonly untilMilliseconds: number | null };
 
 export type AnsweredPart = { readonly question: string; readonly answer: string | null };
 
+// What a tool did, by its own fields. A path is as the agent wrote it.
+export type Did =
+  | { readonly kind: "ran"; readonly command: string }
+  | { readonly kind: "read" | "edited" | "wrote" | "listed"; readonly path: string }
+  | { readonly kind: "searched"; readonly words: string; readonly place: string | null }
+  | { readonly kind: "opened"; readonly address: string }
+  | { readonly kind: "searchedWeb"; readonly words: string };
+
 // `enteredTurn` is of a text that the agent took in the middle of a turn. It doesn't begin another one.
 export type Entry =
   | { readonly kind: "received"; readonly id: string; readonly atMilliseconds: number; readonly text: string; readonly isCommand?: true; readonly enteredTurn?: true }
   | { readonly kind: "reply"; readonly id: string; readonly atMilliseconds: number; readonly text: string }
-  | { readonly kind: "step"; readonly id: string; readonly atMilliseconds: number; readonly title: string }
+  | { readonly kind: "step"; readonly id: string; readonly atMilliseconds: number; readonly title: string; readonly doing?: Doing; readonly did?: Did }
   // The end of works in the background, in a notice that begins a turn or that enters in the middle of one. Without works, nobody knows what it tells.
   | { readonly kind: "began"; readonly id: string; readonly atMilliseconds: number; readonly works?: readonly string[] }
   | { readonly kind: "notice"; readonly id: string; readonly atMilliseconds: number; readonly works?: readonly string[] }
