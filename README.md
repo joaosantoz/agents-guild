@@ -179,10 +179,11 @@ Work in the background ends with the terminal. The page lists it before the chan
 
 ### What a bot can do
 
-Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow four things. Only you can give them, and the page asks you to confirm first.
+Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow five things. Only you can give them, and the page asks you to confirm first.
 
 - `Manage the board`: the bot approves the ideas of other bots and changes any card of the project.
 - `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started, and the profile shows how many it has. After 2 failures in a row, the app tells the bots of the card to ask another bot for help before the next try. A bot that stops to wait for something, such as a review, didn't fail. After 5 of these waits without a finished card, only you can start it.
+- `Record your approvals`: when you approve a card in a message to this bot, or in a room where it is, the bot writes that on the card. The app copies your words, the date and the question before them. The bot can't start a card with an approval that it recorded. See [Approving a card in a message](#approving-a-card-in-a-message).
 - `Turn other bots on and off`: the bot turns the other bots of its project on and off. It can turn one off in the middle of its work, and has to say why. It never turns on a bot that you turned off. The conversation, the profile and the Inbox show who turned a bot off, when and why. In the conversation and the Inbox, `Keep it off` makes the choice yours, and from then on only you turn that bot on.
 - `Organize the team`: the bot changes the job, the class, the color and the category of the bots of its project, its own too, and creates, renames and orders the categories. It also edits, removes and brings back any [note](#notes) of the project, except your decisions. It can't remove a category, a bot or a permission. The profile shows who changed the job, the look or the category and when, and `Undo` brings back what was there before. The changes of the categories themselves are in their dialog. If a bot changes the job while you edit it, your text stays in the dialog, and nothing is saved until you choose.
 
@@ -326,6 +327,14 @@ A change that a bot makes appears without a reload. A field that you are editing
 To approve a card you have to see the text that you are approving. Save or drop your own changes first. If the title, details or "done when" change while the card is open, press `I read it` before you approve.
 
 What you type and don't save stays while the page is open. A reload loses it.
+
+### Approving a card in a message
+
+A bot with the permission `Record your approvals` can write on a card that you approved it in a message. `Approval` in the card then shows the question, your words, when you wrote them and which bot recorded it. `Open the message` takes you to it, and `Take back` ends the approval.
+
+If the card changed after your message, or if it isn't clear that you wrote about this card, the approval waits until you press `Confirm`. The page doesn't notify you about it.
+
+The app checks who wrote the message and where, not what it means. If a bot recorded a "no" as a yes, take it back on the card.
 
 ## Starting a card
 

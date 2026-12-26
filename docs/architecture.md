@@ -1537,7 +1537,7 @@ The user ends the wait with `confirmApproval` in the page. Any newer decision ab
 - **The approval counts as the one of the user.** No bot replaces it or takes it back. The author in the history is the bot that recorded it, and that bot can't start the card.
 - **`user_approval` keeps the numbers of the message and of the question.** The text of a saved message never changes, so it isn't copied.
 - **`GET /api/board/PROJECT/cards/NUMBER` brings it** in `approval.recorded`, or in `waitingApproval` with the reasons in `waitsBecause`. The room, the thread or the bot in it say where the message is.
-- **Only the page gives the permission,** with `POST /api/board/bots/:id/recorder`. The page doesn't have the button, or the one of `confirmApproval`, yet. The permission isn't part of any other one. It leaves with the bot, and a restored copy opens without it.
+- **Only the page gives the permission,** with `POST /api/board/bots/:id/recorder`. The permission isn't part of any other one. It leaves with the bot, and a restored copy opens without it.
 
 The app checks who wrote the words and where. It doesn't check what they mean, so a "no" recorded as a yes is on the card with its question until the user takes it back. A program that writes in `team.db` by itself can also make up a record.
 
