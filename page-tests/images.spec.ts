@@ -113,3 +113,31 @@ test("in a room, images without text go to who answers, and a lost answer sends 
   expect(sent.map(({ id }) => id)).toEqual([sent[0]?.id, sent[0]?.id]);
   expect(sent[1]?.images).toHaveLength(1);
 });
+
+test("an image that another tab sent stays with its message when it is taken out of the draft", async ({ page, team, context }) => {
+  const project = await team.project("garden", "GAR");
+  const maple = await team.bot(project, "maple");
+  await team.room(project, "Harvest", [maple]);
+  await team.open();
+  for (const [name, label] of [["maple", "Message to maple"], ["Harvest", "Message to the room"]] as const) {
+    await openRow(page, name);
+    const saved = page.waitForResponse((one) => one.url().includes("/api/team/images/") && one.request().method() === "POST");
+    await choose(page, ["one.png"]);
+    const image = await saved;
+    const headers = { Authorization: (await image.request().headerValue("authorization")) ?? "" };
+    await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+    const other = await context.newPage();
+    await team.open(other);
+    await openRow(other, name);
+    await expect(field(other, label)).toBeVisible();
+    await expect(row(other).getByRole("listitem")).toHaveCount(1);
+    await other.getByRole("button", { name: "Send" }).click();
+    await expect(row(other)).toHaveCount(0);
+    const answer = page.waitForResponse((one) => one.url().endsWith("/delete"));
+    await page.getByRole("button", { name: "Remove image 1 of 1" }).click();
+    await answer;
+    await expect(row(page)).toHaveCount(0);
+    expect((await page.request.get(image.url(), { headers })).status(), name).toBe(200);
+    await other.close();
+  }
+});

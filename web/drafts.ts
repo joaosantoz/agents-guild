@@ -20,6 +20,8 @@ const keyOf = (owner: DraftOwner) => prefix + (owner.kind === "terminal" ? `term
 
 const hasContent = ({ text, images }: Draft): boolean => text !== "" || Boolean(images?.length);
 
+const isSame = (one: Draft | null, other: Draft): boolean => one?.text === other.text && String(one.images?.map(({ id }) => id) ?? "") === String(other.images?.map(({ id }) => id) ?? "");
+
 function parsed(raw: string | null): (Draft & { readonly changedAtMilliseconds: number }) | null {
   try {
     const { text, request, quote: saved, images: savedImages, changedAtMilliseconds } = JSON.parse(raw ?? "null") ?? {};
@@ -80,7 +82,7 @@ export function keptDraft(owner: DraftOwner, storage: () => Storage, now: () => 
     },
     followOtherTab: (change: KeyChange): void => {
       const isRemoved = change.key === key && change.newValue === null && attempt(() => storage().getItem(key), null) === null;
-      if (isRemoved && parsed(change.oldValue)?.text !== current.text) keep(current);
+      if (isRemoved && !isSame(parsed(change.oldValue), current)) keep(current);
     },
     drop: (): void => {
       current = empty;

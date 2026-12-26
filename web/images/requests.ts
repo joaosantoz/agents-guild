@@ -17,8 +17,9 @@ export function imageRequests(ask: Ask) {
   };
   return {
     save,
-    // One that stays because of a lost answer has no message, and takes only space.
-    remove: (id: string): void => void ask(`${pathOf(id)}/delete`, {}).catch(() => undefined),
+    // Only out of a draft: another tab can have sent it, and then the server keeps it with its message. One that stays
+    // because of a lost answer has no message, and takes only space.
+    remove: (id: string): void => void ask(`${pathOf(id)}/delete`, { onlyUnsent: true }).catch(() => undefined),
     read: async (id: string): Promise<Blob | null> => {
       try {
         const response = await ask(pathOf(id));

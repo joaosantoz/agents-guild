@@ -3,6 +3,7 @@ import test from "node:test";
 import { longestImageBytes, type SavedImage } from "../contract/images.ts";
 import type { BotView } from "../contract/team.ts";
 import { type Attached, createAttached, draftImagesIn, type DraftImage, notAddedText, type SaveImage } from "../web/images/attached.ts";
+import { imageRequests } from "../web/images/requests.ts";
 import { seeingOf } from "../web/images/seeing.ts";
 
 const saved = (id: string): SavedImage => ({ id, type: "image/png", width: 4, height: 3, bytes: 9 });
@@ -96,4 +97,14 @@ test("who receives the message says if images enter, wait or go only as text", (
   assert.deepEqual(seeingOf([juniper, maple]), { blocked: null, held: null, note: "Juniper can't see images, and receives only the text." });
   assert.equal(seeingOf([bot("Juniper", "afterOffAndOn"), maple]).held, "Juniper sees images after you turn it off and on.");
   assert.match(seeingOf([bot("Juniper", "folderRefused")]).blocked ?? "", /^Images don't work in this team/);
+});
+
+test("an image that leaves a draft is deleted only if no message has it", () => {
+  const asked: unknown[] = [];
+  const { remove } = imageRequests(async (path, body) => {
+    asked.push([path, body]);
+    return new Response("{}", { status: 409 });
+  });
+  remove("one");
+  assert.deepEqual(asked, [["/api/team/images/one/delete", { onlyUnsent: true }]]);
 });
