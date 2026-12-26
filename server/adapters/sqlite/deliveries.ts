@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { isDeepStrictEqual as isDeepEqual } from "node:util";
-import type { ImagesRefusal, LimitsOfAgents } from "../../core/ports/images.ts";
+import type { ImagesRefusal, NewImages } from "../../core/ports/images.ts";
 import { type Author, type Change, type Choice, type Decide, type ChooseEarly, type DecideEarly, type Delivery, deliveryStates, type EarlyStep, type Held, isTryAskedFor, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent, type SentByBot, type SentStretch, stopTexts } from "../../core/ports/deliveries.ts";
 import { runStartTakenBack } from "../../core/ports/runs.ts";
 import type { AppOffReason } from "../../core/ports/sessions.ts";
@@ -551,11 +551,14 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     }
   }
 
-  function refusalOfImages(given: readonly string[], bots: readonly number[], seenBy: readonly string[], limitsOfAgents: LimitsOfAgents): ImagesRefusal | null {
+  function refusalOfImages({ images: given = [], files = [], seenBy = [], filesSeenBy = [], limitsOfAgents = {} }: NewImages, bots: readonly number[]): ImagesRefusal | null {
+    const ofFiles = images.filesRefusalOf(bots, { files, filesSeenBy });
+    if (ofFiles) return ofFiles;
+    const isFile = files.length === given.length ? ({ isFile: true } as const) : {};
     const blind = images.blind(bots, seenBy);
-    if (blind.length) return { kind: "imagesNotSeen", because: "agent", bots: blind };
+    if (blind.length) return { kind: "imagesNotSeen", because: "agent", ...isFile, bots: blind };
     const waiting = images.waitingForRule(bots, seenBy);
-    return waiting.length ? { kind: "imagesNotSeen", because: "offAndOn", bots: waiting } : (images.refusalOf(given) ?? images.beyondLimits(bots, given, limitsOfAgents));
+    return waiting.length ? { kind: "imagesNotSeen", because: "offAndOn", ...isFile, bots: waiting } : (images.refusalOf(given, files) ?? images.beyondLimits(bots, given, limitsOfAgents));
   }
 
   const isChangingModel = (bot: number) => one("select 1 from model_change where bot = ? and state in ('asking', 'closing', 'opening')", bot) !== undefined;
@@ -755,7 +758,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           authorName: textOrNull(row["author_name"]),
           roomName: textOrNull(row["room_name"]),
           text: String(row["text"]),
-          ...(row["images"] !== null && { images: shownImages(database, [Number(row["message"])]).get(Number(row["message"])) ?? [] }),
+          ...(row["images"] !== null && shownImages(database, [Number(row["message"])]).get(Number(row["message"]))),
           createdAtMilliseconds: Number(row["created_ms"]),
           cardOfOpenRun: row["told_ended_ms"] === null ? numberOrNull(row["told_number"]) : null,
           ...sentReminderOf(row),
@@ -768,7 +771,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
       isArchived,
 
-      saveUserMessage: ({ request, project, to, text: given, quoted = null, images: newImages = [], seenBy = [], limitsOfAgents = {} }, nowMilliseconds) =>
+      saveUserMessage: ({ request, project, to, text: given, quoted = null, images: newImages = [], ...rest }, nowMilliseconds) =>
         inTransaction(database, () => {
           const bots = [...new Set(to)];
           const text = given.toWellFormed();
@@ -782,7 +785,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           if (!bots.length || !bots.every(isHere)) return { kind: "botNotFound" };
           if (bots.some(isArchived)) return { kind: "botArchived" };
           if (quoted !== null && !bots.every((bot) => quotes.isOfConversation(quoted, bot))) return { kind: "quoteNotFound" };
-          const refusal = newImages.length ? refusalOfImages(newImages, bots, seenBy, limitsOfAgents) : null;
+          const refusal = newImages.length ? refusalOfImages({ images: newImages, ...rest }, bots) : null;
           if (refusal) return refusal;
           const message = insert("insert into message (project, author, text, created_ms, request, quoted) values (?, 'user', ?, ?, ?, ?)", project, text, nowMilliseconds, request ?? null, quoted);
           images.save(message, newImages);

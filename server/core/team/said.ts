@@ -1,6 +1,6 @@
 import type { Answer, News, Written } from "../ports/background.ts";
 import type { QueueStore } from "../ports/deliveries.ts";
-import { imagesInWords } from "../ports/images.ts";
+import { attachedInWords } from "../ports/images.ts";
 import { inLines } from "../ports/one-line.ts";
 import type { Said, SaidMessage, SaidStore } from "../ports/said.ts";
 import { receivedIn } from "./received.ts";
@@ -31,7 +31,7 @@ export function createSaid({ store, sentWith, imagesOf }: SaidOptions): SaidByBo
   const unsaved = new Set<number>();
 
   function wordsOf(message: number | null | undefined): string {
-    return imagesInWords(message ? (imagesOf([message]).get(message)?.length ?? 0) : 0);
+    return message ? attachedInWords(imagesOf([message]).get(message)) : "";
   }
 
   function messagesIn(bot: number, { kind, atMilliseconds, text }: Written): readonly SaidMessage[] {
