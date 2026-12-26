@@ -5,6 +5,7 @@ import test from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
 import { answerIn, claudeModels, createClaudeModels } from "../server/adapters/claude/models.ts";
 import { temporaryFolder } from "./team-folders.ts";
+import { answerWithoutDescriptors } from "./without-descriptors.ts";
 
 const opus = "claude-opus-5-6";
 const result = (changes: object = {}) => JSON.stringify({ type: "result", is_error: false, api_error_status: null, result: "ok", modelUsage: { [opus]: {} }, ...changes });
@@ -57,4 +58,9 @@ test("a question without an answer ends at its limit, and a command that doesn't
   writeFileSync(command, "#!/bin/sh\nexec sleep 20\n", { mode: 0o700 });
   assert.deepEqual(await createClaudeModels([command], process.env, 200).ask({ model: opus, effort: "low" }), { kind: "failed", reason: "noAnswer", words: null });
   assert.deepEqual(await createClaudeModels([join(folder, "none")], process.env).ask({ model: opus, effort: "low" }), { kind: "failed", reason: "agentError", words: null });
+});
+
+test("without a free descriptor the question is a failure, and the server goes on", () => {
+  const body = `answer = await createClaudeModels(["/bin/echo"], {}).ask({ model: "${opus}", effort: "low" });`;
+  assert.deepEqual(answerWithoutDescriptors('import { createClaudeModels } from "SERVER/adapters/claude/models.ts";', body), { kind: "failed", reason: "agentError", words: null });
 });

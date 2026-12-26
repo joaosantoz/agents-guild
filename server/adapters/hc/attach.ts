@@ -2,6 +2,7 @@ import { spawn } from "node-pty";
 import { formatAddress, type Address } from "../../core/ports/address.ts";
 import type { AttachOptions, Attachment } from "../../core/ports/terminals.ts";
 import type { HcOptions } from "./command.ts";
+import { createDescriptorWriter } from "./descriptor-writer.ts";
 
 const refusedExitCodes = [3, 11];
 
@@ -9,6 +10,9 @@ export function attachCommand(platform: NodeJS.Platform, command: string, addres
   const options = ["attach", `--history=${historyLines}`, "--", formatAddress(address)];
   return platform === "linux" ? ["setpriv", ["--pdeathsig", "HUP", "--", command, ...options]] : [command, options];
 }
+
+// node-pty 1.1.0 keeps the text that waits after it closes the descriptor, and writes it to whoever got that number. So the server writes by itself. The socket is destroyed before the descriptor closes, and no public part of node-pty tells that moment.
+type Pty = { readonly fd: number; readonly _socket: { readonly destroyed: boolean } };
 
 export function attachTerminal({ command, environment }: HcOptions, isLive: () => Promise<boolean>, address: Address, { size, historyLines, onOutput }: AttachOptions): Attachment {
   const [program, options] = attachCommand(process.platform, command, address, historyLines);
@@ -19,6 +23,9 @@ export function attachTerminal({ command, environment }: HcOptions, isLive: () =
     env: environment,
     encoding: null,
   });
+  const { fd: descriptor, _socket: socket } = terminal as unknown as Pty;
+  const isOpen = () => !socket.destroyed;
+  const write = createDescriptorWriter({ descriptor, isOpen });
   let isOver = false;
   let isClosed = false;
   terminal.onData((data) => {
@@ -37,9 +44,10 @@ export function attachTerminal({ command, environment }: HcOptions, isLive: () =
     if (!isOver && !isClosed) act();
   };
   return {
-    write: (text) => whileRunning(() => terminal.write(text)),
+    write: (text) => whileRunning(() => write(text)),
     resize: ({ columns, rows }) =>
       whileRunning(() => {
+        if (!isOpen()) return;
         try {
           terminal.resize(columns, rows);
         } catch (error) {

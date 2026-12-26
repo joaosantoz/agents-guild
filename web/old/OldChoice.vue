@@ -5,6 +5,7 @@ import Icon from "../Icon.vue";
 import BotPicture from "../list/BotPicture.vue";
 import type { Face } from "../bots/motion.ts";
 import type { OldModel } from "./model.ts";
+import { useFolderChanges } from "../team/folder/asked.ts";
 import OldQuestion from "./OldQuestion.vue";
 import { closesText, confirmText, missingTexts, noMessage, rowText, unreadFolder, waitingText } from "./text.ts";
 
@@ -12,6 +13,7 @@ import { closesText, confirmText, missingTexts, noMessage, rowText, unreadFolder
 const { bot, model, waiting, reason, isLocked, now, above } = defineProps<{ readonly bot: BotView; readonly face: Face; readonly model: OldModel; readonly waiting: number; readonly reason: string | null; readonly isLocked: boolean; readonly now: number; readonly above: number | null }>();
 const emit = defineEmits<{ started: [work: Promise<boolean>] }>();
 
+const folderChanges = useFolderChanges();
 const root = useTemplateRef("root");
 const isOn = computed(() => bot.state.kind !== "off");
 const answer = computed(() => (model.reading.value.kind === "read" ? model.reading.value.answer : null));
@@ -71,7 +73,7 @@ function confirm(): void {
       <p v-if="rows.length">They began in its folder, outside of this app.</p>
       <p v-if="waitingText(waiting, bot.name)" class="goes">{{ waitingText(waiting, bot.name) }}</p>
     </div>
-    <p v-if="top" class="problem" role="alert">{{ top }}<template v-if="address"> It is in the terminal {{ address }}.</template></p>
+    <p v-if="top" class="problem" role="alert">{{ top }}<template v-if="address"> It is in the terminal {{ address }}.</template><template v-if="model.problem.value?.isFolderMissing">{{ " " }}<button type="button" class="link" @click="folderChanges.ask(bot.id, true)">Change folder…</button></template></p>
     <p v-if="model.reading.value.kind === 'failed'" class="problem" role="alert">{{ unreadFolder }} <button type="button" class="link" :disabled="cannotChoose" @click="model.read()">Try again</button></p>
     <ul v-if="rows.length" aria-labelledby="old-title">
       <li v-for="row in rows" :key="row.id">

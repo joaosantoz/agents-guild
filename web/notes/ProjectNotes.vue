@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
-import type { CommandNote } from "../../contract/notes.ts";
+import type { CommandNote, NoteAuthor } from "../../contract/notes.ts";
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import BotPicture from "../list/BotPicture.vue";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
+import NoteChanges from "./NoteChanges.vue";
 import { createNoteList, unreadList } from "./list.ts";
 import { noteRequests } from "./requests.ts";
 import { decisionText, noteTitle, removalText, savedText } from "./text.ts";
@@ -42,7 +43,7 @@ async function save(): Promise<void> {
 }
 
 // The note says only the name of its author, and no two bots of a project have the same one.
-function botOf({ author }: CommandNote): number | null {
+function botOf(author: NoteAuthor): number | null {
   if (author.kind === "user" || author.isRemoved) return null;
   return bots.find((bot) => bot.name === author.name)?.id ?? null;
 }
@@ -93,7 +94,7 @@ watch(() => [version, isShown] as const, () => {
     <li v-for="note in list.notes" :key="note.id" class="note">
       <p class="text">{{ note.text }}</p>
       <div class="line">
-        <p class="details">{{ note.id }} · <BotPicture v-if="botOf(note) !== null" :bot="botOf(note) ?? 0" :size="18" />{{ noteTitle(note, now) }}</p>
+        <p class="details">{{ note.id }} · <BotPicture v-if="botOf(note.author) !== null" :bot="botOf(note.author) ?? 0" :size="18" />{{ noteTitle(note, now) }}</p>
         <p v-if="note.isDecision" class="decision">Decision</p>
         <div class="actions">
           <button v-if="!note.isDecision" type="button" :aria-label="`Make the note ${note.id} a decision`" @click="show('decide', note)">Make it a decision</button>
@@ -111,5 +112,6 @@ watch(() => [version, isShown] as const, () => {
     <button v-if="list.problem" type="button" @click="actions.refresh">Try again</button>
     <button v-else-if="list.left" type="button" @click="actions.more">Show more ({{ list.left }})</button>
   </div>
+  <NoteChanges :requests="requests" :version="version" :is-shown="isShown" :now="now" :bot-of="botOf" />
   <ConfirmDialog v-if="asked" v-bind="asked" :refusal="questionRefusal" :is-sending="isSending" @confirm="confirm" @close="question = null" />
 </template>

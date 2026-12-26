@@ -4,8 +4,10 @@ const nearTheEnd = 40;
 
 const nowhere = () => 0;
 
-export function createEnd<Shown extends Area>(area: () => Shown | null, box: (value: boolean) => { value: boolean }, hold: (area: Shown) => () => number) {
+export function createEnd<Shown extends Area, Box extends { value: boolean }>(area: () => Shown | null, box: (value: boolean) => Box, hold: (area: Shown) => () => number) {
   const hasNewBelow = box(false);
+  // The end is more than one screen away.
+  const isFar = box(false);
   let isAtEnd = true;
   let top = 0;
   let moved = nowhere;
@@ -14,10 +16,15 @@ export function createEnd<Shown extends Area>(area: () => Shown | null, box: (va
   // Where the page itself scrolled the list, until the browser says it.
   let ownTop: number | null = null;
 
+  const see = (element: Shown): void => {
+    isFar.value = element.scrollHeight - element.scrollTop - 2 * element.clientHeight > 0;
+  };
+
   const toEnd = (): void => {
     const element = area();
     if (element) element.scrollTop = element.scrollHeight;
     isAtEnd = true;
+    isFar.value = false;
     hasNewBelow.value = false;
   };
 
@@ -28,6 +35,7 @@ export function createEnd<Shown extends Area>(area: () => Shown | null, box: (va
     isAtEnd = false;
     top = 0;
     moved = nowhere;
+    if (element?.clientHeight) see(element);
   };
 
   const measure = (): void => {
@@ -39,6 +47,7 @@ export function createEnd<Shown extends Area>(area: () => Shown | null, box: (va
     width = element.clientWidth;
     isAtEnd = element.scrollHeight - element.scrollTop - element.clientHeight < nearTheEnd;
     if (isAtEnd) hasNewBelow.value = false;
+    see(element);
     const isOwn = ownTop === element.scrollTop;
     ownTop = null;
     if (isAtEnd) moved = nowhere;
@@ -47,6 +56,7 @@ export function createEnd<Shown extends Area>(area: () => Shown | null, box: (va
 
   return {
     hasNewBelow,
+    isFar,
     isAtEnd: (): boolean => isAtEnd,
     toEnd,
     toTop,
@@ -71,6 +81,7 @@ export function createEnd<Shown extends Area>(area: () => Shown | null, box: (va
       // same width, who opened a text in view sees it grow down.
       if (!isBack && width === before) {
         moved = hold(element);
+        see(element);
         return;
       }
       // The same line is held in the whole drag. Another one in each frame would add up small differences.
@@ -78,6 +89,7 @@ export function createEnd<Shown extends Area>(area: () => Shown | null, box: (va
       element.scrollTop += moved();
       top = element.scrollTop;
       if (top !== from) ownTop = top;
+      see(element);
     },
   };
 }

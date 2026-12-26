@@ -1,5 +1,5 @@
 import type { Conversations, Entry, Found } from "../ports/conversations.ts";
-import { type Turn, turnOf } from "./turn.ts";
+import { otherMarksIn, type Turn, turnOf } from "./turn.ts";
 
 type Followed = {
   readonly bot: number;
@@ -23,6 +23,9 @@ export type Asked = {
 
 export type ReadTurn = { readonly turn: Turn; readonly conversation: string; readonly entries: readonly Entry[]; readonly changedAtMilliseconds: number };
 
+// Of these marks, the ones of messages that began to be sent to this bot after the one of `mark`.
+export type LaterMarks = (bot: number, mark: string, others: readonly string[]) => readonly string[];
+
 export type TurnReader = {
   readonly read: (asked: Asked) => Promise<ReadTurn | null>;
   readonly isFollowing: (delivery: number) => boolean;
@@ -33,7 +36,8 @@ export type TurnReader = {
 const withoutOlderReplies = (entries: readonly Entry[]): readonly Entry[] =>
   entries.filter(({ kind }, index) => (kind !== "step" || entries[index - 1]?.kind === "ended") && !(kind === "reply" && entries[index + 1]?.kind === "reply"));
 
-export function createTurnReader(now: () => number): TurnReader {
+// Without `laterMarks`, every other mark counts as later, which leaves the turn open.
+export function createTurnReader(now: () => number, laterMarks: LaterMarks = (_bot, _mark, others) => others): TurnReader {
   const followed = new Map<number, Followed>();
 
   async function begin({ bot, mark, folder, find }: Asked): Promise<Followed | null> {
@@ -58,7 +62,9 @@ export function createTurnReader(now: () => number): TurnReader {
     const reached = continued ?? (start && (await goOn(start, asked.conversations)));
     if (!reached) return null;
     followed.set(delivery, reached);
-    return { turn: turnOf(reached.entries, mark, asked.isOfRoom), conversation: reached.conversation, entries: reached.entries, changedAtMilliseconds: reached.changedAtMilliseconds };
+    const others = otherMarksIn(reached.entries, mark);
+    const later = others.length ? laterMarks(asked.bot, mark, others) : [];
+    return { turn: turnOf(reached.entries, mark, asked.isOfRoom, (other) => later.includes(other)), conversation: reached.conversation, entries: reached.entries, changedAtMilliseconds: reached.changedAtMilliseconds };
   }
 
   function keepOnly(bot: number, deliveries: readonly number[]): void {

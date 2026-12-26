@@ -1,8 +1,7 @@
-import { spawn } from "node:child_process";
 import { formatAddress, parseAddress, type Address } from "../../core/ports/address.ts";
 import type { CommandResult, Following, NewTerminal, RemoteCommand, SendEnding, SendReport, Terminal, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
 import { attachTerminal } from "./attach.ts";
-import { HcError, type HcErrorKind, type HcOptions, jsonOf, runHc } from "./command.ts";
+import { HcError, type HcErrorKind, type HcOptions, jsonOf, runHc, startHc } from "./command.ts";
 import { createEventReader } from "./events.ts";
 import { fieldsOf, numberOf, textOf } from "./fields.ts";
 import { machinesOf, terminalOf } from "./records.ts";
@@ -26,13 +25,13 @@ const refusals = new Map<string, Extract<SendReport, { kind: "refused" }>["reaso
 const heartbeatInterval = 15_000;
 const mostSilentLooks = 3;
 
-function follow({ command, environment }: HcOptions, onChange: (change: TerminalChange) => void): Following {
-  const child = spawn(command, ["events", "--json"], { env: environment, stdio: ["ignore", "pipe", "ignore"] });
+function follow(options: HcOptions, onChange: (change: TerminalChange) => void): Following {
+  const { child, output } = startHc(options, ["events", "--json"], "ignore");
   const read = createEventReader();
   let isStopped = false;
   let pending = "";
   let silentLooks = 0;
-  child.stdout.setEncoding("utf8").on("data", (text: string) => {
+  output.setEncoding("utf8").on("data", (text: string) => {
     silentLooks = 0;
     const lines = (pending + text).split("\n");
     pending = lines.pop() ?? "";

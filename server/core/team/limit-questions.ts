@@ -19,7 +19,7 @@ const longestClose = 30_000;
 
 export type LimitQuestionsOptions = {
   readonly sight: SightOptions;
-  readonly queue: Pick<QueueStore, "atLimit" | "askToClose" | "change">;
+  readonly queue: Pick<QueueStore, "atLimit" | "laterMarks" | "askToClose" | "change">;
   readonly sessions: Pick<SessionStore, "bot" | "lastConversation">;
   readonly live: Pick<Sessions, "stateOf" | "look" | "closeOfChange" | "turnOffAtLimit">;
   readonly background: Pick<BackgroundFollower, "lookNow" | "viewOf">;
@@ -51,7 +51,7 @@ export function followLimitQuestions({ sight, queue, sessions, live, background,
   const running = new Set<number>();
   const closing = new Map<number, { readonly session: number; readonly sinceMilliseconds: number }>();
   const told = new Map<number, boolean>();
-  const reader = createTurnReader(now);
+  const reader = createTurnReader(now, queue.laterMarks);
   let isStopped = false;
   let cancel: (() => void) | null = null;
 
