@@ -41,8 +41,8 @@ const hints = ["Write unit tests for this file", "Set up GitHub Actions for CI/C
 
 for (const hint of [...hints, 'Type "Review this code for security issues"']) {
   test(`the first message goes to a box with the hint ${hint}`, async (context) => {
-    const broken = hint.length / 2;
-    assert.ok(hasEmptyBox(boxWith([`> ${hint.slice(0, broken).trim()}`, hint.slice(broken).trim()], below)));
+    // Between two words, and in the middle of one.
+    [hint.lastIndexOf(" "), hint.lastIndexOf(" ") + 2].forEach((place) => assert.ok(hasEmptyBox(boxWith([`> ${hint.slice(0, place)}`, hint.slice(place).trim()], below))));
     const world = await droidWorld(context, boxWith([`> ${hint}`], below));
     world.fromUser("hello", 1);
     await world.look(1);
