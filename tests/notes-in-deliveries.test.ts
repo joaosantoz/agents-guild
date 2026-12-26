@@ -107,7 +107,7 @@ test("a send in doubt is recognized by its own notes, and Send again carries the
   note("Second");
   assert.deepEqual(receivedIn(text, () => [sentWith("a")]).map((part) => [part.text, part.sent?.mark]), [["hello", "a"]]);
   change(1, { kind: "sendDoubted" });
-  assert.equal(change(1, { kind: "sentAgain" }).resent?.kind, "called");
+  assert.equal(change(1, { kind: "sentAgain", isKnown: false }).resent?.kind, "called");
   writeIn(join(folder, "team.db"), "update session set held = null");
   const again = claim("b").text;
   assert.match(again, /Second[\s\S]*Example/);
