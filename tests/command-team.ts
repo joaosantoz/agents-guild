@@ -6,12 +6,13 @@ import { join } from "node:path";
 import { text } from "node:stream/consumers";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createProcesses } from "../server/adapters/ps/processes.ts";
+import { createPeers } from "../server/adapters/ps/peers.ts";
 import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import type { Terminal, Terminals } from "../server/core/ports/terminals.ts";
 import type { CheckWorktrees } from "../server/core/team/check-worktrees.ts";
 import { createBotStarts } from "../server/core/team/bot-starts.ts";
+import { type Caller, type CallersOptions, createCallers } from "../server/core/team/callers.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
 import { createResults } from "../server/core/team/run-results.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
@@ -31,6 +32,18 @@ export const noWorktrees: Pick<CheckWorktrees, "find"> = { find: async () => ({ 
 export const noUsage: UsageCommand = async () => null;
 
 export const resultsOf = (store: OpenTeam["board"]) => createResults({ store, team: "/t/bin/guild", hasReceipts: () => true, newReceipt: () => receiptOfTests, now: () => 5 });
+
+// The process of the test calls, as the program of a terminal.
+export const calling = (places: CallersOptions, line: readonly number[] = [process.pid]): Promise<Caller | null> => createCallers(places)(line);
+
+export const nobody = { peers: createPeers(), callerOf: async () => null };
+
+// Sends each body as it is, all of them on one connection, after a line arrives in its input.
+export const sender = `const { Agent, request } = require("node:http");
+const [socketPath, path, ...bodies] = process.argv.slice(1);
+const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+const send = (body) => new Promise((resolve) => request({ socketPath, path, method: "POST", agent }, async (response) => resolve(response.statusCode + " " + Buffer.concat(await response.toArray()))).end(body));
+(async () => { for (const body of bodies) { if (body === "wait") { process.stdout.write("waits\\n"); await new Promise((resolve) => process.stdin.once("data", resolve)); } else console.log(await send(body)); } process.exit(); })();`;
 
 export const commandOf = (folder: string): string => inShell(commandFileOf(folder));
 
@@ -59,8 +72,8 @@ export async function teamIn(context: TestContext, place = temporaryFolder(conte
     const program = programs.get(formatAddress(address));
     return program ? terminalWith(address, program) : null;
   };
-  const command = createTeamCommand({ team: commandOf(folder), store: team.store, sessions: team.sessions, terminals: terminals ?? { read }, processes: createProcesses(), board: team.board, notes: team.notes, results: resultsOf(team.board), starts: startsOf(team.board), worktrees: noWorktrees, usage: usageOf(team), rooms: team.rooms, now: () => 5 });
-  const socket = await openCommandSocket({ folder, client, command, log: (line) => void log.push(line) });
+  const command = createTeamCommand({ team: commandOf(folder), store: team.store, board: team.board, notes: team.notes, results: resultsOf(team.board), starts: startsOf(team.board), worktrees: noWorktrees, usage: usageOf(team), rooms: team.rooms, now: () => 5 });
+  const socket = await openCommandSocket({ folder, client, peers: createPeers(), callerOf: createCallers({ sessions: team.sessions, terminals: terminals ?? { read } }), command, log: (line) => void log.push(line) });
   context.after(async () => {
     await socket.close().catch(() => undefined);
     await team.close().catch(() => undefined);

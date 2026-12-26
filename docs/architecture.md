@@ -116,7 +116,8 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Worktrees | check the base and the branch, create the worktree, and read what a task changed, only when someone asks | `git`, which runs through the port of terminals |
 | Store | the queue, the rooms, the board and the notes of the team | `node:sqlite` |
 | Search | the texts and names that have some words, and an index that follows the database | `node:sqlite` |
-| Processes | the parents of a process, to know which bot runs the command | `ps` |
+| Processes | when a process began, to know if a conversation is still open | `ps` |
+| Peers | the process that opened a connection and its parents, to know which bot runs the command | `perl` and `ps` |
 | Checks | run a command of the user in a folder, with a limit of time, say how it ended and give the end of its output, and end every process of it | `checks` |
 | Awake | ask the system not to sleep for a minute, and read the battery | `macos` |
 | Repository links | if a folder is a worktree of a repository, for [a Check](#a-check-in-a-worktree) | `git`, which runs directly |
@@ -741,9 +742,12 @@ The conversation gives the number of a reply only when a delivery outside a room
 
 A bot runs `bin/guild` in its terminal, and the command sends one request to `team.sock`. This is HTTP over a Unix socket, in a server apart from the one of the page: it has no token and none of the routes of the page.
 
-- **The server decides who is calling.** The command sends the number of its own process. The server asks `hc` for the program of each terminal with an open session, and `ps` for the parents of that process. The nearest parent that is one of these programs gives the bot. The `created_ms` of the terminal has to be the one saved in the session, so an address that `hc` used again proves nothing. If a bot opens another `hc`, what runs in it speaks as this bot only until the new `hc` separates itself from the command that opened it.
-- **In doubt, it refuses.** If `hc` or `ps` doesn't answer, nothing is saved. A process that is still alive after its terminal ended has no such parent, so it is refused too.
-- **This prevents mistakes, and doesn't stop a program that lies.** The number comes from the caller. Any program of the same user can send the number of another process and write as that bot.
+- **The server decides who is calling.** When a connection arrives, the server asks the system which process opened it (`LOCAL_PEERPID` on macOS, `SO_PEERCRED` on Linux). It then asks `ps` for the parents of that process, and `hc` for the program of each terminal with an open session. The nearest parent that is one of these programs gives the bot. The `created_ms` of the terminal has to be the one saved in the session, so an address that `hc` used again proves nothing. If a bot opens another `hc`, what runs in it speaks as this bot only until the new `hc` separates itself from the command that opened it.
+- **In doubt, it refuses.** If the system, `hc` or `ps` doesn't answer, nothing is saved. A process that ended, or that began after the connection and so only reused the number, is nobody. `ps` counts in whole seconds, so a number reused within the same second isn't noticed. A process that is still alive after its terminal ended has no such parent, so it is refused too.
+- **The request never says who calls.** One that brings a number, as the command did before, is refused with 400. A connection with several requests keeps the bot that it had when it arrived. The permission hook uses the same socket and the same rule.
+- **Node has no way to ask this, so `/usr/bin/perl` does it,** with an empty environment and the connection as its input, and then becomes `ps`. It runs once for each connection, up to 4 at the same time, and a connection without an answer in 5 seconds is refused. The socket takes up to 200 connections.
+- **The server first looks for itself.** At the start it connects to its own socket and has to find its own number. After 3 tries without it, only the socket closes, until the next start. The page says it, with `isGuildClosed` in the state, and the terminals and the messages of the user go on. The server never goes back to trusting the request.
+- **This stops a program that lies about its number, and nothing more.** Without a sandbox, the programs of a bot have the same access as the user. One of them can still act as another bot, or as the user, by another path: write in `team.db`, type in a terminal through the socket of `hc`, or read or change the processes and files of another bot. The sandbox of an agent closes the paths that it covers, and usually leaves out hooks, local MCP servers and commands that the user lets out. Whatever a bot starts speaks as that bot.
 - The author is always the bot of the session. No request can say "user".
 - A message for several bots is saved for all of them or for none.
 - **The command never repeats a request by itself.** It ends with 0 if the message is saved, 1 if it was refused, 2 if the command was written wrong, and 3 if no answer came. With 3 the message may have been saved, so the bot looks at `guild message list` before it writes again. `guild room write` can run again as it was.
@@ -775,7 +779,7 @@ While [the model of the bot changes](#model-of-a-bot), a stop can't close the te
 - **`POST /api/team/bots/:id/keep-off` puts the choice of the user in the place of the stop.** Only the page sends it, with the number of the stop that it showed. One transaction reads that the bot is still off because of that stop. If the bot was turned on or stopped again, or the app turned it off, the answer is 409 and nothing changes. The second of two equal requests succeeds too.
 - **The `off` line of the Inbox says how many cards, messages and rooms wait for a bot that another stopped.** It counts the deliveries of its queue in the state `waiting`. Those of a card count as the card, and those of a room as the room. A message in doubt doesn't count.
 
-There is no limit on how many bots a bot can stop, because a stop may be an emergency. As for every command, a program of the same user can [speak as another bot](#how-a-bot-writes-to-another): the permission prevents mistakes, and doesn't hold a program that lies.
+There is no limit on how many bots a bot can stop, because a stop may be an emergency. A program can't lie about its bot in the command, but without a sandbox it can still [act as another by other paths](#how-a-bot-writes-to-another), so the permission doesn't hold a bot that looks for them.
 
 ### A bot that turns another on
 
@@ -2574,7 +2578,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 **Answering permissions does too.** With `team.answersPermissions`, whoever has the token can allow a command that a bot asked to run. This includes a bot that finds the token, which could then allow its own.
 
-**The token doesn't protect the app from the bots.** They run with the same access as the user, so they can read the database and look for the token. Bots talk to the team through a command on a Unix socket, and everything that comes from there is signed as a bot. That prevents mistakes. A bot that goes looking for the token can still speak as the user, and only another user or another machine would change that.
+**The token doesn't protect the app from the bots.** They run with the same access as the user, so they can read the database and look for the token. Bots talk to the team through a command on a Unix socket, and everything that comes from there is signed as the bot that [the system says](#how-a-bot-writes-to-another). A bot that goes looking for the token can still speak as the user, and only another user or another machine would change that.
 
 ### Files that a message names
 
@@ -2618,6 +2622,7 @@ Two files are read at a time. The others wait up to 10 seconds and are then refu
 | Agent doesn't start after the worktree was made | the path of the worktree | keeps the worktree |
 | Server stops | the page reconnects | ends its own `attach`, `events` and `coder`, and the commands of `hc` that only read. If it dies suddenly, one `hc events`, which only reads, can stay alive for up to 15 s. Each short command of `hc` runs in a group of its own, so a Ctrl+C in the terminal doesn't cut a send. More signals change nothing, but one that comes more than 10 seconds after the first ends the server at once. It never ends an agent, or a command that is creating a worktree or starting an agent. Coder goes on with a start or stop that it already accepted. When it returns, it follows the turns that were open |
 | Files of a conversation can't be read for the [tokens](#tokens-and-limits) | the last numbers of that bot, with their hour | reads them again when the page asks, and each 10 minutes if the bot has no good reading of today |
+| The system doesn't say who opens a connection of `guild` | a notice above the list, with what to look at | closes the socket of the command until the next start. The page and the messages of the user go on |
 | Index of the search damaged, without space or without permission | the search says why | makes a damaged index again. Messages, rooms and the board go on |
 | Computer of the server stops | bots return in new terminals, with interrupted work marked | [the recovery](#when-the-server-or-the-machine-stops) after the server starts again |
 

@@ -13,10 +13,10 @@ import { usage } from "../server/command/words.ts";
 import { commandFileOf, inShell, oldCommandFileOf } from "../server/core/team/command-file.ts";
 import { commandInstructions } from "../server/core/team/instructions.ts";
 import { openCommandSocket, socketPathOf } from "../server/http/command.ts";
-import { client, commandOf, runAs, sessions, start, teamIn } from "./command-team.ts";
+import { client, commandOf, nobody, runAs, sessions, start, teamIn } from "./command-team.ts";
 import { temporaryFolder, writeIn } from "./team-folders.ts";
 
-const refusing = { client, command: async () => ({ kind: "refused", reason: "x" }) as const, log: () => undefined };
+const refusing = { client, ...nobody, command: async () => ({ kind: "refused", reason: "x" }) as const, log: () => undefined };
 
 const oldFile = (folder: string, extra: readonly string[] = [inShell(oldCommandFileOf(folder))]) => `#!/bin/sh\nexec ${[process.execPath, client, socketPathOf(folder), ...extra].map(inShell).join(" ")} "$@"\n`;
 
@@ -41,11 +41,12 @@ async function openedOver(context: TestContext, folder: string) {
   const socket = await openCommandSocket({
     ...refusing,
     folder,
-    command: async (_process, { kind }) => {
+    callerOf: async ([session = 0]) => ({ bot: 1, session, isDirect: true }),
+    command: async (_caller, { kind }) => {
       kinds.push(kind);
       return { kind: "bots", bots: [] } as never;
     },
-    permissions: { ask: (process, _input, reply) => (asked.push(process), reply("allow"), () => undefined) },
+    permissions: { ask: (caller, _input, reply) => (void caller.then((found) => (asked.push(found?.session ?? 0), reply("allow"))), () => undefined) },
   });
   context.after(() => socket.close());
   return { asked, kinds };

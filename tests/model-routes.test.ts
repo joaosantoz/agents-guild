@@ -69,7 +69,7 @@ test("a bot has no way to change a model: not by its command, not by its socket,
     team.board.setManager(1, isManager, 1);
     for (const words of [["model", "claude-opus-5-6"], ["bots", "model", "ant", "claude-opus-5-6"], ["undo", "1"]]) assert.notEqual((await runAs(team, "t1", words)).code, 0);
     for (const path of ["/api/team/bots/1/model", "/api/team/bots/1/models", "/api/team/model-changes/1/undo", "/api/team/model-changes/1/cancel"]) assert.equal(await post(path, asked), 404);
-    for (const kind of ["model", "changeModel", "undoModel", "cancelModel"]) assert.equal(await post(commandPath, { process: process.pid, action: { kind, bot: 1, ...asked } }), 400);
+    for (const kind of ["model", "changeModel", "undoModel", "cancelModel"]) assert.equal(await post(commandPath, { action: { kind, bot: 1, ...asked } }), 400);
   }
   assert.deepEqual(rowsIn(team.path, "select (select count(*) from model_change), (select count(*) from bot where model is not null)"), [[0, 0]]);
 });

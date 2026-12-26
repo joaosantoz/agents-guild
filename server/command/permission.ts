@@ -6,8 +6,8 @@ import { longestHookRequest, type PermissionDecision, type PermissionHookRequest
 const denied = "The user denied this on the page of the team.";
 
 function bodyWith(input: string): string {
-  const whole = JSON.stringify({ process: process.pid, input } satisfies PermissionHookRequest);
-  return Buffer.byteLength(whole) <= longestHookRequest ? whole : JSON.stringify({ process: process.pid, input: null } satisfies PermissionHookRequest);
+  const whole = JSON.stringify({ input } satisfies PermissionHookRequest);
+  return Buffer.byteLength(whole) <= longestHookRequest ? whole : JSON.stringify({ input: null } satisfies PermissionHookRequest);
 }
 
 async function decisionFrom(socketPath: string, input: string): Promise<PermissionDecision | null> {

@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { randomUUID } from "node:crypto";
+import { createServer, type IncomingMessage, request as ask, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { dirname, join } from "node:path";
 import { type CommandAction, type CommandAnswer, commandPath, type CommandRequest } from "../../contract/command.ts";
@@ -13,6 +14,7 @@ import { roomActionOf } from "./room-command.ts";
 import { usageActionOf } from "./usage-command.ts";
 import type { Permissions } from "../core/team/permissions.ts";
 import { longestHookRequest, type PermissionHookAnswer, type PermissionHookRequest, permissionPath } from "../../contract/permission.ts";
+import type { Caller } from "../core/team/callers.ts";
 import type { TeamCommand } from "../core/team/command.ts";
 import { commandFileOf, inShell, oldCommandFileOf } from "../core/team/command-file.ts";
 
@@ -21,9 +23,13 @@ export class CommandSocketError extends Error {}
 export type CommandSocketOptions = {
   readonly folder: string;
   readonly client: string;
+  readonly peers: { readonly lineOf: (connection: Socket) => Promise<readonly number[]> };
+  readonly callerOf: (line: readonly number[]) => Promise<Caller | null>;
   readonly command: TeamCommand;
   readonly permissions?: Pick<Permissions, "ask"> | null;
   readonly log: (text: string) => void;
+  // The server didn't find itself on the other side of its own socket, which closed.
+  readonly onClosed?: () => void;
 };
 
 export type CommandSocket = {
@@ -32,6 +38,9 @@ export type CommandSocket = {
 
 const longestPath = 103;
 const longestRequest = longestHookRequest;
+const mostConnections = 200;
+const mostChecks = 3;
+const oldClient = { kind: "refused", reason: "This guild is older than the server of the team. Nothing was saved. Run the same line again." } as const;
 
 export function socketPathOf(folder: string): string {
   const path = join(folder, "team.sock");
@@ -117,15 +126,17 @@ function actionOf(value: unknown): CommandAction | null {
   return isMessage ? { kind, to, text } : null;
 }
 
+// The caller used to say its own number. Now only the system says it.
+const bringsNumber = (text: string): boolean => "process" in fieldsOf(JSON.parse(text));
+
 function requestOf(text: string): CommandRequest | null {
-  const { process, action: value } = fieldsOf(JSON.parse(text));
-  const action = actionOf(value);
-  return isId(process) && action ? { process, action } : null;
+  const action = actionOf(fieldsOf(JSON.parse(text)).action);
+  return action && { action };
 }
 
 function hookRequestOf(text: string): PermissionHookRequest | null {
-  const { process, input } = fieldsOf(JSON.parse(text));
-  return isId(process) && (typeof input === "string" || input === null) ? { process, input } : null;
+  const { input } = fieldsOf(JSON.parse(text));
+  return typeof input === "string" || input === null ? { input } : null;
 }
 
 function write(response: ServerResponse, status: number, answer?: CommandAnswer | PermissionHookAnswer): void {
@@ -133,31 +144,44 @@ function write(response: ServerResponse, status: number, answer?: CommandAnswer 
   response.end(answer && JSON.stringify(answer));
 }
 
-export async function openCommandSocket({ folder, client, command, permissions = null, log }: CommandSocketOptions): Promise<CommandSocket> {
+export async function openCommandSocket({ folder, client, peers, callerOf, command, permissions = null, log, onClosed }: CommandSocketOptions): Promise<CommandSocket> {
   const path = socketPathOf(folder);
   removeOldSocket(path);
   writeCommandFile(folder, client);
 
+  // Decided when the connection arrives, so its number can't pass to another process before the request.
+  const connections = new Map<Socket, { readonly line: Promise<readonly number[]>; readonly caller: Promise<Caller | null> }>();
+  const callerOn = (socket: Socket) => connections.get(socket)?.caller ?? Promise.resolve(null);
+  const ownPath = `/${randomUUID()}`;
+
+  async function isOurs(socket: Socket): Promise<boolean> {
+    const [first] = (await connections.get(socket)?.line.catch(() => [])) ?? [];
+    return first === process.pid;
+  }
+
   // The answer goes only to this connection. Nothing on this socket lists, reads or answers a request.
-  async function askPermission(asked: PermissionHookRequest, response: ServerResponse): Promise<void> {
+  async function askPermission(asked: PermissionHookRequest, caller: Promise<Caller | null>, response: ServerResponse): Promise<void> {
     if (!permissions) return write(response, 200, { decision: null });
-    const hangUp = permissions.ask(asked.process, asked.input, (decision) => write(response, 200, { decision }));
+    const hangUp = permissions.ask(caller, asked.input, (decision) => write(response, 200, { decision }));
     response.once("close", hangUp);
     log("guild permission");
   }
 
   async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    if (request.url === ownPath) return write(response, (await isOurs(request.socket)) ? 204 : 500);
     if (request.method === "POST" && request.url === permissionPath) {
       const body = await bodyOf(request);
+      if (body !== null && bringsNumber(body)) return write(response, 400, oldClient);
       const asked = body === null ? null : hookRequestOf(body);
-      return asked ? askPermission(asked, response) : write(response, 400);
+      return asked ? askPermission(asked, callerOn(request.socket), response) : write(response, 400);
     }
     if (request.method !== "POST" || request.url !== commandPath) return write(response, 404);
     const body = await bodyOf(request);
     if (body === null) return write(response, 200, { kind: "refused", reason: "The text is too long. Write the content in a file and send its path." });
+    if (bringsNumber(body)) return write(response, 400, oldClient);
     const asked = requestOf(body);
     if (!asked) return write(response, 400);
-    const given = await command(asked.process, asked.action);
+    const given = await command(callerOn(request.socket), asked.action);
     log(`guild ${asked.action.kind}: ${given.kind}`);
     return write(response, 200, given);
   }
@@ -168,21 +192,40 @@ export async function openCommandSocket({ folder, client, command, permissions =
       response.destroy();
     });
   });
-  const connections = new Set<Socket>();
+  server.maxConnections = mostConnections;
   server.on("connection", (socket) => {
-    connections.add(socket);
+    const line = peers.lineOf(socket);
+    const caller = line.then(callerOf);
+    caller.catch(() => undefined);
+    connections.set(socket, { line, caller });
     socket.once("close", () => connections.delete(socket));
   });
   server.listen(path);
   await once(server, "listening");
   chmodSync(path, 0o600);
 
-  return {
-    close: async () => {
-      const closed = once(server, "close");
-      server.close();
-      connections.forEach((socket) => socket.destroy());
-      await closed;
-    },
+  let closing: Promise<unknown> | null = null;
+  const close = async () => {
+    closing ??= once(server.close(), "close");
+    connections.forEach((_who, socket) => socket.destroy());
+    await closing;
   };
+
+  const findsItself = () =>
+    new Promise<boolean>((resolve) => {
+      ask({ socketPath: path, path: ownPath, method: "POST", agent: false }, (response) => resolve(response.resume().statusCode === 204))
+        .on("error", () => resolve(false))
+        .end();
+    });
+
+  async function check(): Promise<void> {
+    for (let tries = 0; tries < mostChecks; tries += 1) if (closing || (await findsItself())) return;
+    if (closing) return;
+    await close();
+    log("guild: closed, because the system didn't say who opened a connection");
+    onClosed?.();
+  }
+
+  void check();
+  return { close };
 }

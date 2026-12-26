@@ -106,7 +106,7 @@ test("a bot can't choose a class by its socket, not even one that manages the bo
     response.resume();
     return response.statusCode;
   };
-  assert.deepEqual([await ask("/api/team/bots/1/look", { version: 2, class: "mage" }), await ask("/command", { process: process.pid, action: { kind: "look", version: 2, class: "mage" } })], [404, 400]);
+  assert.deepEqual([await ask("/api/team/bots/1/look", { version: 2, class: "mage" }), await ask("/command", { action: { kind: "look", version: 2, class: "mage" } })], [404, 400]);
   assert.notEqual((await runAs(team, "t1", ["look", "mage"])).code, 0);
   assert.deepEqual(team.store.bots(1)[0]?.look, lookOf(2, "druid", "chalk"));
   const listed = await runAs(team, "t2", ["bots"]);

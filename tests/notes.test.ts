@@ -140,7 +140,7 @@ test("no bot makes a decision, neither by the rules nor in the database", async 
   const status = await new Promise((resolve, reject) => {
     const sent = request({ socketPath: socketPathOf(folder), path: "/command", method: "POST" }, (response) => resolve(response.statusCode));
     sent.on("error", reject);
-    sent.end(JSON.stringify({ process: process.pid, action: { kind: "removeNote", note: "1" } }));
+    sent.end(JSON.stringify({ action: { kind: "removeNote", note: "1" } }));
   });
   assert.equal(status, 400);
 });

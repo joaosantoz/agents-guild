@@ -82,14 +82,18 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   removeNote: "The note may have been removed. It is safe to run the same command again.",
 };
 
+// A server of another version can refuse the request without a reason.
+const refusalIn = (body: string): CommandAnswer => (body ? JSON.parse(body) : { kind: "refused", reason: "The server of the team has another version, and refused the command. Nothing was saved. Try again after the user starts it again." });
+
 async function ask(socketPath: string, action: CommandAction): Promise<CommandAnswer> {
   const sent = request({ socketPath, path: commandPath, method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(timeLimit) });
   sent.on("error", () => undefined);
   try {
     const answered = once(sent, "response");
-    sent.end(JSON.stringify({ process: process.pid, action } satisfies CommandRequest));
+    sent.end(JSON.stringify({ action } satisfies CommandRequest));
     const [response] = await answered;
     const body = await text(response);
+    if (response.statusCode === 400) return refusalIn(body);
     if (response.statusCode !== 200) throw new Error("unexpected answer");
     return JSON.parse(body);
   } catch (error) {

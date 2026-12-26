@@ -60,3 +60,24 @@ test("a daily copy that failed stays below the list until one works, and a new t
   show(undefined);
   await expect(notice).toHaveCount(0);
 });
+
+test("the page says why the bots can't use guild, and an older server says nothing", async ({ page, team }) => {
+  await team.bot(await team.project("Orchard", "ORC"), "maple");
+  let isGuildClosed: boolean | undefined = true;
+  await page.routeWebSocket(/\/api\/state/, (socket) => {
+    socket.connectToServer().onMessage((text) => {
+      const state = JSON.parse(String(text));
+      socket.send(JSON.stringify({ ...state, team: state.team && { ...state.team, isGuildClosed } }));
+    });
+  });
+  await team.open();
+  const side = page.getByRole("complementary", { name: "Bots and rooms" });
+  const notice = side.locator(".failedCopy");
+  await expect(notice.getByRole("paragraph")).toHaveText(["The bots can't use guild now.", /no bot can write to another.*Your messages go on.*\/usr\/bin\/perl/]);
+  await expect(side.getByRole("status").filter({ hasText: "The bots can't use guild now." })).toHaveCount(1);
+  expect(await notice.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  isGuildClosed = undefined;
+  await page.reload();
+  await openRow(page, "maple");
+  await expect(notice).toHaveCount(0);
+});
