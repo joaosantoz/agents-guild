@@ -268,7 +268,7 @@ The same happens after a direct message: the later text is in the conversation o
 
 In a server with a team, the `Board` button shows the cards of the [project](#projects) that you chose, in four columns: Backlog, To do, Doing and Done. Each card shows its title, bot and priority. An approved card also shows who approved it, and says so if it changed after that. Done shows the 20 cards that got there last, and `Show more` loads older ones.
 
-Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. Its history says who did what. It also says which bot started a run, if you didn't. The history of a card says when it entered or left an epic.
+Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. A card named in a text opens over the page where you are, and closing it takes you back to the same point. From a card inside another one, the button with the arrow goes back. `Open in Board` shows the card in its column. A text that you didn't save stays with its card until the page reloads. Its history says who did what. It also says which bot started a run, if you didn't. The history of a card says when it entered or left an epic.
 
 Drag a card with a mouse or a pen to another column, or to another place in its column. An outline shows where it will land. `Esc`, or letting go outside of the columns, leaves it where it was. Near an edge the columns or the page scroll. With the keyboard, the arrows go from card to card and Alt with an arrow moves the card. An open card has the `Column` list and the `Move up` and `Move down` buttons. Done has no order of its own, because it shows the newest first.
 

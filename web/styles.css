@@ -896,6 +896,33 @@ button[aria-pressed="true"] {
   overflow-wrap: anywhere;
 }
 
+.cardNote {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 24px));
+  margin: 0;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--float);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 32px -8px var(--shadow);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.cardNote p {
+  margin: 0;
+}
+
+.cardNote .actions {
+  margin-top: 8px;
+}
+
 .cardBox .place {
   margin-top: 2px;
   color: var(--quiet);
@@ -1251,6 +1278,46 @@ dialog.opened {
     color: var(--quiet);
     font-size: 13px;
     font-weight: 600;
+  }
+
+  :scope.window > header {
+    gap: 8px;
+  }
+
+  :scope.window > header h2 {
+    flex: 1;
+    min-width: 0;
+    outline-offset: 2px;
+  }
+
+  :scope.window > header :is(.back, .toBoard) {
+    display: inline-flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+  }
+
+  @media (max-width: 560px) {
+    :scope.window > header :is(.back, .toBoard) {
+      justify-content: center;
+      width: 36px;
+      padding: 0;
+    }
+
+    :scope.window > header :is(.back, .toBoard) span {
+      display: none;
+    }
+  }
+
+  :scope > .cardShapes {
+    display: grid;
+    gap: 14px;
+  }
+
+  :scope > .cardShapes span {
+    height: 96px;
+    border-radius: 14px;
+    background: var(--inside);
   }
 
   :scope form fieldset,

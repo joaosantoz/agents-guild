@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { keepSame } from "../same.ts";
 import { limitedCards } from "../limits/text.ts";
-import { computed, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import BoardColumns from "./BoardColumns.vue";
@@ -11,7 +11,7 @@ import { createBoardModel } from "./model.ts";
 import NewCardDialog from "./NewCardDialog.vue";
 import { boardRequests } from "./requests.ts";
 
-const { team, project: chosenProject, mark, ask, isShown } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean }>();
+const { team, project: chosenProject, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly number: number; readonly isLast: () => boolean } | null }>();
 const emit = defineEmits<{ openCard: [card: { readonly project: number; readonly number: number }] }>();
 
 const requests = boardRequests(ask);
@@ -37,6 +37,20 @@ const botName = (id: number) => known.value?.bots.find((bot) => bot.id === id)?.
 watch(() => [chosenProject, isShown, mark] as const, () => {
   if (isShown && chosenProject !== null) void model.show(chosenProject);
 }, { immediate: true });
+
+// "Open in Board" comes with the project of its card, which can still be on its way.
+async function find({ number, isLast }: { readonly number: number; readonly isLast: () => boolean }): Promise<void> {
+  if (chosenProject === null) return;
+  await model.show(chosenProject);
+  while (isLast() && list.value && !list.value.lines.some((line) => line.number === number)) {
+    const { length } = list.value.lines;
+    await model.showMoreDone();
+    if (list.value.lines.length === length) return;
+  }
+  await nextTick();
+  if (isLast()) await columns.value?.showCard(number);
+}
+watch(() => wanted, (next) => next && void find(next), { immediate: true, flush: "post" });
 </script>
 
 <template>

@@ -72,7 +72,14 @@ async function showEpic(epic: number): Promise<void> {
   epicSelect.value?.focus();
 }
 
-defineExpose({ showEpic });
+async function showCard(number: number): Promise<void> {
+  if (!visible.value.has(number)) clear();
+  await nextTick();
+  cardOf(number)?.scrollIntoView({ block: "center", inline: "nearest" });
+  cardOf(number)?.focus({ preventScroll: true });
+}
+
+defineExpose({ showEpic, showCard });
 
 const cardOf = (number: number) => area.value?.querySelector<HTMLButtonElement>(`[data-card="${number}"]`);
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;

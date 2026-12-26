@@ -239,7 +239,7 @@ test("the history says who did what, with the names of the bots", () => {
 test("no screen of the page turns a text into HTML", () => {
   const folder = fileURLToPath(new URL("../web/", import.meta.url));
   const files = readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((file) => /\.(?:vue|ts)$/.test(file));
-  assert.ok(files.includes("board/CardDialog.vue"));
+  assert.ok(files.includes("board/CardDetails.vue"));
   assert.deepEqual(files.filter((file) => /v-html|innerHTML|insertAdjacentHTML|outerHTML/.test(readFileSync(`${folder}${file}`, "utf8"))), []);
 });
 

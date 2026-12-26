@@ -41,7 +41,7 @@ import { formChoices, type FormKind, formTitle, type Middle, ofProject as pagesO
 import RoomPicture from "./list/RoomPicture.vue";
 import { knowsAgents, noticesOf } from "./notices.ts";
 import { createProjectChoice } from "./projects/choice.ts";
-import { marksOf, projectOfPlace } from "./projects/marks.ts";
+import { marksOf } from "./projects/marks.ts";
 import { roomRequests } from "./rooms/requests.ts";
 import RoomForm from "./rooms/RoomForm.vue";
 import RoomProfile from "./rooms/RoomProfile.vue";
@@ -479,15 +479,20 @@ function openPlace(place: Place): void {
   if (place.kind === "usage") return openPage("usage");
   if (place.kind === "room") return place.thread === undefined ? showRoom(place.room, place.message, true) : showThread(place.room, place.thread, place.message);
   if (place.kind === "conversation") return showBot(place.bot, place.target, null, { isToWrite: true, isToAnswer: place.isToAnswer ?? false });
-  enter(projectOfPlace(place, bots.value, rooms.value));
   openCard(place);
 }
 
 function showCard(card: { readonly project: number; readonly number: number; readonly isToAnswer?: boolean; readonly comment?: number | null }): void {
+  lastChoice.choose();
+  wantedCard.value = { ...card, opener: document.activeElement, isLast: lastChoice.hold() };
+}
+
+const wantedOnBoard = shallowRef<{ readonly number: number; readonly isLast: () => boolean } | null>(null);
+function showOnBoard(card: { readonly project: number; readonly number: number }): void {
   enter(card.project);
-  if (!isShown("board")) openPage("board");
-  else lastChoice.choose();
-  wantedCard.value = { ...card, isLast: lastChoice.hold() };
+  if (isShown("board")) lastChoice.choose();
+  else openPage("board");
+  wantedOnBoard.value = { number: card.number, isLast: lastChoice.hold() };
 }
 
 const openCard = ({ project: ofCard, number, isToAnswer = false }: { readonly project: number; readonly number: number; readonly isToAnswer?: boolean }) => showCard({ project: ofCard, number, isToAnswer });
@@ -658,7 +663,7 @@ onUnmounted(() => {
       <div v-if="state" v-show="middle.kind !== 'conversation'" class="page">
         <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" />
         <OthersSection v-if="usedPages.has('others')" v-show="isShown('others')" :state="state" :team="known" :rows="otherRows" :are-agents-live="areAgentsLive" :now="now" :wanted-restore="wantedRestore" :ask="ask" @open="openTerminal" />
-        <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :ask="ask" @open-card="openCard" />
+        <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedOnBoard" :ask="ask" @open-card="openCard" />
         <NotesSection v-if="usedPages.has('notes') && state.team" v-show="isShown('notes')" class="narrowPage" :team="state.team" :project="project" :mark="state.notes" :is-shown="isShown('notes')" :now="now" :ask="ask" />
         <UsageSection v-if="usedPages.has('usage') && state.team" v-show="isShown('usage')" class="narrowPage" :project="project" :mark="state.usage" :is-shown="isShown('usage')" :ask="ask" />
         <div v-for="one in forms" v-show="isFormShown(one)" :key="`${one.form} ${one.project}`" class="narrowPage form">
@@ -681,7 +686,7 @@ onUnmounted(() => {
     <FilePane v-if="shownSide === 'file' && openedFile" :key="openedFile.id" :opened="openedFile" @again="files.readAgain" @close="closeFile" />
     <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />
   </div>
-  <CardWindow v-if="known && wantedCard" :team="known" :mark="state?.board ?? null" :wanted="wantedCard" :is-connected="isConnected" :ask="ask" @open-card="openCard" />
+  <CardWindow v-if="known && wantedCard" :team="known" :mark="state?.board ?? null" :wanted="wantedCard" :is-connected="isConnected" :ask="ask" :board-behind="isShown('board') ? project : null" @show-in-board="showOnBoard" />
   <SpokenItems :inbox="state?.inbox ?? null" :team="readyTeam" />
   <PictureDialog v-if="openedPicture" :key="openedPicture.id" :opened="openedPicture" @close="closePicture" @turn="files.turn" />
   <CategoriesDialog v-if="openedCategories" :key="openedCategories.view.project" :view="openedCategories.view" :project="projectNamed(openedCategories.view.project)?.name ?? ''" :bots="bots.filter((bot) => bot.project === openedCategories?.view.project)" :is-from-bot="openedCategories.isFromBot" :is-connected="isConnected" :ask="ask" @close="shownCategories = null" />

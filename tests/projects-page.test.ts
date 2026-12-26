@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { InboxLineView } from "../contract/inbox.ts";
 import { existsIn, firstOf, type Opened, openedAgain, savedOpened, saveOpened } from "../web/conversation/open.ts";
-import type { Place } from "../web/inbox/lines.ts";
 import { createProjectChoice } from "../web/projects/choice.ts";
-import { inboxOf, marksOf, projectOfPlace } from "../web/projects/marks.ts";
+import { inboxOf, marksOf } from "../web/projects/marks.ts";
 import { memory } from "./memory-storage.ts";
 
 const team = (...ids: readonly number[]) => ({ id: "team", projects: ids.map((id) => ({ id })) });
@@ -14,7 +13,6 @@ const failure = (delivery: number, room: number | null) => ({ delivery, room, me
 const question = (bot: number): InboxLineView => ({ kind: "question", bot, sinceMilliseconds: 0, address: `t${bot}`, isKnown: true });
 const failed = (bot: number): InboxLineView => ({ kind: "failed", bot, sinceMilliseconds: 0, failures: [failure(1, null), failure(2, 7)], lastFailureAtMilliseconds: null });
 const inbox = (...lines: readonly InboxLineView[]) => ({ lines, areQuestionsKnown: true, botsWithNameOfUser: [] });
-const leadsTo = (place: Place) => projectOfPlace(place, bots, rooms);
 
 test("the first project opens until another is chosen, and a reload opens that one", () => {
   const storage = memory();
@@ -55,11 +53,6 @@ test("each line counts once for its project, and a new room marks it", () => {
   const all = inbox(question(1), failed(1));
   assert.deepEqual(marksOf(1, all, bots, rooms.slice(1)), { waits: 2, hasNew: false });
   assert.deepEqual(marksOf(2, all, bots, rooms.slice(1)), { waits: 0, hasNew: true });
-});
-
-test("a place of the Inbox leads to the project of its bot, card or room", () => {
-  assert.deepEqual([leadsTo({ kind: "conversation", bot: 2, target: null }), leadsTo({ kind: "card", project: 2, number: 1 }), leadsTo({ kind: "room", room: 8, message: 1 })], [2, 2, 2]);
-  assert.deepEqual([leadsTo({ kind: "terminal", address: "t2" }), leadsTo({ kind: "conversation", bot: 9, target: null })], [null, null]);
 });
 
 const ofBot = (id: number) => ({ kind: "bot", id, target: null, saved: null, isToWrite: false }) as const;
