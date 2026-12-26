@@ -17,6 +17,8 @@ export type SendRecordsOptions = {
   readonly onError: (error: unknown) => void;
 };
 
+const mostOpen = 200;
+
 const markOf = ({ marks }: Delivery): string => marks.at(-1)?.text ?? "";
 const readingOf = (terminal: Terminal | null, atMilliseconds: number): Reading => ({ atMilliseconds, state: terminal?.status?.state ?? null, turn: terminal?.turn ?? null });
 
@@ -39,7 +41,10 @@ export function createSendRecords({ store, pageUse, boxOf, now, onError }: SendR
 
   return {
     began: (delivery, terminal, readAtMilliseconds) =>
-      safely(() => open.set(markOf(delivery), { beganAtMilliseconds: now(), before: readingOf(terminal, readAtMilliseconds), endedAtMilliseconds: null, ending: null, page: null, box: null, after: null })),
+      safely(() => {
+        open.set(markOf(delivery), { beganAtMilliseconds: now(), before: readingOf(terminal, readAtMilliseconds), endedAtMilliseconds: null, ending: null, page: null, box: null, after: null });
+        if (open.size > mostOpen) open.delete(open.keys().next().value ?? "");
+      }),
     ended: (delivery, session, ending) =>
       safely(() => add(delivery, () => {
         const { wasStopped, hasTypedText } = boxOf(session);
