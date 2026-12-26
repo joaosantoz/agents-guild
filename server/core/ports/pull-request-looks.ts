@@ -27,14 +27,15 @@ export interface PullRequestReader {
   read(link: string): Promise<PullRequestReading>;
 }
 
-export type PullRequestLook = PullRequestNow & { readonly isTold: boolean; readonly hasConflict: boolean };
+export type PullRequestLook = PullRequestNow & { readonly isTold: boolean; readonly hasConflict: boolean; readonly isConflictTold: boolean };
 
 export type SeenPullRequest = { readonly look: PullRequestLook; readonly readAtMilliseconds: number };
 
 export interface PullRequestLookStore {
   // The ones that no bot called merged and that weren't seen closed, with the bot that opened each one, if it is still in the team.
-  open(): readonly { readonly link: string; readonly author: number | null; readonly look: PullRequestLook | null }[];
+  open(): readonly { readonly link: string; readonly author: number | null; readonly lastAction: number; readonly look: PullRequestLook | null }[];
   save(link: string, look: PullRequestLook, notices: { readonly bot: number; readonly texts: readonly string[] } | null, nowMilliseconds: number): void;
-  close(link: string): void;
+  // An action said after `lastAction` can open it again.
+  close(link: string, lastAction: number): void;
   seen(link: string): SeenPullRequest | null;
 }

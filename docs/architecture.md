@@ -1793,6 +1793,8 @@ A fine-grained token [can't call the Checks API](https://docs.github.com/en/auth
 - The first failure of a commit is told at once. The later ones aren't.
 - Right after a push some checks aren't there yet. So "all passed" is told only when two looks in a row have the same checks, all passed.
 - A check that runs again on the same commit makes the old result old. Nothing is told while it runs, except another failure that is new, and one message goes at the end. The same happens with a check that arrives after all passed.
+- What happens while no bot of the team called the pull request `opened` is told when one says so.
+- What the bots said is read again after each answer of GitHub, so a merge or another author said meanwhile counts.
 - A conflict is told when it begins. While `mergeable` is null, GitHub is still finding it out, and the answer of before stays.
 - One that was merged or closed isn't looked at again until a bot says `opened`.
 
@@ -1804,7 +1806,7 @@ A fine-grained token [can't call the Checks API](https://docs.github.com/en/auth
 - The text of an error of GitHub goes nowhere: the reader gives only one of the reasons of `NotReadBecause`. The log has each problem once, until it changes.
 - The page can't open the file of the token.
 
-An answer that didn't change comes as a 304, which doesn't count in the limit of GitHub. When GitHub asks to wait, there is no request until the time that it gives, or for a minute without one. A request has 10 seconds and 8 MB. All of this runs outside the queue, so a slow GitHub delays no message and no card. A pull request that GitHub doesn't show is tried again after an hour.
+An answer that didn't change comes as a 304, which doesn't count in the limit of GitHub. When GitHub asks to wait, also only in the text of a 403, there is no request until the time that it gives, or for a minute without one. A request has 10 seconds and 8 MB. All of this runs outside the queue, so a slow GitHub delays no message and no card. A pull request that GitHub doesn't show is tried again after an hour.
 
 The names of the jobs come from the repository, so the message says that they are information. Each one stays in one line, and at most five go.
 

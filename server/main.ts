@@ -82,6 +82,7 @@ import { followLaterTexts, type LaterTexts } from "./core/team/later-texts.ts";
 import { type PullRequestWatchOptions, watchPullRequests } from "./core/team/pull-request-watch.ts";
 import { followReminders } from "./core/team/reminders.ts";
 import { createGithubReader } from "./adapters/github/pull-requests.ts";
+import { placeOfToken } from "./adapters/github/token.ts";
 import { createResults } from "./core/team/run-results.ts";
 import { followResults } from "./core/team/result-turns.ts";
 import { followHours, type Hours } from "./core/team/hours.ts";
@@ -439,7 +440,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const taskAgents = configured.filter(({ kind }) => !isOnlyOfTeam(kind)).map(({ entry, agent }) => ({ ...agent, name: entry }));
   const page: Page = development ? new Map() : await builtPage();
   const team = await teamOf(configuration.team);
-  const foldersOfApp = [...read.folders, ...(configuration.team ? [await realpath(configuration.team.folder)] : []), ...(configuration.github ? [await realpath(configuration.github.tokenFile).catch(() => configuration.github?.tokenFile ?? "")] : [])];
+  const foldersOfApp = [...read.folders, ...(configuration.team ? [await realpath(configuration.team.folder)] : []), ...(configuration.github ? [await placeOfToken(configuration.github.tokenFile)] : [])];
   const access = createAccess(configuration.allowedOrigins, development?.token);
   const readState = () => {
     const seen = readTeam?.() ?? null;

@@ -1,5 +1,6 @@
 import { constants } from "node:fs";
-import { open } from "node:fs/promises";
+import { open, realpath } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 
 export type Token = { readonly kind: "token"; readonly text: string } | { readonly kind: "none"; readonly because: "noToken" | "unsafeToken" | "wrongToken" };
 
@@ -24,3 +25,6 @@ export async function tokenIn(path: string): Promise<Token> {
     await file.close();
   }
 }
+
+// The real place, also of a file that doesn't exist yet.
+export const placeOfToken = (path: string): Promise<string> => realpath(path).catch(async () => join(await realpath(dirname(path)).catch(() => dirname(path)), basename(path)));

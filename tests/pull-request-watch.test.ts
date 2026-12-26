@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { chmodSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createGithubReader } from "../server/adapters/github/pull-requests.ts";
-import { tokenIn } from "../server/adapters/github/token.ts";
+import { placeOfToken, tokenIn } from "../server/adapters/github/token.ts";
 import type { PullRequestAction } from "../server/core/ports/board.ts";
 import { closedFileOf } from "../server/core/team/closed-files.ts";
 import { createBoard } from "../server/core/team/board.ts";
@@ -31,6 +31,7 @@ async function world(context: TestContext) {
   const tokenFile = join(temporaryFolder(context), "token");
   writeFileSync(tokenFile, `${tokenOf("x")}\n`, { mode: 0o600 });
   const said: string[] = [];
+  const watchOf = { changes: 0 };
   const card = createBoard(team.team().board, () => 1).create({ kind: "user" }, { project: 1, title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot: 1, ideaOf: null });
   assert.equal(card.kind, "created");
   const tell = (action: PullRequestAction, of = link, bot = 1) => assert.equal(createBoard(team.team().board, () => 1).tellPullRequest({ project: 1, number: 1 }, { bot, action, link: of, reviewer: null, reason: null }).kind, "told");
@@ -42,7 +43,7 @@ async function world(context: TestContext) {
         waiting.next = { milliseconds, run };
         return () => void (waiting.next = null);
       },
-      onTold: () => said.push("told"), onChange: () => undefined, onProblem: (problem) => said.push(problem), onError: (error) => said.push(String(error)),
+      onTold: () => said.push("told"), onChange: () => void (watchOf.changes += 1), onProblem: (problem) => said.push(problem), onError: (error) => said.push(String(error)),
     });
     const looked = async () => {
       while (!waiting.next) await new Promise((resolve) => setTimeout(resolve, 2));
@@ -58,7 +59,7 @@ async function world(context: TestContext) {
     return { watch, looked, look, isWaiting: () => waiting.next !== null };
   };
   const messages = () => team.rows("select message.text from message join delivery on delivery.message = message.id where message.author = 'app' order by message.id").flat();
-  return { ...team, github, tokenFile, said, tell, begin, messages };
+  return { ...team, github, tokenFile, said, tell, begin, messages, watchOf };
 }
 
 test("the author gets one message when all passed, only after two equal looks, and none again after a restart", async (context) => {
@@ -362,6 +363,134 @@ test("one that gets no answer goes last, so the others are still read", async (c
   assert.deepEqual(messages(), []);
   await look();
   assert.deepEqual([messages(), watch.seen(link).last?.look.commit], [[failedText()], firstCommit]);
+  watch.stop();
+});
+
+// It holds the first answer until the test lets it go.
+function held(github: Awaited<ReturnType<typeof falseGithub>>, body: object) {
+  const { promise: arrived, resolve: arrive } = Promise.withResolvers<() => void>();
+  github.special.answer = (_request, response) => {
+    github.special.answer = null;
+    arrive(() => void response.writeHead(200).end(JSON.stringify(body)));
+    return true;
+  };
+  return arrived;
+}
+
+test("what happened before a bot said that it opened the pull request is told when it says so", async (context) => {
+  const { github, tell, begin, messages } = await world(context);
+  tell("approved", link, 2);
+  github.put(7, { runs: [failed], mergeable: false });
+  const { watch, looked, look } = begin();
+  watch.start();
+  await looked();
+  await look();
+  assert.deepEqual([messages(), watch.seen(link).last?.look.hasConflict], [[], true]);
+  tell("opened");
+  await look();
+  await look();
+  assert.deepEqual(messages(), [failedText(), conflictText]);
+  watch.stop();
+});
+
+test("what the bots say while GitHub answers counts: opened again, merged or opened by another bot", async (context) => {
+  const { github, tell, begin, messages, rows } = await world(context);
+  const open = { state: "open", mergeable: true, head: { sha: firstCommit } };
+  tell("opened");
+  github.put(7, { runs: [failed] });
+  const first = held(github, { state: "closed" });
+  const { watch, looked, look } = begin();
+  watch.start();
+  const answerClosed = await first;
+  tell("opened", link, 2);
+  answerClosed();
+  await looked();
+  const second = held(github, open);
+  const looking = look();
+  const answerOpen = await second;
+  tell("opened");
+  answerOpen();
+  await looking;
+  assert.deepEqual([messages(), rows("select bot from delivery")], [[failedText()], [[1]]]);
+
+  github.put(7, { runs: [{ ...failed, attempt: 2 }] });
+  const third = held(github, open);
+  const last = look();
+  const answerMerged = await third;
+  tell("merged");
+  answerMerged();
+  await last;
+  assert.equal(messages().length, 1);
+  watch.stop();
+});
+
+test("one that never gets an answer is said once, and the ones that are read don't have its problem", async (context) => {
+  const { github, tell, begin, said, watchOf } = await world(context);
+  tell("opened");
+  tell("opened", linkOf(8));
+  github.put(7, { runs: [running] });
+  github.special.answer = (request, response) => request.url === "/repos/ana/app/pulls/8" && Boolean(response.writeHead(500).end());
+  const { watch, looked, look } = begin();
+  watch.start();
+  await looked();
+  const changes = watchOf.changes;
+  for (let minute = 0; minute < 4; minute += 1) await look();
+  assert.deepEqual([said, watchOf.changes - changes, watch.seen(link).notRead, watch.seen(linkOf(8)).notRead], [["noAnswer"], 0, null, "noAnswer"]);
+  github.special.answer = null;
+  github.put(8, {});
+  await look();
+  assert.deepEqual([said, watch.seen(linkOf(8)).notRead], [["noAnswer"], null]);
+  watch.stop();
+});
+
+test("a limit that GitHub says only in the text makes the app wait, and another refusal doesn't", async (context) => {
+  const { github, tell, begin, said, watchOf } = await world(context);
+  tell("opened");
+  tell("opened", linkOf(8));
+  const refuse = (message: string) => void (github.special.answer = (_request, response) => Boolean(response.writeHead(403, { "x-ratelimit-remaining": "4000" }).end(JSON.stringify({ message }))));
+  refuse("You have exceeded a secondary rate limit.");
+  const { watch, looked, look } = begin();
+  watch.start();
+  await looked();
+  assert.deepEqual([said, github.asked.length, watchOf.changes], [["waitsForGithub"], 1, 1]);
+  refuse("Resource not accessible by personal access token");
+  await look();
+  assert.deepEqual([said, github.asked.length, watch.seen(link).notRead], [["waitsForGithub"], 3, "notFound"]);
+  watch.stop();
+});
+
+test("the same success of a status sent again says nothing", async (context) => {
+  const { github, tell, begin, messages } = await world(context);
+  tell("opened");
+  const { watch, looked, look } = begin();
+  const send = (id: number) => github.put(7, { statuses: [{ id, context: "cover", state: "success" }] });
+  send(1);
+  watch.start();
+  await looked();
+  await look();
+  send(2);
+  await look();
+  await look();
+  assert.deepEqual(messages(), [passedText()]);
+  watch.stop();
+});
+
+test("the place of the token is the real one, also before the file exists", async (context) => {
+  const folder = realpathSync(temporaryFolder(context));
+  mkdirSync(join(folder, "real"));
+  symlinkSync(join(folder, "real"), join(folder, "link"));
+  assert.equal(await placeOfToken(join(folder, "link", "token")), join(folder, "real", "token"));
+  assert.equal(await placeOfToken(join(folder, "none", "token")), join(folder, "none", "token"));
+});
+
+test("a name that GitHub gives can't name a file for the agent or hide signs", async (context) => {
+  const { github, tell, begin, messages } = await world(context);
+  tell("opened");
+  github.put(7, { statuses: [{ id: 1, context: "x @/etc/hosts \u{e0041}\u200by", state: "failure" }] });
+  const { watch, looked } = begin();
+  watch.start();
+  await looked();
+  assert.match(String(messages()[0]), /\n- "x @ \/etc\/hosts y"\n/);
   watch.stop();
 });
 

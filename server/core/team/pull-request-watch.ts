@@ -50,30 +50,43 @@ export function watchPullRequests({ store, reader, now, after, onTold, onChange,
     onChange();
   }
 
+  // An answer about one says nothing about the ones that get none.
+  function endProblem(): void {
+    if (problem !== "noAnswer" || withoutAnswer.size === 0) follow(null);
+  }
+
   // Says if the next one can be read too. A problem of the token or of GitHub is the same for all.
-  async function lookAt({ link, author, look: before }: ReturnType<PullRequestLookStore["open"]>[number]): Promise<boolean> {
+  async function lookAt({ link, lastAction }: ReturnType<PullRequestLookStore["open"]>[number]): Promise<boolean> {
     const reading = await reader.read(link);
     if (isStopped) return false;
-    withoutAnswer.delete(link);
+    const hadNoAnswer = withoutAnswer.delete(link);
     if (reading.kind === "notRead") {
       if (reading.because === "notFound") {
         notFoundAt.set(link, now());
+        endProblem();
+        if (hadNoAnswer) onChange();
         return true;
       }
       if (reading.because === "noAnswer") withoutAnswer.add(link);
       if (reading.because === "waitsForGithub") waitsUntil = reading.untilMilliseconds;
       follow(reading.because);
+      if (reading.because === "noAnswer" && !hadNoAnswer) onChange();
       return false;
     }
-    follow(null);
+    endProblem();
+    if (hadNoAnswer) onChange();
     notFoundAt.delete(link);
     if (reading.kind === "closed") {
-      store.close(link);
+      store.close(link, lastAction);
       onChange();
       return true;
     }
-    const { look, news } = lookAfter(before, reading.now);
-    const told = author === null ? [] : news.map((each) => textOfNews(each, link, look));
+    // The bots can say more while GitHub answers, such as a merge or another author.
+    const open = store.open().find((each) => each.link === link);
+    if (!open) return true;
+    const { author, look: before } = open;
+    const { look, news } = lookAfter(before, reading.now, author !== null);
+    const told = news.map((each) => textOfNews(each, link, look));
     store.save(link, look, author !== null && told.length ? { bot: author, texts: told } : null, now());
     if (told.length) onTold();
     if (JSON.stringify(look) !== JSON.stringify(before)) onChange();
@@ -82,8 +95,10 @@ export function watchPullRequests({ store, reader, now, after, onTold, onChange,
 
   async function lookAtAll(): Promise<void> {
     if (now() < waitsUntil) return;
+    const links = store.open();
+    [...withoutAnswer].filter((link) => !links.some((open) => open.link === link)).forEach((link) => withoutAnswer.delete(link));
     const isDue = (link: string) => Math.abs(now() - (notFoundAt.get(link) ?? -Infinity)) >= lookAgainAfterNotFound;
-    const due = store.open().filter(({ link }) => reader.canRead(link) && isDue(link)).toSorted((one, other) => Number(withoutAnswer.has(one.link)) - Number(withoutAnswer.has(other.link)));
+    const due = links.filter(({ link }) => reader.canRead(link) && isDue(link)).toSorted((one, other) => Number(withoutAnswer.has(one.link)) - Number(withoutAnswer.has(other.link)));
     for (const open of due) if (!(await lookAt(open))) return;
   }
 
@@ -97,7 +112,11 @@ export function watchPullRequests({ store, reader, now, after, onTold, onChange,
   }
 
   return {
-    seen: (link) => ({ last: store.seen(link), notRead: problem ?? (notFoundAt.has(link) || !reader.canRead(link) ? "notFound" : null) }),
+    seen: (link) => {
+      const ofAll = problem === "noAnswer" ? null : problem;
+      const ofLink = withoutAnswer.has(link) ? "noAnswer" : null;
+      return { last: store.seen(link), notRead: ofAll ?? ofLink ?? (notFoundAt.has(link) || !reader.canRead(link) ? "notFound" : null) };
+    },
     start: () => {
       if (!isStopped) return;
       isStopped = false;

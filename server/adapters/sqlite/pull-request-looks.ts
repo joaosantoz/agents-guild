@@ -15,7 +15,7 @@ export function createPullRequestLookStore(database: DatabaseSync, { tellBots }:
               select action.link, max(action.id) as last, max(case action.action when 'opened' then action.id end) as opened
               from pull_request_action as action join card on card.id = action.card where card.removed_ms is null group by action.link
             )
-            select told.link, bot.id as author, seen.look from told
+            select told.link, told.last, bot.id as author, seen.look from told
               join pull_request_action as last on last.id = told.last
               left join pull_request_action as opened on opened.id = told.opened
               left join bot on bot.id = opened.bot and bot.removed_ms is null and bot.removing_ms is null
@@ -23,7 +23,7 @@ export function createPullRequestLookStore(database: DatabaseSync, { tellBots }:
             where last.action <> 'merged' and (seen.closed_after is null or told.opened > seen.closed_after) order by told.last`,
         )
         .all()
-        .map((row) => ({ link: String(row["link"]), author: typeof row["author"] === "number" ? row["author"] : null, look: lookOf(row["look"]) })),
+        .map((row) => ({ link: String(row["link"]), author: typeof row["author"] === "number" ? row["author"] : null, lastAction: Number(row["last"]), look: lookOf(row["look"]) })),
 
     save: (link, look, notices, nowMilliseconds) =>
       inTransaction(database, () => {
@@ -36,13 +36,13 @@ export function createPullRequestLookStore(database: DatabaseSync, { tellBots }:
         notices?.texts.forEach((text) => tellBots([notices.bot], text, nowMilliseconds));
       }),
 
-    close: (link) =>
+    close: (link, lastAction) =>
       void database
         .prepare(
-          `insert into pull_request_look (link, closed_after) values (?1, (select max(id) from pull_request_action where link = ?1))
+          `insert into pull_request_look (link, closed_after) values (?, ?)
             on conflict (link) do update set closed_after = excluded.closed_after, look = null, read_ms = null, version = version + 1`,
         )
-        .run(link),
+        .run(link, lastAction),
 
     seen: (link) => {
       const row = database.prepare("select look, read_ms from pull_request_look where link = ?").get(link);

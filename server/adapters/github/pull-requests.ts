@@ -47,25 +47,27 @@ async function textOf(response: Response): Promise<string> {
   return Buffer.concat(parts).toString("utf8");
 }
 
-function waitOf({ status, headers }: Response, now: number): number | null {
+function waitOf({ status, headers }: Response, body: string, now: number): number | null {
   const isEmpty = headers.get("x-ratelimit-remaining") === "0";
   const seconds = Number(headers.get("retry-after") ?? Number.NaN);
   if (Number.isFinite(seconds)) return now + Math.max(seconds * 1000, shortestWait);
   if (isEmpty && (status === 403 || status === 429)) return Math.max(Number(headers.get("x-ratelimit-reset")) * 1000 || 0, now + shortestWait);
-  return status === 429 ? now + shortestWait : null;
+  // GitHub has a second limit, and can say it only in the text.
+  return status === 429 || /rate limit/i.test(body) ? now + shortestWait : null;
 }
 
-function refusalOf(response: Response, now: number): NotReadError {
+function refusalOf(response: Response, body: string, now: number): NotReadError {
   const { status } = response;
   if (status === 401) return notRead("tokenRefused");
-  const until = status === 403 || status === 429 ? waitOf(response, now) : null;
+  const until = status === 403 || status === 429 ? waitOf(response, body, now) : null;
   if (until !== null) return new NotReadError({ kind: "notRead", because: "waitsForGithub", untilMilliseconds: until });
   // A redirect is of a repository with another name. It isn't followed, so the token goes to no other address.
   return notRead(status < 500 ? "notFound" : "noAnswer");
 }
 
+// The same success sent again isn't news.
 function checkOfStatus({ context, id, state }: Fields): Check {
-  const base = { key: `status ${String(context)}`, turn: String(id), failures: [] };
+  const base = { key: `status ${String(context)}`, turn: state === "success" ? state : String(id), failures: [] };
   if (state === "pending") return { ...base, state: "running" };
   return state === "success" ? { ...base, state: "passed" } : { ...base, state: "failed", failures: [{ name: String(context), link: null }] };
 }
@@ -81,8 +83,9 @@ export function createGithubReader({ tokenFile, now, address = addressOfGithub }
     const response = await fetch(`${address}${path}`, { method: "GET", headers, redirect: "manual", signal: AbortSignal.timeout(limitMilliseconds) });
     if (response.status === 304 && page) return fieldsOf(JSON.parse(page.text));
     if (response.status !== 200) {
+      const body = response.status === 403 ? await textOf(response) : "";
       await response.body?.cancel();
-      throw refusalOf(response, now());
+      throw refusalOf(response, body, now());
     }
     const text = await textOf(response);
     const value = fieldsOf(JSON.parse(text));
