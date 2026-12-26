@@ -34,9 +34,10 @@ export function viewsOf({ read, attach }: Pick<Terminals, "read" | "attach">, on
         let isClosed = false;
         const send = (keys: string) => {
           if (isClosed) return;
-          use?.typed(terminal.session, keys);
-          onKeys(terminal.session, keys);
           if (!isSending(terminal.session) || !isOnlyMovement(keys)) attachment.write(keys);
+          use?.typed(terminal.session, keys);
+          // It can save the state of the box, and the key doesn't wait for the database.
+          onKeys(terminal.session, keys);
         };
         const write = (keys: string, lose: () => void) => (isKey(keys) ? links.type(parsed, () => send(keys), lose) : send(keys));
         const close = () => {

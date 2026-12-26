@@ -8,6 +8,7 @@ export type LinksOptions = {
   readonly terminals: Pick<Terminals, "answers">;
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
+  readonly onError: (error: unknown) => void;
 };
 
 export type Links = {
@@ -27,7 +28,7 @@ type Link = {
   cancel: (() => void) | null;
 };
 
-export function createLinks({ terminals, now, after }: LinksOptions): Links {
+export function createLinks({ terminals, now, after, onError }: LinksOptions): Links {
   const links = new Map<string, Link>();
   let isStopped = false;
 
@@ -41,7 +42,18 @@ export function createLinks({ terminals, now, after }: LinksOptions): Links {
   const release = (link: Link, isAnswered: boolean) => {
     const held = link.held.splice(0);
     const isInTime = isAnswered && now() - (held[0]?.since ?? 0) <= freshLinkMilliseconds;
-    held.forEach(({ send, lose }) => (isInTime ? send() : lose()));
+    let areLost = !isInTime;
+    held.forEach(({ send, lose }) => {
+      if (areLost) return lose();
+      try {
+        send();
+      } catch (error) {
+        // A later key without this one could mean something else.
+        areLost = true;
+        onError(error);
+        lose();
+      }
+    });
   };
 
   const ask = (link: Link): Promise<boolean> => {

@@ -713,7 +713,7 @@ Right before the close, the server reads everything again, and it needs all of t
 - the terminal is the one that the app opened for this bot, and `hc` says `blocked`, without calling it a permission
 - the screen ends with the question about the limit, with the first answer still marked. The adapter of Claude Code knows its text, and any other text is a doubt
 - the last turn of the conversation is the refusal that the delivery saved
-- no key was typed in the page since that refusal. `session.used_ms` keeps the last one, so a restart doesn't forget it
+- no key was typed in the page since that refusal. The hour of the last one stays in memory, and goes to `session.used_ms` with the ones of the same half second and when the server stops, so a restart doesn't forget it. A server that is killed can lose the last half second
 - no work runs in the background, and the server knows that
 - the bot is the next one to go on: the team isn't paused, no change of model is running, and 20 s have passed since the last bot of that agent
 

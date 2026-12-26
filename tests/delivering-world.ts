@@ -24,6 +24,7 @@ import { followLimitQuestions, type LimitQuestions } from "../server/core/team/l
 import { followLongWaits, type LongWaits } from "../server/core/team/long-waits.ts";
 import { createSendRecords } from "../server/core/team/send-records.ts";
 import { createSessions, type Sessions } from "../server/core/team/sessions.ts";
+import { createKeyHours, type KeyHours } from "../server/core/team/key-hours.ts";
 import { createTeamQueue, type TeamQueue } from "../server/core/team/team-queue.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 import { createImageRules } from "../server/core/team/images-text.ts";
@@ -98,6 +99,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   let team: OpenTeam | null = null;
   let delivering: Delivering | null = null;
   let actions: TeamQueue | null = null;
+  let keyHours: KeyHours | null = null;
   let followWaits: (() => LongWaits) | null = null;
   let roomLoop: RoomLoop | null = null;
   let laterTexts: LaterTexts | null = null;
@@ -199,7 +201,10 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       onError: (bot, error) => void errors.push(`${bot} ${error instanceof Error ? error.message : String(error)}`),
       onChange: changed,
     });
+    const hours = createKeyHours({ save: (session, atMilliseconds) => sessions.saveKeys(session, atMilliseconds), onError: (error) => void errors.push(`keys ${error instanceof Error ? error.message : String(error)}`) });
+    keyHours = hours;
     actions = createTeamQueue({
+      keyHours: hours,
       images: createImageRules("/images", ["claude"]),
       sight, sessions, queue, delivering,
       terminals: shown,
@@ -213,7 +218,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       after,
     });
     const { changed: queueChanged } = actions;
-    limitQuestions = followLimitQuestions({ sight, queue, sessions, live, background: { viewOf, lookNow: async () => undefined }, terminals, listed: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onChange: changed, onSettled: (bot) => delivering?.look(bot), onError: (bot, error) => void errors.push(`limit ${bot} ${error instanceof Error ? error.message : String(error)}`) });
+    limitQuestions = followLimitQuestions({ sight, queue, sessions, live, background: { viewOf, lookNow: async () => undefined }, terminals, listed: shown, isConnected: () => link.isConnected, lastKeyOf: hours.lastOf, now: () => clock.now, after, onChange: changed, onSettled: (bot) => delivering?.look(bot), onError: (bot, error) => void errors.push(`limit ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     laterTexts = followLaterTexts({ store: team.laterTexts, sessions, programs, background: { viewOf, isAtRest }, terminals: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`later ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     results = followResults({ store: team.board, team: "/t/bin/guild", sessions, programs, background: { isAtRest }, terminals: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`result ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     reminders = followReminders({ store: team.board, team: "/t/bin/guild", awakeSince: () => awake.since, sessions, background: { isAtRest, viewOf }, terminals: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`reminder ${bot} ${error instanceof Error ? error.message : String(error)}`) });
@@ -229,6 +234,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     results?.stop();
     reminders?.stop();
     limitQuestions?.stop();
+    keyHours?.save();
     await loop().stop();
     timers.clear();
     await opened().close();
