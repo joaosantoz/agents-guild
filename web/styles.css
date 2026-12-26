@@ -6728,7 +6728,7 @@ button.cap {
   padding-right: 32px;
 }
 
-.imagesToSend .isSaving > p {
+.imagesToSend .isSaving > :is(p, .fileName) {
   opacity: 0.4;
 }
 
@@ -6736,10 +6736,25 @@ button.cap {
   margin: 0;
 }
 
+button.filePiece {
+  align-items: stretch;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+.filePiece.isUnseen {
+  color: var(--quiet);
+}
+
+.filePiece > .link {
+  align-self: flex-start;
+}
+
 /* A file takes the whole width in a narrow column. */
 @container main (max-width: 419.9px) {
   .filePiece,
-  .sentImages li.filePiece {
+  .sentImages li:has(> .filePiece) {
     width: 100%;
   }
 }
@@ -6772,6 +6787,18 @@ button.cap {
   flex-direction: column;
   gap: 4px;
   width: 220px;
+}
+
+@container main (max-width: 419.9px) {
+  .sentImages.onlyFiles {
+    width: 100%;
+  }
+}
+
+@media (hover: hover) {
+  button.filePiece:hover {
+    background: var(--hover);
+  }
 }
 
 .notAdded {

@@ -15,7 +15,7 @@ const open = (image: ShownImage) => sent.open({ images, atMilliseconds, whose, c
 <template>
   <ul class="sentImages" :class="{ onlyFiles: !images.length }">
     <template v-for="piece in piecesOf({ images, files })" :key="piece.kind === 'file' ? piece.file.id : piece.image.id">
-      <MessageFile v-if="piece.kind === 'file'" :file="piece.file" />
+      <MessageFile v-if="piece.kind === 'file'" :file="piece.file" :at-milliseconds="atMilliseconds" :whose="whose" />
       <MessageImage v-else :image="piece.image" :is-alone="images.length === 1 && !files.length" :name="`image ${piece.index + 1} of ${images.length}`" @open="open(piece.image)" />
     </template>
   </ul>

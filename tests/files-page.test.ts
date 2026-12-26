@@ -48,6 +48,13 @@ function page() {
 // Apart, because the compiler thinks that the text is still closed.
 const shownText = (files: ReturnType<typeof page>["files"]) => files.text.value?.text;
 
+const noteOf = (files: ReturnType<typeof page>["files"]) => {
+  const note = files.note.value;
+  return note && "asked" in note ? note : null;
+};
+
+const sentTextOf = (files: ReturnType<typeof page>["files"]) => files.sentText.value;
+
 const pictureOf = (files: ReturnType<typeof page>["files"]) => files.picture.value;
 
 const own = { path: "/bots/maple/a.md", bot: 1 };
@@ -311,7 +318,6 @@ test("in a file, only what can't be seen or turns the text is marked", () => {
   assert.deepEqual(shownFileLine("a\u202Eb\u200Bc"), [{ kind: "text", text: "a" }, { kind: "hidden", text: "\u202E", code: "U+202E" }, { kind: "text", text: "b" }, { kind: "hidden", text: "\u200B", code: "U+200B" }, { kind: "text", text: "c" }]);
 });
 
-const noteOf = (files: ReturnType<typeof page>["files"]) => files.note.value;
 
 test("a file opens outside once, says nothing when it opened, and why when it didn't", async () => {
   const { files, outsideAsks, asks, later } = page();
@@ -319,7 +325,7 @@ test("a file opens outside once, says nothing when it opened, and why when it di
   ask("page.html");
   assert.deepEqual([outsideAsks[0]?.path, asks.length, files.note.value], ["page.html", 0, null]);
   later();
-  assert.deepEqual([files.note.value?.isOutside, files.note.value?.refused], [true, null]);
+  assert.deepEqual([noteOf(files)?.isOutside, noteOf(files)?.refused], [true, null]);
   await outsideAsks[0]?.answer({ kind: "opened" });
   assert.equal(files.note.value, null);
   const notOpened = { kind: "refused", code: "file_kind_not_opened", message: "no", canTryAgain: false } as const;
@@ -346,4 +352,31 @@ test("the request has the path without the line and every folder, and a lost ans
   assert.match(outsideRefusedBy("file_kind_not_opened", "maple", "/a.b/Makefile").message, /^A file without an ending/);
   assert.match(outsideRefusedBy("file_kind_not_opened", "maple", "/a/run.sh").message, /^This kind of file/);
   assert.equal(outsideRefusedBy("file_kind_closed", "maple", ".env").message, refusedBy("file_kind_closed", "maple", ".env").message);
+});
+
+test("a sent file opens in the place of a file of a bot, and only the last one that was asked for", async () => {
+  const { files, asks, open, later } = page();
+  const file = { id: "one", name: "notes.md", atMilliseconds: 5, whose: "maple" };
+  const answers: ((read: string | null) => void)[] = [];
+  const readSent = () => new Promise<string | null>((resolve) => answers.push(resolve));
+  open("a.md");
+  await asks[0]?.answer(text("a"));
+  void files.openSent(file, "first", readSent);
+  later();
+  assert.deepEqual(files.note.value, { sent: { anchor: "first", text: null } });
+  void files.openSent({ ...file, id: "two" }, "second", readSent);
+  answers[0]?.("late");
+  await settle();
+  assert.equal(files.sentText.value, null);
+  answers[1]?.("last");
+  await settle();
+  assert.deepEqual([sentTextOf(files)?.file.id, sentTextOf(files)?.text, files.text.value, files.note.value], ["two", "last", null, null]);
+  void files.openSent(file, "first", readSent);
+  answers[2]?.(null);
+  await settle();
+  assert.equal(sentTextOf(files)?.file.id, "two");
+  files.tell("plan", "Not here.");
+  assert.deepEqual(files.note.value, { sent: { anchor: "plan", text: "Not here." } });
+  files.leave();
+  assert.deepEqual([files.sentText.value, files.note.value], [null, null]);
 });

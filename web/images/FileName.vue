@@ -3,13 +3,12 @@ import { computed } from "vue";
 import { drawnWidth } from "./drawn-width.ts";
 import { shortName } from "./piece.ts";
 
-const { name, isDeleted = false } = defineProps<{ readonly name: string; readonly isDeleted?: boolean }>();
+// `end` is said after the name, such as " deleted".
+const { name, end = "" } = defineProps<{ readonly name: string; readonly end?: string }>();
 
-const whole = computed(() => (isDeleted ? `${name} deleted` : name));
-const text = computed(() => shortName(whole.value, drawnWidth));
-const isCut = computed(() => text.value !== whole.value);
+const text = computed(() => shortName(name, (short) => drawnWidth(`${short}${end}`)));
 </script>
 
 <template>
-  <p class="fileName" :class="{ isCut }" :title="name">{{ text }}</p>
+  <span class="fileName" :class="{ isCut: text !== name }" :title="name">{{ text }}{{ end }}</span>
 </template>

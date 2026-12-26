@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue";
 import CopyPath from "./CopyPath.vue";
+import { anchorOf } from "./opening.ts";
 import type { Note } from "./provided.ts";
 
 const { note } = defineProps<{ readonly note: Note }>();
@@ -14,11 +15,11 @@ const place = ref({ top: "0px", left: "0px" });
 function setPlace(): void {
   const own = box.value;
   const around = own?.offsetParent?.getBoundingClientRect();
-  const path = [...note.asked.anchor.getClientRects()].at(-1);
+  const path = [...anchorOf(note).getClientRects()].at(-1);
   if (!own || !around || !path) return emit("hide");
   const { offsetHeight: height, offsetWidth: width } = own;
   // Below the path, or above it when the box would cover the field.
-  const field = note.asked.anchor.closest(".conversation")?.querySelector(".foot")?.getBoundingClientRect().top ?? around.bottom;
+  const field = anchorOf(note).closest(".conversation")?.querySelector(".foot")?.getBoundingClientRect().top ?? around.bottom;
   const hasSpaceBelow = path.bottom + gap + height <= field;
   const top = hasSpaceBelow ? path.bottom + gap : path.top - gap - height;
   const left = Math.max(edge, Math.min(path.left - around.left, around.width - width - edge));
@@ -28,7 +29,7 @@ function setPlace(): void {
 const isInside = (target: EventTarget | null) => target instanceof Node && Boolean(box.value?.contains(target));
 
 function press(event: PointerEvent): void {
-  if (!isInside(event.target) && !(event.target instanceof Node && note.asked.anchor.contains(event.target))) emit("hide");
+  if (!isInside(event.target) && !(event.target instanceof Node && anchorOf(note).contains(event.target))) emit("hide");
 }
 
 function scroll(event: Event): void {
@@ -36,7 +37,7 @@ function scroll(event: Event): void {
 }
 
 function typed(event: KeyboardEvent): void {
-  const { anchor } = note.asked;
+  const anchor = anchorOf(note);
   if (event.key === "Escape" && !event.isComposing) {
     event.preventDefault();
     event.stopPropagation();
@@ -61,12 +62,12 @@ const hide = () => emit("hide");
 
 // The box leaves with its buttons, so the focus goes back to the path first.
 function tryAgain(): void {
-  note.asked.anchor.focus({ preventScroll: true });
+  anchorOf(note).focus({ preventScroll: true });
   emit("again");
 }
 
 function openHere(): void {
-  note.asked.anchor.focus({ preventScroll: true });
+  anchorOf(note).focus({ preventScroll: true });
   emit("here");
 }
 
@@ -88,12 +89,13 @@ onUnmounted(() => {
 
 <template>
   <div ref="box" class="fileNote" :style="place">
-    <p v-if="!note.refused" role="status">Opening…</p>
+    <p v-if="'sent' in note" :role="note.sent.text ? 'alert' : 'status'">{{ note.sent.text ?? "Opening…" }}</p>
+    <p v-else-if="!note.refused" role="status">Opening…</p>
     <template v-else>
       <p class="problem" role="alert">{{ note.refused.message }}</p>
       <div class="actions">
         <button v-if="note.refused.canTryAgain" type="button" class="small" @click="tryAgain">Try again</button>
-        <button v-if="note.canOpenHere && !note.asked.anchor.closest('dialog')" type="button" class="small" @click="openHere">Open here</button>
+        <button v-if="note.canOpenHere && !anchorOf(note).closest('dialog')" type="button" class="small" @click="openHere">Open here</button>
         <CopyPath :path="note.asked.file.path" />
       </div>
     </template>

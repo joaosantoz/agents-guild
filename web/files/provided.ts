@@ -1,7 +1,7 @@
 import { inject, type InjectionKey, provide, shallowRef } from "vue";
 import type { Ask } from "../connection.ts";
 import { lastChoice } from "../last-choice.ts";
-import { createFiles, type NoteFrom, type PictureFrom, type TextFrom } from "./opening.ts";
+import { createFiles, type NoteFrom, type PictureFrom, type SentTextFrom, type TextFrom } from "./opening.ts";
 import { createTurns, type Found, smallSize, type TakeTurn } from "./places.ts";
 import { fileReader, outsideOpener, smallReader } from "./requests.ts";
 
@@ -14,6 +14,7 @@ export type Anchor = {
   readonly focus: (options?: FocusOptions) => void;
 };
 export type OpenedText = TextFrom<Anchor>;
+export type OpenedSentText = SentTextFrom<Anchor>;
 export type OpenedPicture = PictureFrom<Anchor>;
 export type Note = NoteFrom<Anchor>;
 type SmallOnes = { readonly takeTurn: TakeTurn; readonly load: (bot: number, path: string) => Promise<Found<ImageBitmap>> };
