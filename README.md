@@ -752,7 +752,8 @@ While you work on a change, `npm run changed` runs the types, the lint, the buil
 - What changed is your branch against `origin/main`, with what you didn't commit. It doesn't run `git fetch`.
 - It runs the changed tests and the ones that import a changed file, also through other files. If they are more than 15 files, it runs the changed ones and those that name the changed file themselves, and says how many are left to GitHub. A file that many tests import, such as `tests/sessions.ts`, can still take some minutes, because the test files run one at a time.
 - To choose the tests yourself, name them: `npm run changed -- tests/state.test.ts tests/turn.test.ts`.
-- A change only in documents or in `page-tests/` passes when the other checks pass, and says that no test was chosen. Any other run without a test fails, and so does a name that isn't a test file.
+- With names or without them, it also runs the tests of the rules of the repository: the imports, the colors of the terminal and the published migrations. If a file of `server/command/` changed, it runs the test of the name of the command too. They don't count in the limit of 15.
+- A change only in documents or in `page-tests/` passes when the other checks and these rules pass, and says that no test was chosen. Any other run that reaches no test fails, unless code of the app changed, which it names, and so does a name that isn't a test file.
 - It never runs the tests with the real `hc` or Claude Code, or the ones in `page-tests/`. It also can't see that a test starts the whole server, so a pass here doesn't replace the checks on GitHub.
 
 The main paths of the page have tests of their own in `page-tests/`, with [Playwright](https://playwright.dev) and the real server over a false `hc`. GitHub runs them in each pull request. They have their own `package.json`, so `npm ci` doesn't install Playwright. To run them on your computer, after `npm ci` and `npm run build`:
