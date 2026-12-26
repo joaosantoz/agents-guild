@@ -5,8 +5,9 @@ export type UsageLimit = { readonly of: "account" | "model"; readonly model: str
 
 export type AnsweredPart = { readonly question: string; readonly answer: string | null };
 
+// `enteredTurn` is of a text that the agent took in the middle of a turn. It doesn't begin another one.
 export type Entry =
-  | { readonly kind: "received"; readonly id: string; readonly atMilliseconds: number; readonly text: string; readonly isCommand?: true }
+  | { readonly kind: "received"; readonly id: string; readonly atMilliseconds: number; readonly text: string; readonly isCommand?: true; readonly enteredTurn?: true }
   | { readonly kind: "reply"; readonly id: string; readonly atMilliseconds: number; readonly text: string }
   | { readonly kind: "step"; readonly id: string; readonly atMilliseconds: number; readonly title: string }
   // The end of works in the background, in a notice that begins a turn or that enters in the middle of one. Without works, nobody knows what it tells.
@@ -33,6 +34,9 @@ export type Found = {
 
 // Of two at the same time, the first one of the list.
 export const firstArrived = (found: readonly Found[]): Found | null => found.toSorted((one, other) => one.arrivedAtMilliseconds - other.arrivedAtMilliseconds)[0] ?? null;
+
+// Where a message sent to an agent that works is. In the agent it can still enter the turn or begin the next one. `notKnown` proves nothing: the message may have arrived.
+export type EarlyPlace = { readonly kind: "enteredTurn" | "beganTurn" | "waitsInAgent"; readonly atMilliseconds: number } | { readonly kind: "notKnown" };
 
 export type Direction = "back" | "on";
 
@@ -67,6 +71,8 @@ export interface Conversations {
   // It fails when nobody can know. What was found is kept, and an opening looks again.
   exists(folder: string, conversation: string, looksAgain?: boolean): Promise<boolean>;
   read(folder: string, conversation: string, position: string | null): Promise<Reading>;
+  // Only for an agent that takes messages while it works. It reads to the end, from a position before the message was sent, and fails when it can't.
+  earlyPlaceOf?(folder: string, conversation: string, mark: string, position: string | null): Promise<EarlyPlace>;
   readPage(folder: string, conversation: string, position: string | null, direction: Direction, limits?: PageLimits): Promise<Page>;
   // The position of a page before the first entry from a time on, or before the message with a mark. Null is a mark that isn't there.
   positionOf(folder: string, conversation: string, sought: Sought): Promise<string | null>;

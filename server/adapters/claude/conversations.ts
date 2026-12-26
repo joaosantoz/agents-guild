@@ -1,5 +1,6 @@
 import type { WorkChange } from "../../core/ports/background.ts";
 import { type Conversations, type Entry, receiptsIn } from "../../core/ports/conversations.ts";
+import { createEarlyPlaceOf } from "./early.ts";
 import { answersIn } from "./question.ts";
 import { uselessInConversation } from "./long-lines.ts";
 import { limitOf } from "./refusals.ts";
@@ -50,7 +51,7 @@ export function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[
   if (line.isSidechain === true) return [];
   if (line.type === "user" && line.interruptedMessageId !== undefined) return [{ kind: "ended", id, atMilliseconds, how: "interrupted", reason: null, isTemporary: false }];
   const received = receivedText(line);
-  if (received) return [{ kind: "received", id, atMilliseconds, text: received, ...(isCommand(received) && { isCommand: true }) }];
+  if (received) return [{ kind: "received", id, atMilliseconds, text: received, ...(isCommand(received) && { isCommand: true }), ...(line.type === "attachment" && { enteredTurn: true }) }];
   if (line.type === "user" && isNotice(line)) return [noticeOf("began", id, atMilliseconds, fieldsOf(line.message).content)];
   if (line.type !== "assistant") return [];
 
@@ -91,7 +92,7 @@ function receiptsOf(line: Fields, atMilliseconds: number): readonly Entry[] {
 }
 
 export function createClaudeConversations(home: string, places: ClaudePlaces = createClaudePlaces(home)): Conversations {
-  return conversationsIn(places, {
+  const conversations = conversationsIn(places, {
     uselessWhenLong: uselessInConversation,
     isSubagent: () => false,
     entriesOf,
@@ -99,4 +100,5 @@ export function createClaudeConversations(home: string, places: ClaudePlaces = c
     receiptsOf,
     answersOf: answersIn,
   });
+  return { ...conversations, earlyPlaceOf: createEarlyPlaceOf(places, receivedText) };
 }

@@ -13,6 +13,20 @@ export type ReceiptTurn = { readonly turn: Turn; readonly receipts: readonly str
 
 const marksOf = (entry: Entry) => (entry.kind === "received" ? marksIn(entry.text) : []);
 
+// A message that entered the turn is part of it. A turn that never ended can be a dead one, so the message is of the turn that began last. After an error, the turn is the same only if the agent went on by itself.
+function isInside(entries: readonly Entry[], start: number, index: number, mark: string | null): boolean {
+  const entry = entries[index];
+  if (entry?.kind !== "received" || !entry.enteredTurn) return false;
+  const before = entries.slice(start + 1, index);
+  const isOfTurn = (other: Entry) => other.kind !== "received" || other.enteredTurn || other.isCommand || (mark !== null && marksOf(other).includes(mark));
+  if (before.some((other) => other.kind === "began" || !isOfTurn(other))) return false;
+  const end = before.findLastIndex(({ kind }) => kind === "ended");
+  const ending = before[end];
+  return ending?.kind !== "ended" || (ending.how === "failed" && hasWorked(before.slice(end + 1)));
+}
+
+const hasWorked = (part: readonly Entry[]): boolean => part.some(({ kind }) => kind === "reply" || kind === "step");
+
 function worksLeftIn(entries: readonly Entry[]): readonly Work[] {
   const left = entries.reduce<OpenWorks | null>((found, entry) => (found && entry.kind === "work" ? afterWork(found, entry.change) : found), { calls: [], works: [] });
   return left?.works.toSorted((one, other) => one.startedAtMilliseconds - other.startedAtMilliseconds) ?? [];
@@ -27,7 +41,7 @@ export function turnOf(entries: readonly Entry[], mark: string, endsBeforeTypedT
   // After a stop, the same mark is the message that went back to the box and was sent again.
   const isTyped = (entry: Entry, index: number) => entry.kind === "received" && ((endsBeforeTypedText && !marksOf(entry).includes(mark)) || (marksOf(entry).length > 0 && isAfterAnswer(index)));
   const beginsAnother = (entry: Entry, index: number) => firstEnd !== -1 && index > firstEnd && (entry.kind === "began" || isTyped(entry, index));
-  const next = entries.findIndex((entry, index) => index > start && (beginsAnother(entry, index) || marksOf(entry).some((other) => other !== mark && isLater(other))));
+  const next = entries.findIndex((entry, index) => index > start && !isInside(entries, start, index, mark) && (beginsAnother(entry, index) || marksOf(entry).some((other) => other !== mark && isLater(other))));
   return outcomeOf(entries.slice(start, next === -1 ? undefined : next));
 }
 
@@ -40,7 +54,7 @@ export function turnOfReceipt(entries: readonly Entry[], receipt: string, isLate
   const start = entries.findIndex((entry) => entry.kind === "receipt" && entry.receipt === receipt);
   if (start === -1) return { turn: { kind: "absent" }, receipts: [], isPast: false };
   const firstEnd = entries.findIndex(({ kind }, index) => index > start && kind === "ended");
-  const next = entries.findIndex((entry, index) => (index > start && marksOf(entry).some(isLater)) || (firstEnd !== -1 && index > firstEnd && (entry.kind === "began" || entry.kind === "received")));
+  const next = entries.findIndex((entry, index) => index > start && !isInside(entries, start, index, null) && (marksOf(entry).some(isLater) || (firstEnd !== -1 && index > firstEnd && (entry.kind === "began" || entry.kind === "received"))));
   const part = entries.slice(start, next === -1 ? undefined : next);
   const turn = outcomeOf(part);
   const isPast = next !== -1 && (turn.kind !== "open" || entries.slice(next).some(({ kind }) => kind === "ended"));
@@ -61,7 +75,7 @@ export function outcomeOf(part: readonly Entry[]): Turn {
   if (ending.how === "interrupted") return { kind: "stopped" };
   if (ending.how === "failed") {
     const { reason, isTemporary, atMilliseconds, limit } = ending;
-    const hasGoneOn = part.slice(end + 1).some(({ kind }) => kind === "reply" || kind === "step");
+    const hasGoneOn = hasWorked(part.slice(end + 1));
     return { kind: "failed", reason, isTemporary, ...(limit && { atMilliseconds, limit }), ...(hasGoneOn && { hasGoneOn }) };
   }
   const reply = part.slice(0, end).findLast((entry) => entry.kind === "reply");
