@@ -31,10 +31,10 @@ test("the user gives the permission after the question, and takes it back at onc
   await openProfile(page);
   const box = page.getByRole("checkbox", { name: "Organize the team" });
   await expect(box).toBeEnabled();
-  await expect(profile(page)).toContainText("It can't change the job or the category of a bot.");
+  await expect(profile(page)).toContainText("It can't change the job, the look or the category of a bot.");
   await box.click();
   const question = page.getByRole("dialog", { name: "Let walter organize the team?" });
-  await expect(question).toContainText("the job and the category of each bot of Orchard, its own too.");
+  await expect(question).toContainText("the job, the look and the category of each bot of Orchard, its own too.");
   await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
   await expect(box).not.toBeChecked();
   const given = page.waitForRequest(/\/organizer$/);
@@ -149,4 +149,21 @@ test("the text of a bot can replace the one that the user was writing", async ({
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+test("the class and the color that a bot changed come back together", async ({ page, team }) => {
+  await withOrganizer(team);
+  team.willAnswer("maple", { organizes: ["look", "walter", "--version", "1", "--class", "mage", "--color", "red"] });
+  const sent = undosOf(page);
+  await team.open();
+  await writeTo(page, "maple", "dress walter");
+  await openProfile(page);
+  await expect(profile(page)).toContainText(/Changed from Apprentice, [a-z ]+, by maple at\s\d\d:\d\d\./);
+  await expect(profile(page)).toContainText("Mage · ");
+  await profile(page).getByRole("button", { name: "Undo the change of the look of walter" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(profile(page).getByText("Changed from")).toHaveCount(0);
+  await expect(profile(page)).toContainText("Apprentice · ");
+  await expect(profile(page).locator("summary", { hasText: "Change class and color" })).toBeFocused();
+  expect(sent.map(({ body }) => body)).toEqual([{ version: 2 }]);
 });

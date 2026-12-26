@@ -26,7 +26,7 @@ const finished = { ...by, kind: "done", result: "It works", ...ended } as const;
 const failed = { ...by, kind: "failed", reason: "the agent ended", ...ended } as const;
 const removed = { ...by, bot: { ...by.bot, isRemoved: true }, kind: "interrupted", reason: "bot removed", wasBotRemoved: true, ...ended } as const;
 const card = (changes: Partial<CardDetailsView> = {}): CardDetailsView => ({ project: 1, number: 1, title: "a", details: "", doneWhen: "", place: "doing", isFixed: false, priority: null, kind: null, bot: 1, createdBy: null, ideaOf: null, epic: null, version: 1, approval: null, ...changes });
-const bot = (state: BotView["state"] = { kind: "ready" }): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/fake", description: "", descriptionVersion: 1, descriptionChange: null, look: noLook, state, address: null, background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null });
+const bot = (state: BotView["state"] = { kind: "ready" }): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/fake", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, look: noLook, state, address: null, background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null });
 const line = (id: number, changes: Partial<CardChangeView> = {}): CardChangeView => ({ source: "change", id, author: { kind: "bot", bot: 1 }, field: "comment", previous: null, value: "x", reason: null, createdAtMilliseconds: 1, ...changes });
 const shown = (work: Parameters<typeof statusOf>[0]) => {
   const { text, time, said, notes } = statusOf(work, null, now);

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { CategoryChangeView } from "../contract/team.ts";
-import { changeOfCategories, jobChange, moveOf, organizerText } from "../web/team/changes.ts";
+import type { BotLookChange, CategoryChangeView } from "../contract/team.ts";
+import { lookOf } from "../web/bots/choice.ts";
+import { shades } from "../web/bots/colors.ts";
+import { changeOfCategories, jobChange, lookChange, moveOf, organizerText } from "../web/team/changes.ts";
 import { conflictText, createDetails } from "../web/team/details.ts";
 import type { BotDetails, Sent } from "../web/team/requests.ts";
 import { createUndo } from "../web/team/undo.ts";
@@ -23,6 +25,14 @@ test("the line of a job says who and when, and offers the text of before only wh
   assert.deepEqual(textOf("", 1), ["Written by Walter at 14:26. It was empty before.", null]);
 });
 
+const lookText = (before: BotLookChange["before"], bot: number) => plain(lookChange({ id: 4, author: walter, before, atMilliseconds: at }, bot, at).text);
+
+test("the line of a look has the class and the color of before, also the ones that the user had not chosen", () => {
+  assert.equal(lookText({ class: "mage", color: "blue" }, 1), "Changed from Mage, blue, by Walter at 14:26.");
+  assert.equal(lookText({ class: "mage", color: "blue" }, 2), "Changed from Mage, blue, by Walter itself at 14:26.");
+  assert.equal(lookText({ class: null, color: null }, 1), `Changed from Apprentice, ${shades[lookOf(1, null).color].name.toLowerCase()}, by Walter at 14:26.`);
+});
+
 test("a move is said in the profile of its bot, and the other changes in the dialog of their project", () => {
   const shared = { project: 1, author: walter, atMilliseconds: at };
   const moves: readonly CategoryChangeView[] = [{ ...shared, id: 1, kind: "moved", bot: 5, before: "Shop" }, { ...shared, id: 2, kind: "moved", bot: 6, before: null }];
@@ -33,7 +43,7 @@ test("a move is said in the profile of its bot, and the other changes in the dia
 });
 
 test("the permission says what it reaches", () => {
-  assert.deepEqual([organizerText(false, "Orchard"), organizerText(true, "Orchard")], ["It can't change the job or the category of a bot.", "Only the bots and the categories of Orchard."]);
+  assert.deepEqual([organizerText(false, "Orchard"), organizerText(true, "Orchard")], ["It can't change the job, the look or the category of a bot.", "Only the bots and the categories of Orchard."]);
 });
 
 function undoing(answers: Sent<null>[], onWait = () => {}) {
@@ -46,6 +56,7 @@ function undoing(answers: Sent<null>[], onWait = () => {}) {
       return answers.shift() ?? done;
     },
     version: () => state.version,
+    lookAt: "the text",
     wait: async (milliseconds) => (milliseconds === 1000 ? state.isSlow.promise : onWait()),
     cell: (value) => ({ value }),
   });

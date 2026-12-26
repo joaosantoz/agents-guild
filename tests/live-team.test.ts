@@ -144,7 +144,7 @@ test("each action and each look tells the page, also when the action is refused 
     return changes() > before;
   };
   const actions = [
-    () => live.createProject({ name: "two", cardPrefix: "TWO" }), () => live.rename(1, "cod"), () => live.describe(1, "writes", null), () => live.describeAsBot({ session: 1, name: "ant", version: 1, description: "a" }), () => live.undoChange(1, 1), () => live.chooseLook(1, 1, { class: "bard" }), () => live.createCategory(1, 1, "builders"), () => live.renameCategory(1, 2, "painters"), () => live.orderCategories(1, 3, [1]), () => live.chooseCategory(1, 4, 1), () => live.removeCategory(1, 5), () => live.see(1, 5), () => live.turnOn(1), () => live.turnOn(9), () => live.turnOff(1), () => live.remove(2),
+    () => live.createProject({ name: "two", cardPrefix: "TWO" }), () => live.rename(1, "cod"), () => live.describe(1, "writes", null), () => live.describeAsBot({ session: 1, name: "ant", version: 1, description: "a" }), () => live.undoChange(1, 1), () => live.chooseLookAsBot({ session: 1, name: "ant", version: 1, look: { class: "bard" } }), () => live.chooseLook(1, 1, { class: "bard" }), () => live.createCategory(1, 1, "builders"), () => live.renameCategory(1, 2, "painters"), () => live.orderCategories(1, 3, [1]), () => live.chooseCategory(1, 4, 1), () => live.removeCategory(1, 5), () => live.see(1, 5), () => live.turnOn(1), () => live.turnOn(9), () => live.turnOff(1), () => live.remove(2),
     () => live.closeLeftOver({ address: "t9", createdAtMilliseconds: 1 }),
     () => ((terminals.failsRead = new TerminalsError("timeout", false)), live.closeLeftOver({ address: "t9", createdAtMilliseconds: 1 })),
   ];

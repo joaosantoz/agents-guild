@@ -17,7 +17,7 @@ import { stoppedByOf, turnedOffAt } from "./bot-orders.ts";
 import BotOrders from "./BotOrders.vue";
 import BoardPermissions from "./BoardPermissions.vue";
 import ChangeLine from "./ChangeLine.vue";
-import { jobChange } from "./changes.ts";
+import { jobChange, lookChange } from "./changes.ts";
 import CommandRow from "./CommandRow.vue";
 import DetailsDialog from "./DetailsDialog.vue";
 import ModelRow from "./model/ModelRow.vue";
@@ -36,7 +36,11 @@ const look = useLook(() => bot.id);
 const isEditing = ref(false);
 const edit = useTemplateRef("edit");
 const change = computed(() => bot.descriptionChange && jobChange(bot.descriptionChange, bot.id, now));
-const undoing = createUndo({ send: (id, version) => undoChange(ask, id, version), version: () => bot.descriptionVersion, wait: (milliseconds) => new Promise((resolve) => void setTimeout(resolve, milliseconds)), cell: shallowRef });
+const undoOf = (lookAt: string, version: () => number) => createUndo({ send: (id, from) => undoChange(ask, id, from), version, lookAt, wait: (milliseconds) => new Promise((resolve) => void setTimeout(resolve, milliseconds)), cell: shallowRef });
+const undoing = undoOf("the text", () => bot.descriptionVersion);
+const top = useTemplateRef("top");
+const changedLook = computed(() => bot.lookChange && lookChange(bot.lookChange, bot.id, now));
+const undoingLook = undoOf("the bot", () => bot.look.version);
 const stoppedBy = computed(() => stoppedByOf(bot));
 const work = computed(() => shownWork(bot, areAgentsLive, now));
 const isWithoutWork = computed(() => areAgentsLive && bot.state.kind !== "off" && bot.background.kind === "known" && !bot.background.total);
@@ -58,7 +62,7 @@ async function turnOn(): Promise<void> {
 </script>
 
 <template>
-  <div class="big">
+  <div ref="top" class="big">
     <BotPicture :bot="bot.id" :size="104" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" is-live />
     <h2>{{ bot.name }}</h2>
     <p class="details">{{ drawings[look.class].name }} · {{ drawings[look.class].work }}</p>
@@ -66,6 +70,7 @@ async function turnOn(): Promise<void> {
     <LookChoice :bot="bot.id" :look="look" :is-locked="!isConnected" @choose="(choice) => looks?.choose(bot.id, choice)">
       <p v-if="looks?.failedOf(bot.id)" class="problem" role="alert">Not saved. <button type="button" class="link" :disabled="!isConnected" @click="looks.tryAgain(bot.id)">Try again</button>.</p>
     </LookChoice>
+    <ChangeLine :change="changedLook" :of="`the look of ${bot.name}`" :problem="undoingLook.problem.value" :is-locked="!isConnected || undoingLook.isSlow.value" :undo="undoingLook.undo" :next="() => top?.querySelector('summary')" />
   </div>
   <div class="actions">
     <button ref="edit" type="button" class="small" :aria-label="`Edit ${bot.name}`" @click="isEditing = true">Edit…</button>

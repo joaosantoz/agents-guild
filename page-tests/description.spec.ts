@@ -29,3 +29,25 @@ test("a bot changes a description without a reload, and what the user writes in 
   await expect(profile).toContainText("Written by the user");
   await expect(profile.getByText("Changed by maple")).toHaveCount(0);
 });
+
+test("a bot changes the class of another without a reload, and the color that the user chose stays", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  const maple = await team.bot(project, "maple");
+  await team.bot(project, "walter");
+  await team.letOrganize(project, maple);
+  team.willAnswer("maple", { dresses: "walter", version: 2, class: "mage", waitsFor: "go" });
+  await team.open();
+  await writeTo(page, "maple", "dress walter");
+  await openRow(page, "walter");
+  await page.getByRole("button", { name: "walter, profile" }).click();
+  const profile = page.getByRole("complementary", { name: "Profile of walter" });
+  await expect(profile).toContainText("Apprentice");
+  await profile.getByText("Change class and color").click();
+  const saved = page.waitForResponse((response) => response.url().endsWith("/look") && response.ok());
+  await profile.getByRole("radio", { name: "Red", exact: true }).click();
+  await saved;
+  team.goOn("go");
+  await expect(profile).toContainText("Mage · Data and server");
+  await expect(profile.getByRole("radio", { name: "Red", exact: true })).toBeChecked();
+  await expect(profile.getByRole("radio", { name: "Mage", exact: true })).toBeChecked();
+});
