@@ -232,6 +232,24 @@ test("a server that stopped or gives a strange answer never looks like a refusal
   }
 });
 
+test("an answer that the command doesn't know, or without what its text needs, gives code 3", async (context) => {
+  const team = await teamIn(context);
+  await team.socket.close();
+  const line = { key: "ONE-1", version: 1, place: "todo", bot: null, priority: null, type: null, epic: null, approval: "none", title: "One" };
+  const { title: _title, ...half } = line;
+  const delivery = { bot: "bay", state: "waiting", reason: null };
+  const unknown = [{}, [], null, 1, { kind: "somethingNew", note: 1 }, { kind: "constructor" }, { kind: "saved" }, { kind: "saved", message: 1, deliveries: [{ bot: "bay", reason: null }] }, { kind: "refused" }, { kind: "cards", cards: [half], leftOut: 0 }];
+  const known = [{ kind: "saved", message: 1, deliveries: [{ ...delivery, more: 1 }], more: { a: 1 } }, { kind: "cards", cards: [{ ...line, more: [] }], leftOut: 0 }, { kind: "bots", bots: [{ name: "bay", agent: "claude", description: "", isOn: true }] }];
+  const bodies = [...unknown, ...known, { kind: "refused", reason: "No.", more: 1 }].map((answer) => JSON.stringify(answer));
+  const strange = createServer((_request, response) => void response.end(bodies.shift())).listen(socketPathOf(team.folder));
+  context.after(() => strange.close());
+  await once(strange, "listening");
+  const send = () => start(team.folder, ["message", "bay", "Hello"]).result;
+  for (const answer of unknown) assert.deepEqual(await send(), { code: 3, output: "", errors: `The server of the team didn't answer. The message may have been saved. Before you write it again, run: ${commandOf(team.folder)} message list\n` }, JSON.stringify(answer));
+  assert.deepEqual([(await send()).output, (await send()).output, (await send()).output], ["Message 1 is saved. bay: waiting\n", "ONE-1  version 1  todo  no bot  One\n", "bay  claude  on\n"]);
+  assert.deepEqual(await send(), { code: 1, output: "", errors: "No.\n" });
+});
+
 test("a server of another version that refuses the form of the request saved nothing, and the bot learns it", async (context) => {
   const team = await teamIn(context);
   await team.socket.close();

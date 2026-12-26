@@ -5,7 +5,7 @@ import { keptCaret } from "../web/search/caret.ts";
 import { createSearchModel, longestWaitMilliseconds } from "../web/search/model.ts";
 import { searchRequests, type Sent } from "../web/search/requests.ts";
 import { opensSearch, type Pressed, shortcutText } from "../web/search/shortcut.ts";
-import { savedText, segmentsOf, statusText, whereText } from "../web/search/text.ts";
+import { plainPiece, savedText, segmentsOf, statusText, whereText } from "../web/search/text.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const result = (id: number, changes: Partial<SearchResult> = {}): SearchResult => ({ kind: "message", id, place: { kind: "room", room: 1, name: "garden" }, author: { kind: "user" }, atMilliseconds: 0, piece: { text: "river", matches: [], isCutBefore: false, isCutAfter: false }, ...changes });
@@ -109,6 +109,18 @@ test("the matches are marked and a cut piece says so", () => {
   assert.deepEqual(segmentsOf({ text: "plain", matches: [], isCutBefore: false, isCutAfter: false }), [{ text: "plain", isMatch: false }]);
 });
 
+test("a piece loses the signs of its format, and the marks stay on their words", () => {
+  const author = { kind: "bot", bot: 2, name: "pebble", isRemoved: false } as const;
+  const shown = (text: string, wanted: readonly string[], by: SearchResult["author"] = author) => {
+    const matches = wanted.map((word) => [text.indexOf(word), text.indexOf(word) + word.length] as const);
+    return segmentsOf(plainPiece({ author: by, piece: { text, matches, isCutBefore: true, isCutAfter: true } })).map(({ text: part, isMatch }) => (isMatch ? `[${part}]` : part)).join("");
+  };
+  assert.equal(shown("old** `pots`\n## The **roses** 🌹 of\n| a | roses |\n|---|---|\n| b | ferns |\n and **the", ["roses", "ferns"]), "…old pots The [roses] 🌹 of a [roses] b [ferns] and the…");
+  assert.equal(shown("2 * 3 and snake_case of roses", ["roses"]), "…2 * 3 and snake_case of [roses]…");
+  assert.equal(shown("**Look** [here](https://roses.example)", ["roses"]), "…**Look** [here](https://[roses].example)…");
+  assert.equal(shown("**my** roses", ["roses"], { kind: "user" }), "…**my** [roses]…");
+});
+
 test("each result says where it is and who wrote it", () => {
   const card = { kind: "card", number: 1, key: "ONE-1", title: "cross it" } as const;
   const bot = { kind: "bot", bot: 2, name: "pebble", isRemoved: true } as const;
@@ -119,8 +131,8 @@ test("each result says where it is and who wrote it", () => {
     [result(1, { kind: "card", place: card, project: { id: 2, name: "two" } }), "ONE-1 cross it · Project two · You · "],
     [result(1, { kind: "comment", place: card, author: bot }), "Comment on ONE-1 cross it · pebble (removed) · "],
   ] as const;
-  starts.forEach(([shown, start]) => assert.ok(whereText(shown).startsWith(start), whereText(shown)));
-  assert.deepEqual([whereText(result(1, { kind: "bot", author: null })), whereText(result(1, { kind: "room", author: null }))], ["Bot", "Room"]);
+  starts.forEach(([shown, start]) => assert.ok(whereText(shown, 0).startsWith(start), whereText(shown, 0)));
+  assert.deepEqual([whereText(result(1, { kind: "bot", author: null }), 0), whereText(result(1, { kind: "room", author: null }), 0)], ["Bot", "Room"]);
 });
 
 const status = (text: string, changes: Partial<SearchAnswer> | null, problem = "") => statusText({ text, problem, selected: 0, answer: changes && { text, results: [], hasMore: false, isComplete: true, ...changes } });

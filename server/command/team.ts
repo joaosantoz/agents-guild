@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { request } from "node:http";
 import { buffer, text } from "node:stream/consumers";
 import { type CommandAction, type CommandAnswer, commandPath, type CommandRequest } from "../../contract/command.ts";
+import { answerIn } from "./answer.ts";
 import { askPermission } from "./permission.ts";
 import { boardUsage } from "./board-words.ts";
 import { guild } from "./path.ts";
@@ -113,7 +114,9 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
 };
 
 // A server of another version can refuse the request without a reason.
-const refusalIn = (body: string): CommandAnswer => (body ? JSON.parse(body) : { kind: "refused", reason: "The server of the team has another version, and refused the command. Nothing was saved. Try again after the user starts it again." });
+const refusalIn = (body: string): CommandAnswer => (body ? answerIn(body) : { kind: "refused", reason: "The server of the team has another version, and refused the command. Nothing was saved. Try again after the user starts it again." });
+
+const withoutAnswer = ({ kind }: CommandAction) => new Ending(codes.unknown, `The server of the team didn't answer. ${doubts[kind]}`);
 
 async function ask(socketPath: string, action: CommandAction): Promise<CommandAnswer> {
   const sent = request({ socketPath, path: commandPath, method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(timeLimit) });
@@ -125,9 +128,18 @@ async function ask(socketPath: string, action: CommandAction): Promise<CommandAn
     const body = await text(response);
     if (response.statusCode === 400) return refusalIn(body);
     if (response.statusCode !== 200) throw new Error("unexpected answer");
-    return JSON.parse(body);
+    return answerIn(body);
   } catch (error) {
-    throw new Ending(codes.unknown, isNotListening(error) ? "The server of the team isn't running. Nothing was sent." : `The server of the team didn't answer. ${doubts[action.kind]}`);
+    throw isNotListening(error) ? new Ending(codes.unknown, "The server of the team isn't running. Nothing was sent.") : withoutAnswer(action);
+  }
+}
+
+// Null when the text needs something that the answer doesn't have.
+function shownOf(answer: CommandAnswer, words: readonly string[]): string | null {
+  try {
+    return textOf(answer, words);
+  } catch {
+    return null;
   }
 }
 
@@ -135,9 +147,13 @@ async function run([socketPath = "", _guild, ...words]: readonly string[]): Prom
   if (words.length === 1 && words[0] === "permission") return askPermission(socketPath);
   const asked = actionOf(words);
   if (!asked) throw new Ending(codes.wrongUse, usageOf(words[0]));
-  const answer = await ask(socketPath, await complete(asked));
-  if (answer.kind === "refused" || answer.kind === "stale") throw new Ending(codes.refused, textOf(answer));
-  console.log(textOf(answer, words));
+  const action = await complete(asked);
+  const answer = await ask(socketPath, action);
+  const isRefusal = answer.kind === "refused" || answer.kind === "stale";
+  const shown = shownOf(answer, isRefusal ? [] : words);
+  if (shown === null) throw withoutAnswer(action);
+  if (isRefusal) throw new Ending(codes.refused, shown);
+  console.log(shown);
 }
 
 await run(process.argv.slice(2)).catch((error: unknown) => {

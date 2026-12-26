@@ -1,4 +1,4 @@
-import { elementsOf, type Part, partsOf, plainText, runLength } from "./inline.ts";
+import { elementsOf, type Part, partsOf, runLength } from "./inline.ts";
 
 export type Side = "start" | "center" | "end";
 export type Item = { readonly number: string | null; readonly isDone: boolean | null; readonly blocks: readonly Block[] };
@@ -228,24 +228,4 @@ export function readFormatted(text: string, hasPaths = false): readonly Block[] 
     if (error instanceof OverLimit) return null;
     throw error;
   }
-}
-
-function wordsOf(block: Block): string {
-  if (block.kind === "line") return "";
-  if (block.kind === "code") return `${block.language} ${block.text}`;
-  if (block.kind === "quote") return block.blocks.map(wordsOf).join(" ");
-  if (block.kind === "list") return block.items.map(({ number, blocks }) => [number ?? "", ...blocks.map(wordsOf)].join(" ")).join(" ");
-  if (block.kind === "table") return [block.head, ...block.rows].flat().map(plainText).join(" ");
-  return plainText(block.parts);
-}
-
-const longestLine = 1000;
-
-// One line for the list of conversations, without the signs that were understood.
-export function oneLine(text: string): string {
-  const cut = text.slice(0, longestLine);
-  const isOpen = cut.split("```").length % 2 === 0;
-  // The server cuts this text, so a block of code may not end. Its signs and its language say nothing in a row.
-  const start = isOpen ? `${cut.slice(0, cut.lastIndexOf("```"))}${cut.slice(cut.lastIndexOf("```")).replace(/^`+\S*/, "")}` : cut;
-  return (readFormatted(start)?.map(wordsOf).join(" ") ?? start).replace(/\s+/g, " ").trim();
 }
