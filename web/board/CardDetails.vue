@@ -13,6 +13,7 @@ import ConfirmDialog from "../team/ConfirmDialog.vue";
 import CardStanding from "./CardStanding.vue";
 import CheckSection from "./CheckSection.vue";
 import type { Field } from "./draft.ts";
+import { useGradual } from "./gradual.ts";
 import { mentioned } from "./mentions.ts";
 import MentionText from "./MentionText.vue";
 import type { BoardModel, KeptField, Opened } from "./model.ts";
@@ -65,6 +66,8 @@ const botOf = ({ field, runBot, author }: CardChangeView): number | null => (fie
 
 // What the user wrote stays as it was written, as in a conversation.
 const isOfBot = ({ author }: CardChangeView): boolean => author.kind === "bot";
+const { formatted, formatAll } = useGradual(useTemplateRef("history"));
+defineExpose({ formatAll });
 
 function follow(label: CardLabel): void {
   emit("openCard", label);
@@ -314,13 +317,13 @@ function remove(): void {
   </section>
   <section aria-label="History">
     <h3>History and comments</h3>
-    <ol class="history">
-      <li v-for="change in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)" tabindex="-1">
+    <ol ref="history" class="history">
+      <li v-for="(change, index) in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)" tabindex="-1">
         <StillPicture v-if="botOf(change) !== null" :bot="botOf(change) ?? 0" :size="20" />
         <p>{{ changeText(change, nameIn) }} <template v-if="change.field === 'pull_request'"><PullRequestLink :link="change.previous ?? ''" />{{ `${reviewerText(change, nameIn)} ` }}</template><span class="details">{{ change.startedBy === undefined ? "" : "· " }}{{ stampText(change.createdAtMilliseconds, Date.now()) }}</span></p>
-        <FormattedText v-if="change.field === 'comment' && isOfBot(change)" :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" />
+        <FormattedText v-if="change.field === 'comment' && isOfBot(change) && index < formatted" :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" />
         <p v-else-if="change.field === 'comment'" class="text"><MentionText :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
-        <div v-if="reasonOf(change) && isOfBot(change)" class="reasonOfBot">{{ reasonOf(change)?.isOfBot ? "" : "Reason: " }}<FormattedText :text="reasonOf(change)?.text ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></div>
+        <div v-if="reasonOf(change) && isOfBot(change) && index < formatted" class="reasonOfBot">{{ reasonOf(change)?.isOfBot ? "" : "Reason: " }}<FormattedText :text="reasonOf(change)?.text ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></div>
         <p v-else-if="reasonOf(change)" class="text">{{ reasonOf(change)?.isOfBot ? "" : "Reason: " }}<MentionText :text="reasonOf(change)?.text ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
       </li>
     </ol>

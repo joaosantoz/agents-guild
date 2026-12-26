@@ -89,3 +89,22 @@ test("a comment and a reason of a bot have the format of its messages, and nothi
   await expect(page.getByRole("dialog", { name: "Card WEB-2" })).toBeVisible();
   await expect(dialog).toHaveCount(0);
 });
+
+test("a card with many comments formats first what is on the screen, all of it before the last comment, and the rest after some frames", async ({ page, team }) => {
+  await page.clock.install();
+  const { dialog, lines, link } = await openCard(page, team, (author) => Array.from({ length: 40 }, (_, index) => line(index + 1, { author, value: news })));
+  const formatted = dialog.locator(".history .formatted");
+  await expect(formatted).toHaveCount(40);
+  const openAgain = async () => {
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await page.locator(`[data-card="1"]`).first().click();
+    await expect(lines).toHaveCount(40);
+  };
+  await openAgain();
+  expect(await formatted.count()).toBeLessThan(12);
+  await link.press("Enter");
+  await expect(lines.last()).toBeFocused();
+  await expect(formatted).toHaveCount(40);
+});

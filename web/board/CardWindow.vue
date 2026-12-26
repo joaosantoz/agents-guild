@@ -42,6 +42,7 @@ const note = shallowRef<{ readonly card: Going; readonly isGone: boolean } | nul
 const unread = shallowRef<Going | null>(null);
 const way = shallowRef<readonly Step[]>([]);
 const dialog = useTemplateRef("dialog");
+const details = useTemplateRef("details");
 const title = useTemplateRef("title");
 let opener: Element | null = null;
 // The gray shapes can take the place of the card before the answer, and the scroll and the link go with it.
@@ -139,6 +140,8 @@ async function show(next: Going, model: BoardModel): Promise<void> {
   if (last && last.model !== model) leaveCard(last);
   await nextTick();
   if (present.value.model !== model) return;
+  if (next.back || next.comment) await details.value?.formatAll();
+  if (present.value.model !== model) return;
   if (next.back) putBack(next.back);
   else if (last && last.model !== model) putBack({ scroll: 0, link: null });
   if (next.isToAnswer) focusWork(card.value?.work?.kind === "waitsForCards");
@@ -146,7 +149,8 @@ async function show(next: Going, model: BoardModel): Promise<void> {
 }
 
 // A long comment is read from its beginning.
-function toLastComment(): void {
+async function toLastComment(): Promise<void> {
+  await details.value?.formatAll();
   const line = lastComment.value && document.getElementById(changeAnchor(lastComment.value.source, lastComment.value.id));
   line?.scrollIntoView({ block: "start" });
   line?.focus({ preventScroll: true });
@@ -231,7 +235,7 @@ onUnmounted(() => clearTimeout(timer));
       <button v-if="boardBehind !== project" type="button" class="toBoard" aria-label="Open in Board" title="Open in Board" @click="showInBoard"><Icon name="board" /><span>Open in Board</span></button>
       <button type="button" class="round" aria-label="Close" title="Close" autofocus @click="closeAtOnce(dialog)"><Icon name="close" /></button>
     </header>
-    <CardDetails v-if="card && shown" :key="nameOfCard(shown.card)" :model="shown.model" :card="card" :prefix="prefixOf(project)" :prefixes="prefixes" :bots="bots" :queue="team.queue" :is-connected="isConnected" :ask="ask" :epics="epics" :rooms="rooms" :bot-name="botName" @open-card="goInside" />
+    <CardDetails v-if="card && shown" ref="details" :key="nameOfCard(shown.card)" :model="shown.model" :card="card" :prefix="prefixOf(project)" :prefixes="prefixes" :bots="bots" :queue="team.queue" :is-connected="isConnected" :ask="ask" :epics="epics" :rooms="rooms" :bot-name="botName" @open-card="goInside" />
     <div v-else-if="unread" class="unread">
       <p class="problem" role="alert">The card couldn't be read.</p>
       <button type="button" @click="go({ ...unread, isLast: () => true })">Try again</button>
