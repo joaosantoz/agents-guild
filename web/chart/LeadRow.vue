@@ -4,6 +4,7 @@ import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import Icon from "../Icon.vue";
 import MenuButton from "../list/MenuButton.vue";
+import { notArchivedOf } from "../team/archived.ts";
 import ChangeLine from "../team/ChangeLine.vue";
 import { leadChangeText } from "../team/changes.ts";
 import { chooseLead, undoChange } from "../team/requests.ts";
@@ -19,7 +20,7 @@ const wait = (milliseconds: number) => new Promise<void>((resolve) => void setTi
 const row = useTemplateRef("row");
 const choice = createLeadChoice({ send: (request) => chooseLead(ask, bot.id, request), saved: () => bot.lead, wait, cell: shallowRef });
 const undoing = createUndo({ send: (id, version) => undoChange(ask, id, version), version: () => bot.lead.version, lookAt: "the choice", wait, cell: shallowRef });
-const own = computed(() => bots.filter(({ project }) => project === bot.project));
+const own = computed(() => notArchivedOf(bots).filter(({ project }) => project === bot.project));
 const items = computed(() => {
   const below = belowOf(bot.id, own.value);
   return [{ id: user, text: "You" }, ...own.value.filter(({ id }) => !below.has(id)).map(({ id, name }) => ({ id, text: name }))];

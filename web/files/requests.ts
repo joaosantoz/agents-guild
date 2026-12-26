@@ -1,7 +1,7 @@
-import { botHeader, type FileType, heightHeader, pathHeader, widthHeader } from "../../contract/files.ts";
+import { botHeader, type FileType, heightHeader, type OpenFileRequest, pathHeader, widthHeader } from "../../contract/files.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Ask } from "../connection.ts";
-import { damaged, noConnection, type Refused, refusedBy } from "./texts.ts";
+import { damaged, noConnection, notKnownIfOpened, outsideRefusedBy, type Refused, refusedBy } from "./texts.ts";
 import type { ReadSmall, Small } from "./places.ts";
 
 // The real path of the file, and the bot that has its folder. Without a bot, the folder is one of the configuration.
@@ -9,6 +9,8 @@ export type FilePlace = { readonly path: string; readonly bot: number | null };
 export type Picture = { readonly blob: Blob; readonly width: number; readonly height: number; readonly place: FilePlace };
 export type Read = { readonly kind: "text"; readonly text: string; readonly place: FilePlace } | ({ readonly kind: "picture" } & Picture) | ({ readonly kind: "refused" } & Refused);
 type Writer = { readonly id: number; readonly name: string };
+export type Outside = { readonly kind: "opened" } | ({ readonly kind: "refused"; readonly code: string | null } & Refused);
+export type OpenOutside = (bot: Writer, path: string) => Promise<Outside>;
 export type ReadFile = (bot: Writer, path: string) => Promise<Read>;
 
 const pictureTypes: ReadonlySet<string> = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"] satisfies readonly FileType[]);
@@ -73,6 +75,20 @@ export function fileReader(ask: Ask): ReadFile {
       return await readAnswer(await ask(`${fileOf(bot.id, path)}&folders=all`), bot, path);
     } catch {
       return { kind: "refused", ...noConnection };
+    }
+  };
+}
+
+// Only a click or a key of the user asks for this, never a text that arrives.
+export function outsideOpener(ask: Ask): OpenOutside {
+  return async (bot, path) => {
+    try {
+      const response = await ask(`/api/team/bots/${bot.id}/open-file`, { path, folders: "all" } satisfies OpenFileRequest);
+      if (response.ok) return { kind: "opened" };
+      const { error } = (await response.json()) as ErrorAnswer;
+      return { kind: "refused", code: error.code, ...outsideRefusedBy(error.code, bot.name, path) };
+    } catch {
+      return { kind: "refused", code: null, ...notKnownIfOpened };
     }
   };
 }

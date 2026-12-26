@@ -159,6 +159,16 @@ test("the answers, the steps and the ends keep their text, without what the page
   );
 });
 
+test("a step says what it did from the folder of the bot, with its kind, and without its own fields or a secret", async (context) => {
+  const { entries, sessions } = await place(context);
+  const common = { kind: "step", atMilliseconds: 2, title: "Read" } as const;
+  const path = `${sessions.bot(1)?.folder}/src/a.ts`;
+  assert.deepEqual(await entries({ ...common, id: "a", doing: "reading", did: { kind: "read", path } }, { ...common, id: "b", doing: "command", did: { kind: "ran", command: `TOKEN=abc ${"é".repeat(400)}` } }), [
+    { ...common, id: "a", title: "Read src/a.ts", doing: "reading" },
+    { ...common, id: "b", title: `Ran TOKEN=••• ${"é".repeat(140)}`, doing: "command" },
+  ]);
+});
+
 test("a long text is cut and says its size, and the answer stays below 1 MB", async (context) => {
   const { entries } = await place(context);
   const [reply] = await entries({ kind: "reply", id: "a", atMilliseconds: 1, text: "é".repeat(100_000) });

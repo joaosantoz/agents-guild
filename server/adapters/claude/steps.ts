@@ -1,34 +1,10 @@
-import type { Doing, News, TurnRead, Written } from "../../core/ports/background.ts";
+import type { News, TurnRead, Written } from "../../core/ports/background.ts";
 import { blocksOf, type Fields, fieldsOf, textOf } from "../lines/fields.ts";
 import { timeIn } from "../lines/page.ts";
 import { entriesOf, isCommand } from "./conversations.ts";
+import { doingOf } from "./tools.ts";
 
-const longestLooked = 2000;
 const shellTexts = /^\s*<bash-(?:input|stdout|stderr)>/;
-const guildCommand = /(?:^|[\s;&|(])(?:'[^'\n]*\/bin\/(?:guild|team)'|"[^"\n]*\/bin\/(?:guild|team)"|[^\s'"]*\/bin\/(?:guild|team))\s+(?:message\s+(?!(?:list|cancel)\b)|room\s+write\b)/;
-
-const kinds: ReadonlyMap<string, Doing> = new Map([
-  ["Bash", "command"],
-  ["PowerShell", "command"],
-  ["Read", "reading"],
-  ["NotebookRead", "reading"],
-  ["Edit", "editing"],
-  ["MultiEdit", "editing"],
-  ["Write", "editing"],
-  ["NotebookEdit", "editing"],
-  ["Grep", "searching"],
-  ["Glob", "searching"],
-  ["LS", "searching"],
-  ["WebFetch", "web"],
-  ["WebSearch", "web"],
-]);
-
-// The input is read only here, to know if a command writes to another bot. It never leaves this function.
-function doingOf(name: unknown, input: unknown): Doing {
-  const kind = kinds.get(textOf(name) ?? "") ?? "tool";
-  const command = kind === "command" ? (textOf(fieldsOf(input).command) ?? "").slice(0, longestLooked) : "";
-  return guildCommand.test(command) ? "message" : kind;
-}
 
 function withCall(turn: TurnRead | null, id: unknown, name: unknown, input: unknown): TurnRead | null {
   const [call, calls] = [textOf(id), turn?.kind === "running" ? turn.calls : []];

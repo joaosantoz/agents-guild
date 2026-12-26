@@ -61,7 +61,7 @@ export function saveRun(database: DatabaseSync, card: number, { request, started
   if (waits) insert("insert into run_wait (run, text, last_change, started_ms) values (?, ?, (select max(id) from card_change where card = ?), ?)", run, text, card, nowMilliseconds);
   if (!waits) saveRunMessage(database, { run, part: "card", text }, nowMilliseconds);
   database
-    .prepare("update delivery set inbox_done_ms = ended_ms where state in ('failed', 'interrupted') and inbox_done_ms is null and message in (select message.id from message join card_run on card_run.id = message.run where card_run.card = ?)")
+    .prepare("update delivery set inbox_done_ms = ended_ms where state in ('failed', 'interrupted') and inbox_done_ms is null and (message in (select message.id from message join card_run on card_run.id = message.run where card_run.card = ?1) or id in (select answered_in from card_run where card = ?1))")
     .run(card);
   return run;
 }
@@ -72,7 +72,7 @@ const numberOrNull = (value: unknown) => (typeof value === "number" ? value : nu
 export const endedRunsOf = (database: DatabaseSync, card: number): readonly EndedRun[] =>
   database
     .prepare(`select ${endedState} as state, ended_by, reason, started_by, continues, start_change, exists (select 1 from run_wait where run_wait.run = card_run.id and let_go_ms is null) as is_waiting,
-      ended_by = 'app' and exists (select 1 from delivery join message on message.id = delivery.message join session on session.id = delivery.session where message.run = card_run.id and session.crash is not null and delivery.state = 'interrupted' and delivery.reason = ?) as was_cut from card_run where card = ? and ended_ms is not null order by id desc`)
+      ended_by = 'app' and exists (select 1 from delivery join message on message.id = delivery.message join session on session.id = delivery.session where (message.run = card_run.id or delivery.id = card_run.answered_in) and session.crash is not null and delivery.state = 'interrupted' and delivery.reason = ?) as was_cut from card_run where card = ? and ended_ms is not null order by id desc`)
     .all(reasonTexts.terminalEnded, card)
     .map((row) => ({
       state: String(row["state"]),

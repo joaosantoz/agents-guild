@@ -4,7 +4,7 @@ import type { ConversationEntry } from "../contract/conversation.ts";
 import type { OpenDelivery } from "../contract/queue.ts";
 import type { ReminderView } from "../contract/reminders.ts";
 import type { TeamState } from "../contract/team.ts";
-import { conversationOf, expect, openRow, row, test, type Team, writeTo } from "./team.ts";
+import { conversationOf, expect, openRow, row, test, type Team, writeTo, pauseTeam } from "./team.ts";
 
 const minutes = (count: number): number => Date.now() + count * 60_000;
 const long = "Look at the queue again, and write on each card what is still missing. ".repeat(8).trim();
@@ -144,12 +144,13 @@ test("while the team is paused, only the profile speaks of the reminders", async
   await openRow(page, "maple");
   const back = page.getByRole("button", { name: /^back / });
   await expect(back).toBeVisible();
-  await page.getByRole("button", { name: "Pause messages" }).click();
+  await pauseTeam(page);
+  await openRow(page, "maple");
   await expect(back).toHaveCount(0);
   await expect(row(page, "maple")).not.toContainText("Back");
   await profileButton(page).click();
   await expect(page.getByText("The team is paused, so they wait until you resume it.")).toBeVisible();
   await expect(part(page).getByRole("listitem")).toHaveCount(1);
-  await page.getByRole("button", { name: "Resume messages" }).click();
+  await page.locator(".pausedTeam").getByRole("button").click();
   await expect(back).toBeVisible();
 });

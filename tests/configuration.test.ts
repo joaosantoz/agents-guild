@@ -23,7 +23,9 @@ test("the smallest configuration receives the default values", () => {
 test("the example of the README is valid, and every value is kept", () => {
   const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const example: object = JSON.parse(readme.split("```json\n")[1]?.split("```")[0] ?? "");
-  assert.deepEqual(parseConfiguration(example), { ...example, github: null });
+  const coder = { url: "https://coder.example.com", command: "coder" };
+  assert.deepEqual(parseConfiguration(example), { ...example, coder: null, github: null });
+  assert.deepEqual(parseConfiguration({ ...example, coder }), { ...example, coder, github: null });
 });
 
 test("an invalid value is refused with the name of the field", () => {

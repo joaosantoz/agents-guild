@@ -11,7 +11,7 @@ import CommandLine from "../permissions/CommandLine.vue";
 import CopyPath from "./CopyPath.vue";
 import FileLines from "./FileLines.vue";
 import FolderOwner from "./FolderOwner.vue";
-import type { OpenedText } from "./provided.ts";
+import { type OpenedText, useFiles } from "./provided.ts";
 import { rowsOf } from "./rows.ts";
 import { linesText, missingLineText, otherFolderOf, partsOfPath } from "./texts.ts";
 
@@ -27,6 +27,10 @@ const other = computed(() => otherFolderOf(opened.place, opened.asked.bot.id, bo
 const shown = computed(() => other.value?.path ?? path);
 const isFormat = /\.md$/i.test(name);
 const canFormat = computed(() => isFormat && readFormatted(opened.text) !== null);
+const isPage = /\.html?$/i.test(name);
+const isOpening = ref(false);
+const notOpened = ref("");
+const files = useFiles();
 const isAsText = ref(line !== null);
 const isFormatted = computed(() => canFormat.value && !isAsText.value);
 const label = computed(() => `Text of ${shown.value}`);
@@ -34,11 +38,20 @@ const ownerId = useId();
 const description = computed(() => (other.value?.owner ? ownerId : undefined));
 const body = useTemplateRef<{ focus: (options?: FocusOptions) => void }>("body");
 
+async function openAsPage(): Promise<void> {
+  if (!files || isOpening.value) return;
+  isOpening.value = true;
+  notOpened.value = "";
+  const answer = await files.outside(opened.asked.bot, path);
+  isOpening.value = false;
+  if (answer.kind === "refused") notOpened.value = answer.message;
+}
+
 onMounted(() => lastChoice.canTakeFocus() && body.value?.focus({ preventScroll: true }));
 </script>
 
 <template>
-  <aside class="file" :aria-label="`File ${shown}`">
+  <aside class="file" :data-files-of="opened.asked.bot.id" :aria-label="`File ${shown}`">
     <div class="fileTop">
       <div>
         <h2>{{ name }}</h2>
@@ -46,11 +59,13 @@ onMounted(() => lastChoice.canTakeFocus() && body.value?.focus({ preventScroll: 
         <p v-if="other"><CommandLine :pieces="shownPath(other.path)" /> · {{ about }}</p>
         <p v-else><template v-if="folder"><span :title="opened.place.path">{{ folder }}</span> · </template>{{ about }}</p>
       </div>
+      <button v-if="isPage" type="button" class="small asPage" title="Opens outside the app, in your browser" :aria-disabled="isOpening" @click="openAsPage"><span :class="{ unseen: isOpening }">Open as a page</span><span :class="{ unseen: !isOpening }">Opening…</span></button>
       <button v-if="canFormat" type="button" class="small" :aria-pressed="isAsText" @click="isAsText = !isAsText">Text</button>
       <button type="button" class="small" :disabled="opened.isReading" @click="emit('again')">Read again</button>
       <CopyPath :path="shown" />
       <button type="button" class="round" aria-label="Close the file" title="Close the file" @click="emit('close')"><Icon name="close" /></button>
     </div>
+    <p v-if="notOpened" class="fileNotice problem" role="alert">{{ notOpened }}</p>
     <p v-if="opened.problem" class="fileNotice problem" role="alert">{{ opened.problem }}</p>
     <p v-if="line !== null && line > lines" class="fileNotice">{{ missingLineText(lines, line) }}</p>
     <p v-if="isFormat && !canFormat" class="fileNotice isQuiet">This file is too long to format, so it is shown as text.</p>

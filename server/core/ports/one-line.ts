@@ -3,8 +3,12 @@ export const longestLooked = 4000;
 const hidden = /\p{Bidi_Control}/gu;
 const letters = new Intl.Segmenter("en", { granularity: "grapheme" });
 
+// Only the beginning is looked at, without what breaks the line or changes its direction.
+export const flattened = (text: string, spaceFor: (space: string) => string = () => " "): string =>
+  text.trimStart().slice(0, longestLooked).toWellFormed().replaceAll(/[\s\p{Cc}]+/gu, spaceFor).replaceAll(hidden, "").trim();
+
 function startOf(text: string, spaceFor: (space: string) => string): string {
-  const line = text.trimStart().slice(0, longestLooked).toWellFormed().replaceAll(/[\s\p{Cc}]+/gu, spaceFor).replaceAll(hidden, "").trim();
+  const line = flattened(text, spaceFor);
   let kept = "";
   let count = 0;
   for (const { segment } of letters.segment(line)) {
