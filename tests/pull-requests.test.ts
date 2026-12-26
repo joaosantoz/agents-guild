@@ -62,13 +62,15 @@ test("the same action again makes no line, and the same one of another bot, for 
   assert.equal(await tell("t1", "opened", `${link}/files?a=1#b`), `ONE-1 already says that you opened ${link}. Nothing changed.\n`);
   assert.equal(lines().length, 1);
   await tell("t1", "opened", link, "--reviewer", "bay");
+  assert.match(await tell("t1", "opened", link), /Nothing changed/, "the reviewer stays the same");
   await tell("t2", "returned", link, "One");
   await tell("t2", "returned", link, "One");
   assert.equal(lines().length, 3);
   await tell("t2", "returned", link, "Two");
   await tell("t1", "returned", link, "Two");
   await tell("t1", "opened", other);
-  assert.equal(lines().length, 6);
+  await tell("t1", "opened", `${other}7`);
+  assert.equal(lines().length, 7);
 });
 
 test("the card says whose turn it is in each open pull request, and a merged one leaves the list", async (context) => {
@@ -135,8 +137,11 @@ test("the lines keep their place among the other lines of the card, also with a 
   await tell("t1", "opened", link);
   rules.comment({ kind: "user" }, key, "between");
   await tell("t2", "approved", link);
+  const made = rules.changeEpic({ kind: "user" }, 1, { kind: "create", name: "Plans" });
+  assert.ok(made.kind === "epicChanged" && made.epic);
+  rules.putInEpic({ kind: "user" }, key, made.epic.id);
   await tell("t2", "merged", link);
-  assert.deepEqual(board.history(key).slice(-4).map(({ field, value }) => [field, value]), [["pull_request", "opened"], ["comment", "between"], ["pull_request", "approved"], ["pull_request", "merged"]]);
+  assert.deepEqual(board.history(key).slice(-5).map(({ field, value }) => [field, value]), [["pull_request", "opened"], ["comment", "between"], ["pull_request", "approved"], ["epic", "Plans"], ["pull_request", "merged"]]);
 });
 
 const names = (bot: number) => (bot === 1 ? "ant" : "bay");

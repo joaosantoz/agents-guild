@@ -40,7 +40,7 @@ export function decidePullRequest(history: readonly CardChange[], { bot, action,
   if (typeof link !== "string") return link;
   if (reviewer === bot) return { kind: "ownReview" };
   const last = actionsOf(history, link).at(-1);
-  const isSame = last?.value === action && last.author.kind === "bot" && last.author.bot === bot && (last.reviewer ?? null) === reviewer && last.reason === reason;
+  const isSame = last?.value === action && last.author.kind === "bot" && last.author.bot === bot && (reviewer === null || last.reviewer === reviewer) && last.reason === reason;
   if (isSame) return { kind: "unchanged" };
   // A merge that was told by mistake is taken back by opening it again.
   if (last?.value === "merged" && action !== "opened") return { kind: "alreadyMerged" };
