@@ -3900,6 +3900,61 @@ button.cap {
   background: var(--bubble);
 }
 
+.sentImages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.said > .sentImages {
+  margin-bottom: 4px;
+}
+
+:is(.said.user, .waitingOne) .sentImages {
+  justify-content: flex-end;
+}
+
+.sentImages li {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+
+.sentImage {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--chosen);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.sentImage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.unseenImage {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  color: var(--quiet);
+  background: var(--chosen);
+  font-size: 13px;
+  line-height: 18px;
+}
+
 .said.isNote .bubble {
   padding: 4px 16px;
   color: var(--quiet);
@@ -5299,6 +5354,13 @@ button.cap {
   border-radius: 50%;
   color: var(--quiet);
   background: none;
+}
+
+/* The text of an empty field never makes it taller. */
+.write textarea:placeholder-shown {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .write .addImages:not([aria-disabled="true"]):hover {
