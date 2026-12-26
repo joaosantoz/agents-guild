@@ -8,6 +8,8 @@ import type { AppOffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import type { LaterTextStore } from "../../core/ports/later-texts.ts";
 import { createLaterTextStore, saveLeftWorks } from "./later-texts.ts";
+import { createPullRequestLookStore } from "./pull-request-looks.ts";
+import type { PullRequestLookStore } from "../../core/ports/pull-request-looks.ts";
 import { createSilenceStore } from "./silences.ts";
 import type { SilenceStore } from "../../core/ports/silences.ts";
 import { createNoteStore } from "./notes.ts";
@@ -29,6 +31,7 @@ type Row = Readonly<Record<string, SQLOutputValue>>;
 export type Deliveries = {
   readonly laterTexts: LaterTextStore;
   readonly silences: SilenceStore;
+  readonly pullRequests: PullRequestLookStore;
   readonly roomTurns: RoomTurnsStore;
   // Each run tells once, when it ends or needs the user.
   readonly tellStarters: (nowMilliseconds: number) => void;
@@ -467,6 +470,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     tellStarters,
     laterTexts: createLaterTextStore(database, { rooms, userCalls, rules: rules.later, tellBots, saveDirectAnswer }),
     silences: createSilenceStore(database, { tellBots }),
+    pullRequests: createPullRequestLookStore(database, { tellBots }),
     changeAll,
     releasePairsOf,
     tellOff,

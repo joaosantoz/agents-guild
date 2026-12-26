@@ -66,6 +66,7 @@ import { createStore } from "./store.ts";
 import { createQuestionAnswerStore } from "./question-answers.ts";
 import type { AwayStore, HoursStore } from "../../core/ports/away.ts";
 import { createAwayStore, createHoursStore } from "./away.ts";
+import type { PullRequestLookStore } from "../../core/ports/pull-request-looks.ts";
 import type { SilenceStore } from "../../core/ports/silences.ts";
 import { createTurnStopStore } from "./turn-stops.ts";
 import type { TurnStopStore } from "../../core/ports/turn-stops.ts";
@@ -100,6 +101,7 @@ export type OpenTeam = {
   readonly hours: HoursStore;
   readonly away: AwayStore;
   readonly silences: SilenceStore;
+  readonly pullRequests: PullRequestLookStore;
   readonly sendRecords: SendRecordStore;
   readonly oldTeams: readonly OldTeam[];
   readonly restores: RestoreStore;
@@ -281,6 +283,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       hours: createHoursStore(database),
       away: createAwayStore(database),
       silences: deliveries.silences,
+      pullRequests: deliveries.pullRequests,
       sendRecords: createSendRecordStore(database),
       oldTeams: oldTeamsOf(database),
       restores: createRestoreStore(database, deliveries.rooms),

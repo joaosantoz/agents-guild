@@ -84,6 +84,7 @@ flowchart TD
   ps["adapters/ps"] -.->|implements| ports
   checks["adapters/checks"] -.->|implements| ports
   macos["adapters/macos"] -.->|implements| ports
+  github["adapters/github"] -.->|implements| ports
   command["command: what a bot runs in its terminal"] -.-> contract
   files["adapters/files"] -.->|implements| ports
   development["development: the page and the server while the code changes"] --> main
@@ -102,6 +103,7 @@ flowchart TD
   main -.-> ps
   main -.-> checks
   main -.-> macos
+  main -.-> github
   main -.-> files
 ```
 
@@ -172,6 +174,7 @@ server/
     coder/  devin/  droid/  git/  hc/
     claude/  lines/  sqlite/            (team)
     files/  ps/  checks/  macos/        (team)
+    github/                             (team)
 development/ the command npm run dev
 scripts/     the commands npm run changed and npm run proof, and the run by hand, on GitHub, of the tests with the real hc and the real Claude Code. They hold no pull request, and run before a version is used
 web/
@@ -1752,7 +1755,7 @@ The lines about epics that are older than `step` have 0 in it, and stay in the o
 
 Several bots can use the same account in the place where the pull requests are, so that place doesn't say which bot opened, reviewed or merged one. A bot says it on the card, with `guild card pr CARD opened|returned|approved|merged LINK`. The bot is the one of the terminal, never a name in the command, and any bot of the project can do it, because the reviewer is usually another one.
 
-**The app believes the bot.** It doesn't open the link or check what happened there. Whoever opens the link sees the truth.
+**The app believes the bot.** It doesn't open the link to check what the bot said. Whoever opens the link sees the truth. Only [the checks](#the-checks-of-a-pull-request) come from GitHub.
 
 - Each action is a row of `pull_request_action`, which gives its line in the history. It doesn't move the card, start a bot, send a message or change the version of the card.
 - The link begins with `https://`, has at most 300 characters and can't have a user or a password. Only the address of the pull request is saved, without what comes after its number, so the link to its files is the same pull request.
@@ -1766,6 +1769,43 @@ The card also has the pull requests that aren't merged, with the last action of 
 | `opened` | the review of the bot in `--reviewer`. Without one, the reviewer of before, or nobody by name |
 | `returned` | the correction of the bot that opened it |
 | `approved` | the merge |
+
+### The checks of a pull request
+
+With `github.tokenFile` in the configuration, `core/team/pull-request-watch.ts` looks once a minute at the pull requests that the bots said, except the ones called `merged`, and tells the bot that opened each one what changed. Without that field there is no clock and no request. `core/team/pull-request-checks.ts` has the rules.
+
+`adapters/github` makes these requests, all of them `GET`, and only to `api.github.com`:
+
+| Request | What the app takes from it |
+|---|---|
+| the pull request | if it is open, its last commit and `mergeable` |
+| the runs of Actions of that commit | the last run of each workflow and event, with its attempt |
+| the jobs of a run that ended badly | the names of the ones that failed, and their pages |
+| the statuses of that commit | the state of each one |
+
+A fine-grained token [can't call the Checks API](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens), so a check that another program makes with it isn't seen.
+
+**One message for each end.** `pull_request_look` has the last look at each link and is saved together with the message, so a restart repeats nothing.
+
+- The first failure of a commit is told at once. The later ones aren't.
+- Right after a push some checks aren't there yet. So "all passed" is told only when two looks in a row have the same checks, all passed.
+- A check that runs again on the same commit makes the old result old. Nothing is told while it runs, except another failure that is new, and one message goes at the end. The same happens with a check that arrives after all passed.
+- A conflict is told when it begins. While `mergeable` is null, GitHub is still finding it out, and the answer of before stays.
+- One that was merged or closed isn't looked at again until a bot says `opened`.
+
+**The token never leaves the request.**
+
+- It is read from its file at each look, so a new one needs no restart. The checks of the file are made in the file already open, and a link is refused.
+- After a refusal, the same token isn't used again.
+- The address of GitHub isn't an option, and a redirect isn't followed. The link of a bot gives only an owner, a repository and a number, each one in its own form.
+- The text of an error of GitHub goes nowhere: the reader gives only one of the reasons of `NotReadBecause`. The log has each problem once, until it changes.
+- The page can't open the file of the token.
+
+An answer that didn't change comes as a 304, which doesn't count in the limit of GitHub. When GitHub asks to wait, there is no request until the time that it gives, or for a minute without one. A request has 10 seconds and 8 MB. All of this runs outside the queue, so a slow GitHub delays no message and no card. A pull request that GitHub doesn't show is tried again after an hour.
+
+The names of the jobs come from the repository, so the message says that they are information. Each one stays in one line, and at most five go.
+
+`GET /api/board/PROJECT/cards/NUMBER` gives `checks` in each pull request that isn't merged: the state, the failures, the conflict, the commit and the hour of the look, or why it wasn't read. The hour alone doesn't make the page ask again.
 
 ### How a bot uses the board
 

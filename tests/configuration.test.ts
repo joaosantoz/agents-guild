@@ -16,14 +16,14 @@ const refuses = (changes: object, field: string) => {
 };
 
 test("the smallest configuration receives the default values", () => {
-  assert.deepEqual(parseConfiguration(smallest), { port: 4317, allowedOrigins: ["http://127.0.0.1:4317"], hc: "hc", coder: null, agents: { droid: ["droid"] }, repositories: [], team: null });
+  assert.deepEqual(parseConfiguration(smallest), { port: 4317, allowedOrigins: ["http://127.0.0.1:4317"], hc: "hc", coder: null, agents: { droid: ["droid"] }, repositories: [], github: null, team: null });
   assert.deepEqual(parseConfiguration({ ...smallest, port: 5000 }).allowedOrigins, ["http://127.0.0.1:5000"]);
 });
 
 test("the example of the README is valid, and every value is kept", () => {
   const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
-  const example: unknown = JSON.parse(readme.split("```json\n")[1]?.split("```")[0] ?? "");
-  assert.deepEqual(parseConfiguration(example), example);
+  const example: object = JSON.parse(readme.split("```json\n")[1]?.split("```")[0] ?? "");
+  assert.deepEqual(parseConfiguration(example), { ...example, github: null });
 });
 
 test("an invalid value is refused with the name of the field", () => {
@@ -108,6 +108,7 @@ test("each field of the local file takes the place of the shared one, inside an 
   const { configuration, files } = await configurationAt(shared);
   assert.deepEqual(files, [shared, local]);
   assert.deepEqual(configuration, {
+    github: null,
     port: 6000,
     allowedOrigins: ["http://127.0.0.1:6000"],
     hc: "/shared/hc",
@@ -327,4 +328,9 @@ test("the file of team.setup is looked for beside the file that names it, and nu
   assert.equal(await setupOf(), null);
   write(local, { team: { setup: 3 } });
   await stops(`${local}: team.setup: must be a text that isn't empty`);
+});
+
+test("the token of GitHub is given only by the whole path of its file", () => {
+  assert.deepEqual(parseConfiguration({ ...smallest, github: { tokenFile: "/home/me/token" } }).github, { tokenFile: "/home/me/token" });
+  [{}, { tokenFile: "token" }, { tokenFile: "/home/me/token", address: "https://example.com" }, { token: "x" }, null].forEach((github) => assert.throws(() => parseConfiguration({ ...smallest, github }), /^ConfigurationError: github/));
 });
