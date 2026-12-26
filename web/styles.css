@@ -1510,6 +1510,7 @@ dialog.opened {
   }
 
   .cardStanding :is(li, p) {
+    overflow-wrap: anywhere;
     margin: 0;
     font-size: 14px;
     line-height: 20px;
@@ -1522,6 +1523,10 @@ dialog.opened {
   .cardStanding p.quiet {
     font-size: 13px;
     line-height: 18px;
+  }
+
+  .cardStanding .failedChecks {
+    color: var(--text);
   }
 
   .cardStanding .time {
@@ -2063,7 +2068,7 @@ dialog.opened {
   line-height: 18px;
 }
 
-.window fieldset > .cameBack {
+:is(.window, dialog) fieldset > .cameBack {
   margin-top: -10px;
 }
 
@@ -4189,11 +4194,27 @@ button.cap {
   display: flex;
   gap: 6px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .names > :not(.needsPlace) {
   flex: 0 1 auto;
   min-width: 88px;
+}
+
+/* The button cuts a long name of a project, so the menu has it whole. */
+.names .menu {
+  min-width: min(240px, calc(100vw - 92px));
+}
+
+.names .menu button {
+  padding-block: 8px;
+  text-align: start;
+}
+
+.names .menu .cut {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /* The name in the line is cut before the name of the open conversation. */

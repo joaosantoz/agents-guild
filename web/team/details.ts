@@ -13,8 +13,18 @@ export type DetailsOptions = {
   readonly wait: (milliseconds: number) => Promise<void>;
 };
 
+export type SeenDescription = Pick<Known, "descriptionVersion" | "descriptionChange">;
+
 const pause = 50;
 const mostPauses = 40;
+
+// Null when the text is still the one that was seen.
+export function conflictSince(seen: SeenDescription, present: Known, isNameSaved = false): Conflict | null {
+  if (present.descriptionVersion === seen.descriptionVersion) return null;
+  const change = present.descriptionChange;
+  const isOfBot = change !== null && change.id > (seen.descriptionChange?.id ?? 0);
+  return { text: present.description, author: isOfBot ? change.author.name : null, isNameSaved };
+}
 
 // The dialog sends the version of the text that it showed, so what a bot wrote meanwhile is never replaced without the user seeing it.
 export function createDetails({ bot, send, wait }: DetailsOptions) {
@@ -31,11 +41,10 @@ export function createDetails({ bot, send, wait }: DetailsOptions) {
     seen = { ...seen, name: after.name };
     for (let pauses = 0; pauses < mostPauses && bot().descriptionVersion === last.descriptionVersion; pauses += 1) await wait(pause);
     const present = bot();
-    if (present.descriptionVersion === last.descriptionVersion) return { kind: "refused", message };
+    const conflict = conflictSince(last, present, isNameSaved);
+    if (!conflict) return { kind: "refused", message };
     seen = { ...present, name: after.name };
-    const change = present.descriptionChange;
-    const isOfBot = change !== null && change.id > (last.descriptionChange?.id ?? 0);
-    return { kind: "conflict", conflict: { text: present.description, author: isOfBot ? change.author.name : null, isNameSaved } };
+    return { kind: "conflict", conflict };
   }
 
   return { save };
