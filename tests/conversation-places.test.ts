@@ -28,8 +28,9 @@ function moved(context: TestContext) {
     writeFileSync(path, written.map((line) => `${JSON.stringify(line)}\n`).join(""));
     return path;
   };
-  const places = createClaudePlaces(home);
-  return { home, root, older, newer, placeOf, write, places, conversations: createClaudeConversations(home, places) };
+  const clock = { now: 0 };
+  const places = createClaudePlaces(home, () => clock.now);
+  return { clock, home, root, older, newer, placeOf, write, places, conversations: createClaudeConversations(home, places) };
 }
 
 const unknown = /It isn't known which file/;
@@ -107,6 +108,18 @@ test("the other places are searched once, until an opening looks again", async (
   renameSync(placeOf(older), placeOf(join(home, "third")));
   assert.equal(await conversations.exists(newer, id), false);
   assert.equal(await conversations.exists(newer, id, true), true);
+});
+
+test("a failure is kept for a minute, and then the other places are searched again without an opening", async (context) => {
+  const { clock, home, older, newer, write, conversations } = moved(context);
+  write(older, id);
+  const copy = write(join(home, "copy"), id);
+  await assert.rejects(conversations.exists(newer, id), unknown);
+  rmSync(copy);
+  clock.now = 59_999;
+  await assert.rejects(conversations.exists(newer, id), unknown);
+  clock.now = 60_000;
+  assert.equal(await conversations.exists(newer, id), true);
 });
 
 test("a file that leaves the present place is searched anew", async (context) => {

@@ -6,6 +6,7 @@ export const placingOf = (home: string): Placing => ({ root: join(home, ".claude
 
 export type ClaudePlaces = Places & { readonly placeOf: (folder: string) => Promise<string> };
 
+const failureKeptFor = 60_000;
 const idForm = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 const isThere = async (path: string) => (await unlessMissing(lstat(path), null)) !== null;
@@ -25,17 +26,20 @@ async function searchIn(root: string, conversation: string): Promise<string | nu
 }
 
 // Claude Code goes on with a conversation by its id, in any place. A folder that moved leaves its file in the place of the old one.
-export function createClaudePlaces(home: string): ClaudePlaces {
+export function createClaudePlaces(home: string, now: () => number = Date.now): ClaudePlaces {
   const placing = placingOf(home);
   const { placeOf, fileOf: ownFileOf, filesOf: ownFilesOf } = createPlaces(placing);
-  const searches = new Map<string, Promise<string | null>>();
+  const searches = new Map<string, { readonly answer: Promise<string | null>; readonly untilMilliseconds: number }>();
 
-  // The files are read every few seconds, so each answer is kept, also a failure. Only an opening looks again.
+  // The files are read every few seconds, so each answer is kept until an opening looks again.
+  // A failure can pass, and a bot that is already on has no opening, so it is kept for a minute.
   function searchOnce(own: string, conversation: string, looksAgain: boolean): Promise<string | null> {
-    const known = looksAgain ? undefined : searches.get(own);
-    const search = known ?? searchIn(placing.root, conversation);
-    searches.set(own, search);
-    return search;
+    const known = searches.get(own);
+    if (known && !looksAgain && now() < known.untilMilliseconds) return known.answer;
+    const answer = searchIn(placing.root, conversation);
+    searches.set(own, { answer, untilMilliseconds: Infinity });
+    answer.catch(() => searches.get(own)?.answer === answer && searches.set(own, { answer, untilMilliseconds: now() + failureKeptFor }));
+    return answer;
   }
 
   async function fileOf(folder: string, conversation: string, looksAgain = false): Promise<string> {
