@@ -93,6 +93,8 @@ export function keptDraft(owner: DraftOwner, storage: () => Storage, now: () => 
   };
 }
 
+export const hasDraft = (team: string, storage: () => Storage): boolean => attempt(() => Object.keys(storage()).some((key) => key.startsWith(`${prefix}${team}.`)), false);
+
 export function dropOldDrafts(owners: LiveOwners | null, storage: () => Storage, nowMilliseconds: number): void {
   const own = owners && `${prefix}${owners.team}.`;
   const live = new Set(owners && [...owners.bots.map((id) => keyOf({ team: owners.team, kind: "bot", id })), ...(owners.rooms ?? []).map((id) => keyOf({ team: owners.team, kind: "room", id }))]);
