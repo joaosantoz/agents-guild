@@ -30,6 +30,12 @@ const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== nu
     <BetweenSign v-if="entry.kind === 'sign'" :text="signText(entry.messages)" :opens="entry.messages.some(opens)">
       <BetweenMessage v-for="one in entry.messages" :key="one.id" class="entry" :entry="one" :bot="bot" :bots="bots" :is-alone="entry.messages.length === 1" :is-found="one.id === found" :can-reply="canWrite && one.way === 'From'" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-quote="(quote) => emit('openQuote', quote)" @open-other="(other) => emit('openOther', other)" @reply="emit('reply', { message: one.message, from: one.others[0]?.name ?? '', text: one.text })" />
     </BetweenSign>
+    <BetweenSign v-else-if="entry.kind === 'reminder'" :text="entry.sign" :opens="entry.id === found || openWaits.has(entry.delivery)">
+      <article class="entry between" :class="{ found: entry.id === found }" :aria-label="entry.sign.lead">
+        <p class="text">{{ entry.text }}</p>
+        <p v-for="state in entry.states" :key="state" class="details">{{ state }}</p>
+      </article>
+    </BetweenSign>
     <details v-else-if="entry.kind === 'steps'" class="entry steps" :class="{ isSameWriter }">
       <summary><Icon name="terminal" /><span>{{ entry.titles.length === 1 ? "1 step" : `${entry.titles.length} steps` }}</span><Icon name="forward" /></summary>
       <ul>

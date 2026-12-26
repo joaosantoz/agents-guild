@@ -4872,6 +4872,20 @@ button.cap {
   line-height: 21px;
 }
 
+.entry.between > .text:first-child {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.waitingOne > .between.text {
+  color: var(--text);
+  font-size: 14px;
+  line-height: 21px;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .between > .betweenMore {
   min-height: 24px;
   font-size: 13px;
@@ -5630,6 +5644,14 @@ button.cap {
   text-align: left;
 }
 
+.waitingOne.isReminder {
+  align-items: center;
+}
+
+.waitingOne.isReminder > :not(.sign) {
+  align-self: stretch;
+}
+
 .waitingOne.isBetween > .actions {
   justify-content: flex-start;
   margin-left: 14px;
@@ -5982,6 +6004,11 @@ button.cap {
   flex: 1;
   gap: 6px;
   min-width: 0;
+}
+
+.stand .back {
+  flex: none;
+  color: var(--quiet);
 }
 
 .stand .time {
@@ -6497,6 +6524,70 @@ button.cap {
   border-radius: 16px;
   background: var(--inside);
   font-size: 13px;
+}
+
+.reminders ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reminders p {
+  margin: 0;
+  line-height: 18px;
+}
+
+.reminders li + li,
+.reminders > .details + ul {
+  margin-top: 11px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+
+.reminders .link,
+.stand .back .link {
+  font-size: inherit;
+}
+
+.reminderTop {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.reminderTop strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.reminderTop .link {
+  flex: none;
+}
+
+.reminderTop .link[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.reminderText {
+  white-space: pre-wrap;
+}
+
+.reminderText:not(.isWhole) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+@media (hover: none) {
+  .reminderTop .link {
+    min-height: 44px;
+    padding: 0 8px;
+    margin: -12px -8px;
+  }
 }
 
 .profile .member {

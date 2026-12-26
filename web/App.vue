@@ -591,11 +591,11 @@ function closeProfile(): void {
   pill.value?.focus();
 }
 
-async function showWork(): Promise<void> {
+async function showInProfile(part: "work-of-bot" | "reminders-of-bot"): Promise<void> {
   side.value = "profile";
   files.closeText();
   await nextTick();
-  const heading = document.getElementById("work-of-bot");
+  const heading = document.getElementById(part);
   heading?.scrollIntoView({ block: "start" });
   heading?.focus({ preventScroll: true });
 }
@@ -824,7 +824,7 @@ onUnmounted(() => {
         </div>
       </div>
       <KeepAlive :max="mostKeptConversations">
-        <ConversationSection v-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedBot && opened?.kind === 'bot' && suggested.has(openedBot.project)" :key="`${known.id} bot ${openedBot.id}`" :team="known" :bot="openedBot" :project="suggested.get(openedBot.project)!" :chosen="opened" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :rows="rows" :are-agents-live="areAgentsLive" :is-connected="isConnected" :now="now" :noon="noon" :mark="state?.board ?? null" :ask="ask" @open-card="openCard" @open-quote="openQuote" @open-other="({ bot, target }) => showBot(bot, target)" @open-terminal="openTerminal" @show-work="showWork" />
+        <ConversationSection v-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedBot && opened?.kind === 'bot' && suggested.has(openedBot.project)" :key="`${known.id} bot ${openedBot.id}`" :team="known" :bot="openedBot" :project="suggested.get(openedBot.project)!" :chosen="opened" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :rows="rows" :are-agents-live="areAgentsLive" :is-connected="isConnected" :now="now" :noon="noon" :mark="state?.board ?? null" :ask="ask" @open-card="openCard" @open-quote="openQuote" @open-other="({ bot, target }) => showBot(bot, target)" @open-terminal="openTerminal" @show-work="showInProfile('work-of-bot')" @show-reminders="showInProfile('reminders-of-bot')" />
         <RoomPanel v-else-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedRoom && opened?.kind === 'room' && suggested.has(openedRoom.project)" :key="`${known.id} room ${openedRoom.id} ${openedThread ?? ''}`" :team="known.id" :room="openedRoom" :chosen="opened" :bots="bots" :rows="rowOfBots" :limits="callsAtLimit" :noon="noon" :are-agents-live="areAgentsLive" :is-connected="isConnected" :requests="requestsOfRooms" :prefixes="prefixes" :mark="state?.board ?? null" :project="suggested.get(openedRoom.project)!" :ask="ask" @open-card="openCard" @open-conversation="(bot) => showBot(bot, null, null, {})" :is-visible="isVisible" :inbox="state?.inbox?.lines ?? []" @open-message="(message) => openedRoom && (openedThread === null ? showRoom(openedRoom.id, message) : showThread(openedRoom.id, openedThread, message, false))" @open-thread="(first) => openedRoom && showThread(openedRoom.id, first)" @gone="(first) => openedRoom && leaveGoneThread(openedRoom.id, first)" />
       </KeepAlive>
       <div v-if="middle.kind === 'conversation' && !openedName && known && !opened" class="blank first">
@@ -862,7 +862,7 @@ onUnmounted(() => {
     <Transition :css="false" @enter="(element, done) => profileOpening.enter(element as HTMLElement, done)" @leave="(element, done) => profileOpening.leave(element as HTMLElement, done)">
       <aside v-if="shownSide === 'profile'" class="profile" :aria-label="`Profile of ${openedName}`">
         <div class="atEnd"><button type="button" class="round" aria-label="Close the profile" title="Close the profile" @click="closeProfile"><Icon name="close" /></button></div>
-        <BotProfile v-if="openedBot" :categories="categoriesOf(openedBot.project)" :category-changes="known?.categoryChanges ?? []" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :key="openedBot.id" :bot="openedBot" :bots="bots" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
+        <BotProfile v-if="openedBot" :categories="categoriesOf(openedBot.project)" :category-changes="known?.categoryChanges ?? []" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :is-paused="Boolean(known?.queue.pause)" :key="openedBot.id" :bot="openedBot" :bots="bots" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
         <RoomProfile v-else-if="openedRoom" :key="openedRoom.id" :room="openedRoom" :bots="bots" :requests="requestsOfRooms" :ask="ask" />
       </aside>
     </Transition>

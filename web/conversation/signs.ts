@@ -64,7 +64,7 @@ export function signText(messages: readonly Between[]): SignText {
   };
 }
 
-export const signLabel = ({ lead, others, problems: wrong, wait }: SignText): string => [`${lead} ${namesText(others.map(({ name }) => name))}`, ...wrong, ...(wait === null ? [] : [wait])].join(", ");
+export const signLabel = ({ lead, others, problems: wrong, wait }: SignText): string => [[lead, namesText(others.map(({ name }) => name))].filter(Boolean).join(" "), ...wrong, ...(wait === null ? [] : [wait])].join(", ");
 
 // The user can always cancel a message that waits. Any other button, or a message that wasn't confirmed, asks for the user.
 export const onlyWaits = ({ state, waysOut, limit, waitsBecause }: OpenDelivery): boolean => state !== "unconfirmed" && !limit && waitsBecause?.kind !== "pairHeld" && waysOut.every((way) => way === "cancel");

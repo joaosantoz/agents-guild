@@ -6,6 +6,7 @@ import type { ShownLine } from "../inbox/lines.ts";
 import type { Face } from "../bots/motion.ts";
 import { type BotLimit, limitRowText } from "../limits/text.ts";
 import { askedText } from "../permissions/text.ts";
+import { backText } from "../reminders/text.ts";
 import { stoppedByOf, turnedOffBy } from "../team/bot-orders.ts";
 import { botText, startQuestionText } from "../team/text.ts";
 import { whenText } from "./time.ts";
@@ -120,7 +121,11 @@ export function botRow(bot: BotView, around: Around): BotRow {
   if (unseenAnswer) return { ...calm, state: "New answer", text: lastMessage ? lastText(lastMessage) : "New answer", mark, face: "done", when: whenText(unseenAnswer.atMilliseconds, now) };
   const [oldest] = background.kind === "known" ? background.works : [];
   if (oldest) return { ...calm, state: "In the background", text: "In the background", face: "works", elapsed: elapsedText(now - oldest.startedAtMilliseconds) };
-  return rested(bot, now);
+  const back = backText(bot, now);
+  const row = rested(bot, now);
+  if (back === null) return row;
+  const text = `${back.charAt(0).toUpperCase()}${back.slice(1)}`;
+  return { ...row, text: lastMessage ? `${text} · ${row.text}` : text };
 }
 
 export const shortElapsed = (elapsed: string): string => (elapsed === "under 1 min" ? "< 1 min" : elapsed);

@@ -46,6 +46,20 @@ test("a turn shows its step in words, for the time of the whole turn", () => {
   assert.equal(row({ turn: running("command") }, { agent: agent("stopped") }).elapsed, null);
 });
 
+const plain = (text: string | null) => text?.replaceAll("\u00a0", " ");
+
+test("a bot at rest says when its next reminder comes, and any other state wins", () => {
+  const reminders = [now + 12 * minute, now + 18 * 60 * minute].map((dueAtMilliseconds, index) => ({ id: index + 1, text: "Look", setAtMilliseconds: now, dueAtMilliseconds }));
+  assert.equal(plain(row({ reminders, lastMessage: said() }).text), "Back at 14:44 · The page is ready.");
+  assert.equal(plain(row({ reminders: reminders.slice(1) }).text), "Back May 7, 08:32");
+  const others = [row({ reminders, turn: running(null) }), row({ reminders, unseenAnswer: { entry: "a", atMilliseconds: now } }), row({ reminders, background: work }), row({ reminders, state: { kind: "off", reason: null } }), row({ reminders }, { areAgentsLive: false }), row({ reminders }, { lines: lines(asks) })];
+  assert.ok(others.every(({ text }) => !text.includes("Back")));
+  const back = (own: Partial<BotView>) => plain(standOf(bot(own), row(own), agent("stopped"), now).back);
+  assert.equal(back({ reminders }), "back at 14:44");
+  assert.equal(back({ reminders, unseenAnswer: { entry: "a", atMilliseconds: now } }), "back at 14:44");
+  assert.deepEqual([{ reminders, turn: running(null) }, { reminders, background: work }, { reminders, state: { kind: "off", reason: null } as const }, {}].map((own) => standOf(bot(own), row(own), agent("stopped"), now).back), [null, null, null, null]);
+});
+
 test("a question wins over everything, with its text and since when it waits", () => {
   const turn = { turn: running("command"), unseenAnswer: { entry: "a", atMilliseconds: now } };
   assert.deepEqual(parts(row(turn, { lines: lines(asks) })), ["@zoe red or white?", "asks", "4 min", null]);
