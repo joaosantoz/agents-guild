@@ -84,6 +84,7 @@ flowchart TD
   ps["adapters/ps"] -.->|implements| ports
   checks["adapters/checks"] -.->|implements| ports
   macos["adapters/macos"] -.->|implements| ports
+  desktop["adapters/desktop"] -.->|implements| ports
   github["adapters/github"] -.->|implements| ports
   command["command: what a bot runs in its terminal"] -.-> contract
   files["adapters/files"] -.->|implements| ports
@@ -103,6 +104,7 @@ flowchart TD
   main -.-> ps
   main -.-> checks
   main -.-> macos
+  main -.-> desktop
   main -.-> github
   main -.-> files
 ```
@@ -130,6 +132,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Repository links | if a folder is a worktree of a repository, for [a Check](#a-check-in-a-worktree) | `git`, which runs directly |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
 | Files | the bytes of a file in the folder of a bot, up to a limit, or why it wasn't read | `files` |
+| File opener | give a checked file to the program that the system uses for it, or say that this file has a program of its own | `desktop` |
 | Image files | write, finish, read and remove the file of an [image of a message](#images-of-a-message) | `files` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
@@ -419,6 +422,8 @@ A bot of the team with Claude Code can receive the next message of the user afte
 - The next message to go is one that the user wrote, before or after the Stop. With only messages of bots or of the app in the queue, also the text of a card or a reminder, the bot stays stopped. After the turn of the user, they go as always. The transaction of the send looks at who is next again.
 - Two readings of the screen show the empty box and no menu. The first one is at least 1 second after `idle`, and the second one at least 1 second after it. The state, the turn, the terminal and the keys are the same in both. The second one is the last thing before the send, which goes with `--if idle`.
 
+While the stopped turn ends and the box is read, the page has only a message that waits: `box` is null in the state, and the Inbox has no line. The notice comes with the reading that finds something or fails, and at once when no reading is due. It also comes when the box wasn't settled 5 seconds after the message or after `idle`, whichever is later. A restart counts these 5 seconds again. It then stays until the message goes, also while a later message has the box read again.
+
 In any other case the bot asks, as before, and nothing is erased. A reading that isn't an empty box is not repeated until the terminal changes or another message arrives. A bot that isn't held by a Stop, or has nothing of the user to receive, has no reading.
 
 The release is saved in the transaction that saves `sending`, with its reason in `mark.released_box`. If `hc` then types nothing, the session is held again, and the queue tries again from the first reading after 5 seconds. If the server stops between the two, the message comes back in doubt and isn't sent again.
@@ -704,6 +709,31 @@ sequenceDiagram
 - **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice. The exception is a team restored from a copy: its waiting messages are cancelled with the reason saved, and the bots that wrote them get no notice.
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
+
+### A message sent during a turn
+
+The queue can keep a message of the user that was sent while Claude Code worked. Nothing sends one yet.
+
+Its delivery stays `waiting`, so the index of one open delivery for each session doesn't change. The row in `early_try` has its mark, the session with its conversation, and `joined`, the delivery whose turn was open. It is saved before anything is typed. A bot has one open try at most. It takes the oldest message of the user that waits, without images, and never enters the turn of a room.
+
+While the try is open, the queue sends nothing else to that bot, except the next try of `joined` after an error. Nobody can cancel the message, because the agent may already have it.
+
+| The conversation, read to its end, shows | The message |
+| --- | --- |
+| it entered the turn of `joined` | ends with `joined`, with the same state and reason and no answer |
+| it began the next turn | becomes `arrived` when `joined` has ended, and has its own turn and end |
+| it is still in the line of the agent, the terminal surely ended, and the session has the same conversation | waits in the queue again. Claude Code doesn't read that line when the conversation opens again |
+| it is still in the line of the agent | stays as it is. It becomes `unconfirmed` after 20 seconds with the agent idle |
+| no line with the mark | becomes `unconfirmed` 20 seconds after the end of `joined`, or at once if the terminal ended |
+
+A send that `hc` refuses puts the message back in the queue too. One reading decides the end of `joined` and what happened to the message, and one transaction saves both.
+
+- **After a message without any line, the way is closed for that session.** A new version of Claude Code that writes other lines then costs one message in doubt. A bot that is turned on again has a new session.
+- **The next try of `joined` can go to another conversation.** That agent never saw the message, so it waits again, right behind `joined`.
+- **Claude Code can change to another conversation while the message is in its line.** The mark is then looked for in both. With no answer in either, the message is in doubt, also after the terminal ended.
+- **After a crash, only `joined` is offered to go on.** A message that had entered its turn is in the same conversation.
+- **`joined` can end without its turn**, when the user gives it up or the bot is removed. A message that had entered it is then `interrupted`, with a reason that says that the agent received it.
+- **In a restored copy, an open try is in doubt.** If `joined` is still open in that session, the message is `cancelled` with the reason that it may have been sent, because a session has one open delivery at most.
 
 ### The record of a send without proof
 
@@ -1236,6 +1266,17 @@ The queue reads the end of a turn after the agent stops, which in `hc` is `idle`
 - The last end of the turn counts. After `max_tokens`, Claude Code went on by itself, three times.
 - When a command in the background ends, Claude Code can begin a turn by itself. After the end of our turn, this is another turn, and its text never replaces the answer. The Conversation shows both. A notice that arrives before the end of our turn doesn't cut it.
 - **Only a later message of the app ends the turn before it.** The user can type a text with the header of another message, copied from the screen. So the server asks the database which of the marks are of messages that began to be sent to this bot after the one of the turn. An unknown mark, an older one, one of another bot and the one of the turn itself are quotes, and a quote in the middle of a turn doesn't end it. A quote after a complete answer is another turn, and its answer doesn't replace the first one. When the order isn't known, the mark counts as later: the turn stays open, because a wrong `finished` would send the next message in the middle of a turn.
+- **A message that entered the turn is part of it.** Claude Code takes a text sent while it works when the tool in use ends, and writes it as an attachment `queued_command`. It doesn't end the turn of the message before it, nor the turn of a result, so that turn ends once, with its whole answer. After the end, the text belongs to what came next, unless the end was an error and Claude Code went on by itself. A turn that never ended can be of a terminal that closed, so a text that enters after another one began isn't part of it.
+- **`earlyPlaceOf` says where a message sent during a turn is.** Only Claude Code has it, and nothing calls it yet. It reads the file to the end, from a point before the message was sent.
+
+  | What the file has, with the mark at the beginning of the text | Answer |
+  | --- | --- |
+  | an attachment `queued_command` | `enteredTurn` |
+  | a line `user` | `beganTurn` |
+  | only `enqueue` | `waitsInAgent`: it can still enter the turn or begin the next one |
+  | anything else | `notKnown` |
+
+  A line `dequeue` doesn't say which message it takes, so after it the answer is `notKnown` until the line `user` comes. It is the same after an operation that isn't known, a line that can't be read, another line with the mark or a last line that is cut. A file that can't be read is an error and never an answer.
 - **The first text with the mark is the message.** A later one can be a quote, in the same conversation or in another one. If two files have the mark at the same time, one is a copy, and the agent goes on in the one that changed last.
 - A turn that ends without text, for example with only tools, is `finished` without an answer.
 - An error that the agent writes as an answer is `failed`, with the error as the reason.
@@ -1819,6 +1860,8 @@ A run with [a Check](#when-a-check-runs) has states of its own. `core/team/check
 | `doneWithoutCheck` | the user moved the card to Done before the command passed, also when the bot says `done` after that. In another column, that `done` is only `done`. A card with a Check that never ran has it only in its line of the board |
 
 `mayBeOpen` says that the command began and the server doesn't know that everything it opened has ended. The output is only in the open card. The page shows every state in the card and in its line.
+
+A message that the app wrote for a run has `ofCard` in the queue, in the conversation and in the `stopped` and `failed` lines of the Inbox. It has the project, the present number and title of the card, if the card was removed, who started it and which text of the run this is: the card, the text that asks for the result or the failed Check. An answer of the user to a question of the bot is a message as any other, without this field. It comes from `message.run`, never from the words, because a user can write the same text. A run that goes on after [a result that waits](#a-result-that-waits-for-another-card) was started by the app, although the run keeps who started the one before.
 
 The page reads the board again when its mark in the state changes. The mark counts the writes, including a result that is saved or dropped, and has the state, the works and the hour of the reminder of each open run, because a work in the background or a turn in the terminal can end without a write.
 
@@ -3305,6 +3348,25 @@ A message asks by itself only for the pictures that it names, when they are less
 The size is the one that the user sees. The browser turns a JPEG by the orientation in its EXIF, and also a PNG whose EXIF comes before the pixels, so the server changes the width for the height in both. A GIF grows to fit its first frame. This was seen in Chromium 156, which doesn't turn a WebP. Other browsers weren't tried. A JPEG can also give its density in the EXIF, and then Chromium shows it with fewer points than the headers say.
 
 Two files are read at a time. The others wait up to 10 seconds and are then refused. A reading in a disk that doesn't answer can't be cancelled, so it keeps its place until it ends. The log has the pattern of the route and never the path.
+
+### A file in the program of the system
+
+`POST /api/team/bots/:id/open-file` opens a file outside of the page, in the program that the system uses for it. The body has `path` and, to look in every folder, `folders: "all"`. The token and the origin of the page are needed, and the socket of the bots has no action for it. A bot can already start any program as the user, so the risk here is another one: a click of the user, on a path that a bot wrote, must never run something.
+
+The folder, the links, the closed names and the regular file are checked by the functions of [the reading](#files-that-a-message-names). Then the kind has to agree twice, in `opened-kinds.ts`:
+
+- The ending of the real name is one of `html`, `htm`, `svg`, `png`, `jpg`, `jpeg`, `gif`, `webp`, `pdf`, `txt`, `md`, `csv`, `json` or `log`, because the system chooses the program by it.
+- The first 4 KB are of that kind. A text is UTF-8 without a zero byte, and an HTML or an SVG also begins with `<`. The size doesn't count.
+
+The system receives the real path as one argument, without a shell. A server started through SSH opens nothing, and neither does one on Linux without a screen: the answer is `cannot_open_here`. On macOS, `/usr/bin/open` runs without any variable of the server. `xdg-open`, on Linux, gets only the ones that find the screen and the choices of the user. It can stay until that program closes, so the server waits 3 seconds for a problem and never ends it. Linux was tried only with a false `xdg-open`.
+
+macOS can keep a program for one file. A text with the mark `com.apple.LaunchServices.OpenWith` can lead to the Terminal, which was seen on macOS 26. The server reads the names of the marks with `/usr/bin/xattr` and refuses a file that has this one or `com.apple.ResourceFork`, where an old alias keeps its target. A new alias has the bytes of another kind. If the marks can't be read, the file isn't opened.
+
+Two requests for the same real path within one second open it once and get the same answer.
+
+An HTML page opens as `file://`. Its requests to the server have the origin `null`, which is refused. The page can still use the internet, as any page that the user opens by hand.
+
+**A file changed after the check opens as it is then.** The system receives a path, and a copy wouldn't have the files beside the page, so the server can't close this gap.
 
 ### Images of a message
 

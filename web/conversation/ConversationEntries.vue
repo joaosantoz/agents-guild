@@ -11,13 +11,14 @@ import QuotedMessage from "../QuotedMessage.vue";
 import type { Between, Other } from "./between.ts";
 import BetweenMessage from "./BetweenMessage.vue";
 import BetweenSign from "./BetweenSign.vue";
-import { type Row, signText } from "./signs.ts";
+import { type Row, signLabel, signText } from "./signs.ts";
 import AnsweredBox from "../questions/AnsweredBox.vue";
+import StartedCard from "./StartedCard.vue";
 import type { Said } from "./text.ts";
 
 // Apart from the conversation, so that a change of the state of the bot doesn't draw every message again.
-const { found, noon, openWaits } = defineProps<{ readonly noon: number; readonly bot: number; readonly botName: string; readonly bots: ReadonlySet<number>; readonly rows: readonly Row[]; readonly found: string | null; readonly openWaits: ReadonlySet<number>; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
-const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: ShownQuote]; openOther: [other: Other]; reply: [entry: { readonly message: number | null; readonly from: string; readonly text: string }] }>();
+const { found, noon, openWaits } = defineProps<{ readonly noon: number; readonly bot: number; readonly botName: string; readonly bots: ReadonlySet<number>; readonly rows: readonly Row[]; readonly found: string | null; readonly openWaits: ReadonlySet<number>; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly prefix: string; readonly labels: ReadonlyMap<string, CardLabel> }>();
+const emit = defineEmits<{ openCard: [card: Pick<CardLabel, "project" | "number">]; openQuote: [quote: ShownQuote]; openOther: [other: Other]; reply: [entry: { readonly message: number | null; readonly from: string; readonly text: string }] }>();
 
 const opens = ({ id, way, others }: Between): boolean => id === found || (way === "From" && others.some(({ target }) => target.delivery !== null && openWaits.has(target.delivery)));
 // The line of the day can be far above a message that was looked for.
@@ -32,12 +33,17 @@ const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== nu
     <BetweenSign v-if="entry.kind === 'sign'" :text="signText(entry.messages)" :opens="entry.messages.some(opens)">
       <BetweenMessage v-for="one in entry.messages" :key="one.id" class="entry" :entry="one" :bot="bot" :bots="bots" :is-alone="entry.messages.length === 1" :is-found="one.id === found" :time="timeOf(one.id, one.atMilliseconds)" :can-reply="canWrite && one.way === 'From'" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-quote="(quote) => emit('openQuote', quote)" @open-other="(other) => emit('openOther', other)" @reply="emit('reply', { message: one.message, from: one.others[0]?.name ?? '', text: one.text })" />
     </BetweenSign>
-    <BetweenSign v-else-if="entry.kind === 'reminder'" :text="entry.sign" :opens="entry.id === found || openWaits.has(entry.delivery)">
-      <article :tabindex="entry.id === found ? -1 : undefined" class="entry between" :class="{ found: entry.id === found }" :aria-label="entry.sign.lead">
-        <p class="text">{{ entry.text }}</p>
+    <BetweenSign v-else-if="entry.kind === 'reminder' || entry.kind === 'ofCard'" :text="entry.sign" :labels="labels" @open-card="(label) => emit('openCard', label)" :opens="entry.id === found || openWaits.has(entry.delivery)">
+      <article :tabindex="entry.id === found ? -1 : undefined" class="entry between" :class="{ found: entry.id === found }" :aria-label="signLabel(entry.sign)">
+        <p v-if="entry.kind === 'ofCard'" class="text"><MentionText :text="entry.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
+        <p v-else class="text">{{ entry.text }}</p>
         <p v-for="state in entry.states" :key="state" class="details">{{ state }}</p>
       </article>
     </BetweenSign>
+    <div v-else-if="entry.kind === 'started'" :tabindex="entry.id === found ? -1 : undefined" class="entry started" :class="{ found: entry.id === found, ofBot: entry.card.startedBy.kind === 'bot' }">
+      <StartedCard :card="entry.card" :prefix="prefix" :time="timeOf(entry.id, entry.atMilliseconds)" :text="entry.text" :cut="entry.cut" :opens="entry.id === found || openWaits.has(entry.delivery)" @open-card="(card) => emit('openCard', card)" />
+      <p v-for="state in entry.states" :key="state" class="details">{{ state }}</p>
+    </div>
     <details v-else-if="entry.kind === 'steps'" class="entry steps" :class="{ isSameWriter }">
       <summary><Icon name="terminal" /><span>{{ entry.titles.length === 1 ? "1 step" : `${entry.titles.length} steps` }}</span><Icon name="forward" /></summary>
       <ul>
