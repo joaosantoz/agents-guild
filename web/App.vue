@@ -36,7 +36,9 @@ import { limitCalls, limitOfBot } from "./limits/text.ts";
 import { keepSame } from "./same.ts";
 import ListNotices from "./list/ListNotices.vue";
 import MenuButton from "./list/MenuButton.vue";
+import ListEdge from "./list/ListEdge.vue";
 import { closesByItself, isNarrow, isStoredClosed, saveClosed, type Side } from "./list/order.ts";
+import { type ListSize, longestIn, saveWidth, storedWidth } from "./list/width.ts";
 import { formChoices, type FormKind, formTitle, type Middle, ofProject as pagesOfProject, type PageKind, pageNames } from "./list/places.ts";
 import RoomPicture from "./list/RoomPicture.vue";
 import { knowsAgents, noticesOf } from "./notices.ts";
@@ -105,6 +107,7 @@ const choice = createProjectChoice(() => localStorage);
 const project = ref<number | null>(null);
 const width = ref(window.innerWidth);
 const isListClosed = ref(isStoredClosed(localStorage));
+const chosenWidth = ref(storedWidth(localStorage));
 const isListOver = ref(false);
 const isVisible = ref(document.visibilityState === "visible");
 
@@ -188,6 +191,9 @@ watch(() => isOverNames.value || isNamePressed.value, (isHeld) => (heldNeeds.val
 const steady = computed(() => steadyNeeds(needs.value, heldNeeds.value));
 const elsewhere = computed(() => steady.value.filter((need) => !isIn(need, shownConversation.value)));
 const isSmall = computed(() => (isNarrow(width.value) ? !isListOver.value : isListClosed.value || closesByItself(width.value, shownSide.value)));
+const longestList = computed(() => longestIn(width.value, isWithoutMiddle.value ? null : shownSide.value));
+const listSize = computed<ListSize>(() => ({ isSmall: isSmall.value, width: Math.min(chosenWidth.value, longestList.value) }));
+const hasEdge = computed(() => !closesByItself(width.value, shownSide.value));
 const shownPage = computed(() => (middle.value.kind === "conversation" || middle.value.kind === "form" ? null : middle.value.kind));
 const isShown = (page: PageKind) => middle.value.kind === page;
 const projectNamed = (id: number | null) => projects.value.find((one) => one.id === id);
@@ -461,6 +467,15 @@ function toggleList(): void {
   saveClosed(isListClosed.value, localStorage);
 }
 
+function chooseList(next: ListSize): void {
+  isListClosed.value = next.isSmall;
+  saveClosed(next.isSmall, localStorage);
+  // The width from before stays for when the names come back.
+  if (next.isSmall) return;
+  chosenWidth.value = next.width;
+  saveWidth(next.width, localStorage);
+}
+
 function canOpen(place: Place): boolean {
   if (place.kind === "terminal") return rowAt(place.address) !== null;
   return place.kind !== "room" || (state.value?.rooms ?? []).some(({ id }) => id === place.room);
@@ -606,7 +621,7 @@ onUnmounted(() => {
 
 <template>
   <h1 class="hidden">agents-guild</h1>
-  <div class="app" :class="{ isSmall, isListOver, withoutMiddle: isWithoutMiddle, isLost: state && !areAgentsLive }">
+  <div class="app" :class="{ isSmall, isListOver, withoutMiddle: isWithoutMiddle, isLost: state && !areAgentsLive }" :style="{ '--list': isNarrow(width) ? undefined : `${listSize.width}px` }">
     <aside class="side" aria-label="Bots and rooms">
       <div class="top">
         <button type="button" class="round" :aria-label="isSmall ? 'Open the list' : 'Close the list'" :title="isSmall ? 'Open the list' : 'Close the list'" :aria-expanded="!isSmall" @click="toggleList"><Icon name="list" /></button>
@@ -625,6 +640,7 @@ onUnmounted(() => {
         <button type="button" class="round" :aria-pressed="isShown('usage')" aria-label="Usage" title="Usage" @click="openPage('usage')"><Icon name="usage" /></button>
         <button v-if="known && !known.queue.pause && bots.length" type="button" class="round" :disabled="teamActions.isSending.value" aria-label="Pause messages" title="Pause messages" @click="teamActions.send('pause', () => changePause(ask, 'pause'))"><Icon name="pause" /></button>
       </div>
+      <ListEdge v-if="hasEdge" :size="listSize" :most="longestList" @small="(isNowSmall) => (isListClosed = isNowSmall)" @choose="chooseList" @toggle="toggleList" />
     </aside>
     <div v-if="isListOver" class="scrim" @click="isListOver = false" />
     <main v-show="!isWithoutMiddle" ref="middlePart">
