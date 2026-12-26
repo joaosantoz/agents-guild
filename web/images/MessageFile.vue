@@ -18,9 +18,10 @@ const size = computed(() => sizeText(file.bytes));
 
 async function open({ currentTarget }: MouseEvent): Promise<void> {
   if (!opening || !(currentTarget instanceof HTMLElement)) return;
-  if (file.type === "application/pdf") return opening.tell(currentTarget, pdfText);
+  const asked = { id: file.id, name: file.name, atMilliseconds, whose };
+  if (file.type === "application/pdf") return opening.tell(currentTarget, pdfText, asked);
   const hadFocus = document.activeElement === currentTarget;
-  await opening.openSent({ id: file.id, name: file.name, atMilliseconds, whose }, currentTarget, sent.read);
+  await opening.openSent(asked, currentTarget, sent.read);
   await nextTick();
   // The button that was pressed left, because the file can't be seen.
   if (!hadFocus || currentTarget.isConnected || document.activeElement !== document.body) return;

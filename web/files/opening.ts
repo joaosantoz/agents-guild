@@ -15,7 +15,8 @@ export type SentTextFrom<Anchor> = { readonly id: number; readonly file: SentFil
 // `canOpenHere` is for a file that the app shows and the system isn't asked to open.
 export type PathNoteFrom<Anchor> = { readonly asked: AskedFrom<Anchor>; readonly isOutside: boolean; readonly refused: Refused | null; readonly canOpenHere: boolean };
 // About a file that the user sent, which has no path: `text` is null while it is opened.
-export type SentNoteFrom<Anchor> = { readonly sent: { readonly anchor: Anchor; readonly text: string | null } };
+// `canDelete` is the file that the box can delete.
+export type SentNoteFrom<Anchor> = { readonly sent: { readonly anchor: Anchor; readonly text: string | null; readonly canDelete: SentFile | null } };
 export type NoteFrom<Anchor> = PathNoteFrom<Anchor> | SentNoteFrom<Anchor>;
 export const anchorOf = <Anchor>(note: NoteFrom<Anchor>): Anchor => ("sent" in note ? note.sent.anchor : note.asked.anchor);
 
@@ -82,7 +83,7 @@ export function createFiles<Anchor>({ read, outside, after, now, folderOf, box, 
     const asked = { file };
     opening = asked;
     openings += 1;
-    stopTimer = after(millisecondsWithoutNote, () => (note.value = { sent: { anchor, text: null } }));
+    stopTimer = after(millisecondsWithoutNote, () => (note.value = { sent: { anchor, text: null, canDelete: null } }));
     const answer = await choices.wait(readSent(file.id));
     if (opening !== asked) return;
     forget();
@@ -91,10 +92,10 @@ export function createFiles<Anchor>({ read, outside, after, now, folderOf, box, 
     sentText.value = { id: openings, file, anchor, text: answer };
   }
 
-  function tell(anchor: Anchor, message: string): void {
+  function tell(anchor: Anchor, message: string, canDelete: SentFile): void {
     choices.choose();
     forget();
-    note.value = { sent: { anchor, text: message } };
+    note.value = { sent: { anchor, text: message, canDelete } };
   }
 
   // In the program that the system uses for the file.
