@@ -1,4 +1,4 @@
-import { charactersOf, type Direction, type Entry, type Page, pageLimits } from "../../core/ports/conversations.ts";
+import { charactersOf, type Direction, type Entry, type Page, type PageLimits, pageLimits } from "../../core/ports/conversations.ts";
 import { type Fields, parsed, textOf } from "./fields.ts";
 import { endOfLines, linesAfter, type Line, linesBefore, type Point, pointInSameFile, type Useless } from "./file.ts";
 import { inTurn } from "./turns.ts";
@@ -27,10 +27,10 @@ export function pointIn(text: string | null): Point | null {
   return offset === undefined || proof === undefined ? null : { offset: Number(offset), proof };
 }
 
-function countThatFits(pieces: readonly Piece[], used: number): number {
+function countThatFits(pieces: readonly Piece[], used: number, { characters }: PageLimits): number {
   let total = used;
   const over = pieces.findIndex(({ entries }) => {
-    const isOver = total > 0 && total + charactersOf(entries) > pageLimits.characters;
+    const isOver = total > 0 && total + charactersOf(entries) > characters;
     total += charactersOf(entries);
     return isOver;
   });
@@ -59,16 +59,16 @@ export function createPages({ uselessWhenLong, entriesOf, timeOf = timeIn }: Pag
     return pieces;
   }
 
-  async function readBack(path: string, from: Point): Promise<Omit<Page, "hasNewer" | "startsAgain"> | null> {
+  async function readBack(path: string, from: Point, limits: PageLimits): Promise<Omit<Page, "hasNewer" | "startsAgain"> | null> {
     let entries: readonly Entry[] = [];
     let start = from;
     let isFull = false;
-    while (start.offset > 0 && !isFull && from.offset - start.offset < pageLimits.scanned) {
+    while (start.offset > 0 && !isFull && from.offset - start.offset < limits.scanned) {
       const known = start;
       const found = await inTurn("page", () => linesBefore(path, known, uselessWhenLong));
       if (!found) return null;
       const pieces = await piecesOf(path, known, found.lines);
-      const kept = pieces.slice(pieces.length - countThatFits(pieces.toReversed(), charactersOf(entries)));
+      const kept = pieces.slice(pieces.length - countThatFits(pieces.toReversed(), charactersOf(entries), limits));
       isFull = kept.length < pieces.length;
       const next = await pointInSameFile(path, known, isFull ? (kept[0]?.start ?? known.offset) : found.start);
       if (!next) return null;
@@ -78,17 +78,17 @@ export function createPages({ uselessWhenLong, entriesOf, timeOf = timeIn }: Pag
     return { entries, older: start.offset > 0 ? textFor(start) : null, newer: textFor(from) };
   }
 
-  async function readOn(path: string, from: Point): Promise<Omit<Page, "startsAgain"> | null> {
+  async function readOn(path: string, from: Point, limits: PageLimits): Promise<Omit<Page, "startsAgain"> | null> {
     let entries: readonly Entry[] = [];
     let end = from;
     let isFull = false;
     let hasNewer = true;
-    while (hasNewer && !isFull && end.offset - from.offset < pageLimits.scanned) {
+    while (hasNewer && !isFull && end.offset - from.offset < limits.scanned) {
       const known = end;
       const found = await inTurn("page", () => linesAfter(path, known, uselessWhenLong));
       if (!found) return null;
       const pieces = await piecesOf(path, known, found.lines);
-      const count = countThatFits(pieces, charactersOf(entries));
+      const count = countThatFits(pieces, charactersOf(entries), limits);
       isFull = count < pieces.length;
       hasNewer = isFull || found.hasMore;
       const next = await pointInSameFile(path, known, pieces[count]?.start ?? found.end);
@@ -99,15 +99,15 @@ export function createPages({ uselessWhenLong, entriesOf, timeOf = timeIn }: Pag
     return { entries, older: from.offset > 0 ? textFor(from) : null, newer: textFor(end), hasNewer };
   }
 
-  async function readLast(path: string, startsAgain: boolean): Promise<Page> {
-    const last = await readBack(path, await inTurn("page", () => endOfLines(path)));
-    return last ? { ...last, hasNewer: false, startsAgain } : readLast(path, true);
+  async function readLast(path: string, startsAgain: boolean, limits: PageLimits): Promise<Page> {
+    const last = await readBack(path, await inTurn("page", () => endOfLines(path)), limits);
+    return last ? { ...last, hasNewer: false, startsAgain } : readLast(path, true, limits);
   }
 
-  return async (path: string, position: string | null, direction: Direction): Promise<Page> => {
-    if (position === null) return readLast(path, false);
+  return async (path: string, position: string | null, direction: Direction, limits: PageLimits = pageLimits): Promise<Page> => {
+    if (position === null) return readLast(path, false, limits);
     const from = pointIn(position);
-    const page = from && (await (direction === "on" ? readOn(path, from) : readBack(path, from)));
-    return page ? { hasNewer: true, ...page, startsAgain: false } : readLast(path, true);
+    const page = from && (await (direction === "on" ? readOn(path, from, limits) : readBack(path, from, limits)));
+    return page ? { hasNewer: true, ...page, startsAgain: false } : readLast(path, true, limits);
   };
 }

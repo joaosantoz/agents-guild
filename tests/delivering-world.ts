@@ -132,6 +132,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const conversations: Conversations = {
     exists: async () => true,
     readPage: () => assert.fail(),
+    positionOf: () => assert.fail(),
     find: async (place, mark, _since, last) => {
       requireReadable();
       requireLast(place, last);

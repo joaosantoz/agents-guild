@@ -143,6 +143,17 @@ The browser keeps what you write under a terminal, as plain text, until the serv
 
 What you write to a bot of the team or to a room is kept in the same way until the server says that the message was saved. If the answer was lost, you can send it again, also after a reload, and the message is saved only once. When the page is open in two tabs, each one keeps its own text and a reload shows the last one written. Removing the bot or the room deletes its text. A text of another team, or of a team before a copy was restored, is deleted after 30 days without a change. If the browser refuses to keep a text, the page says so.
 
+### Reminders of a bot
+
+A bot that waits for something outside the app, such as a build, can ask to be called later. It runs `guild reminder add 30 "Look at the build"` and ends its turn, and after 30 minutes the text arrives in its conversation as a message. The message says that the bot set the reminder itself and when.
+
+- A reminder goes once, from 15 minutes to 24 hours later. Each bot can have 3 waiting, with up to 1,000 characters each.
+- A bot sets, sees and cancels only its own reminders, with `guild reminder list` and `guild reminder cancel NUMBER`.
+- They survive a restart of the app. If the computer sleeps or the app is closed at the hour, the reminder goes when they return, and says how late it is.
+- The message waits in the queue as any other, so a bot that is off receives it when you turn it on. Removing a bot cancels its reminders.
+
+Each reminder begins a turn, which uses tokens of your plan. In that turn, the names that the bot writes in a room call nobody, and you can make those calls in the page. It can still write to another bot with `guild message`.
+
 ## List of bots and rooms
 
 In a server with a team, the list at the left has the bots of every [project](#projects). Press one to open its conversation. The second line of a bot says what it does now, the question that it asks you, its problem or its last message, and at the right is for how long or since when. The order never changes by itself.
@@ -234,7 +245,7 @@ Press the heading of a category to close it. A closed one says how many bots it 
 
 ## Inbox
 
-In a server with a team, `Inbox` lists what waits for you in every project. Its row and the title of the tab show how many lines there are. Each line has the bot, since when it waits and the buttons that solve it.
+In a server with a team, `Inbox` lists what waits for you in every project. Its row and the title of the tab show how many lines there are. Each line has the bot, since when it waits and the buttons that solve it. Below them, `Good to know` has what asks for nothing: a bot that works in silence, a limit that ends by itself, and a bot that another one turned off while nothing waits for it. These lines don't count.
 
 When the computer or the terminals stop in the middle of the work, the first line says how many bots were cut. Press `Continue` and each bot looks at what it already did and finishes what is missing. They start one every 20 seconds. `Show` lists the bots, with the reason why one can't go on yet, such as a bot that is off. Turn it on there, and continue it from the same line. `Close` takes the line away, with a text beside it that says what is lost.
 
@@ -425,7 +436,7 @@ Only you can make a decision. Check `This is a decision` when you write the note
 
 You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. On the page a note can't be edited: remove it and write another. A note that you type and don't save stays in this browser, also after a restart of the server, until you save or discard it.
 
-A bot edits and removes its own notes, and with the permission `Organize the team` any note that isn't a decision. It can also bring back a note that it removed, and with that permission one that another bot removed. The other bots see who edited a note of another author. `What changed`, below the notes, shows who edited, removed or brought back each note, when, and the text from before.
+A bot edits and removes its own notes, and with the permission `Organize the team` any note that isn't a decision. It can also bring back a note that it removed, and with that permission one that another bot removed. The other bots see who edited a note of another author. `What changed`, below the notes, shows who edited, removed or brought back each note, when, and the text from before. A removed note has `Bring back` there. It comes back with its number, its text, its author and its date.
 
 A bot receives the notes of its project with its next message, and again when they change. The part with the notes has up to 4,000 characters: decisions go in first, then the newest notes, and it says how many were left out. The notes wait for the message after that when they don't fit beside a long one. A bot can read all of them with `guild note list`.
 
@@ -475,6 +486,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
 | `agents` | command that starts each agent. The app knows Claude Code, Antigravity, Devin and Droid, by the name `claude`, `antigravity`, `devin` or `droid`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code and Antigravity work only in a team, not in "New task", and Droid works in both | required, with at least one |
 | `repositories` | where each repository is on the computer that runs the task, the folder for its worktrees and the branch where a task starts | no repositories |
+| `github` | `tokenFile`, the path of a file with [a token that only reads GitHub](#telling-a-bot-when-its-checks-end) | the app asks GitHub nothing |
 | `team` | folder of the database of the team. The server creates it and makes [one copy a day](#going-back-to-a-copy-of-the-team) in it. It refuses a folder that other users can open, and one that they could exchange because they can write in a folder above it. The error has the command that corrects it. Its path has at most 93 bytes. `setup` is the path of [a file with the projects and the bots](#creating-the-same-team-on-another-computer) of the team. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
@@ -563,6 +575,34 @@ On macOS, the server of a team asks the system not to sleep while a bot works, a
 The screen can still turn off, and closing the lid still puts the computer to sleep. On battery, the server stops asking below 20%. No setting of the system changes. To turn this off, set `"keepsAwake": false` in `team` and start the server again.
 
 On Linux, the app doesn't do this.
+
+### Telling a bot when its checks end
+
+A bot says on a card that it opened a pull request, with `guild card pr`. With a token of GitHub, the app looks at that pull request about once a minute until it is merged or closed. The bot that opened it gets one message when all the checks pass, one when the first check fails and one when a conflict begins, so it doesn't have to look by itself.
+
+To create the token:
+
+1. On GitHub, open Settings, Developer settings, Personal access tokens, Fine-grained tokens, and press "Generate new token".
+2. Give it a name and an expiration.
+3. Under "Repository access", choose only public repositories, and add no permission. Such a token reads every public repository and changes nothing.
+4. For a private repository, choose that repository under "Only select repositories", and give "Read-only" to `Pull requests`, `Actions` and `Commit statuses`.
+5. Press "Generate token" and copy it.
+
+Put the token in a file that only your user can open. This command waits for you to paste it, and ends with `Control-D`:
+
+```sh
+(umask 077 && cat > ~/.config/agents-guild/github-token)
+```
+
+Write the whole path of the file in the configuration, and start the server again:
+
+```json
+{ "github": { "tokenFile": "/home/me/.config/agents-guild/github-token" } }
+```
+
+The app refuses a link, a file that another user can open, and a token of the classic kind, because that one can also write. When the token ends, put a new one in the same file. The server reads the file again without a restart, and says in its log what is wrong with it. The bots run as your user and can open the file too, so give the token no more access than it needs.
+
+The app sees the checks of GitHub Actions and the commit statuses. A fine-grained token can't read the checks that another program makes with the Checks API, so the app doesn't see those. A run that somebody started by hand, or that a schedule started, doesn't count.
 
 ### Answering permissions in the app
 

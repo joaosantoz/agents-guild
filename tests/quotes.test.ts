@@ -233,7 +233,7 @@ test("a message sent again after a restored copy carries the same quote", async 
 
 function pageOf(stores: Pick<ConversationOptions, "sessions" | "queue">, entries: readonly Entry[]) {
   const page = { entries, older: null, newer: "n", hasNewer: false, startsAgain: false };
-  const conversations = { exists: async () => true, readPage: async () => page, find: assert.fail, read: assert.fail };
+  const conversations = { exists: async () => true, readPage: async () => page, find: assert.fail, read: assert.fail, positionOf: assert.fail };
   return createConversation({ ...stores, questionAnswers: { wasSent: () => false }, programs: new Map([["claude", { conversations }]]) })(1, null, "back");
 }
 

@@ -454,6 +454,10 @@ h3 {
   margin-top: 10px;
 }
 
+.inboxPart {
+  margin-top: 20px;
+}
+
 .unreachable .title {
   color: var(--quiet);
 }
@@ -2577,7 +2581,8 @@ dialog.opened {
   margin: 0 -10px 0 auto;
 }
 
-.notes .line .actions button {
+.notes .line .actions button,
+.noteChanges .changeTitle button {
   min-height: 28px;
   padding: 0 10px;
   border-radius: 14px;
@@ -2587,7 +2592,8 @@ dialog.opened {
 }
 
 @media (hover: hover) {
-  .notes .line .actions button:hover {
+  .notes .line .actions button:hover,
+  .noteChanges .changeTitle button:hover {
     background: var(--hover);
     color: var(--text);
   }
@@ -6756,6 +6762,23 @@ button.cap {
   position: absolute;
   top: 0;
   left: 0;
+}
+
+.changeTitle {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.noteChanges .changeTitle button {
+  flex: none;
+  margin: -4px -10px -4px 0;
+}
+
+.changeTitle [aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .noteChanges .label {

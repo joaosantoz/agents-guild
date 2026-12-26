@@ -72,7 +72,7 @@ test("a card without a bot that can receive it says so and what to do", () => {
   assert.deepEqual(texts(1, null), ["The bot of this card was removed.", "Choose another one to start it.", false]);
   assert.deepEqual(texts(1, null, removed), ["maple was removed before it finished.", "Choose another bot to start it again.", false]);
   assert.deepEqual(texts(1, bot({ kind: "off", reason: null })), ["maple is off.", "Turn it on to start this card, or choose another bot.", true]);
-  assert.deepEqual(texts(1, bot({ kind: "stuck", problem: { kind: "folderMissing" } })), ["maple has a problem.", "Its folder isn't there anymore, or became a link.", false]);
+  assert.deepEqual(texts(1, bot({ kind: "stuck", problem: { kind: "folderMissing" } })), ["maple has a problem.", "Its folder isn't there anymore, can't be reached, or became a link.", false]);
   assert.deepEqual([obstacleOf({ bot: 1 }, bot(), null), obstacleOf({ bot: 1 }, bot({ kind: "starting" }), null)], [null, null]);
 });
 

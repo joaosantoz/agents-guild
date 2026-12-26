@@ -34,7 +34,7 @@ async function moved(context: TestContext, { wasOn = true } = {}) {
       if (w.unreadable.has(place)) throw new Error("SECRET");
       return w.files.has(`${place} ${conversation}`);
     },
-    find: assert.fail, read: assert.fail, readPage: assert.fail,
+    find: assert.fail, read: assert.fail, readPage: assert.fail, positionOf: assert.fail,
   };
   const oldConversations = {
     list: async (place: string) => {
@@ -384,7 +384,7 @@ test("the route says the reason of each other bot, and of which bot a refusal is
   const answer = await routes({ look: async () => ({ kind: "possible", ...seen, others: { from: "/a", to: "/b", bots } }) })("/api/team/bots/3/folder/look", request);
   assert.deepEqual((answer.body as LookAtFolderAnswer).others, { from: "/a", to: "/b", bots: [
     { bot: 4, from: "/a/y", folder: "/b/y", conversation: "none", checks: [], hasInstructions: true, problem: null },
-    { bot: 5, from: "/a/z", folder: "/b/z", problem: { code: "folder_not_found", message: "This folder doesn't exist. Give its whole path." } },
+    { bot: 5, from: "/a/z", folder: "/b/z", problem: { code: "folder_not_found", message: "This folder doesn't exist or can't be reached. Give its whole path." } },
   ] });
   const refused = await routes({ change: async () => ({ kind: "botIsOn", bot: 5 }) })("/api/team/bots/3/folder", request);
   assert.deepEqual([codeOf(refused), (refused.body as { readonly error: { readonly bot: number } }).error.bot], ["409 bot_is_on", 5]);

@@ -34,6 +34,7 @@ async function place(context: TestContext) {
   const conversations: Conversations = {
     find: () => assert.fail(),
     read: () => assert.fail(),
+    positionOf: () => assert.fail(),
     exists: async (_folder, conversation) => files.has(conversation),
     readPage: async (...values) => {
       asked.push(values);
@@ -220,6 +221,9 @@ test("the route refuses a wrong bot and two positions, and hides why a conversat
       asked.push(values);
       if (!result) throw new Error("SECRET");
       return typeof result === "string" ? result : { ...result, entries: [] };
+    }, async (...values) => {
+      asked.push(values);
+      return { ...last, entries: [], found: null };
     });
     const { status, body } = await answer({ parameters: { id }, query: new URLSearchParams(query), body: null });
     return [status, JSON.parse(JSON.stringify(body)).error?.code];
@@ -228,6 +232,12 @@ test("the route refuses a wrong bot and two positions, and hides why a conversat
   assert.deepEqual(asked, []);
   assert.deepEqual([await answerOf("1", ""), await answerOf("1", "before=a%2Fb"), await answerOf("1", "after=c")], [[200, undefined], [200, undefined], [200, undefined]]);
   assert.deepEqual(asked, [[1, null, "back"], [1, "a/b", "back"], [1, "c", "on"]]);
+  asked.length = 0;
+  for (const query of ["around=1&sent=2", "before=a&around=1&what=message", "after=a&sent=1", "sent=1&sent=2"]) assert.deepEqual(await answerOf("1", query), [400, "two_positions"], query);
+  for (const query of ["around=1", "around=1&what=other", "around=x&what=message", "around=0&what=answer", "sent=", "sent=-1"]) assert.deepEqual(await answerOf("1", query), [400, "wrong_place"], query);
+  assert.deepEqual(asked, []);
+  assert.deepEqual([await answerOf("1", "around=4&what=answer"), await answerOf("1", "sent=5")], [[200, undefined], [200, undefined]]);
+  assert.deepEqual(asked, [[1, { delivery: 4, what: "answer" }], [1, { message: 5 }]]);
   assert.deepEqual([await answerOf("1", "", "notFound"), await answerOf("1", "", "agentNotConfigured"), await answerOf("1", "", null)], [[404, "bot_not_found"], [409, "agent_not_configured"], [503, "conversation_unreadable"]]);
 });
 

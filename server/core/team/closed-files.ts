@@ -14,9 +14,9 @@ export function hasClosedName(folder: string, path: string): boolean {
 
 const isBelow = (path: string, folder: string): boolean => isInside(path.toLowerCase(), folder.toLowerCase());
 
-// The folders of the app are the one of its data and the ones of its configuration. The user can put the configuration beside the folders of the bots, and those stay open.
+// The folders of the app are the one of its data and the ones of its configuration. The list can also have one file, such as the one of a token. The user can put the configuration beside the folders of the bots, and those stay open.
 export function closedFileOf(folder: string, path: string, foldersOfApp: readonly string[]): ClosedFile | null {
-  if (foldersOfApp.some((closed) => isBelow(path, closed) && !isBelow(folder, closed))) return "fileOfApp";
+  if (foldersOfApp.some((closed) => path.toLowerCase() === closed.toLowerCase() || (isBelow(path, closed) && !isBelow(folder, closed)))) return "fileOfApp";
   return hasClosedName(folder, path) ? "closedKind" : null;
 }
 
