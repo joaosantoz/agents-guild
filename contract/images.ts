@@ -13,6 +13,18 @@ export type SavedImage = {
   readonly bytes: number;
 };
 
+export const mostImages = 5;
+
+// An image of a message, in its order. A deleted one has no bytes anymore.
+export type ShownImage = SavedImage & { readonly isDeleted: boolean };
+
+// If a bot sees the images of a message. "afterOffAndOn": its terminal opened before the app gave it the rule to read them.
+// "folderRefused": the path of the folder of the team has a character that the rule can't have.
+export type BotImages = "seen" | "afterOffAndOn" | "agentCannot" | "folderRefused";
+
+// With "images_not_seen", and nothing was saved.
+export type ImagesNotSeen = { readonly because: "agent" | "offAndOn"; readonly bots: readonly { readonly bot: number; readonly name: string }[] };
+
 // "image_deleted" was deleted by the user. "image_not_here" has its line in the database and no file, as after going back to a copy.
 export type ImageRefusal =
   | "invalid_image_id"
@@ -25,5 +37,6 @@ export type ImageRefusal =
   | "image_not_found"
   | "image_deleted"
   | "image_not_here"
+  | "images_not_seen"
   | "image_unreadable"
   | "image_not_deleted";

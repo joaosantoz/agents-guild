@@ -59,7 +59,7 @@ starts.forEach(({ name, skip, start }) => {
     const listed = () => team().bots[0];
     await until(() => listed()?.address === address);
     const { state, ...view } = listed() ?? assert.fail();
-    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", descriptionVersion: 1, descriptionChange: null, look: { version: 1, class: "druid", color: "chalk" }, address: "t1", background: { kind: "known", total: 0, works: [], keys: [] }, model: view.model, turn: view.turn, lastMessage: null, unseenAnswer: null, permissions: noPermissions, canChooseConversation: true, command: { kind: "inInstructions" }, oldTerminal: null });
+    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", descriptionVersion: 1, descriptionChange: null, look: { version: 1, class: "druid", color: "chalk" }, images: "seen", address: "t1", background: { kind: "known", total: 0, works: [], keys: [] }, model: view.model, turn: view.turn, lastMessage: null, unseenAnswer: null, permissions: noPermissions, canChooseConversation: true, command: { kind: "inInstructions" }, oldTerminal: null });
     assert.deepEqual({ ...view.model, case: noModel.case }, noModel);
     assert.ok(["starting", "ready"].includes(state.kind));
     assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(0, 4), [`${folder}/bin/claude`, "--model", "small", "--session-id"]);
@@ -306,7 +306,7 @@ test("the page gets the old conversations of a bot and starts it with one of the
   assert.deepEqual([status, answer.error], [409, { ...answer.error, code: "conversation_open", process: process.pid, folder: "/w" }]);
   writeFileSync(mark, "{}");
   assert.equal((await post("bots/1/start", { conversation: id, isConfirmed: true })).status, 202);
-  assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(-2), ["--resume", id]);
+  assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(-4, -2), ["--resume", id]);
   assert.deepEqual(((await get("/api/team/bots/1/old-conversations")) as OldConversationsAnswer).present, { id, isNew: false });
   assert.equal((await post("bots/1/start", { conversation: id, isConfirmed: true })).code, "conversation_not_offered");
 });

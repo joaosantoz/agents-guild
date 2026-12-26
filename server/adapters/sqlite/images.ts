@@ -1,5 +1,5 @@
-import type { DatabaseSync } from "node:sqlite";
-import type { ImageStore, ImageType } from "../../core/ports/images.ts";
+import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
+import type { ImageRow, ImageStore, ImageType } from "../../core/ports/images.ts";
 
 const types: readonly ImageType[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
@@ -9,12 +9,13 @@ function typeOf(value: unknown): ImageType {
   return type;
 }
 
+export const imageOf = (row: Record<string, SQLOutputValue>): ImageRow => ({ id: String(row["id"]), type: typeOf(row["type"]), width: Number(row["width"]), height: Number(row["height"]), bytes: Number(row["bytes"]), sha256: String(row["sha256"]), isDeleted: row["deleted_ms"] !== null });
+
 export function createImageStore(database: DatabaseSync): ImageStore {
   return {
     image: (id) => {
       const row = database.prepare("select * from image where id = ?").get(id);
-      if (!row) return null;
-      return { id, type: typeOf(row["type"]), width: Number(row["width"]), height: Number(row["height"]), bytes: Number(row["bytes"]), sha256: String(row["sha256"]), isDeleted: row["deleted_ms"] !== null };
+      return row ? imageOf(row) : null;
     },
     add: ({ id, type, width, height, bytes }, sha256, nowMilliseconds) => void database.prepare("insert into image (id, type, width, height, bytes, sha256, created_ms) values (?, ?, ?, ?, ?, ?, ?)").run(id, type, width, height, bytes, sha256, nowMilliseconds),
     markDeleted: (id, nowMilliseconds) => void database.prepare("update image set deleted_ms = ? where id = ? and deleted_ms is null").run(nowMilliseconds, id),

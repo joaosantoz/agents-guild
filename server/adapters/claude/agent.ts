@@ -34,6 +34,9 @@ const optionsFor = (choice?: ChosenModel | null): readonly string[] => (choice ?
 const ownText = ["--append-system-prompt", "--append-system-prompt-file", "--system-prompt-snapshot"];
 const hasOwnText = (command: readonly string[]): boolean => command.some((word) => ownText.some((option) => word === option || word.startsWith(`${option}=`)));
 
+// Only reading, and only this folder. It adds to another --allowedTools of the command. --add-dir opens a question of trust, and lets the agent write there.
+const readingOf = (folder?: string | null): readonly string[] => (folder ? ["--allowedTools", `Read(/${folder}/**)`] : []);
+
 // "hook" is the line that asks the app for each permission. Claude Code reads only its last --settings, so the one of the user stays alone.
 export function createClaude(command: readonly string[], hook: string | null = null): TeamAgent {
   const settings = hook === null || hasOwnSettings(command) ? [] : ["--settings", settingsWithHook(hook)];
@@ -46,8 +49,9 @@ export function createClaude(command: readonly string[], hook: string | null = n
     instructionFiles: [{ name: "CLAUDE.md", text: "@AGENTS.md\n" }],
     startCommand: (prompt) => [...command, prompt],
     takesText,
-    beginCommand: (conversation, choice, text) => [...command, ...settings, ...withText(text), "--session-id", conversation, ...optionsFor(choice)],
-    resumeCommand: (conversation, choice, text) => [...command, ...settings, ...withText(text), "--resume", conversation, ...optionsFor(choice)],
+    readsImages: true,
+    beginCommand: (conversation, choice, text, images) => [...command, ...settings, ...withText(text), "--session-id", conversation, ...readingOf(images), ...optionsFor(choice)],
+    resumeCommand: (conversation, choice, text, images) => [...command, ...settings, ...withText(text), "--resume", conversation, ...readingOf(images), ...optionsFor(choice)],
     isLimitQuestion,
     hasOpenMenu,
     asTyped: (text) => `${text.startsWith(startsShellCommand) ? " " : ""}${text.replaceAll(imageLine, "$1`$2`$3")}`,

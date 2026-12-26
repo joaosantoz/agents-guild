@@ -1,4 +1,7 @@
+import { join } from "node:path";
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
+import { isDeepStrictEqual as isDeepEqual } from "node:util";
+import type { ImagesRefusal } from "../../core/ports/images.ts";
 import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent, type SentByBot, type SentStretch } from "../../core/ports/deliveries.ts";
 import { runStartTakenBack } from "../../core/ports/runs.ts";
 import type { AppOffReason } from "../../core/ports/sessions.ts";
@@ -10,6 +13,7 @@ import { createRoomQueue, type RoomQueue, type Written } from "./room-queue.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import { createRoomTurnsStore } from "./room-turns.ts";
 import { shownRoom, shownRoomName } from "./threads.ts";
+import { createMessageImages, type MessageImages, shownImages } from "./message-images.ts";
 import { createQuotes, type Quotes, shownQuotes } from "./quotes.ts";
 import { inTransaction } from "./rows.ts";
 import { createUsageLimits, limitColumns, savedLimitOf, valuesOfLimit } from "./usage-limits.ts";
@@ -33,6 +37,7 @@ export type Deliveries = {
   readonly userCalls: UserCalls;
   readonly queue: Omit<QueueStore, "giveUpLostStarts">;
   readonly quotes: Quotes;
+  readonly images: MessageImages;
 };
 
 const helds: readonly Held[] = ["stopped", "typed text", "unconfirmed message"];
@@ -71,7 +76,7 @@ function sentOf(row: Row): Sent {
     author: author.kind === "bot" ? { ...author, name: String(row["name"]) } : author,
     message: Number(row["message"]),
     room: row["room"] === null ? null : { id: Number(row["room"]), name: String(row["room_name"]) },
-    parts: [row["command_text"], row["instructions_text"], row["notes_text"], row["cards_text"], row["quote_text"]].map(textOrNull).join("") || null,
+    parts: [row["command_text"], row["instructions_text"], row["notes_text"], row["cards_text"], row["quote_text"], row["images_text"]].map(textOrNull).join("") || null,
     ...stateOf(row),
   };
 }
@@ -85,9 +90,10 @@ export const sentQueries = {
   sinceTime: "select id, text, created_ms from message where author_bot = ? and created_ms >= ? and created_ms < ? and room is null order by id",
 } as const;
 
-export function createDeliveries(database: DatabaseSync, rules: TeamRules, folder: string): Deliveries {
+export function createDeliveries(database: DatabaseSync, rules: TeamRules, folder: string, imagesFolder = join(folder, "images")): Deliveries {
   const quotes = createQuotes(database, rules);
-  const rooms = createRoomQueue(database, rules.rooms, quotes);
+  const images = createMessageImages(database, imagesFolder);
+  const rooms = createRoomQueue(database, rules.rooms, quotes, images);
   const turns = createRoomTurnsStore(database);
   const notes = createNoteStore(database);
   const userCalls = createUserCalls(database, rules.user);
@@ -403,14 +409,17 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   }
 
   function letterOf(delivery: Delivery, instructions: string | null): Letter {
-    const row = one("select message.id, message.text, message.author, message.run, bot.name from delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot where delivery.id = ?", delivery.id);
+    const row = one("select message.id, message.text, message.author, message.run, delivery.bot, bot.name from delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot where delivery.id = ?", delivery.id);
     const { text: mark = "", kind = "message" } = delivery.marks.at(-1) ?? {};
     const room = roomOf(delivery.id);
     const textOfDirect = (): Written => {
-      const quote = quotes.partFor(Number(row?.["id"]));
+      const placed = images.place(Number(row?.["id"]), Number(row?.["bot"]), Number(delivery.session));
+      const ofImages = placed.length ? rules.imagesPartOf(placed) : null;
+      if (ofImages !== null) write("update mark set images_text = ? where text = ?", ofImages, mark);
+      const quote = quotes.partFor(Number(row?.["id"]), ofImages ?? "");
       if (quote !== null) write("update mark set quote_text = ? where text = ?", quote, mark);
       const asked = String(row?.["text"]);
-      return { text: rules.textToSend(asked, { mark, from: String(row?.["name"] ?? row?.["author"]), quote }), asked: row?.["run"] === null ? [asked] : [] };
+      return { text: rules.textToSend(asked, { mark, from: String(row?.["name"] ?? row?.["author"]), quote, images: ofImages }), asked: row?.["run"] === null ? [asked] : [] };
     };
     const textOfMessage = () => (room === null ? textOfDirect() : rooms.textFor(delivery.id, room, mark));
     const text = kind === "goOn" ? rules.textToGoOn(mark) : withParts(textOfMessage(), mark, Number(delivery.session), instructions);
@@ -426,6 +435,13 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     save(before, claimed, nowMilliseconds);
     if (before.limit || line.wasHeldByLimit) usageLimits.woke(bot, nowMilliseconds);
     return letterOf(claimed.delivery, instructions);
+  }
+
+  function refusalOfImages(given: readonly string[], bots: readonly number[], seenBy: readonly string[]): ImagesRefusal | null {
+    const blind = images.blind(bots, seenBy);
+    if (blind.length) return { kind: "imagesNotSeen", because: "agent", bots: blind };
+    const waiting = images.waitingForRule(bots, seenBy);
+    return waiting.length ? { kind: "imagesNotSeen", because: "offAndOn", bots: waiting } : images.refusalOf(given);
   }
 
   const isChangingModel = (bot: number) => one("select 1 from model_change where bot = ? and state in ('asking', 'closing', 'opening')", bot) !== undefined;
@@ -447,10 +463,11 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     },
     userCalls,
     quotes,
+    images,
     queue: {
       sentWith: (bot, marks) =>
         all(
-          `select mark.text as mark, mark.kind, mark.command_text, mark.instructions_text, mark.notes_text, mark.cards_text, mark.quote_text, delivery.id as delivery, delivery.state, delivery.reason, delivery.limit_of, delivery.ended_ms, message.id as message, message.text, message.author, message.author_bot, bot.name, ${shownRoom} as room, ${shownRoomName} as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))`,
+          `select mark.text as mark, mark.kind, mark.command_text, mark.instructions_text, mark.notes_text, mark.cards_text, mark.quote_text, mark.images_text, delivery.id as delivery, delivery.state, delivery.reason, delivery.limit_of, delivery.ended_ms, message.id as message, message.text, message.author, message.author_bot, bot.name, ${shownRoom} as room, ${shownRoomName} as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))`,
           bot, JSON.stringify(marks),
         ).map(sentOf),
 
@@ -474,6 +491,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           .map((row) => ({ message: Number(row["id"]), text: String(row["text"]), sentAtMilliseconds: Number(row["sending_ms"]), savedAtMilliseconds: Number(row["created_ms"]) })),
 
       quotesOf: (messages) => shownQuotes(database, messages),
+
+      imagesOf: (messages) => shownImages(database, messages),
 
       openOf,
 
@@ -531,7 +550,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
       listed: (bot, most) =>
         all(
-          `select delivery.*, message.author, message.author_bot, substr(message.text, 1, ${longestListed}) as text, message.created_ms, author.name as author_name, ${shownRoomName} as room_name, card.number as card_number
+          `select delivery.*, message.author, message.author_bot, substr(message.text, 1, ${longestListed}) as text, message.created_ms, author.name as author_name, ${shownRoomName} as room_name, card.number as card_number, (select 1 from message_image where message_image.message = message.id limit 1) as images
             from delivery join message on message.id = delivery.message left join bot as author on author.id = message.author_bot left join room on room.id = delivery.room
               left join card_run on card_run.id = message.run and card_run.ended_ms is null left join card on card.id = card_run.card
             where delivery.bot = ? and delivery.ended_ms is null order by delivery.state = 'waiting', message.author <> 'user', delivery.id limit ?`,
@@ -542,6 +561,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           authorName: textOrNull(row["author_name"]),
           roomName: textOrNull(row["room_name"]),
           text: String(row["text"]),
+          ...(row["images"] !== null && { images: shownImages(database, [Number(row["message"])]).get(Number(row["message"])) ?? [] }),
           createdAtMilliseconds: Number(row["created_ms"]),
           cardOfOpenRun: numberOrNull(row["card_number"]),
         })),
@@ -550,20 +570,23 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
         all("select delivery.id, delivery.bot, bot.name from delivery join bot on bot.id = delivery.bot where delivery.message = ? and delivery.state = 'waiting' order by delivery.id", message)
           .map((row) => ({ delivery: Number(row["id"]), bot: Number(row["bot"]), name: String(row["name"]) })),
 
-      saveUserMessage: ({ request, project, to, text: given, quoted = null }, nowMilliseconds) =>
+      saveUserMessage: ({ request, project, to, text: given, quoted = null, images: newImages = [], seenBy = [] }, nowMilliseconds) =>
         inTransaction(database, () => {
           const bots = [...new Set(to)];
           const text = given.toWellFormed();
           const earlier = request === undefined ? undefined : one("select id, room, text, quoted from message where request = ?", request);
           if (earlier) {
             const receivers = all("select distinct bot from delivery where message = ?", Number(earlier["id"])).map((row) => Number(row["bot"]));
-            const isSame = earlier["room"] === null && earlier["text"] === text && earlier["quoted"] === quoted && receivers.length === bots.length && bots.every((bot) => receivers.includes(bot));
+            const isSame = earlier["room"] === null && earlier["text"] === text && earlier["quoted"] === quoted && isDeepEqual(images.of(Number(earlier["id"])), newImages) && receivers.length === bots.length && bots.every((bot) => receivers.includes(bot));
             return isSame ? { kind: "saved", message: Number(earlier["id"]) } : { kind: "requestReused" };
           }
           const isHere = (bot: number) => one("select 1 from bot where id = ? and project = ? and removed_ms is null and removing_ms is null", bot, project) !== undefined;
           if (!bots.length || !bots.every(isHere)) return { kind: "botNotFound" };
           if (quoted !== null && !bots.every((bot) => quotes.isOfConversation(quoted, bot))) return { kind: "quoteNotFound" };
+          const refusal = newImages.length ? refusalOfImages(newImages, bots, seenBy) : null;
+          if (refusal) return refusal;
           const message = insert("insert into message (project, author, text, created_ms, request, quoted) values (?, 'user', ?, ?, ?, ?)", project, text, nowMilliseconds, request ?? null, quoted);
+          images.save(message, newImages);
           bots.forEach((bot) => {
             write("insert into delivery (message, project, bot) values (?, ?, ?)", message, project, bot);
             releasePairsOf(bot, nowMilliseconds);

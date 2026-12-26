@@ -1,3 +1,5 @@
+import type { ShownImage } from "./images.ts";
+
 export type WaitReason =
   | { readonly kind: "paused" | "botOff" | "botStarting" | "inAnotherTurn" | "working" | "questionOpen" | "unknownStatus" | "twoFailedTurns" | "inLine" }
   | { readonly kind: "boxMayHaveText"; readonly because: BoxHeld }
@@ -37,6 +39,8 @@ export type OpenDelivery = {
   readonly author: { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
   readonly roomName: string | null;
   readonly text: string;
+  // Absent when the message has none.
+  readonly images?: readonly ShownImage[];
   readonly createdAtMilliseconds: number;
   readonly state: "waiting" | "sending" | "arrived" | "unconfirmed";
   readonly waitsBecause: WaitReason | null;
@@ -73,7 +77,7 @@ export type TeamPause = {
 
 export type QueueView = { readonly pause: TeamPause | null; readonly bots: readonly BotQueue[]; readonly limits?: readonly LimitOfAgent[] };
 
-export type NewMessageRequest = { readonly request: string; readonly project: number; readonly to: readonly number[]; readonly text: string; readonly quoted?: number | null };
+export type NewMessageRequest = { readonly request: string; readonly project: number; readonly to: readonly number[]; readonly text: string; readonly quoted?: number | null; readonly images?: readonly string[] };
 
 export type SavedMessageAnswer = { readonly message: number };
 

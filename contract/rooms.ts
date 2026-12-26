@@ -1,3 +1,4 @@
+import type { ShownImage } from "./images.ts";
 import type { ShownQuote } from "./quotes.ts";
 import type { BackgroundWorkView } from "./team.ts";
 
@@ -8,7 +9,7 @@ export type RoomCallsAnswer = {
   readonly absent: { readonly name: string; readonly because: "left" | "removed" } | null;
 };
 
-export type RoomMessageRequest = { readonly id: string; readonly text: string; readonly bots: readonly number[]; readonly quoted?: number | null };
+export type RoomMessageRequest = { readonly id: string; readonly text: string; readonly bots: readonly number[]; readonly quoted?: number | null; readonly images?: readonly string[] };
 
 export type RoomMessageAnswer = { readonly message: number; readonly bots: readonly number[] };
 
@@ -66,6 +67,7 @@ export type RoomMessageView = {
   readonly author: { readonly kind: "user" | "app"; readonly name: null } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
   readonly text: string;
   readonly quote: ShownQuote | null;
+  readonly images?: readonly ShownImage[];
   readonly isContinuation: boolean;
   readonly isLastContinuation: boolean;
   readonly calls: readonly RoomCallView[];

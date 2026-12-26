@@ -12,6 +12,22 @@ export type Image = {
 
 export type ImageRow = Image & { readonly sha256: string; readonly isDeleted: boolean };
 
+export const mostImages = 5;
+
+export const endingOf: Readonly<Record<ImageType, string>> = { "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp" };
+
+export type ShownImage = Image & { readonly isDeleted: boolean };
+
+// What a bot receives for an image. `notSeen`: its terminal opened without the rule to read images.
+export type SentImage = { readonly path: string } | { readonly path: null; readonly because: "deleted" | "notHere" | "notSeen" };
+
+// Nothing is saved. `offAndOn`: these bots see images after the user turns them off and on.
+export type ImagesRefusal =
+  | { readonly kind: "imageRefused"; readonly because: "notFound" | "deleted" | "notHere" }
+  | { readonly kind: "imagesNotSeen"; readonly because: "agent" | "offAndOn"; readonly bots: readonly { readonly bot: number; readonly name: string }[] };
+
+export type NewImages = { readonly images?: readonly string[]; readonly seenBy?: readonly string[] };
+
 export interface ImageStore {
   image(id: string): ImageRow | null;
   add(image: Image, sha256: string, nowMilliseconds: number): void;
