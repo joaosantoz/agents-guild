@@ -3,6 +3,7 @@ import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch
 import type { CardLabel } from "../../contract/board.ts";
 import type { ShownQuote } from "../../contract/quotes.ts";
 import type { ConversationEntry } from "../../contract/conversation.ts";
+import type { BotQueue } from "../../contract/queue.ts";
 import type { BotView, TeamView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import { useCardLabels } from "../board/useCardLabels.ts";
@@ -23,6 +24,7 @@ import OldChoice from "../old/OldChoice.vue";
 import { needsChoice, worksText } from "../old/text.ts";
 import { useActive } from "../projects/active.ts";
 import { replyInConversation } from "../reply.ts";
+import { keepSame } from "../same.ts";
 import type { SuggestedProject } from "../suggestions/model.ts";
 import { useTeamActions } from "../team/actions.ts";
 import { stoppedByOf } from "../team/bot-orders.ts";
@@ -56,11 +58,12 @@ const aboveFound = 84;
 const lookOfBot = useLook(() => bot.id);
 const model = createConversationModel(conversationRequests(ask), sentRequests(ask), (bots) => queuesIn(team.queue, bots), shallowRef);
 const conversation = computed(() => model.conversation.value);
-const queue = computed(() => team.queue.bots.find((one) => one.bot === bot.id) ?? null);
-// The state arrives many times a second, and most of the times this queue is the same.
-const queueKey = computed(() => JSON.stringify(queue.value));
-const parted = computed(() => partedBy(conversation.value?.entries ?? [], queueKey.value ? queue.value : null));
-const entries = computed(() => shownOf(parted.value.entries, bot.name, noon));
+// Each state brings new objects, and most of the times they say the same. What the messages read keeps its value, so none is drawn again.
+const queue = computed((before?: BotQueue | null) => keepSame(before, team.queue.bots.find((one) => one.bot === bot.id) ?? null));
+const botName = computed(() => bot.name);
+const known = computed(() => conversation.value?.entries ?? []);
+const parted = computed(() => partedBy(known.value, queue.value));
+const entries = computed(() => shownOf(parted.value.entries, botName.value, noon));
 const firstNew = ref<string | null>(null);
 const lines = computed(() => linesOf(entries.value, firstNew.value, noon));
 const prefixText = computed(() => team.projects.map(({ cardPrefix }) => cardPrefix).join("\n"));
