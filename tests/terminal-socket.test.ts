@@ -4,6 +4,7 @@ import test from "node:test";
 import type { WebSocket } from "ws";
 import type { Address } from "../server/core/ports/address.ts";
 import type { AttachOptions, Attachment, Terminal } from "../server/core/ports/terminals.ts";
+import { createPageUse } from "../server/core/terminals/page-use.ts";
 import { viewsOf } from "../server/core/terminals/views.ts";
 import { createTerminalSockets } from "../server/http/terminals.ts";
 
@@ -63,7 +64,7 @@ function attachmentFor(address: Address, options: AttachOptions) {
 
 const keysTold: string[] = [];
 
-function served(read: () => Promise<Terminal | null> = () => Promise.resolve(running), createdAt = "5000", links: Parameters<typeof viewsOf>[2] = { type: (_address, send) => send() }) {
+function served(read: () => Promise<Terminal | null> = () => Promise.resolve(running), createdAt = "5000", links: Parameters<typeof viewsOf>[2] = { type: (_address, send) => send() }, use?: Parameters<typeof viewsOf>[3]) {
   const time = clocked();
   const attached: ReturnType<typeof attachmentFor>[] = [];
   const sockets = createTerminalSockets(viewsOf({
@@ -73,7 +74,7 @@ function served(read: () => Promise<Terminal | null> = () => Promise.resolve(run
       attached.push(opened);
       return opened.attachment;
     },
-  }, (_session, keys) => void keysTold.push(keys), links), time.sockets);
+  }, (_session, keys) => void keysTold.push(keys), links, use), time.sockets);
   const connect = async (parameters = { address: "vm/t1", createdAt }) => {
     const browser = new Browser();
     await sockets.route.accept(browser as unknown as WebSocket, parameters);
@@ -84,6 +85,21 @@ function served(read: () => Promise<Terminal | null> = () => Promise.resolve(run
 
 const size = { type: "resize", columns: 90, rows: 25 };
 const closed = (reason: string) => JSON.stringify({ type: "closed", reason });
+
+test("the use of the page is told: when it attached, each input, each change of size and when it left", async () => {
+  const use = createPageUse(() => 1);
+  const { attached, connect } = served(undefined, undefined, undefined, use);
+  const browser = await connect();
+  browser.says(size);
+  await settle();
+  attached[0]?.options.onOutput(Uint8Array.of(27));
+  browser.says({ type: "input", data: "\u001b[<64;1;2M", beat: 0 });
+  browser.says({ type: "resize", columns: 60, rows: 15 });
+  const present = use.of(running.session);
+  attached[0]?.end("finished");
+  await settle();
+  assert.deepEqual([present, use.of(running.session).visits], [{ visits: [{ attachedAtMilliseconds: 1, leftAtMilliseconds: null }], resizedAtMilliseconds: [1], inputs: { wheel: { count: 1, firstAtMilliseconds: 1, lastAtMilliseconds: 1 } } }, [{ attachedAtMilliseconds: 1, leftAtMilliseconds: 1 }]]);
+});
 
 test("the attach starts with the size of the page and 1000 lines of history, and passes bytes as they are", async () => {
   const { attached, connect } = served();

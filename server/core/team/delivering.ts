@@ -11,6 +11,7 @@ import { pairLimitOf } from "./pairs.ts";
 import { chooseDelivery, nextLookOfLimit } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
 import { seenIn, type SightOptions } from "./seen.ts";
+import type { SendRecords } from "./send-records.ts";
 import type { Sessions, TeamProgram } from "./sessions.ts";
 import { isLastTurn } from "./turn.ts";
 import { hasStopped, isTurnOver } from "./turn-end.ts";
@@ -31,6 +32,7 @@ export type DeliveringOptions = SightOptions & {
   readonly live: Pick<Sessions, "stateOf" | "followConversation">;
   readonly terminals: Pick<Terminals, "read" | "screen" | "send">;
   readonly menus: OpeningMenus;
+  readonly records?: SendRecords;
   readonly folders: Pick<Folders, "digestOf">;
   readonly lookForRest?: (bot: number) => Promise<boolean>;
   readonly now: () => number;
@@ -68,7 +70,7 @@ function timeOfNextTry({ waiting, open, pairs }: Line, now: number): number | nu
 const isStillAtLimit = ({ turn, entries }: ReadTurn, { state }: Delivery, mark: string): boolean => state === "arrived" && turn.kind === "failed" && turn.limit !== undefined && !turn.hasGoneOn && isLastTurn(entries, mark);
 
 export function createDelivering(options: DeliveringOptions): Delivering {
-  const { sessions, queue, live, terminals, menus, folders, programs, boxOf, lookForRest, now, after, newMark, onError, onChange } = options;
+  const { sessions, queue, live, terminals, menus, folders, programs, boxOf, records, lookForRest, now, after, newMark, onError, onChange } = options;
   const reader = createTurnReader(now);
   const works = new Map<number, Work>();
   const readings = new Set<(error: Error) => void>();
@@ -98,6 +100,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
 
   function save(delivery: Delivery, event: DeliveryEvent): SavedChange | null {
     const change = queue.change(delivery.id, (saved, time) => afterEvent(saved, event, time), now());
+    if (change) records?.changed(delivery, change.delivery);
     if (change) onChange?.();
     change?.freed.forEach(look);
     return change;
@@ -148,6 +151,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const mark = delivery.marks.at(-1)?.text ?? "";
     const status = place.isAtRest ? "done" : (terminal?.status?.state ?? null);
     const hasEnded = endedIn(bot, terminal, delivery);
+    if (delivery.state === "sending" && !hasEnded) records?.read(delivery, terminal, place.readAtMilliseconds);
     if (!hasEnded && delivery.state === "arrived" && !hasStopped(status) && status !== "blocked") return null;
     const read = await readTurn(place, delivery);
     if (read && isTryAskedFor(delivery)) {
@@ -184,9 +188,14 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     }
   }
 
-  async function type({ agent }: TeamProgram, terminal: Terminal, { delivery, text }: Letter): Promise<void> {
+  async function type({ program: { agent }, readAtMilliseconds }: Place, terminal: Terminal, { delivery, text }: Letter): Promise<void> {
     const mark = delivery.marks.at(-1)?.text ?? "";
-    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, typedText([agent], text), { onlyIfIdle: terminal.status?.state === "idle" }));
+    records?.began(delivery, terminal, readAtMilliseconds);
+    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, typedText([agent], text), { onlyIfIdle: terminal.status?.state === "idle" })).catch((error: unknown) => {
+      records?.ended(delivery, terminal.session, { kind: "failed", error: "noReport" });
+      throw error;
+    });
+    if (report.kind !== "refused") records?.ended(delivery, terminal.session, report.ending ?? { kind: "failed", error: "unknown" });
     save(delivery, { kind: "sendAnswered", mark, report });
   }
 
@@ -252,7 +261,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
       save(letter.delivery, { kind: "sendAnswered", mark: letter.delivery.marks.at(-1)?.text ?? "", report: { kind: "refused", reason: "blocked" } });
       return menus.nextLook(bot.id, terminal.session) ?? now();
     }
-    await type(place.program, terminal, letter);
+    await type(place, terminal, letter);
     return now() + soon;
   }
 

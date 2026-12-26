@@ -83,10 +83,16 @@ export type Attachment = {
   readonly ended: Promise<"detached" | "finished" | "lost">;
 };
 
+// How the command of a send ended, without anything of its text.
+export type SendEnding =
+  | { readonly kind: "answered"; readonly started: boolean | null; readonly turn: number | null; readonly status: string | null }
+  | { readonly kind: "timeLimit" }
+  | { readonly kind: "failed"; readonly error: string };
+
 export type SendReport =
-  | { readonly kind: "started" }
+  | { readonly kind: "started"; readonly ending?: SendEnding }
   | { readonly kind: "refused"; readonly reason: "blocked" | "finished" | "terminalNotFound" | "machineNotFound" | "notIdle" }
-  | { readonly kind: "unconfirmed" };
+  | { readonly kind: "unconfirmed"; readonly ending?: SendEnding };
 
 export type RemoteCommand = {
   readonly machine: string | null;
