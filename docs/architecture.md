@@ -124,6 +124,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Peers | the process that opened a connection and its parents, to know which bot runs the command | `perl` and `ps` |
 | Checks | run a command of the user in a folder, with a limit of time, say how it ended and give the end of its output, and end every process of it | `checks` |
 | Awake | ask the system not to sleep for a minute, and read the battery | `macos` |
+| Conflicts | which branches have a worktree, and which files of two commits would conflict, for [two cards](#two-cards-whose-work-conflicts) | `git`, which runs directly |
 | Repository links | if a folder is a worktree of a repository, for [a Check](#a-check-in-a-worktree) | `git`, which runs directly |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
 | Files | the bytes of a file in the folder of a bot, up to a limit, or why it wasn't read | `files` |
@@ -1851,6 +1852,23 @@ The bot receives the text that the user saw at Start. If the title, the details 
 
 **A card that can't start never undoes the Done of the other.** Each one has a savepoint. After an error, only its own changes are undone, its run ends and the Inbox has a line.
 
+### Two cards whose work conflicts
+
+While two cards of a project are being done by two bots, the server compares what they have in commits. If a file would conflict in a merge, it tells the bot that began later, and both cards show it. The notice stops no turn, moves no card and approves nothing.
+
+The server doesn't know in which worktree a bot works, so it goes by the name of the branch. In each folder of `repositories` that is on this computer, `git worktree list` gives the branches, and the one of a card is its key, or the key and more after a hyphen, such as `GARDEN-27-page`. A branch with another name is not compared, nor one that is in two worktrees or could be of two cards. A worktree without a branch, such as in the middle of a rebase, stays out too. `defaultBase` is the main branch, as this computer has it, because the server makes no fetch.
+
+- **Only what is in commits is seen.** `git merge-tree` joins two commits in memory. The work that isn't in a commit is in no comparison, and the message says so.
+- **Nothing is written in the repository.** The objects of a comparison go to `comparisons`, a private folder inside the folder of the team. It is deleted at the start and after each round. There is no index, lock or fetch, and no merge driver, filter, hook or file watcher of the configuration runs. A file with a merge driver of its own counts as joined.
+- **A file that also conflicts with the main branch stays out,** because it has to be joined with or without the other card. An old copy of the main branch gives fewer notices, never more. Lock files, such as `package-lock.json`, stay out too.
+- **A conflict has to last 2 minutes** before it is told. A restart begins this time again.
+- **One comparison runs at a time, with a low priority.** Each command of git has 10 s and a round has 60 s. The next round begins 30 s after the last one ended, so a slow one doesn't make others wait in a line. What it didn't compare goes to the next round, and two commits that were compared aren't compared again.
+- **A git that is late or fails gives no notice.** A notice that exists stays until a later round can read the repository that has the conflict. The comparisons that failed go last in the next round.
+
+`card_conflict` has one row for each pair of cards. The row and the message are saved in one transaction, which first looks if both runs are still open. The same pair is told again only for a file that wasn't told in these two runs, and at least 30 minutes after the last message. A conflict that ends and comes back is shown on the cards, but isn't told again.
+
+The notice leaves the cards without a message when the conflict ends, a worktree is gone, a card leaves Doing or a bot is removed. If the message still waits, it is cancelled, and the same files can be told again. The names of the files come from the repository, so each one becomes a line of at most 200 characters, with a mark in the place of each letter that can't be seen. A card and a message show 10 of them, and how many more there are.
+
 ### A result that waits for another card
 
 `waiting "WHY" --card OTHER` ends the run, and the app starts the card again when OTHER is done. It uses the list and the wait of [the cards that wait for others](#cards-that-wait-for-others), so every other card of the list has to be done too.
@@ -3187,12 +3205,17 @@ The path is never alone in a line, because Claude Code takes such a line for a p
 
 **Claude Code opens with `--allowedTools "Read(//PATH/images/bots/3/**)"`,** so it reads the images without asking. The rule only allows reading, and only in the folder of that bot. It adds to another `--allowedTools` of the command. `--add-dir` isn't used: it opens a question about trust when the bot starts, and allows writing there too.
 
+**Droid opens without a rule.** Droid 1.41.0 read an image outside its folder without asking, with every action on approval. Its adapter has `imageLimits`: PNG, JPEG and GIF of up to 5 MB, the limits that its `Read` tool gave in its errors. A message with another type or size is refused before it is saved, also in a room when one of the called bots has these limits. A bot that wasn't called can still meet such an image later, in the messages of the room, and then Droid gives the error to the model.
+
+Droid also makes a large image smaller, and can fail at that. The reader of its conversation shows this error as a step of the turn, because Droid gives it only to the model. If the model sees no images, Droid tells the model and writes nothing about it in the conversation, so the page can't say it.
+
 The session remembers if it opened with the rule. A bot that was already on before this version has to be turned off and on, and the field `images` of the bot says so.
 
 | When | What happens |
 | --- | --- |
 | a bot that receives the message is open without the rule | `images_not_seen` with `offAndOn` and the names of the bots, and nothing is saved |
 | the agent can't open images | the same, with `agent`. In a room, only when none of the called bots can. Otherwise that bot receives the text, and a line says that there was an image |
+| the agent of a bot that receives the message doesn't open one of the images | `images_not_seen` with `limits` and the names of the bots, and nothing is saved. The message says the types and the size that it opens |
 | an image was deleted or its file is missing | a new message is refused. One that already waits goes out, and a line in the place of the image says why it isn't there |
 | the path of the team has `"`, `&`, `<`, `>`, `[`, `]`, `\` or a control character | images are refused, and the bots open without the rule |
 

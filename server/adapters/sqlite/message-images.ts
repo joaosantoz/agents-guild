@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
-import { endingOf, type ImageRow, type ImagesRefusal, type SentImage, type ShownImage, unfinishedCopy } from "../../core/ports/images.ts";
+import { endingOf, type ImageRow, type ImagesRefusal, type LimitsOfAgents, type SentImage, type ShownImage, unfinishedCopy } from "../../core/ports/images.ts";
 import { imageOf } from "./images.ts";
 
 type Row = Record<string, SQLOutputValue>;
@@ -13,6 +13,8 @@ export type MessageImages = {
   // The ones of these bots that are open without the rule to read images.
   readonly waitingForRule: (bots: readonly number[], seenBy: readonly string[]) => readonly { readonly bot: number; readonly name: string }[];
   readonly blind: (bots: readonly number[], seenBy: readonly string[]) => readonly { readonly bot: number; readonly name: string }[];
+  // The first ones of these bots, all with the same agent, that don't open one of the images.
+  readonly beyondLimits: (bots: readonly number[], images: readonly string[], limitsOfAgents: LimitsOfAgents) => ImagesRefusal | null;
   readonly save: (message: number, images: readonly string[]) => void;
   // Puts a copy of each image in the folder of this bot, equal to what the user sent. Throws ImageNotCopied, and then the message has to wait.
   readonly place: (message: number, bot: number, session: number) => readonly SentImage[];
@@ -103,6 +105,15 @@ export function createMessageImages(database: DatabaseSync, folder: string): Mes
     },
     waitingForRule: (bots, seenBy) => botsWhere("bot.agent in (select value from json_each(?2)) and exists (select 1 from session where session.bot = bot.id and session.ended_ms is null and session.reads_images = 0)", bots, seenBy),
     blind: (bots, seenBy) => botsWhere("bot.agent not in (select value from json_each(?2))", bots, seenBy),
+    beyondLimits: (bots, images, limitsOfAgents) => {
+      const given = images.flatMap((id) => database.prepare("select * from image where id = ?").all(id).map(imageOf));
+      for (const [agent, limits] of Object.entries(limitsOfAgents)) {
+        const isOpened = given.every(({ type, bytes }) => limits.types.includes(type) && bytes <= limits.mostBytes);
+        const reached = isOpened ? [] : botsWhere("bot.agent in (select value from json_each(?2))", bots, [agent]);
+        if (reached.length) return { kind: "imagesNotSeen", because: "limits", limits, bots: reached };
+      }
+      return null;
+    },
     save: (message, images) => images.forEach((image, index) => void database.prepare("insert into message_image (message, position, image) values (?, ?, ?)").run(message, index + 1, image)),
     place: (message, bot, session) => {
       const rows = database.prepare(query).all(JSON.stringify([message]));

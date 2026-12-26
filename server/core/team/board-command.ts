@@ -1,3 +1,4 @@
+import { shownFiles } from "./card-conflicts.ts";
 import type { BoardPlace, BoardStore, Caller, Card, CardChange, CardKey, CardKind, CardLine, Epic, Place, Priority, PullRequestAction } from "../ports/board.ts";
 import { normalName } from "../ports/names.ts";
 import type { RecordedApproval, WaitReason } from "../ports/user-approvals.ts";
@@ -47,6 +48,7 @@ type ShownCard = ShownLine & Pick<Card, "details" | "doneWhen" | "isFixed"> & {
   readonly approval: { readonly author: string; readonly createdAtMilliseconds: number; readonly changedSince: readonly ShownChange[]; readonly recorded?: ShownRecord } | null;
   readonly waitingApproval?: ShownRecord;
   readonly pullRequests?: readonly ShownPullRequest[];
+  readonly conflicts?: readonly { readonly card: string; readonly bot: string; readonly files: readonly string[]; readonly more: number }[];
   readonly history: readonly ShownChange[];
 };
 
@@ -125,7 +127,7 @@ export function reasonOfText({ field, problem }: TextProblem): string {
   return `${name} is too long. The limit is ${field === "title" || field === "epicName" ? limits[field] : `${longestCardText} bytes`}.`;
 }
 
-export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" | "card" | "history" | "check" | "epics">, board: Board): BoardCommand {
+export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" | "card" | "history" | "check" | "epics" | "conflictsOf">, board: Board): BoardCommand {
   function answerIn({ bot: callerId, project, cardPrefix, bots }: BoardPlace, action: BoardAction): BoardAnswer {
     const caller: Caller = { kind: "bot", bot: callerId };
     const keyOf = (number: number) => `${cardPrefix}-${number}`;
@@ -203,6 +205,7 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
       const check = store.check(card);
       const lines = store.history(card);
       const pullRequests = openPullRequests(lines).map(pullRequestOf);
+      const conflicts = store.conflictsOf(card).map(({ card: number, bot, files }) => ({ card: keyOf(number), bot: nameOf(bot), files: shownFiles(files).shown, more: shownFiles(files).more }));
       const history = lines.map((change) => changeOf(longFields.includes(change.field) ? { ...change, previous: null, value: null } : change));
       return {
         ...lineOf(card),
@@ -215,6 +218,7 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
         approval: approval && { author: authorName(approval.author), ...(approval.recorded && { recorded: recordOf(approval.recorded) }), createdAtMilliseconds: approval.createdAtMilliseconds, changedSince: approval.changedSince.map(changeOf) },
         ...(waitingApproval && { waitingApproval: recordOf(waitingApproval) }),
         ...(pullRequests.length > 0 && { pullRequests }),
+        ...(conflicts.length > 0 && { conflicts }),
         history,
       };
     }

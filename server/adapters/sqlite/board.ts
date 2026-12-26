@@ -1,3 +1,4 @@
+import { conflictsOfCard } from "./card-conflicts.ts";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type Card, cardFields, type CardChange, type CardCreation, type CardKey, cardKinds, type CardEpicWrite, type CardLine, type CardView, type CardWrite, changeSources, type Epic, type EpicWrite, places, priorities, type RunStart, type StartView } from "../../core/ports/board.ts";
@@ -469,6 +470,8 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
         if (given.kind === "bot") userCalls.save(given.bot, text, { cardChange: change }, nowMilliseconds);
         return { kind: "commented" };
       }),
+
+    conflictsOf: conflictsOfCard(database),
 
     tellPullRequest: (key, bot, decide, nowMilliseconds) =>
       inTransaction(database, () => {
