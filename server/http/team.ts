@@ -22,6 +22,8 @@ export const wholeNumber = /^[1-9]\d{0,14}$/;
 const ordersShown = 5;
 const done: Answer = { status: 204 };
 export const botNotFound = failure(404, "bot_not_found", "This bot doesn't exist anymore.");
+export const projectNameTaken = failure(409, "project_name_taken", "Another project has this name.");
+export const cardPrefixTaken = failure(409, "card_prefix_taken", "Another project has this prefix.");
 const nameTaken = failure(409, "name_taken", "Another bot of this project has this name.");
 const invalidName = failure(400, "invalid_name", "This name can't be used. It can have up to 50 characters, without spaces or signs that a command would read, and it can't be user, app, list or cancel.");
 const nameOfUser = failure(409, "name_of_user", "This is the name that calls you, so a bot can't have it. The name is team.user in the configuration.");
@@ -50,7 +52,7 @@ const sentAgainAnswers: Refusals<SentAgain> = {
   unreadable: failure(503, "conversation_unreadable", "The conversations of this bot couldn't be read, so the app doesn't know if the message arrived. It wasn't sent again."),
 };
 
-const creationRefusals: Refusals<CreationRefusal> = {
+export const creationRefusals: Refusals<CreationRefusal> = {
   projectNotFound: failure(404, "project_not_found", "This project doesn't exist."),
   nameTaken,
   invalidName,
@@ -145,7 +147,7 @@ function write(queue: TeamQueue, message: NewMessageRequest): Answer {
   return result.kind === "botNotFound" ? failure(404, "bot_not_found", "One of these bots isn't in this project anymore.") : failure(409, "request_reused", "This request was already used for another message.");
 }
 
-function withDetails(answer: Answer, details: Fields): Answer {
+export function withDetails(answer: Answer, details: Fields): Answer {
   const { error } = fieldsOf(answer.body);
   return { ...answer, body: { error: { ...fieldsOf(error), ...details } } };
 }
@@ -208,7 +210,7 @@ async function turnOn(team: LiveTeam, id: number, body: unknown): Promise<Answer
   return "address" in result ? withDetails(openingRefusals[result.kind], { address: result.address }) : openingRefusals[result.kind];
 }
 
-const categoryRefusals: Refusals<Exclude<CategoryResult["kind"], "saved">> = {
+export const categoryRefusals: Refusals<Exclude<CategoryResult["kind"], "saved">> = {
   notFound: failure(404, "category_not_found", "This category doesn't exist in this project anymore."),
   botNotFound,
   changed: failure(409, "categories_changed", "The categories of this project changed after the page showed them."),
@@ -296,7 +298,7 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
         if (!project) return failures.invalidBody;
         const result = team.createProject(project);
         if (result.kind === "created") return { status: 201, body: { id: result.id } satisfies CreatedAnswer };
-        return result.kind === "nameTaken" ? failure(409, "project_name_taken", "Another project has this name.") : failure(409, "card_prefix_taken", "Another project has this prefix.");
+        return result.kind === "nameTaken" ? projectNameTaken : cardPrefixTaken;
       },
     },
     {

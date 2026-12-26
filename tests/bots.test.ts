@@ -5,7 +5,7 @@ import test, { type TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
 import { createFolders } from "../server/adapters/files/folders.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
-import { createBotCreation } from "../server/core/team/bots.ts";
+import { createBotCreation, createInstructionsWriter } from "../server/core/team/bots.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { temporaryFolder } from "./team-folders.ts";
@@ -19,7 +19,8 @@ async function place(context: TestContext) {
   context.after(close);
   store.createProject({ name: "one", cardPrefix: "ONE" });
   const conversations = { exists: () => assert.fail(), find: () => assert.fail(), read: () => assert.fail(), readPage: () => assert.fail() };
-  const create = createBotCreation({ store, sessions, folders: createFolders(), programs: new Map([["claude", { agent: createClaude(["claude"]), conversations }]]), instructionsOf: (name) => `# ${name}\n`, now: () => 1 });
+  const programs = new Map([["claude", { agent: createClaude(["claude"]), conversations }]]);
+  const create = createBotCreation({ store, sessions, programs, writeInstructions: createInstructionsWriter({ folders: createFolders(), programs, instructionsOf: (name) => `# ${name}\n` }), now: () => 1 });
   return { store, work, create, bot: { project: 1, name: "ant", agent: "claude", folder: work, description: "", reusesFolder: false } };
 }
 

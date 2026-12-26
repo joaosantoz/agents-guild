@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { type FileHandle, lstat, open } from "node:fs/promises";
 import type { SetupBytes, SetupFiles } from "../../core/ports/team-setup.ts";
@@ -15,7 +16,8 @@ async function bytesIn(file: FileHandle, largest: number): Promise<SetupBytes> {
   let length = 0;
   while (length <= largest) {
     const { bytesRead } = await file.read(bytes, length, bytes.length - length);
-    if (bytesRead === 0) return { kind: "read", bytes: bytes.subarray(0, length) };
+    const found = bytes.subarray(0, length);
+    if (bytesRead === 0) return { kind: "read", bytes: found, digest: createHash("sha256").update(found).digest("hex") };
     length += bytesRead;
   }
   return { kind: "tooLarge" };

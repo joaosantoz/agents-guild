@@ -8,7 +8,7 @@ import { countsOf } from "../server/adapters/sqlite/rows.ts";
 import { writersOf } from "../server/configuration.ts";
 import { largestSetup } from "../server/core/team/setup-file.ts";
 import { createTeamSetup } from "../server/core/team/team-setup.ts";
-import { teamSetupRoute } from "../server/http/team-setup.ts";
+import { teamSetupRoutes } from "../server/http/team-setup.ts";
 import { biscuit, cedar, maple, place } from "./bot-start-world.ts";
 import { withDatabase, writeIn } from "./team-folders.ts";
 
@@ -25,7 +25,7 @@ async function here(context: TestContext) {
   const file = join(root, "setup.json");
   const read = async (home = root) => {
     const { store, models } = world.team();
-    const { answer } = teamSetupRoute(createTeamSetup({ setup: { written: "setup.json", path: file }, files: createSetupFiles(), store, models, home, writersOf }));
+    const [{ answer } = assert.fail()] = teamSetupRoutes(createTeamSetup({ setup: { written: "setup.json", path: file }, files: createSetupFiles(), store, models, home, writersOf }), () => assert.fail("nothing is created"));
     const { status, body } = await answer({} as never);
     assert.equal(status, 200);
     return body as TeamSetupAnswer;

@@ -233,3 +233,18 @@ export async function settle(area: Locator): Promise<void> {
     return height === before;
   }, { intervals: [500] }).toBe(true);
 }
+
+// Drawing a message writes its time, so the times that are written count the drawings of the message of that moment.
+export async function countDrawings(page: Page, atMilliseconds: number): Promise<() => Promise<number>> {
+  await page.addInitScript((time) => {
+    const counted = globalThis as unknown as { drawings: number; Date: DateConstructor };
+    counted.drawings = 0;
+    counted.Date = class extends Date {
+      override toISOString() {
+        if (this.getTime() === time) counted.drawings += 1;
+        return super.toISOString();
+      }
+    } as DateConstructor;
+  }, atMilliseconds);
+  return () => page.evaluate(() => (globalThis as unknown as { drawings: number }).drawings);
+}
