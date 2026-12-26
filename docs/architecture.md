@@ -1361,15 +1361,19 @@ No message had more than one copy in the conversation. "Unconfirmed" had none, a
 
 #### Going on after a crash
 
-A session is lost when `hc` says that it died or stopped, or doesn't know the terminal anymore. A program that ended alone and a terminal that somebody closed aren't a crash. The sessions lost up to a minute after each other share one row in `crash`.
+After a crash, `hc` 0.1.23 says `stopped_by_restart` for each terminal that was live, and `exited` for a program that had ended alone before it. So a session is lost when `hc` says that it died or stopped. A program that ended alone, a terminal that somebody closed and one that `hc` doesn't know aren't a crash, and stay with "Send again". The sessions lost up to a minute after each other share one row in `crash`.
 
-`crashes`, in the Inbox, has the turns that each crash cut. `POST /api/team/inbox/crashes/ID/go-on` continues them, and only the page can ask for it.
+`crashes`, in the Inbox, has the turns that each crash cut. The page sends the ones that it showed to `POST /api/team/inbox/crashes/ID/go-on`, and only the page can ask for it.
 
-- **The list is read again in the transaction that continues it.** That transaction also marks the crash, so a second click or another page sends nothing. While a turn of the crash has no known end, the list isn't shown and the request is refused.
-- **These are left out:** what the user stopped, closed or sent again, a message that isn't confirmed, a call of a room, a bot that is off or being removed, one that received something after the crash, and one that is in another conversation now. They keep their own lines.
+- **Each cut goes on once.** One transaction reads the list again, takes the cuts that can go on and marks each one. A second click or another page finds them taken. The line stays while there are others, until the user closes it with `crashes/ID/done`.
+- **A bot that is off stays in the list and isn't continued.** The user can turn it on and ask again.
+- **These are left out:** what the user stopped, closed or sent again, a message that isn't confirmed, a call of a room, a bot that is being removed, one that received something after the crash, and one that is in another conversation now. They keep their own lines.
 - **The bot gets a message of the user that asks it to look at what it already did and go on.** The first message isn't repeated. `delivery.continues` names the turn that was cut, and that message goes before what waits in the queue.
-- **One bot begins every 20 seconds,** as after a limit. The times are saved with the messages, so a restart keeps them.
-- **A card goes on by a new start of the user, and gets no other message.** Its text begins with the same request. If anybody changed or commented on the card after the cut, or if the start is refused, nothing goes and the card waits for the user.
+- **One bot begins every 20 seconds,** as after a limit. The times are saved with the messages, so a restart keeps them, and no bot waits for the end of another one. Each text that goes moves the others to 20 seconds later, so a pause of the team doesn't bring them together.
+- **A card goes on by a new start of the user, and gets no other message.** Every rule of that start counts. If one refuses it, if anybody changed or commented on the card after the cut, or if it isn't in Doing, the card stays in the list with the reason in `stays`.
+- **A restored copy closes its crashes,** because they may have been continued after it. Each turn keeps its own line.
+- **The text to go on can't be recorded as an approval of the user.** The first message still can.
+- **A run that a crash cut isn't a failure of the bot,** so it doesn't count in the failures in a row.
 
 #### With the power cut
 
@@ -2495,7 +2499,7 @@ erDiagram
     int id PK
     int seen_ms "the first terminal that was lost"
     int last_ms "the last one"
-    int continued_ms "when the user continued it"
+    int closed_ms "when the user closed its line"
   }
   BOT_ORDER {
     int id PK

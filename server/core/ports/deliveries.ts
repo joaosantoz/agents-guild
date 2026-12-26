@@ -188,6 +188,7 @@ export type DeliveryRules = QuoteRules & {
   readonly withPart: (text: string, part: string) => string | null;
   readonly pairWindowMilliseconds: number;
   readonly longestWaitMilliseconds: number;
+  readonly goOnSpaceMilliseconds: number;
   readonly endsLimit: (finished: Delivery, limit: AgentLimit, nowMilliseconds: number) => boolean;
   readonly limitEnded: Decide;
 };

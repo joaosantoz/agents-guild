@@ -9,31 +9,28 @@ const longestGap = 60_000;
 
 // Called inside the transaction that ends the session.
 export function saveInCrash(database: DatabaseSync, session: number, nowMilliseconds: number): void {
-  const last = database.prepare("select id from crash where continued_ms is null and last_ms between ? and ? order by id desc limit 1").get(nowMilliseconds - longestGap, nowMilliseconds)?.["id"];
+  const last = database.prepare("select id from crash where closed_ms is null and last_ms between ? and ? order by id desc limit 1").get(nowMilliseconds - longestGap, nowMilliseconds)?.["id"];
   const crash = last === undefined ? database.prepare("insert into crash (seen_ms, last_ms) values (?1, ?1)").run(nowMilliseconds).lastInsertRowid : Number(last);
   database.prepare("update crash set last_ms = ? where id = ?").run(nowMilliseconds, crash);
   database.prepare("update session set crash = ? where id = ?").run(crash, session);
 }
 
-// Left out: what the user stopped, sent again or closed, a room, a bot that is off or being removed, one that received something after it, and one that is in another conversation now.
-const turnsOfCrash = `select delivery.id, delivery.bot, delivery.project, message.run, card.number, card.id as card, card.version
+// Left out: what the user stopped, sent again or closed, a room, a bot that is being removed, one that received something after it, and one that is in another conversation now.
+const turnsOfCrash = `select delivery.id, delivery.bot, bot.is_on, delivery.project, message.run, card.number, card.id as card, card.version
   from delivery join session on session.id = delivery.session join bot on bot.id = delivery.bot join message on message.id = delivery.message
     left join card_run on card_run.id = message.run left join card on card.id = card_run.card
   where session.crash = ? and delivery.state = 'interrupted' and delivery.reason = ? and delivery.inbox_done_ms is null and delivery.repeated_as is null and delivery.room is null
-    and bot.is_on = 1 and bot.removing_ms is null and bot.removed_ms is null
+    and bot.removing_ms is null and bot.removed_ms is null
     and not exists (select 1 from delivery as later join mark on mark.delivery = later.id where later.bot = delivery.bot and later.id <> delivery.id and mark.refused_ms is null and mark.sending_ms >= session.ended_ms)
     and not exists (select 1 from session as present where present.bot = delivery.bot and present.ended_ms is null and present.conversation is not session.conversation)
   order by delivery.id`;
 
-const withoutEnd = "select 1 from delivery join session on session.id = delivery.session where session.crash = ? and delivery.state in ('sending', 'arrived') and delivery.next_ms is null";
-
 export function createCrashStore(database: DatabaseSync): CrashStore {
-  const isSettled = (crash: number): boolean => database.prepare(withoutEnd).get(crash) === undefined;
-
   const turnsOf = (crash: number): readonly CutTurn[] =>
     database.prepare(turnsOfCrash).all(crash, reasonTexts.terminalEnded).map((row) => ({
       bot: Number(row["bot"]),
       delivery: Number(row["id"]),
+      isOff: row["is_on"] === 0,
       run: row["run"] === null ? null : { id: Number(row["run"]), card: { project: Number(row["project"]), number: Number(row["number"]) }, version: Number(row["version"]), check: checkOf(database, Number(row["card"]))?.id ?? null },
     }));
 
@@ -49,27 +46,30 @@ export function createCrashStore(database: DatabaseSync): CrashStore {
     return id === undefined ? null : Number(id);
   };
 
+  // The bots of an earlier click may still wait for their moment, so these ones go after them.
+  function firstTime(spaceMilliseconds: number, nowMilliseconds: number): number {
+    const last = database.prepare("select max(next_ms) as last from delivery where continues is not null and state = 'waiting' and next_ms > ?").get(nowMilliseconds - spaceMilliseconds)?.["last"];
+    return typeof last === "number" ? last + spaceMilliseconds : nowMilliseconds;
+  }
+
   return {
     open: () =>
-      database.prepare("select id, seen_ms from crash where continued_ms is null order by id").all().flatMap((row): readonly Crash[] => {
+      database.prepare("select id, seen_ms from crash where closed_ms is null order by id").all().flatMap((row): readonly Crash[] => {
         const id = Number(row["id"]);
-        const turns = isSettled(id) ? turnsOf(id) : [];
+        const turns = turnsOf(id);
         return turns.length ? [{ id, sinceMilliseconds: Number(row["seen_ms"]), turns }] : [];
       }),
 
-    goOn: (crash, text, spaceMilliseconds, started, nowMilliseconds) =>
+    goOn: (crash, cuts, text, spaceMilliseconds, started, nowMilliseconds) =>
       inTransaction(database, () => {
-        const row = database.prepare("select continued_ms from crash where id = ?").get(crash);
-        if (!row) return "notFound";
-        if (row["continued_ms"] !== null) return "continued";
-        if (!isSettled(crash)) return "notSettled";
-        const direct = turnsOf(crash).filter(({ run }) => run === null).map((turn) => ({ cut: turn.delivery, next: sayGoOn(turn, text, nowMilliseconds) }));
+        const first = firstTime(spaceMilliseconds, nowMilliseconds);
+        const direct = turnsOf(crash).filter(({ delivery, run, isOff }) => run === null && !isOff && cuts.includes(delivery)).map((turn) => ({ cut: turn.delivery, next: sayGoOn(turn, text, nowMilliseconds) }));
         const ofCards = [...started].map(([cut, run]) => ({ cut, next: messageOfRun(run) }));
-        [...direct, ...ofCards]
-          .toSorted((one, other) => one.cut - other.cut)
-          .forEach(({ cut, next }, index) => next !== null && database.prepare("update delivery set continues = ?, next_ms = ? where id = ?").run(cut, nowMilliseconds + index * spaceMilliseconds, next));
-        database.prepare("update crash set continued_ms = ? where id = ?").run(nowMilliseconds, crash);
-        return "continued";
+        const goesOn = [...direct, ...ofCards].toSorted((one, other) => one.cut - other.cut);
+        goesOn.forEach(({ cut, next }, index) => next !== null && database.prepare("update delivery set continues = ?, next_ms = ? where id = ?").run(cut, first + index * spaceMilliseconds, next));
+        return goesOn.map(({ cut }) => cut);
       }),
+
+    close: (crash, nowMilliseconds) => (database.prepare("update crash set closed_ms = coalesce(closed_ms, ?) where id = ?").run(nowMilliseconds, crash).changes ? "closed" : "notFound"),
   };
 }

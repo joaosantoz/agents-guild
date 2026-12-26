@@ -10,7 +10,8 @@ const failures: readonly string[] = ["failed", "interrupted", "not finished"];
 // A turn that the user stopped, or a wait that the user gave up, is saved as ended by the app.
 export const isEndedByUser = ({ endedBy, reason }: EndedRun): boolean => endedBy === "user" || [reasonTexts.stopped, reasonTexts.gaveUp].some((text) => reason === text || reason?.startsWith(`${text}: `));
 
-const counts = (run: EndedRun): boolean => run.hasBegun && !isEndedByUser(run);
+// A crash of the computer or of hc says nothing about the work of the bot.
+const counts = (run: EndedRun): boolean => run.hasBegun && !run.wasCut && !isEndedByUser(run);
 const isFailure = (run: EndedRun): boolean => counts(run) && failures.includes(run.state);
 
 // Only a run that is done, or a start of the user, begins the counts again. A wait isn't a failure, and a failure isn't a wait.

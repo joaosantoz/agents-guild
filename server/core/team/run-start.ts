@@ -26,7 +26,7 @@ export function decideStart(view: StartView, { version, lastLine, check, missing
   const { card, run, history, nameOf, cardPrefix, column, nextRun } = view;
   if (run && run.check !== "needs user") return { kind: "runOpen", canCancel: run.canCancel };
   const last = history.at(-1);
-  if (card.version !== version || last?.source !== lastLine.source || last.id !== lastLine.id) return { kind: "stale", card };
+  if (card.version !== version || last?.source !== lastLine.source || last.id !== lastLine.id || (wasCut && card.place !== "doing")) return { kind: "stale", card };
   if (card.bot === null) return { kind: "noBot" };
   const problem = problemWithBot(card.bot, view) ?? (missing === null ? null : problemWithLongText("comment", missing)) ?? problemWithCheckAtStart(view.check, check, view.botFolder === null ? null : identityOf(view.botFolder));
   if (problem) return problem;
@@ -68,6 +68,14 @@ export function decideCancel({ card, column, left }: CancelView): CardWrite | nu
 
 export function createRuns(store: Pick<BoardStore, "startRun" | "cancelRun">, now: () => number, identityOf: (folder: string) => string | null, team: string) {
   return {
+    // What a start would answer now, without starting. Null when it would start.
+    refusalOf: (key: CardKey, { request, ...asked }: StartRequest): string | null => {
+      const answer = store.startRun(key, request, (view) => {
+        const decision = decideStart(view, asked, identityOf, team);
+        return decision.kind === "startRun" ? { kind: "wouldStart" as const } : decision;
+      }, now());
+      return answer.kind === "wouldStart" ? null : answer.kind;
+    },
     start: (key: CardKey, { request, ...asked }: StartRequest) => store.startRun(key, request, (view) => decideStart(view, asked, identityOf, team), now()),
     cancel: (key: CardKey, run: number) => store.cancelRun(key, run, now()),
   };

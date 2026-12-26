@@ -446,12 +446,12 @@ async function start(path: string, development: Development | null): Promise<voi
   const awake = team && runningTeam && configuration.team && keepAwakeOf(configuration.team.keepsAwake, () => needsAwake(workOf(team, runningTeam), Date.now()), source.changed);
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
   const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
-  const crashes = team && runningTeam && createCrashes({ store: team.crashes, start: createRuns(team.board, Date.now, checkRunner.identityOf, teamCommand).start, onChange: runningTeam.queue.changed, now: Date.now });
+  const crashes = team && runningTeam && createCrashes({ store: team.crashes, runs: createRuns(team.board, Date.now, checkRunner.identityOf, teamCommand), onChange: runningTeam.queue.changed, now: Date.now });
   const user = configuration.team?.user ?? null;
   let longWaits: LongWaits | null = null;
   let dailyCopy: CopyFollower | null = null;
   let isGuildClosed = false;
-  const readInbox = team && createInboxReader(createInboxLines({ store: team.inbox, waits: team.waits, crashes: team.crashes, user: user === null ? null : { name: user, isUserName: userRules(user).isUserName }, isConnected: () => liveAgents.connection() === "connected", agents: () => liveAgents.agents(), hasEnded: (bot) => longWaits?.hasEnded(bot) ?? false, willClose: (bot) => runningTeam?.limitQuestions.willClose(bot) ?? false, now: Date.now }), writeLog);
+  const readInbox = team && createInboxReader(createInboxLines({ store: team.inbox, waits: team.waits, ...(crashes && { crashes }), user: user === null ? null : { name: user, isUserName: userRules(user).isUserName }, isConnected: () => liveAgents.connection() === "connected", agents: () => liveAgents.agents(), hasEnded: (bot) => longWaits?.hasEnded(bot) ?? false, willClose: (bot) => runningTeam?.limitQuestions.willClose(bot) ?? false, now: Date.now }), writeLog);
   const readTeam = team && runningTeam && restores && createTeamReader(team.id, runningTeam.live, runningTeam.queue, restores, () => dailyCopy?.failed() ?? null, () => isGuildClosed, [...programs.keys()], writeLog);
   const board = team && announced(team.board, () => {
     source.changed();

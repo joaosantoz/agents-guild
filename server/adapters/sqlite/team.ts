@@ -192,6 +192,8 @@ function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: numb
     database.exec("delete from permission where name in ('start cards', 'start and stop bots', 'organize the team', 'change models', 'record approvals')");
     database.prepare("update card_run set starter_told_ms = ? where started_by <> bot and starter_told_ms is null").run(nowMilliseconds);
     cancelModelChanges(database, nowMilliseconds);
+    // The user may have continued it after the copy.
+    database.prepare("update crash set closed_ms = ? where closed_ms is null").run(nowMilliseconds);
     forgetSaid(database);
     endAllWaits(database, nowMilliseconds);
     database.prepare("update team set id = ?, is_copy = 0").run(randomUUID());

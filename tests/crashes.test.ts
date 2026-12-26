@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { createCrashes, goOnAfterCrashText } from "../server/core/team/crashes.ts";
 import { createInboxLines } from "../server/core/team/inbox-lines.ts";
+import { failuresToTell } from "../server/core/team/run-counts.ts";
 import { createRuns } from "../server/core/team/run-start.ts";
 import { spaceMilliseconds } from "../server/core/team/usage-limits.ts";
+import { DatabaseSync } from "node:sqlite";
+import { endedRunsOf } from "../server/adapters/sqlite/runs.ts";
+import { createUserApprovals } from "../server/adapters/sqlite/user-approvals.ts";
 import { inboxRoutes } from "../server/http/inbox.ts";
 import { reply, started } from "./card-world.ts";
 import { complete, deliveringWorld, interrupted } from "./delivering-world.ts";
@@ -14,8 +18,12 @@ const names = ["maple", "biscuit", "pebble", "cedar", "daisy", "ember", "flint",
 const all = names.map((_name, index) => index + 1);
 
 function crashing(world: Base, identityOf: (folder: string) => string | null = () => null) {
-  const start = () => createRuns(world.team().board, () => world.clock.now, identityOf, "/t/bin/guild").start;
-  const page = () => createCrashes({ store: world.team().crashes, start: start(), onChange: () => undefined, now: () => world.clock.now });
+  // Each page shows its own list, and its click sends what it showed.
+  const page = () => {
+    const crashes = createCrashes({ store: world.team().crashes, runs: createRuns(world.team().board, () => world.clock.now, identityOf, "/t/bin/guild"), onChange: () => undefined, now: () => world.clock.now });
+    const shown = crashes.open();
+    return { ...crashes, shown, click: () => shown.flatMap(({ id, turns }) => crashes.goOn(id, turns.map(({ delivery }) => delivery))) };
+  };
   const lose = (bot: number, isLost = true) => {
     const session = Number(world.rows(`select id from session where bot = ${bot} and ended_ms is null`).flat()[0]);
     world.terminals.finish(world.terminalOf(bot), { reason: "serverDied", exitCode: null });
@@ -36,6 +44,26 @@ function crashing(world: Base, identityOf: (folder: string) => string | null = (
   };
 }
 
+function endedRunsIn(path: string) {
+  const database = new DatabaseSync(path, { readOnly: true });
+  try {
+    return endedRunsOf(database, 1);
+  } finally {
+    database.close();
+  }
+}
+
+function userApprovalsIn(path: string) {
+  const database = new DatabaseSync(path, { readOnly: true });
+  try {
+    const approvals = createUserApprovals(database);
+    const goOn = Number(database.prepare("select message from delivery where continues is not null").get()?.["message"]);
+    return { listed: approvals.messagesOfUser(1, null, 10).map(({ text }) => text), goOn: approvals.messageFor(1, 1, goOn) };
+  } finally {
+    database.close();
+  }
+}
+
 async function working(context: TestContext, bots: readonly number[] = all) {
   const base = await deliveringWorld(context, names);
   for (const bot of bots) base.fromUser(`work of ${names[bot - 1]}`, bot);
@@ -48,11 +76,9 @@ async function working(context: TestContext, bots: readonly number[] = all) {
 test("one click continues each of 8 bots once, one every 20 s, also with two clicks and two pages", async (context) => {
   const cut = await working(context);
   await cut.crash(...all);
-  const [crash] = cut.open();
   assert.deepEqual([cut.open().length, cut.cut()], [1, all]);
-  const id = crash?.id ?? 0;
   const pages = [cut.page(), cut.page()];
-  assert.deepEqual([pages[0]?.goOn(id), pages[0]?.goOn(id), pages[1]?.goOn(id)], ["continued", "continued", "continued"]);
+  assert.deepEqual([pages[0]?.click(), pages[0]?.click(), pages[1]?.click()], [all, [], []]);
   assert.deepEqual([cut.open(), all.map((bot) => cut.waiting(bot))], [[], all.map(() => [goOnAfterCrashText])]);
   await cut.look(...all);
   assert.deepEqual(all.map((bot) => cut.sentTo(bot).length), [1, 0, 0, 0, 0, 0, 0, 0]);
@@ -63,7 +89,6 @@ test("one click continues each of 8 bots once, one every 20 s, also with two cli
   await cut.advance(spaceMilliseconds * 7);
   all.forEach((bot) => assert.deepEqual([cut.sentTo(bot).length, cut.sentTo(bot)[0]?.includes(goOnAfterCrashText)], [1, true]));
   assert.deepEqual(cut.team().inbox.troubles(cut.clock.now).ended, []);
-  assert.equal(pages[0]?.goOn(99), "notFound");
 });
 
 test("what waited goes after, in order", async (context) => {
@@ -71,7 +96,7 @@ test("what waited goes after, in order", async (context) => {
   ["two", "three"].forEach((text) => cut.fromUser(text, 1));
   cut.lose(1);
   await cut.look(1);
-  cut.page().goOn(cut.open()[0]?.id ?? 0);
+  cut.page().click();
   cut.openBot(1);
   for (const text of [goOnAfterCrashText, "two", "three"]) {
     await cut.look(1);
@@ -86,7 +111,7 @@ test("what waited goes after, in order", async (context) => {
   assert.equal(cut.sentTo(1).length, 3);
 });
 
-test("what the user stopped, a bot that is off, one that ended alone and one with something newer are left out", async (context) => {
+test("what the user stopped, a removed bot, one that ended alone and one with something newer are left out", async (context) => {
   const cut = await working(context, [1, 2, 3, 4, 5]);
   cut.tell(1, interrupted);
   cut.status(1, "idle");
@@ -97,7 +122,7 @@ test("what the user stopped, a bot that is off, one that ended alone and one wit
   await cut.look(3);
   await cut.crash(1, 2, 4, 5);
   assert.deepEqual(cut.cut(), [2, 4, 5]);
-  cut.team().sessions.turnOff(2, null, cut.clock.now);
+  cut.team().sessions.startRemoval(2, cut.clock.now);
   assert.deepEqual(cut.cut(), [4, 5]);
   cut.fromUser("newer", 4);
   await cut.look(4);
@@ -109,11 +134,10 @@ test("what the user stopped, a bot that is off, one that ended alone and one wit
 test("Send again still works for one alone, before the click, and after it gives the message that already went", async (context) => {
   const cut = await working(context, [1, 2]);
   await cut.crash(1, 2);
-  const id = cut.open()[0]?.id ?? 0;
   const repeat = (delivery: number) => cut.team().inbox.repeat(delivery, cut.clock.now);
   assert.equal(repeat(1).kind, "sent");
   assert.deepEqual(cut.cut(), [2]);
-  cut.page().goOn(id);
+  cut.page().click();
   assert.deepEqual([cut.waiting(1), cut.waiting(2)], [["work of maple"], [goOnAfterCrashText]]);
   assert.equal(repeat(2).kind, "sent");
   assert.equal(cut.waiting(2).length, 1);
@@ -129,13 +153,87 @@ test("a message without a proof stays apart, and a bot in another conversation i
   assert.deepEqual([cut.states()[0], cut.cut()], ["unconfirmed", []]);
 });
 
-test("the list waits until the end of each turn is known, and nothing goes before", async (context) => {
+test("a bot that is off stays in the list, and goes on by a later click, after the ones that still wait", async (context) => {
+  const cut = await working(context, [1, 2, 3]);
+  await cut.crash(1, 2, 3);
+  cut.team().sessions.turnOff(2, null, cut.clock.now);
+  const first = cut.page();
+  assert.deepEqual(first.shown[0]?.turns.map(({ bot, stays }) => [bot, stays]), [[1, null], [2, "botOff"], [3, null]]);
+  assert.deepEqual([first.click(), cut.cut(), cut.waiting(2)], [[1, 3], [2], []]);
+  cut.write("update bot set is_on = 1 where id = 2");
+  assert.deepEqual([first.click(), first.click(), cut.open(), cut.waiting(2)], [[2], [], [], [goOnAfterCrashText]]);
+  const { now } = cut.clock;
+  assert.deepEqual(cut.rows("select bot, next_ms from delivery where continues is not null order by next_ms"), [[1, now], [3, now + spaceMilliseconds], [2, now + 2 * spaceMilliseconds]]);
+});
+
+test("a click takes only the cuts that the page showed", async (context) => {
   const cut = await working(context, [1, 2]);
   [1, 2].forEach((bot) => cut.lose(bot));
   await cut.look(1);
-  assert.deepEqual([cut.open(), cut.page().goOn(1), cut.waiting(1)], [[], "notSettled", []]);
+  const early = cut.page();
   await cut.look(2);
-  assert.deepEqual([cut.cut(), cut.page().goOn(1)], [[1, 2], "continued"]);
+  assert.deepEqual([early.click(), cut.cut(), cut.page().click()], [[1], [2], [2]]);
+});
+
+test("a server that starts again in the middle goes on from where it was", async (context) => {
+  const cut = await working(context, [1, 2]);
+  await cut.crash(1, 2);
+  cut.page().click();
+  await cut.look(1, 2);
+  await cut.stop();
+  await cut.start();
+  await cut.look(1, 2);
+  assert.deepEqual([cut.sentTo(1).length, cut.sentTo(2).length, cut.page().shown], [1, 0, []]);
+  await cut.advance(spaceMilliseconds);
+  await cut.look(1, 2);
+  assert.deepEqual([cut.sentTo(1).length, cut.sentTo(2).length], [1, 1]);
+});
+
+test("after a pause longer than the times, the bots still go one every 20 s", async (context) => {
+  const cut = await working(context, [1, 2, 3]);
+  await cut.crash(1, 2, 3);
+  cut.team().queue.pause(cut.clock.now);
+  cut.page().click();
+  await cut.advance(spaceMilliseconds * 6);
+  cut.write("update team set paused_ms = null");
+  const sent = () => [1, 2, 3].filter((bot) => cut.sentTo(bot).length).length;
+  await cut.look(1, 2, 3);
+  const counts = [sent()];
+  for (const wait of [spaceMilliseconds - 1, 1, spaceMilliseconds]) {
+    await cut.advance(wait);
+    counts.push(sent());
+  }
+  assert.deepEqual(counts, [1, 1, 2, 3]);
+});
+
+test("the text to go on is no message of the user for an approval", async (context) => {
+  const cut = await working(context, [1]);
+  await cut.crash(1);
+  cut.write("update message set request = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' where id = 1");
+  cut.page().click();
+  await cut.look(1);
+  cut.receives(1);
+  await cut.look(1);
+  const approvals = userApprovalsIn(cut.path);
+  assert.deepEqual([approvals.listed, approvals.goOn], [["work of maple"], { kind: "messageNotFromPage" }]);
+});
+
+test("a restored copy doesn't offer a crash that may have been continued after it", async (context) => {
+  const cut = await working(context, [1]);
+  await cut.crash(1);
+  await cut.stop();
+  const database = new DatabaseSync(cut.path);
+  database.exec("update team set is_copy = 1");
+  database.close();
+  await cut.start();
+  assert.deepEqual([cut.open(), cut.rows("select closed_ms is not null from crash")], [[], [[1]]]);
+});
+
+test("the user closes the line, and each bot keeps its own", async (context) => {
+  const cut = await working(context, [1, 2]);
+  await cut.crash(1, 2);
+  assert.deepEqual([cut.page().close(1), cut.page().close(1), cut.page().close(9), cut.open()], ["closed", "closed", "notFound", []]);
+  assert.deepEqual(cut.team().inbox.troubles(cut.clock.now).ended.map(({ bot }) => bot), [1, 2]);
 });
 
 test("two crashes have two lists, and terminals found up to a minute apart have one", async (context) => {
@@ -157,8 +255,8 @@ test("a card that was cut goes on by a new start and no loose message, once, and
     assert.deepEqual(crash?.turns.map(({ bot, run }) => [bot, run?.id]), [[1, 1]]);
     if (isChanged) base.ask({ kind: "edit", title: "Another title" } as never);
     const page = cut.page();
-    page.goOn(crash?.id ?? 0);
-    page.goOn(crash?.id ?? 0);
+    assert.deepEqual(page.shown[0]?.turns.map(({ stays }) => stays), [isChanged ? "cardChanged" : null]);
+    assert.deepEqual([page.click(), page.click(), cut.cut()], isChanged ? [[], [], [1]] : [[1], [], []]);
     assert.deepEqual(base.rows("select state from card_run order by id"), isChanged ? [["interrupted"]] : [["interrupted"], ["open"]]);
     const texts = cut.waiting(1);
     assert.equal(texts.length, isChanged ? 0 : 1);
@@ -169,8 +267,53 @@ test("a card that was cut goes on by a new start and no loose message, once, and
   }
 });
 
-test("only the death or the stop of hc, or a terminal that it doesn't know anymore, is a crash", async (context) => {
-  const ends = [["serverDied", true], ["serverStopped", true], ["exited", false], ["killed", false], [null, true]] as const;
+test("a card that was cut and a message of the same bot go on in one turn each: the card first, and never as a loose message", async (context) => {
+  const base = await started(context);
+  base.fromUser("another subject", 1);
+  const cut = crashing(base, base.identityOf);
+  cut.lose(1);
+  await base.look(1);
+  cut.page().click();
+  const texts = cut.waiting(1);
+  assert.deepEqual([texts.length, texts[0], String(texts[1]).startsWith("Your last turn on this card was cut")], [2, "another subject", true]);
+  base.openBot(1);
+  await base.look(1);
+  assert.match(cut.sentTo(1)[0] ?? "", /Your last turn on this card was cut/);
+  assert.equal(base.rows("select 1 from message where text like 'Your last turn was cut%'").length, 0);
+});
+
+test("a card that the user took out of Doing before the crash isn't started again", async (context) => {
+  for (const place of ["done", "backlog"]) {
+    const base = await started(context);
+    base.write(`update card set place = '${place}'`);
+    const cut = crashing(base, base.identityOf);
+    await cut.crash(1);
+    const page = cut.page();
+    assert.deepEqual([page.shown[0]?.turns.map(({ stays }) => stays), page.click(), base.rows("select place from card"), base.rows("select state from card_run")], [["cardChanged"], [], [[place]], [["interrupted"]]]);
+  }
+});
+
+test("a cut isn't a failure of the bot, and another end of the terminal is", async (context) => {
+  for (const isLost of [true, false]) {
+    const base = await started(context);
+    const cut = crashing(base, base.identityOf);
+    cut.lose(1, isLost);
+    await base.look(1);
+    const [run] = endedRunsIn(base.path);
+    assert.deepEqual([run?.state, run && failuresToTell([run, run, run].map((one) => ({ ...one, isStartedByUser: false })))], ["interrupted", isLost ? null : 3]);
+  }
+});
+
+test("a card whose Check isn't confirmed stays in the list", async (context) => {
+  const base = await started(context, 1, { check: "true" });
+  const cut = crashing(base, () => "another folder");
+  await cut.crash(1);
+  const page = cut.page();
+  assert.deepEqual([page.shown[0]?.turns.map(({ stays }) => stays), page.click(), cut.cut()], [["checkNotConfirmed"], [], [1]]);
+});
+
+test("only the death or the stop of hc is a crash, never a terminal that ended alone, was closed or is unknown", async (context) => {
+  const ends = [["serverDied", true], ["serverStopped", true], ["exited", false], ["killed", false], [null, false]] as const;
   for (const [reason, isCrash] of ends) {
     const { start, terminals, rows } = await sessionWorld(context);
     const sessions = await start();
@@ -187,22 +330,25 @@ test("only the death or the stop of hc, or a terminal that it doesn't know anymo
   assert.deepEqual(rows("select count(*) from crash"), [[0]]);
 });
 
-function ask(kind: string) {
-  const route = inboxRoutes({} as never, { goOn: (crash: number) => (assert.equal(crash, 4), kind) } as never).find(({ pattern }) => pattern === "/api/team/inbox/crashes/:id/go-on") ?? assert.fail();
-  return route.answer({ parameters: { id: "4" }, body: null } as never);
-}
-
 test("the Inbox names the crash, its bots and its cards, and nothing without one", async (context) => {
   const base = await started(context);
   const cut = crashing(base, base.identityOf);
-  const { inbox, waits, crashes } = base.team();
-  const read = () => createInboxLines({ store: inbox, waits, crashes, user: null, isConnected: () => true, agents: () => [], now: () => base.clock.now })({ bots: [], queue: { bots: [] } });
+  const { inbox, waits } = base.team();
+  const read = () => createInboxLines({ store: inbox, waits, crashes: cut.page(), user: null, isConnected: () => true, agents: () => [], now: () => base.clock.now })({ bots: [], queue: { bots: [] } });
   assert.equal("crashes" in read(), false);
   const since = base.clock.now;
   await cut.crash(1);
-  assert.deepEqual(read().crashes, [{ crash: 1, sinceMilliseconds: since, turns: [{ bot: 1, delivery: 1, card: 1 }] }]);
+  assert.deepEqual(read().crashes, [{ crash: 1, sinceMilliseconds: since, turns: [{ bot: 1, delivery: 1, card: 1, stays: null }] }]);
 });
 
-test("the route gives each answer", () => {
-  assert.deepEqual(["continued", "notFound", "notSettled"].map((kind) => (ask(kind) as { readonly status: number }).status), [204, 404, 409]);
+test("the routes take only a list of cuts, and give what goes on", () => {
+  const asked: unknown[] = [];
+  const crashes = { open: () => [], goOn: (crash: number, cuts: readonly number[]) => (asked.push([crash, cuts]), [2]), close: (crash: number) => (crash === 4 ? "closed" : "notFound") } as const;
+  const post = (action: string, id: string, body: unknown = null) => {
+    const route = inboxRoutes({} as never, crashes).find(({ pattern }) => pattern === `/api/team/inbox/crashes/:id/${action}`) ?? assert.fail();
+    return route.answer({ parameters: { id }, body } as never) as { readonly status: number; readonly body?: unknown };
+  };
+  assert.deepEqual(post("go-on", "4", { cuts: [1, 2] }), { status: 200, body: { goesOn: [2] } });
+  for (const body of [null, {}, { cuts: 1 }, { cuts: ["1"] }, { cuts: [0] }, { cuts: Array.from({ length: 1001 }, () => 1) }]) assert.equal(post("go-on", "4", body).status, 400);
+  assert.deepEqual([asked, post("done", "4").status, post("done", "5").status], [[[4, [1, 2]]], 204, 404]);
 });
