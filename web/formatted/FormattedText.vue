@@ -9,7 +9,7 @@ import InlineButton from "../InlineButton.vue";
 import { shortened } from "./address.ts";
 import { type Block, type Item, readFormatted } from "./blocks.ts";
 import CodeBlock from "./CodeBlock.vue";
-import { isApple } from "../search/shortcut.ts";
+import { outsideTip } from "../files/outside-tip.ts";
 import { opensOutside } from "../files/texts.ts";
 import type { Part } from "./inline.ts";
 import LinkAddress from "./LinkAddress.vue";
@@ -23,7 +23,6 @@ const { text, prefixes, labels, bot = null, botName = "" } = defineProps<{ reado
 const emit = defineEmits<{ open: [label: CardLabel] }>();
 
 const files = useFiles();
-const outsideTip = `Open here. ${isApple(navigator) ? "⌘ click" : "Ctrl click"} opens it outside the app`;
 const tree = computed(() => readFormatted(text, files !== null && bot !== null));
 const pictures = computed(() => (files !== null && bot !== null && tree.value ? picturesIn(tree.value) : null));
 const open = (label: CardLabel): void => emit("open", label);

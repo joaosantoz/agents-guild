@@ -53,6 +53,7 @@ import type { Target } from "./target.ts";
 import type { Other } from "./between.ts";
 import { drawnOf, topOf } from "./drawn.ts";
 import { type Row, rowsOf } from "./signs.ts";
+import { runningStep, stepReader } from "./steps.ts";
 import { emptyText, linesOf, notReadText, shownOf } from "./text.ts";
 import { runsIn } from "./run-state.ts";
 import { provideRunStates } from "./useRunStates.ts";
@@ -159,6 +160,8 @@ watch(() => [permission.value?.$el, question.value?.$el] as readonly (HTMLElemen
   boxSize.disconnect();
   boxes.forEach((element) => element && boxSize.observe(element));
 }, { flush: "post" });
+const readStep = stepReader(ask);
+const running = computed(() => runningStep(conversation.value?.entries ?? [], bot.turn, isAway.value));
 const lastMessageAt = computed(() => lastMessageAtOf(conversation.value?.entries ?? []));
 const answeredAt = computed(() => conversation.value?.entries.findLast(({ kind }) => kind === "answered")?.atMilliseconds ?? 0);
 const ownRow = computed(() => rows.find(({ address }) => address === bot.address) ?? null);
@@ -545,7 +548,7 @@ const openCard = (card: Pick<CardLabel, "project" | "number">) => emit("openCard
             <div v-if="isReadingFolder || (!conversation.isLoaded && !tryAgain)" class="bones"><p class="hidden" role="status">{{ isReadingFolder ? "Reading the conversations in its folder…" : (isLooking ? "" : empty) }}</p><span /><span /><span /></div>
             <div v-else-if="isReady" class="blank"><p class="title">{{ row.state === "Stopped" ? `${bot.name} is ready` : "No messages yet" }}</p><p>Say what you want done.</p></div>
             <p v-else-if="empty && conversation.isLoaded" class="empty">{{ empty }}</p>
-            <ConversationEntries :prefix="ownPrefix" :bot="bot.id" :bot-name="bot.name" :bots="bots" :rows="drawn.rows" :found="found" :noon="noon" :open-waits="openWaits" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
+            <ConversationEntries :running="running" :read-step="readStep" :prefix="ownPrefix" :bot="bot.id" :bot-name="bot.name" :bots="bots" :rows="drawn.rows" :found="found" :noon="noon" :open-waits="openWaits" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
             <p v-if="unlessRefused(conversation.problem)" class="problem" role="alert">{{ conversation.problem }}</p>
             <div v-if="isMissing && chosen.saved" class="notice" role="status">
               <p>This message isn't in the conversation anymore. This is the text that the app saved:</p>

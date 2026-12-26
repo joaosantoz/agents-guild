@@ -1,3 +1,4 @@
+import type { Step } from "./steps.ts";
 import type { ConversationAuthor, ConversationEntry } from "../../contract/conversation.ts";
 import type { ShownImage } from "../../contract/images.ts";
 import type { ShownQuote } from "../../contract/quotes.ts";
@@ -14,7 +15,7 @@ import type { SignText } from "./signs.ts";
 import { stoppedText } from "./stop.ts";
 
 export type Said = { readonly kind: "said"; readonly id: string; readonly by: "user" | "self" | "other"; readonly from: string; readonly state: string | null; readonly note: string | null; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isFromBot: boolean; readonly message: number | null; readonly quote: ShownQuote | null; readonly images: readonly ShownImage[] };
-export type Steps = { readonly kind: "steps"; readonly id: string; readonly titles: { readonly id: string; readonly title: string }[] };
+export type Steps = { readonly kind: "steps"; readonly id: string; readonly titles: Step[] };
 export type Answered = { readonly kind: "answered"; readonly id: string; readonly atMilliseconds: number; readonly past: Past };
 // A reminder that the bot set for itself. It is no message of the user, so it comes closed, as the ones between bots.
 export type Reminded = { readonly kind: "reminder"; readonly id: string; readonly delivery: number; readonly atMilliseconds: number; readonly sign: SignText; readonly text: string; readonly states: readonly string[] };
@@ -95,7 +96,8 @@ export function shownOf(entries: readonly ConversationEntry[], botName: string, 
       if (said) shown.push(said);
       continue;
     }
-    const step = { id: entry.id, title: entry.title };
+    const { id, atMilliseconds, title, doing } = entry;
+    const step = { id, atMilliseconds, title, ...(doing && { doing }) };
     const last = shown.at(-1);
     if (last?.kind === "steps") last.titles.push(step);
     else shown.push({ kind: "steps", id: entry.id, titles: [step] });

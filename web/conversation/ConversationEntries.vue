@@ -3,7 +3,6 @@ import type { CardLabel } from "../../contract/board.ts";
 import type { ShownQuote } from "../../contract/quotes.ts";
 import MentionText from "../board/MentionText.vue";
 import FormattedText from "../formatted/FormattedText.vue";
-import Icon from "../Icon.vue";
 import { hourText, longText, stampText } from "../list/time.ts";
 import MessageImages from "../images/MessageImages.vue";
 import { lineOf } from "../images/shown.ts";
@@ -14,10 +13,12 @@ import BetweenSign from "./BetweenSign.vue";
 import { type Row, signLabel, signText } from "./signs.ts";
 import AnsweredBox from "../questions/AnsweredBox.vue";
 import StartedCard from "./StartedCard.vue";
+import StepGroup from "./StepGroup.vue";
+import type { ReadStep } from "./steps.ts";
 import type { Said } from "./text.ts";
 
 // Apart from the conversation, so that a change of the state of the bot doesn't draw every message again.
-const { found, noon, openWaits } = defineProps<{ readonly noon: number; readonly bot: number; readonly botName: string; readonly bots: ReadonlySet<number>; readonly rows: readonly Row[]; readonly found: string | null; readonly openWaits: ReadonlySet<number>; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly prefix: string; readonly labels: ReadonlyMap<string, CardLabel> }>();
+const { found, noon, openWaits } = defineProps<{ readonly noon: number; readonly bot: number; readonly botName: string; readonly bots: ReadonlySet<number>; readonly rows: readonly Row[]; readonly found: string | null; readonly openWaits: ReadonlySet<number>; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly prefix: string; readonly labels: ReadonlyMap<string, CardLabel>; readonly running: string | null; readonly readStep: ReadStep }>();
 const emit = defineEmits<{ openCard: [card: Pick<CardLabel, "project" | "number">]; openQuote: [quote: ShownQuote]; openOther: [other: Other]; reply: [entry: { readonly message: number | null; readonly from: string; readonly text: string }] }>();
 
 const opens = ({ id, way, others }: Between): boolean => id === found || (way === "From" && others.some(({ target }) => target.delivery !== null && openWaits.has(target.delivery)));
@@ -44,12 +45,7 @@ const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== nu
       <StartedCard :card="entry.card" :run="entry.states.length ? null : entry.card.run" :prefix="prefix" :time="timeOf(entry.id, entry.atMilliseconds)" :text="entry.text" :cut="entry.cut" :opens="entry.id === found || openWaits.has(entry.delivery)" @open-card="(card) => emit('openCard', card)" />
       <p v-for="state in entry.states" :key="state" class="details">{{ state }}</p>
     </div>
-    <details v-else-if="entry.kind === 'steps'" class="entry steps" :class="{ isSameWriter }">
-      <summary><Icon name="terminal" /><span>{{ entry.titles.length === 1 ? "1 step" : `${entry.titles.length} steps` }}</span><Icon name="forward" /></summary>
-      <ul>
-        <li v-for="step in entry.titles" :key="step.id" class="text">{{ step.title }}</li>
-      </ul>
-    </details>
+    <StepGroup v-else-if="entry.kind === 'steps'" :class="{ isSameWriter }" :steps="entry.titles" :bot="bot" :bot-name="botName" :running="running" :read="readStep" />
     <AnsweredBox v-else-if="entry.kind === 'answered'" class="entry" :past="entry.past" />
     <article v-else :tabindex="entry.id === found ? -1 : undefined" :class="['entry', 'said', entry.by, { isSameWriter, found: entry.id === found, isNote: !entry.from }]">
       <p v-if="entry.from" :class="entry.by === 'other' ? 'details who' : 'hidden'">{{ entry.from }}</p>
