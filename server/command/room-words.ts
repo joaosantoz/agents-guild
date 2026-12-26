@@ -1,4 +1,5 @@
 import type { RoomAction, RoomAnswer, RoomMember } from "../../contract/room-command.ts";
+import { isFromInput } from "./input.ts";
 import { guild } from "./path.ts";
 
 type Writing = Extract<RoomAction, { readonly kind: "writeInRoom" }>;
@@ -9,8 +10,8 @@ const idIn = (word: string | undefined): number | null => (word !== undefined &&
 
 const inRoomOption = "--in-room";
 
-// A bot that means an option or the input would post this in the room.
-const looksLikeOption = (text: string): boolean => /^(?:-|--?[a-z][\w-]*(?:=\S*)?)$/i.test(text);
+// A bot that means an option would post this in the room.
+const looksLikeOption = (text: string): boolean => /^--?[a-z][\w-]*(?:=\S*)?$/i.test(text);
 
 const writesInRoom = (words: readonly string[]): boolean => words.at(-1) === inRoomOption || (words.at(-3) === inRoomOption && words.at(-2) === "--after");
 
@@ -24,7 +25,7 @@ export function roomActionOf([command, room, ...given]: readonly string[]): Aske
   const after = hasNumber ? idIn(words.at(-1)) : null;
   const [text, ...others] = hasNumber ? words.slice(0, -2) : words;
   if (others.length || (hasNumber && after === null) || (text !== undefined && looksLikeOption(text))) return null;
-  return text === undefined ? { kind: "readRoomText", room, after, ...place } : { kind: "writeInRoom", room, text, after, ...place };
+  return text === undefined || isFromInput(text) ? { kind: "readRoomText", room, after, ...place } : { kind: "writeInRoom", room, text, after, ...place };
 }
 
 const memberText = ({ name, isOn }: RoomMember) => `${name}${isOn ? "" : " (off, its call waits)"}`;
