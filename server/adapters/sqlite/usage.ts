@@ -51,6 +51,8 @@ export function createUsageStore(database: DatabaseSync): UsageStore {
       return row ? { bot: Number(row["bot"]), position: textOrNull(row["position"]) } : null;
     },
 
+    filesOf: (bot) => all("select path from usage_file where bot = ?", bot).map((row) => String(row["path"])),
+
     save: (path, bot, position, answers) =>
       inTransaction(database, () => {
         run("insert into usage_file (path, bot, position) values (?1, ?2, ?3) on conflict (path) do update set position = ?3", path, bot, position);

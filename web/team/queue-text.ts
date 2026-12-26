@@ -54,6 +54,23 @@ export const boxText = (because: BoxHeld): string => boxes[because] ?? "Its mess
 
 export const emptyText = (address: string): string => `Before you press this, look at the terminal ${address}: erase any text in its message box, and close any open menu. Text that stays there goes out together with the next message.`;
 
+const mayHave: Readonly<Record<BoxHeld, string>> = {
+  stopped: "the stopped message",
+  "typed text": "text",
+  "unconfirmed message": "the message that wasn't confirmed",
+};
+
+export type HeldText = { readonly first: string; readonly next: string; readonly care: string };
+
+// What the first message that the box holds says, beside its buttons.
+export const heldText = (because: BoxHeld, name: string): HeldText => ({
+  first: `Not sent yet. Look at the terminal of ${name} first.`,
+  next: `Its message box may still have ${mayHave[because] ?? "text"}. Erase it and close any open menu, then press "The box is empty", and this message goes.`,
+  care: "Text that stays there goes out together with this message.",
+});
+
+export const heldDelivery = <One extends Pick<OpenDelivery, "state" | "waitsBecause">>(deliveries: readonly One[]): One | null => deliveries.find(({ state, waitsBecause }) => state === "waiting" && waitsBecause?.kind === "boxMayHaveText") ?? null;
+
 export function waitText(reason: WaitReason, now: number): string {
   switch (reason.kind) {
     case "boxMayHaveText":
@@ -125,7 +142,7 @@ export function sendAgainText(delivery: OpenDelivery | null): string {
   if (!delivery) return goneText;
   if (!delivery.waysOut.includes("sendAgain")) return "This message isn't in doubt anymore, so it can't be sent again.";
   const twice = "The bot may have received this message already. If it did, it receives it twice.";
-  return delivery.waysOut.includes("newTerminal") ? `${twice} The new one waits until you say that the message box is empty.` : twice;
+  return delivery.waysOut.includes("newTerminal") ? `${twice} The new one waits until you look at the terminal and say that its message box is empty.` : twice;
 }
 
 export function giveUpText(delivery: OpenDelivery | null): string {

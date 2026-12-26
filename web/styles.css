@@ -5211,6 +5211,31 @@ button.cap {
   text-align: right;
 }
 
+.waitingOne .needs {
+  margin-top: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.waitingOne .needs .first {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.waitingOne .needs :is(.details, .problem) {
+  text-align: left;
+}
+
+.waitingOne .needs .actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin-top: 10px;
+}
+
+.waitingOne .needs button {
+  margin-top: 0;
+}
+
 .waitingOne .actions {
   justify-content: flex-end;
   gap: 6px;
