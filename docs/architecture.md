@@ -1714,8 +1714,9 @@ The bot receives the text that the user saw at Start. If the title, the details 
 The command is refused at once if OTHER is the same card, isn't on the board of the project, is already done, waits for this card, or doesn't fit in the list. The transaction that ends the run reads the rules of the list again. It then adds OTHER to the list, unless it is there, and saves a new run with a row in `run_wait`. If OTHER was done between the command and the end of the turn, the new run goes at once.
 
 - **`continues` points from the new run to the one that waited.** Both have the same starter. If that is a bot, the new run counts in its open cards. If it is the user, the new run isn't a new start of the user, and the counts of failures and waits in a row go on.
-- **The fifth wait in a row makes no new run,** and neither does the wait of a card that left Doing.
-- **A wait that can't begin ends the new run as `interrupted`,** with the reason on the card and a line in the Inbox. The reason is a rule of the list, a card without approval, changed after it or given to another bot, or a starter that can't start the card anymore. [An approval that a bot recorded](#an-approval-that-a-bot-records) counts here as in any start: one that waits for the user is no approval, and the bot that recorded it can't be the starter.
+- **The wait of a card that left Doing makes no new run.**
+- **The fifth wait in a row can't begin,** because only the user can start the card after it.
+- **A wait that can't begin ends the new run as `interrupted`,** with the reason on the card and a line in the Inbox. The new run never began, so it isn't a failure or one more wait. The reason is the fifth wait, a rule of the list, a card without approval, changed after it or given to another bot, or a starter that can't start the card anymore. [An approval that a bot recorded](#an-approval-that-a-bot-records) counts here as in any start: one that waits for the user is no approval, and the bot that recorded it can't be the starter.
 - **The new run gets the texts that the card has at the end of the turn.** To send a later change, somebody has to start the card again.
 - A card that the user fixed in Doing stays fixed when it goes on.
 - Adding OTHER to the list isn't a change of the card after its approval, and the Check stays confirmed.
