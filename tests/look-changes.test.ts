@@ -144,6 +144,8 @@ test("guild team look takes the class, the color or both, in any order, and show
   assert.deepEqual(await run("bay", "--color", "red", "--version", "1"), { code: 0, errors: "", output: "The look of bay is saved. Its version is 2. The user sees the change, and can undo it.\n" });
   assert.equal((await run("bay", "--version", "2", "--class", "mage", "--color", "blue")).code, 0);
   assert.match((await runAs(team, "t2", ["team", "show"])).output, /^bay \(you\) .* look version 3, class mage, color blue  is bay$/m);
+  assert.equal((await run("bay", "--version", "3", "--color", "pink")).code, 0);
+  assert.deepEqual(team.store.bots(1).find(({ name }) => name === "bay")?.look, { version: 4, class: "mage", color: "pink" });
   assert.match((await run("bay", "--version", "3", "--class", "king")).errors, /The classes are: mage/);
   assert.match((await runAs(team, "t2", ["team", "look", "ant", "--version", "1", "--class", "mage"])).errors, /Only the user gives it/);
   const wrong = [[], ["bay"], ["bay", "--version", "3"], ["bay", "--class", "mage"], ["bay", "--version", "0", "--class", "mage"], ["bay", "--version", "3", "--class"], ["bay", "--version", "3", "--class", "mage", "--class", "bard"], ["bay", "--version", "3", "--name", "x", "--class", "mage"]];
