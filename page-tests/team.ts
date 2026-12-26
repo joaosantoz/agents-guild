@@ -169,7 +169,7 @@ export function teamOf(page: Page, folder: string, url: string) {
       writeFileSync(`${folder}/home/.claude.json`, JSON.stringify({ oauthAccount: { accountUuid: "made-up" }, cachedUsageUtilization: saved }));
     },
     // A result is given with the command of the team, as the stop of another bot, and "waitsFor" is a file that lets the turn go on.
-    willAnswer: (bot: string, ...answers: readonly (string | { readonly turnsOff: string; readonly reason: string; readonly waitsFor?: string } | { readonly result: "done" | "not-finished" | "needs-user"; readonly text: string; readonly waitsFor?: string })[]) => appendFileSync(`${folder}/answers-${bot}`, answers.map((answer) => `${JSON.stringify(answer)}\n`).join("")),
+    willAnswer: (bot: string, ...answers: readonly (string | { readonly turnsOff: string; readonly reason: string; readonly waitsFor?: string } | { readonly writesTo: string; readonly text: string; readonly waitsFor?: string } | { readonly result: "done" | "not-finished" | "needs-user"; readonly text: string; readonly waitsFor?: string })[]) => appendFileSync(`${folder}/answers-${bot}`, answers.map((answer) => `${JSON.stringify(answer)}\n`).join("")),
     goOn: (file: string) => writeFileSync(`${folder}/${file}`, ""),
     received: (bot: string): readonly string[] => (existsSync(`${folder}/received-${bot}`) ? readFileSync(`${folder}/received-${bot}`, "utf8") : "").split("\n").filter(Boolean).map((line) => JSON.parse(line)),
   };

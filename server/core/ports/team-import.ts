@@ -17,6 +17,8 @@ export const importedKinds = ["projects", "categories", "bots", "removed bots", 
 export type ImportedCounts = Readonly<Record<(typeof importedKinds)[number], number>>;
 
 export const importedReason = "imported";
+// The mark of a delivery that arrived before the import.
+export const importedMark = (delivery: number): string => `${importedReason}-${delivery}`;
 export const notDelivered = "not delivered before the import";
 
 export interface TeamImport {

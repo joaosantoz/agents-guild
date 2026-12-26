@@ -1,7 +1,7 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { comparedCategoryName } from "../../core/ports/categories.ts";
 import type { FileAuthor, FileChange } from "../../core/ports/team-file.ts";
-import { type ImportedCard, type ImportedCounts, type ImportedTeam, importedReason, notDelivered, type TeamImport } from "../../core/ports/team-import.ts";
+import { type ImportedCard, type ImportedCounts, type ImportedTeam, importedMark, importedReason, notDelivered, type TeamImport } from "../../core/ports/team-import.ts";
 import { numberOf } from "./rows.ts";
 
 type Ids = ReadonlyMap<string, number>;
@@ -148,7 +148,7 @@ function save(database: DatabaseSync, team: ImportedTeam): void {
     for (const { bot, isDelivered } of to ?? []) {
       const delivery = insert("delivery", { message, project, bot: botIn(bot), state: "cancelled", reason: isDelivered ? null : notDelivered, ended_ms: at });
       if (!isDelivered) continue;
-      const mark = `${importedReason}-${delivery}`;
+      const mark = importedMark(delivery);
       insert("mark", { text: mark, delivery, kind: "message", sending_ms: at, arrived_ms: at });
       prepared("update delivery set state = 'finished', session = ?, mark = ?, sending_ms = ?, arrived_ms = ? where id = ?").run(sessionOf(bot), mark, at, at, delivery);
     }
