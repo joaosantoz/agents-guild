@@ -429,25 +429,29 @@ test("the state of what the bot sent is asked by its number only when a receiver
   assert.equal(await looks(null), 0, "all of them ended");
 });
 
-test("one that failed, was cancelled or was interrupted shows its new state when it is sent again", async () => {
-  for (const state of ["failed", "cancelled", "interrupted"] as const) {
-    const { model, askedStates, queues, last, shown, opened } = world();
-    await opened();
+test("a cancelled one that is sent again shows its new state, also when it ended while nobody looked", async () => {
+  const { model, askedStates, queues, last, shown, opened } = world();
+  await opened();
+  void model.poll();
+  await last().answer(answer([{ kind: "sent", id: "s", atMilliseconds: 1, text: "s", cutFrom: null, message: 7, to: [{ ...receiver, state: "cancelled" }] }]));
+  const looks = async (now: "cancelled" | "waiting" | "finished", during = () => {}) => {
+    const before = askedStates.length;
     void model.poll();
-    await last().answer(answer([{ kind: "sent", id: "s", atMilliseconds: 1, text: "s", cutFrom: null, message: 7, to: [{ ...receiver, state }] }]));
-    const looks = async (now: "failed" | "cancelled" | "interrupted" | "waiting") => {
-      const before = askedStates.length;
-      void model.poll();
-      if (askedStates.length > before) await askedStates.at(-1)?.answer([{ message: 7, to: [{ ...receiver, state: now }] }]);
-      await settle();
-      await last().answer(answer([]));
-      return askedStates.length - before;
-    };
-    assert.deepEqual([await looks(state), await looks(state)], [1, 0], "without a change it isn't asked again");
-    queues.text = "sent again";
-    assert.equal(await looks("waiting"), 1);
-    assert.deepEqual(shown().entries.flatMap((entry) => (entry.kind === "sent" ? entry.to.map((one) => one.state) : [])), ["waiting"]);
-  }
+    during();
+    if (askedStates.length > before) await askedStates.at(-1)?.answer([{ message: 7, to: [{ ...receiver, state: now }] }]);
+    await settle();
+    await last().answer(answer([]));
+    return [askedStates.length - before, ...shown().entries.flatMap((entry) => (entry.kind === "sent" ? entry.to.map((one) => one.state) : []))];
+  };
+  assert.deepEqual(await looks("cancelled"), [1, "cancelled"]);
+  assert.deepEqual(await looks("cancelled"), [0, "cancelled"], "without a change it isn't asked again");
+  queues.text = "sent again";
+  assert.deepEqual(await looks("waiting"), [1, "waiting"]);
+  queues.text = "cancelled again";
+  assert.deepEqual(await looks("cancelled", model.lookAgain), [1, "cancelled"]);
+  assert.deepEqual(await looks("cancelled"), [1, "cancelled"], "what was read before the return isn't enough");
+  model.lookAgain();
+  assert.deepEqual(await looks("finished"), [1, "finished"], "the queue is the same, and the message ended");
 });
 
 test("many states are asked in parts, and a late one never shows under another bot", async () => {

@@ -184,6 +184,7 @@ const isVisible = ref(document.visibilityState === "visible");
 const look = () => (isVisible.value = document.visibilityState === "visible");
 document.addEventListener("visibilitychange", look);
 const isLooking = computed(() => isActive.value && isVisible.value);
+watch(isLooking, (isBack) => isBack && model.lookAgain());
 
 watch(
   () => chosen.opening,

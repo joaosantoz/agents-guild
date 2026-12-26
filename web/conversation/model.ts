@@ -33,8 +33,8 @@ const noAnswer = "The server didn't answer. What is below can be old.";
 type SentEntry = Extract<ConversationEntry, { readonly kind: "sent" }>;
 
 const isUnsettled = (entry: ConversationEntry) => "state" in entry && unsettled.includes(entry.state);
-// One that failed, was cancelled or was interrupted can be sent again.
-const isSentUnsettled = (entry: ConversationEntry): entry is SentEntry => entry.kind === "sent" && entry.to.some(({ state }) => state !== "finished");
+// Only a cancelled one can be sent again as the same message.
+const isSentUnsettled = (entry: ConversationEntry): entry is SentEntry => entry.kind === "sent" && entry.to.some(({ state }) => state === "cancelled" || unsettled.includes(state));
 
 // An entry without a change stays the same one, so the page draws only what changed.
 function withStates(entry: ConversationEntry, fresh: ReadonlyMap<number, SentEntry["to"]>): ConversationEntry {
@@ -67,6 +67,7 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
   const conversation = box<Conversation | null>(null);
   let shown = 0;
   let sentMark: string | null = null;
+  let returns = 0;
   let newerReading: Promise<void> | null = null;
   let olderReading: Promise<void> | null = null;
 
@@ -111,6 +112,7 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
   // A message can wait for days for a bot that is off, long after it left the last part. The state of the team says when a receiver changed, so nothing is asked before that.
   async function readSentStates(): Promise<void> {
     const current = shown;
+    const back = returns;
     const before = conversation.value;
     const open = before?.entries.filter(isSentUnsettled) ?? [];
     const numbers = open.map(({ message }) => message);
@@ -124,7 +126,7 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
       const entries = now.entries.map((entry) => withStates(entry, fresh));
       if (entries.some((entry, index) => entry !== now.entries[index])) change({ entries });
     }
-    sentMark = mark;
+    if (back === returns) sentMark = mark;
   }
 
   async function pollOnce(): Promise<void> {
@@ -162,6 +164,12 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
   return {
     conversation,
     poll,
+
+    // Nothing is read while nobody looks. A message can enter a queue and leave it in that time, and the queue is the same as before.
+    lookAgain: (): void => {
+      returns += 1;
+      sentMark = null;
+    },
 
     show: (bot: number | null): Promise<void> => {
       if (conversation.value?.bot === bot) return Promise.resolve();
