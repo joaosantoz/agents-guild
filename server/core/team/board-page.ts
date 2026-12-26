@@ -12,6 +12,7 @@ import type { CardWaits } from "./card-waits.ts";
 import { createRuns, type StartRequest } from "./run-start.ts";
 import { lineOfWork, type ViewOfBackground, workOf } from "./run-work.ts";
 import type { RecordedApproval } from "../ports/user-approvals.ts";
+import { openPullRequests } from "./pull-requests.ts";
 import { type CardProposal, type CardRequest, createBoard, type EpicRequest } from "./board.ts";
 
 export { cardKinds, places, priorities, changeSources } from "../ports/board.ts";
@@ -29,6 +30,7 @@ export function announced(store: BoardStore & ResultStore, onChange: () => void)
     create: (...given) => telling(store.create(...given)),
     change: (...given) => telling(store.change(...given)),
     comment: (...given) => telling(store.comment(...given)),
+    tellPullRequest: (...given) => telling(store.tellPullRequest(...given)),
     changeEpic: (...given) => telling(store.changeEpic(...given)),
     putInEpic: (...given) => telling(store.putInEpic(...given)),
     startRun: (...given) => telling(store.startRun(...given)),
@@ -65,10 +67,10 @@ export type BoardPageOptions = {
 const botsOfRecord = ({ recordedBy, question }: RecordedApproval): readonly number[] => [recordedBy, ...(question?.author.kind === "bot" ? [question.author.bot] : [])];
 
 function botsIn(history: readonly CardChange[], waitsFor: ReturnType<CardWaits["open"]>["waitsFor"]): readonly number[] {
-  const ofHistory = history.flatMap(({ author, field, previous, value, runBot, startedBy }) => [
+  const ofHistory = history.flatMap(({ author, field, previous, value, runBot, startedBy, reviewer }) => [
     ...(author.kind === "bot" ? [author.bot] : []),
     ...(field === "bot" ? [previous, value].flatMap((bot) => (bot === null ? [] : [Number(bot)])) : []),
-    ...[runBot, startedBy].flatMap((bot) => bot ?? []),
+    ...[runBot, startedBy, reviewer].flatMap((bot) => bot ?? []),
   ]);
   return [...new Set([...ofHistory, ...waitsFor.flatMap((card) => (card.state === "toConfirm" ? [card.doneBy] : []))])];
 }
@@ -124,7 +126,8 @@ export function createBoardPage({ store, team, works, waits, viewOf, onMessage, 
       const [saved] = works.works({ project: key.project, card: key.number });
       const [history, waiting] = [store.history(key), waits.open(key)];
       const removedBots = pageStore.removedBots([...botsIn(history, waiting.waitsFor), ...[card.approval?.recorded, card.waitingApproval].flatMap((record) => (record ? botsOfRecord(record) : []))]);
-      return { card, history, work: saved ? workNow(saved) : null, ...waiting, nowMilliseconds: now(), ...(removedBots.length > 0 && { removedBots }) };
+      const pullRequests = openPullRequests(history);
+      return { card, history, ...(pullRequests.length > 0 && { pullRequests }), work: saved ? workNow(saved) : null, ...waiting, nowMilliseconds: now(), ...(removedBots.length > 0 && { removedBots }) };
     },
 
     start: (key: CardKey, request: StartRequest) => toldQueue(runs.start(key, request)),

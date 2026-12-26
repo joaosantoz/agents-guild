@@ -7,6 +7,7 @@ import { text } from "node:stream/consumers";
 import test, { type TestContext } from "node:test";
 import { boardUsage } from "../server/command/board-words.ts";
 import { resultUsage } from "../server/command/result-words.ts";
+import { pullRequestUsage } from "../server/command/pull-request-words.ts";
 import { startUsage } from "../server/command/start-words.ts";
 import { teamUsage } from "../server/command/team-words.ts";
 import { usageUsage } from "../server/command/usage-words.ts";
@@ -113,7 +114,7 @@ test("a new folder has only the new name, and a file that the app didn't write s
   assert.equal(readFileSync(target, "utf8"), oldFile(folder));
 });
 
-const values: Readonly<Record<string, string>> = { "BOT[,BOT...]": "bay,cod", COLUMN: "todo", BOT: "bay", CARD: "ONE-1", V: "1", VERSION: "1", C: "1", CLASS: "mage", COLOR: "red", RUN: "1", PRIORITY: "high", TYPE: "bug", MESSAGE: "1", NOTE: "1", ROOM: "plans", NAME: "bay", RESULT: "done", TIME: "2026-01-31", FOLDER: "/tmp", FILE: "/etc/hosts" };
+const values: Readonly<Record<string, string>> = { LINK: "https://git.example.com/app/pull/1", "BOT[,BOT...]": "bay,cod", COLUMN: "todo", BOT: "bay", CARD: "ONE-1", V: "1", VERSION: "1", C: "1", CLASS: "mage", COLOR: "red", RUN: "1", PRIORITY: "high", TYPE: "bug", MESSAGE: "1", NOTE: "1", ROOM: "plans", NAME: "bay", RESULT: "done", TIME: "2026-01-31", FOLDER: "/tmp", FILE: "/etc/hosts" };
 
 // Each option alone in its place, and the first of the ones that exclude each other.
 function filled(line: string): string {
@@ -123,7 +124,7 @@ function filled(line: string): string {
 }
 
 const linesOf = (help: string) => help.split("\n").filter((line) => line.startsWith("  ")).map((line) => line.trim());
-const helps = Object.entries({ general: usage, board: boardUsage, result: resultUsage, start: startUsage, team: teamUsage, usage: usageUsage }).map(([name, help]) => [name, linesOf(help)] as const);
+const helps = Object.entries({ general: usage, board: boardUsage, result: resultUsage, start: startUsage, "pull request": pullRequestUsage, team: teamUsage, usage: usageUsage }).map(([name, help]) => [name, linesOf(help)] as const);
 // These only show another help.
 const isRun = (line: string) => !/ (?:board|card|team) +\(/.test(line);
 

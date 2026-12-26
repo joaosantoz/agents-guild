@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { appendFileSync, chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import files from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
@@ -150,6 +150,31 @@ const account = (untilMilliseconds: number | null) => ({ of: "account", model: n
       assert.equal(entries.at(-1)?.atMilliseconds, since + 5000, "the time of the line before");
       appendFileSync(pathOf("one"), `${JSON.stringify(kind.received("later"))}\n`);
       assert.deepEqual(short((await conversations.read(folder, "one", position)).entries), ["received later"]);
+    });
+  }
+
+  for (const wrong of ["link without a target", "folder", "file that disappears during the search"] as const) {
+    test(`${kind.name}: a ${wrong} beside the right file doesn't stop the search`, async (context) => {
+      const { write, pathOf, conversations, folder, home } = filesOf(context, kind);
+      write("one", [kind.received(header("one"))]);
+      if (wrong === "link without a target") symlinkSync(`${home}/nothing`, pathOf("wrong"));
+      if (wrong === "folder") mkdirSync(pathOf("wrong"));
+      if (wrong === "file that disappears during the search") {
+        const { readdir } = files;
+        context.after(() => {
+          files.readdir = readdir;
+          syncBuiltinESMExports();
+        });
+        files.readdir = (async (...given: Parameters<typeof readdir>) => {
+          write("wrong", [kind.received(header("one"))]);
+          const names = await readdir(...given);
+          rmSync(pathOf("wrong"));
+          return names;
+        }) as typeof readdir;
+        syncBuiltinESMExports();
+      }
+      assert.equal((await conversations.find(folder, "one", since))?.conversation, "one");
+      assert.equal((await conversations.findReceipt?.(folder, "none", since)) ?? null, null);
     });
   }
 

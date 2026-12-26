@@ -57,7 +57,7 @@ export interface NoteStore {
   add(caller: NoteCaller, note: NewNote, mostOfBot: number, nowMilliseconds: number): AddedNote;
   remove(caller: NoteCaller, note: number, nowMilliseconds: number): RemovedNote;
   edit(caller: NoteCaller & { readonly kind: "session" }, note: number, text: Pick<NewNote, "text" | "sameAs">, nowMilliseconds: number): EditedNote;
-  restore(caller: NoteCaller & { readonly kind: "session" }, note: number, mostOfBot: number, nowMilliseconds: number): RestoredNote;
+  restore(caller: NoteCaller, note: number, mostOfBot: number, nowMilliseconds: number): RestoredNote;
   // What bots removed, the last one first. What the user removed isn't there.
   removedByBots(caller: NoteCaller, most: number): readonly RemovedByBot[] | null;
   changes(project: number, before: number | null, most: number): NoteChanges;

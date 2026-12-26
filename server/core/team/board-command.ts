@@ -1,7 +1,8 @@
-import type { BoardPlace, BoardStore, Caller, Card, CardChange, CardKey, CardKind, CardLine, Epic, Place, Priority } from "../ports/board.ts";
+import type { BoardPlace, BoardStore, Caller, Card, CardChange, CardKey, CardKind, CardLine, Epic, Place, Priority, PullRequestAction } from "../ports/board.ts";
 import { normalName } from "../ports/names.ts";
 import type { RecordedApproval, WaitReason } from "../ports/user-approvals.ts";
 import type { RecordRefusal } from "./user-approvals.ts";
+import { longestLink, openPullRequests, type OpenPullRequest, plainLink, type PullRequestProblem } from "./pull-requests.ts";
 import { type Board, type CardRefusal, type CardRequest, comparedEpicName, type EpicProblem, type EpicRequest, longestCardText, longestEpicName, longestTitle, type TextProblem } from "./board.ts";
 
 type Changing = { readonly card: string; readonly version: number };
@@ -18,6 +19,7 @@ export type BoardAction =
   | (Changing & { readonly kind: "unapproveCard"; readonly reason: string })
   | (Changing & { readonly kind: "recordApproval"; readonly message: number })
   | { readonly kind: "commentCard"; readonly card: string; readonly text: string }
+  | { readonly kind: "tellPullRequest"; readonly card: string; readonly action: PullRequestAction; readonly link: string; readonly reviewer: string | null; readonly reason: string | null }
   | EpicAction;
 
 type EpicAction =
@@ -27,7 +29,12 @@ type EpicAction =
   | { readonly kind: "removeEpic"; readonly epic: string; readonly isConfirmed: boolean }
   | { readonly kind: "putInEpic"; readonly card: string; readonly epic: string | null };
 
-type ShownChange = Omit<CardChange, "id" | "source" | "author" | "startedBy"> & { readonly author: string; readonly startedBy?: string };
+type ShownChange = Omit<CardChange, "id" | "source" | "author" | "startedBy" | "reviewer"> & { readonly author: string; readonly startedBy?: string; readonly reviewer?: string };
+
+type ShownPullRequest = Pick<OpenPullRequest, "link" | "number"> & {
+  readonly last: { readonly action: OpenPullRequest["last"]["action"]; readonly bot: string };
+  readonly waitsFor: { readonly step: "review" | "correction"; readonly bot: string | null } | { readonly step: "merge" };
+};
 
 type ShownLine = Pick<Card, "version" | "title" | "place" | "priority"> & { readonly key: string; readonly bot: string | null; readonly type: CardKind | null; readonly epic: string | null };
 
@@ -39,6 +46,7 @@ type ShownCard = ShownLine & Pick<Card, "details" | "doneWhen" | "isFixed"> & {
   readonly ideaOf: string;
   readonly approval: { readonly author: string; readonly createdAtMilliseconds: number; readonly changedSince: readonly ShownChange[]; readonly recorded?: ShownRecord } | null;
   readonly waitingApproval?: ShownRecord;
+  readonly pullRequests?: readonly ShownPullRequest[];
   readonly history: readonly ShownChange[];
 };
 
@@ -48,6 +56,7 @@ export type BoardAnswer =
   | { readonly kind: "cardSaved"; readonly change: "created" | "changed" | "unchanged"; readonly key: string; readonly version: number }
   | { readonly kind: "approvalRecorded"; readonly key: string; readonly version: number; readonly waitsBecause: readonly WaitReason[] }
   | { readonly kind: "commented"; readonly key: string }
+  | { readonly kind: "pullRequestTold"; readonly key: string; readonly action: PullRequestAction; readonly link: string; readonly isChanged: boolean }
   | { readonly kind: "epics"; readonly epics: readonly Omit<Epic, "id">[] }
   | { readonly kind: "epicSaved"; readonly change: "created" | "renamed" | "removed" | "unchanged"; readonly name: string }
   | { readonly kind: "cardInEpic"; readonly key: string; readonly epic: string | null; readonly isChanged: boolean }
@@ -93,6 +102,17 @@ const epicReasons = {
   epicNameTaken: "This project already has an epic with this name.",
 } as const;
 
+const linkReasons = {
+  notHttps: "The link has to be a whole address that begins with https://.",
+  hasUser: "The link has a user or a password in it. Give it without them.",
+  tooLong: `The link is too long. The limit is ${longestLink} characters.`,
+} as const;
+
+const pullRequestReasons = {
+  ownReview: "You opened this pull request, so another bot has to be its reviewer.",
+  alreadyMerged: "This card says that this pull request was merged. If it wasn't, run opened again.",
+} as const satisfies Readonly<Record<Exclude<PullRequestProblem["kind"], "linkRefused">, string>>;
+
 const limits = { title: `${longestTitle} characters`, epicName: `${longestEpicName} characters` } as const;
 
 const fieldNames = { title: "title", details: "details", doneWhen: "\"done when\"", comment: "comment", reason: "reason", epicName: "name of the epic", result: "text of the result", answer: "answer" } as const;
@@ -137,7 +157,7 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
 
     const valueOf = (field: CardChange["field"], value: string | null) => (field === "bot" && value !== null ? nameOf(Number(value)) : value);
 
-    const changeOf = ({ author, field, previous, value, reason, createdAtMilliseconds, runBot, startedBy }: CardChange): ShownChange => ({
+    const changeOf = ({ author, field, previous, value, reason, createdAtMilliseconds, runBot, startedBy, reviewer }: CardChange): ShownChange => ({
       author: authorName(author),
       field,
       previous: runBot === undefined ? valueOf(field, previous) : nameOf(runBot),
@@ -145,6 +165,7 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
       reason,
       createdAtMilliseconds,
       ...(startedBy !== undefined && { startedBy: nameOf(startedBy) }),
+      ...(reviewer !== undefined && { reviewer: nameOf(reviewer) }),
     });
 
     const epicNames = () => new Map(store.epics(project).map(({ id, name }) => [id, name]));
@@ -170,10 +191,19 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
       question: question && { author: authorName(question.author), text: question.text },
     });
 
+    const pullRequestOf = ({ link, number, last, waitsFor }: OpenPullRequest): ShownPullRequest => ({
+      link,
+      number,
+      last: { action: last.action, bot: nameOf(last.bot) },
+      waitsFor: waitsFor.step === "merge" ? waitsFor : { step: waitsFor.step, bot: waitsFor.bot === null ? null : nameOf(waitsFor.bot) },
+    });
+
     function shown(card: Card): ShownCard {
       const { details, doneWhen, isFixed, createdBy, ideaOf, approval, waitingApproval } = card;
       const check = store.check(card);
-      const history = store.history(card).map((change) => changeOf(longFields.includes(change.field) ? { ...change, previous: null, value: null } : change));
+      const lines = store.history(card);
+      const pullRequests = openPullRequests(lines).map(pullRequestOf);
+      const history = lines.map((change) => changeOf(longFields.includes(change.field) ? { ...change, previous: null, value: null } : change));
       return {
         ...lineOf(card),
         details,
@@ -184,6 +214,7 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
         ideaOf: ideaOf === null ? "user" : nameOf(ideaOf),
         approval: approval && { author: authorName(approval.author), ...(approval.recorded && { recorded: recordOf(approval.recorded) }), createdAtMilliseconds: approval.createdAtMilliseconds, changedSince: approval.changedSince.map(changeOf) },
         ...(waitingApproval && { waitingApproval: recordOf(waitingApproval) }),
+        ...(pullRequests.length > 0 && { pullRequests }),
         history,
       };
     }
@@ -228,6 +259,15 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
       if (result.kind === "changed" || isMissing(result)) throw noCard(asked);
       if (result.kind === "namesNotAll") throw new Refusal(`This message already approved another card. It can approve more than one only if the user named each of them in it: ${result.numbers.map(keyOf).join(", ")}.`);
       throw new Refusal(recordReasons[result.kind]);
+    }
+
+    function tellPullRequest({ card: asked, action: done, link, reviewer, reason }: Extract<BoardAction, { readonly kind: "tellPullRequest" }>): BoardAnswer {
+      const key = cardKey(asked);
+      const result = board.tellPullRequest(key, { bot: callerId, action: done, link, reviewer: reviewer === null ? null : botNamed(reviewer), reason });
+      if (result.kind === "told" || result.kind === "unchanged") return { kind: "pullRequestTold", key: keyOf(key.number), action: done, link: String(plainLink(link)), isChanged: result.kind === "told" };
+      if (result.kind === "textRefused") throw new Refusal(reasonOfText(result));
+      if (isMissing(result)) throw noCard(asked);
+      throw new Refusal(result.kind === "linkRefused" ? linkReasons[result.problem] : pullRequestReasons[result.kind]);
     }
 
     function comment(asked: string, text: string): BoardAnswer {
@@ -284,6 +324,7 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
     if (action.kind === "createCard") return create(action);
     if (action.kind === "recordApproval") return record(action);
     if (action.kind === "commentCard") return comment(action.card, action.text);
+    if (action.kind === "tellPullRequest") return tellPullRequest(action);
     if (action.kind === "listEpics") return { kind: "epics", epics: store.epics(project).map(({ name, cardCount, doneCount }) => ({ name, cardCount, doneCount })) };
     if (action.kind === "putInEpic") return putInEpic(action.card, action.epic);
     if (action.kind === "createEpic" || action.kind === "renameEpic" || action.kind === "removeEpic") return changeEpic(action);

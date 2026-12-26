@@ -133,6 +133,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       endedAtMilliseconds: numberOrNull(row["ended_ms"]),
       retries: { tries: Number(row["tries"]), nextAtMilliseconds: numberOrNull(row["next_ms"]), permanentFailures: Number(row["permanent_failures"]), unknownSinceMilliseconds: numberOrNull(row["unknown_ms"]) },
       limit: savedLimitOf(row),
+      ...(row["continues"] !== null && { goesFirst: true }),
     };
   }
 
@@ -439,6 +440,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     const before = [line.open, ...line.waiting].find((delivery) => delivery?.id === claimed?.delivery.id);
     if (!claimed || !before) return null;
     save(before, claimed, nowMilliseconds);
+    // After a pause or a sleep, the times of many bots are over together. So each one that goes on moves the others.
+    write("update delivery set next_ms = max(coalesce(next_ms, 0), ?1) where continues is not null and state = 'waiting' and exists (select 1 from delivery as sent where sent.id = ?2 and sent.continues is not null)", nowMilliseconds + rules.goOnSpaceMilliseconds, before.id);
     if (before.limit || line.wasHeldByLimit) usageLimits.woke(bot, nowMilliseconds);
     try {
       return letterOf(claimed.delivery, instructions);

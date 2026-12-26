@@ -19,7 +19,7 @@ import type { Said } from "./text.ts";
 const { found, openWaits } = defineProps<{ readonly bot: number; readonly botName: string; readonly bots: ReadonlySet<number>; readonly rows: readonly Row[]; readonly found: string | null; readonly openWaits: ReadonlySet<number>; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: ShownQuote]; openOther: [other: Other]; reply: [entry: { readonly message: number | null; readonly from: string; readonly text: string }] }>();
 
-const opens = ({ id, way, others }: Between): boolean => id === found || (way === "From" && others.some(({ target }) => openWaits.has(target.delivery)));
+const opens = ({ id, way, others }: Between): boolean => id === found || (way === "From" && others.some(({ target }) => target.delivery !== null && openWaits.has(target.delivery)));
 const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== null;
 </script>
 

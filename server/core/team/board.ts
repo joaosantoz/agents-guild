@@ -4,6 +4,7 @@ import { runReasons } from "../ports/runs.ts";
 import { endWhenCardLeaves } from "./runs.ts";
 import { valuesOf, written } from "./card-writes.ts";
 import { confirmed, decideRecord } from "./user-approvals.ts";
+import { decidePullRequest, type PullRequestRequest } from "./pull-requests.ts";
 import { bytesOf, hasControls, withPlainLines } from "../text.ts";
 
 export const longestTitle = 200;
@@ -231,5 +232,9 @@ export function createBoard(store: BoardStore, now: () => number) {
     changeEpic: (caller: Caller, project: number, request: EpicRequest) => store.changeEpic(project, caller, (view) => decideEpic(view, request), now()),
     putInEpic: (caller: Caller, key: CardKey, epic: number | null) => store.putInEpic(key, caller, (view) => decideCardEpic(view, epic), now()),
     comment: (caller: Caller, key: CardKey, text: string): { readonly kind: "commented" } | MissingCard | TextProblem => problemWithLongText("comment", text) ?? store.comment(key, caller, withPlainLines(text), now()),
+    tellPullRequest: (key: CardKey, request: PullRequestRequest) => {
+      const reason = request.reason === null ? null : withPlainLines(request.reason);
+      return (reason === null ? null : problemWithLongText("reason", reason)) ?? store.tellPullRequest(key, request.bot, (history) => decidePullRequest(history, { ...request, reason }), now());
+    },
   };
 }

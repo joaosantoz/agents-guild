@@ -1455,6 +1455,75 @@ dialog.opened {
     margin-top: 14px;
   }
 
+  :scope > section[aria-label="Approval"] > :is(.approvalActions, .waitingApproval) ~ label {
+    margin-top: 16px;
+  }
+
+  .recordedTalk {
+    margin-top: 8px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--control);
+  }
+
+  .recordedTalk p {
+    margin: 2px 0 0;
+  }
+
+  .recordedTalk > .who,
+  .recordedTalk .link,
+  .appChecks {
+    color: var(--quiet);
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .recordedTalk > .who {
+    margin-top: 10px;
+  }
+
+  .recordedTalk > .who:first-child {
+    margin-top: 0;
+  }
+
+  .appChecks {
+    margin: 6px 0 0;
+  }
+
+  .approvalActions {
+    margin-top: 10px;
+  }
+
+  .waitingApproval {
+    margin-top: 8px;
+  }
+
+  .waitingApproval.afterAnother {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+
+  .waitingApproval > :is(.situation, .why) {
+    margin: 0;
+  }
+
+  .waitingApproval > .situation {
+    font-weight: 600;
+  }
+
+  .waitingApproval > .why {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  @media (max-width: 560px) {
+    .approvalActions button {
+      width: 100%;
+      min-height: 44px;
+    }
+  }
+
   label.check input {
     margin: 0;
   }
@@ -5659,6 +5728,45 @@ button.cap {
   flex: none;
   color: var(--quiet);
   font-variant-numeric: tabular-nums;
+}
+
+/* The place of the button is there from the start of the turn, so nothing moves when it appears. */
+.stopTurn.isKept {
+  visibility: hidden;
+}
+
+.stopNote .link {
+  font-size: inherit;
+}
+
+.stopTurn[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.stopNote p {
+  margin: 0 0 8px;
+  padding: 0 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: none) {
+  .stopTurn {
+    position: relative;
+  }
+
+  .stopTurn::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+  }
+}
+
+@container main (max-width: 319px) {
+  .stand:has(.stopTurn) .time {
+    display: none;
+  }
 }
 
 .isLost :is(.stand, .roomQueue) {
