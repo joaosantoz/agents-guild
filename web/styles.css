@@ -5436,13 +5436,185 @@ button.cap {
 
 .steps ul {
   margin: 0;
-  padding: 2px 16px 12px 42px;
+  padding: 0 6px 8px;
   list-style: none;
 }
 
-.entries .steps .text {
+.steps li {
+  margin: 0;
+}
+
+.stepLine {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 8px 0 36px;
+  border-radius: 8px;
+  color: var(--text);
+  background: none;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.stepLine:focus-visible {
+  outline-offset: -2px;
+}
+
+.stepKind {
+  box-sizing: border-box;
+  flex: none;
+  width: 68px;
+  padding-right: 4px;
+  overflow: hidden;
+  color: var(--quiet);
+  text-overflow: ellipsis;
+}
+
+.stepWhat {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stepWhat:has(+ .stepFolder) {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.stepWhat.isCode,
+.stepText pre {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+}
+
+/* A long folder is cut at its beginning. */
+.stepFolder {
+  min-width: 0;
+  margin-left: 8px;
+  overflow: hidden;
+  color: var(--quiet);
+  direction: rtl;
+  text-overflow: ellipsis;
+}
+
+.stepState {
+  flex: none;
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+
+.stepState.isFailed {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* The arrow is drawn here, because hundreds of lines can have one. */
+button.stepLine::after {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 0 auto;
+  border: solid var(--quiet);
+  border-width: 1.5px 1.5px 0 0;
+  rotate: 45deg;
+}
+
+button.stepLine:has(.stepState)::after {
+  margin-left: 10px;
+}
+
+.isOpen > button.stepLine::after {
+  rotate: 135deg;
+}
+
+.stepBody {
+  display: grid;
+  gap: 4px;
+  padding: 2px 8px 8px 104px;
+}
+
+.stepBody:empty {
+  padding: 0;
+}
+
+.stepBody p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.stepBody p[role="status"],
+.stepBody .stepPath {
   font-size: 13px;
   line-height: 20px;
+}
+
+.stepText {
+  position: relative;
+  min-width: 0;
+  border-radius: 10px;
+  background: var(--control);
+}
+
+.stepText pre {
+  max-height: 160px;
+  margin: 0;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  overflow: hidden auto;
+  color: var(--text);
+  line-height: 19px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+
+.stepText.canCopy pre {
+  padding-right: 72px;
+}
+
+.stepText.isResult pre {
+  max-height: 240px;
+  color: var(--quiet);
+}
+
+.stepText .copy {
+  position: absolute;
+  top: 5px;
+  right: 12px;
+  min-height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+@container main (max-width: 419.9px) {
+  .stepLine {
+    padding-left: 8px;
+  }
+
+  .stepKind {
+    width: 56px;
+  }
+
+  .stepFolder {
+    display: none;
+  }
+
+  .stepBody {
+    padding-inline: 0;
+  }
 }
 
 .needs {
