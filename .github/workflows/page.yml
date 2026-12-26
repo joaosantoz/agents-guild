@@ -13,7 +13,7 @@ on:
         options: [linux, macos]
         default: linux
       only:
-        description: Test files or names, as for "playwright test". Empty runs all.
+        description: Test files, or -g and a pattern without spaces. Empty runs all.
         type: string
         default: ""
 
