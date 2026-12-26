@@ -5035,6 +5035,7 @@ button.cap {
 /* The button is the whole line, below its words, and the key of the card is over it. */
 .sign.ofCard {
   max-width: 100%;
+  text-align: center;
   isolation: isolate;
   cursor: pointer;
 }
