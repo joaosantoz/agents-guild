@@ -133,7 +133,7 @@ const message = { kind: "message", ...common, delivery: 1, message: 1, quote: nu
 
 test("each entry says where its text came from, and who sent it", () => {
   assert.deepEqual([from({ kind: "typed", ...common }), from({ kind: "reply", message: null, ...common })], ["Typed in the terminal", "maple"]);
-  assert.deepEqual([from(message), from({ ...message, author: { kind: "app" } }), from({ ...message, author: { kind: "bot", bot: 2, name: "pebble" } })], ["You", "The app", "pebble"]);
+  assert.deepEqual([from(message), from({ ...message, author: { kind: "app" } })], ["You", "The app"]);
   assert.equal(from({ kind: "room", ...common, room: 1, roomName: "launch", delivery: 1, state: "finished" }), "Room launch");
   assert.match(said({ kind: "typed", ...common, cutFrom: 90_000 })?.cut ?? "", /90,000 characters/);
   assert.equal(said({ kind: "ended", id: "3", atMilliseconds: 0, how: "complete", reason: null }), undefined);

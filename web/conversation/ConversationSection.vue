@@ -39,12 +39,13 @@ import { createSeen } from "./seen.ts";
 import { standOf } from "./stand.ts";
 import StandLine from "./StandLine.vue";
 import { entryOf, type Target } from "./target.ts";
-import { emptyText, linesOf, type Said, shownOf } from "./text.ts";
+import type { Other } from "./between.ts";
+import { emptyText, linesOf, shownOf } from "./text.ts";
 import { partedBy } from "./waiting.ts";
 import WaitingMessages from "./WaitingMessages.vue";
 
 const { team, bot, project, chosen, row, agent, rows, areAgentsLive, isConnected, now, noon, mark, ask } = defineProps<{ readonly team: TeamView; readonly bot: BotView; readonly project: SuggestedProject; readonly chosen: OpenedBotConversation; readonly row: BotRow; readonly agent: AgentRow | null; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly noon: number; readonly mark: string | null; readonly ask: Ask }>();
-const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [bot: number, quote: ShownQuote]; openTerminal: [row: AgentRow]; showWork: [] }>();
+const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [bot: number, quote: ShownQuote]; openOther: [other: Other]; openTerminal: [row: AgentRow]; showWork: [] }>();
 
 const millisecondsBetweenReads = 2000;
 const nearTheStart = 200;
@@ -62,7 +63,9 @@ const firstNew = ref<string | null>(null);
 const lines = computed(() => linesOf(entries.value, firstNew.value, noon));
 const prefixText = computed(() => team.projects.map(({ cardPrefix }) => cardPrefix).join("\n"));
 const prefixes = computed(() => prefixText.value.split("\n"));
-const labels = useCardLabels(ask, () => entries.value.flatMap((entry) => (entry.kind === "steps" ? [] : [entry.text])), () => prefixes.value, () => mark);
+const botIds = computed(() => team.bots.map(({ id }) => id).join(" "));
+const bots = computed(() => new Set(botIds.value.split(" ").map(Number)));
+const labels = useCardLabels(ask, () => [...entries.value.flatMap((entry) => (entry.kind === "steps" ? [] : [entry.text])), ...parted.value.waiting.map(({ text }) => text)], () => prefixes.value, () => mark);
 const empty = computed(() => conversation.value && !parted.value.waiting.length && emptyText(conversation.value));
 const isReady = computed(() => conversation.value?.isLoaded && !entries.value.length && !parted.value.waiting.length && !conversation.value.problem && conversation.value.older === null);
 const oldModels = useOldModels();
@@ -93,6 +96,7 @@ const permission = useTemplateRef("permission");
 const { hasNewBelow, isAtEnd, toEnd, toTop, measure, placed } = followEnd(area);
 provideArea(area, { isAtEnd, toEnd, measure });
 const found = ref<string | null>(null);
+const foundWaiting = ref<number | null>(null);
 const isMissing = ref(false);
 const { send, refusalOf } = useTeamActions();
 
@@ -146,6 +150,7 @@ watch([labels, () => parted.value.waiting, () => row.state, () => JSON.stringify
 
 const itemOf = (entry: ConversationEntry): readonly Item[] => {
   if (entry.kind === "reply") return [{ key: entry.id, by: "bot" }];
+  if (entry.kind === "sent") return [{ key: entry.id, by: "bot" }];
   if (entry.kind === "typed") return [{ key: entry.id, by: "user" }];
   if (entry.kind === "room") return [{ key: `delivery-${entry.delivery}`, by: "bot" }];
   return entry.kind === "message" ? [{ key: `delivery-${entry.delivery}`, by: entry.author.kind }] : [];
@@ -162,12 +167,15 @@ useArrivals({
 });
 
 async function goTo(target: Target): Promise<void> {
-  const isThere = await model.find(target);
+  await model.poll();
+  const isWaiting = (): boolean => parted.value.waiting.some(({ delivery }) => delivery.id === target.delivery);
+  const isThere = isWaiting() || (await model.find(target));
   if (chosen.target !== target) return;
+  foundWaiting.value = isWaiting() ? target.delivery : null;
   isMissing.value = !isThere;
   found.value = entryOf(conversation.value?.entries ?? [], target);
   await nextTick();
-  scrollTo(".entry.found");
+  scrollTo(".entry.found, .waitingList .found");
 }
 
 const isActive = useActive();
@@ -185,6 +193,7 @@ watch(
   () => chosen,
   async ({ target, saved, isToWrite, isToTerminal, isToAnswer }) => {
     found.value = null;
+    foundWaiting.value = null;
     isMissing.value = !target && saved !== null;
     void model.show(bot.id);
     if (target) void goTo(target);
@@ -274,9 +283,10 @@ onUnmounted(() => {
   document.removeEventListener("visibilitychange", look);
 });
 
-const reply = ({ message, from, text }: Said) => message !== null && replyInConversation(bot.id, { message, from, text });
+const reply = ({ message, from, text }: { readonly message: number | null; readonly from: string; readonly text: string }) => message !== null && replyInConversation(bot.id, { message, from, text });
 const afterModel = () => (document.getElementById("model-of-bot") ?? letter.value)?.focus();
 const openQuote = (quote: ShownQuote) => emit("openQuote", bot.id, quote);
+const openOther = (other: Other) => emit("openOther", other);
 const openCard = (label: CardLabel) => emit("openCard", label);
 </script>
 
@@ -294,7 +304,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
             <div v-if="!conversation.isLoaded || isReadingFolder" class="bones"><p class="hidden" role="status">{{ isReadingFolder ? "Reading the conversations in its folder…" : empty }}</p><span /><span /><span /></div>
             <div v-else-if="isReady" class="blank"><p class="title">{{ row.state === "Stopped" ? `${bot.name} is ready` : "No messages yet" }}</p><p>Say what you want done.</p></div>
             <p v-else-if="empty" class="empty">{{ empty }}</p>
-            <ConversationEntries :bot="bot.id" :lines="lines" :found="found" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @reply="reply" />
+            <ConversationEntries :bot="bot.id" :bots="bots" :lines="lines" :found="found" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
             <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
             <div v-if="isMissing && chosen.saved" class="notice" role="status">
               <p>This message isn't in the part of the conversation that the page read. This is the text that the app saved:</p>
@@ -306,7 +316,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
           <ProblemBox v-if="(!isChoosing || !isOff) && !(isReadingFolder && stoppedBy)" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" :is-connected="isConnected" :now="now" @open-terminal="(own) => emit('openTerminal', own)" @turn-on="fromBox(turnOn)" @keep-off="keepItOff" />
           <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
           <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
-          <WaitingMessages v-if="queue" :queue="queue" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" />
+          <WaitingMessages v-if="queue" :queue="queue" :found="foundWaiting" :bots="bots" :prefixes="prefixes" :labels="labels" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" @open-card="openCard" @open-other="openOther" />
         </div>
       </div>
     </div>
