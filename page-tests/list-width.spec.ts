@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { png } from "./png.ts";
-import { conversationOf, expect, openRow, settle, test, type Team, writeTo } from "./team.ts";
+import { conversationOf, expect, openRow, openSign, settle, test, type Team, writeTo } from "./team.ts";
 
 const edgeOf = (page: Page) => page.getByRole("separator", { name: "Width of the list" });
 const listOf = (page: Page) => page.getByRole("complementary", { name: "Bots and rooms" });
@@ -159,7 +159,7 @@ for (const { what, place, answer, texts, large, ...rest } of cases) {
     }
     await expect(area).toContainText("Second");
     await settle(area);
-    if (place === "biscuit") await area.getByRole("button", { name: "Show all" }).click();
+    if (place === "biscuit") await openSign(area, /^Message from maple/);
     const edge = edgeOf(page);
     await edge.focus();
     await page.keyboard.press("Home");

@@ -116,7 +116,7 @@ test("the title is the one of each send, and a send in doubt is recognized by it
   change(1, { kind: "sendAnswered", mark: "a", report: { kind: "refused", reason: "notIdle" } });
   assert.equal(claim("b").text, directText("b", `${partOf(line("ONE-1", "Another title"))}ONE-1`));
   change(1, { kind: "sendDoubted" });
-  change(1, { kind: "sentAgain" });
+  change(1, { kind: "sentAgain", isKnown: false });
   sql("update session set held = null; update card set removed_ms = 1 where number = 1");
   assert.equal(claim("c").text, directText("c", "ONE-1"));
 });

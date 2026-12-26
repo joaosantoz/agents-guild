@@ -1,6 +1,6 @@
 import { typedText } from "../ports/agent.ts";
 import type { Conversations } from "../ports/conversations.ts";
-import type { Delivery, Letter, Line, QueueStore, SavedChange } from "../ports/deliveries.ts";
+import { type Delivery, isTryAskedFor, isWaitingAtLimit, type Letter, type Line, type QueueStore, type SavedChange } from "../ports/deliveries.ts";
 import type { Folders } from "../ports/folders.ts";
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Session, Terminal, Terminals } from "../ports/terminals.ts";
@@ -44,7 +44,7 @@ export type Delivering = {
   readonly look: (bot: number) => void;
   readonly lookAtAll: () => void;
   readonly lookAtNew: () => void;
-  readonly searchAgain: (bot: number, delivery: Delivery) => Promise<"arrived" | "notFound">;
+  readonly searchAgain: (bot: number, delivery: Delivery) => Promise<"arrived" | "known" | "notFound">;
   readonly stop: () => Promise<void>;
 };
 
@@ -124,6 +124,26 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     return now();
   }
 
+  // The agent goes on only where it has the message. The first mark is the one of the message.
+  async function knows({ bot, program }: Pick<Place, "bot" | "program">, { marks }: Delivery): Promise<boolean> {
+    const [first] = marks;
+    if (!first || marks.length < 2) return false;
+    const last = bot.session?.conversation ?? sessions.lastConversation(bot.id);
+    const found = await reading(longestReading, "the conversation", () => program.conversations.find(bot.folder, first.text, first.sendingAtMilliseconds, last));
+    return found !== null && found.conversation === last;
+  }
+
+  // Its terminal ended, so the try goes in the next one, after a turn that is open there or that waits for a limit.
+  async function moveToNextTerminal(place: Place, delivery: Delivery): Promise<number | null> {
+    const { bot, terminal } = place;
+    const { session } = bot;
+    const isBusy = queue.openOf(bot.id).some((open) => open.session === session?.id || (open.id !== delivery.id && isWaitingAtLimit(open)));
+    if (!session || session.id === delivery.session || isBusy || live.stateOf(bot.id, terminal)?.kind !== "ready") return null;
+    const isKnown = await knows(place, delivery);
+    tell(delivery, isKnown ? { kind: "moved", session: session.id } : { kind: "terminalEnded", mark: delivery.marks.at(-1)?.text ?? "", turn: { kind: "absent" } });
+    return now();
+  }
+
   async function follow(place: Place, delivery: Delivery): Promise<number | null> {
     const { bot, terminal } = place;
     const mark = delivery.marks.at(-1)?.text ?? "";
@@ -131,6 +151,11 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const hasEnded = endedIn(bot, terminal, delivery);
     if (!hasEnded && delivery.state === "arrived" && !hasStopped(status) && status !== "blocked") return null;
     const read = await readTurn(place, delivery);
+    if (read && isTryAskedFor(delivery)) {
+      tell(delivery, { kind: "markFound", mark });
+      return now();
+    }
+    if (hasEnded && isTryAskedFor(delivery)) return moveToNextTerminal(place, delivery);
     if (hasEnded && read && isStillAtLimit(read, delivery, mark)) return waitForNextTerminal(place, delivery, mark, read);
     if (hasEnded) {
       const change = tell(delivery, { kind: "terminalEnded", mark, turn: read?.turn ?? { kind: "absent" } });
@@ -333,13 +358,13 @@ export function createDelivering(options: DeliveringOptions): Delivering {
 
   const lookAtNew = () => lookAtNewExcept(null);
 
-  async function searchAgain(id: number, delivery: Delivery): Promise<"arrived" | "notFound"> {
+  async function searchAgain(id: number, delivery: Delivery): Promise<"arrived" | "known" | "notFound"> {
     const bot = sessions.bot(id);
     const program = programs.get(bot?.agent ?? "");
     const mark = delivery.marks.at(-1);
     if (!bot || !program || !mark) throw new Error("the conversations of this bot can't be read");
     const found = await reading(longestReading, "the conversation", () => program.conversations.find(bot.folder, mark.text, mark.sendingAtMilliseconds, sessions.lastConversation(id)));
-    if (!found) return "notFound";
+    if (!found) return (await knows({ bot, program }, delivery)) ? "known" : "notFound";
     look(id);
     return "arrived";
   }

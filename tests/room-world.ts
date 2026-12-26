@@ -44,7 +44,7 @@ export async function world(context: TestContext) {
       refuse: () => change(id, { kind: "sendAnswered", mark, report: { kind: "refused", reason: "notIdle" } }),
       end: (answer: string, works: readonly Work[] = []) => change(id, { kind: "turnRead", mark, turn: { kind: "finished", answer, works } }),
       lose: () => change(id, { kind: "markMissing", mark }),
-      sendAgain: () => change(id, { kind: "sentAgain" }),
+      sendAgain: () => change(id, { kind: "sentAgain", isKnown: false }),
       fail: () => change(id, { kind: "terminalEnded", mark, turn: { kind: "failed", reason: "Example", isTemporary: false } }),
     };
   };

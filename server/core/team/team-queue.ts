@@ -22,7 +22,7 @@ export type TeamQueueOptions = {
   readonly images: ImageRules;
   readonly sight: SightOptions;
   readonly sessions: Pick<SessionStore, "bots" | "bot" | "saveBox" | "saveKeys">;
-  readonly queue: Pick<QueueStore, "busy" | "limits" | "botOf" | "line" | "listed" | "waitingOf" | "paused" | "pause" | "endPause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
+  readonly queue: Pick<QueueStore, "busy" | "limits" | "botOf" | "canGoOn" | "line" | "listed" | "waitingOf" | "paused" | "pause" | "endPause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
   readonly delivering: Delivering;
   readonly terminals: () => readonly Terminal[];
   readonly release: (address: string, createdAtMilliseconds: number) => void;
@@ -259,8 +259,9 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     const delivery = bot === null ? undefined : queue.openOf(bot).find((open) => open.id === id && open.state === "unconfirmed");
     if (bot === null || !delivery) return "notInDoubt";
     const search = await delivering.searchAgain(bot, delivery).catch(() => "unreadable" as const);
-    if (search !== "notFound") return search;
-    return apply(id, { kind: "sentAgain" })?.resent?.kind ?? "notInDoubt";
+    if (search === "arrived" || search === "unreadable") return search;
+    const change = apply(id, { kind: "sentAgain", isKnown: search === "known" && queue.canGoOn(id) });
+    return change?.triesAgain ? "called" : (change?.resent?.kind ?? "notInDoubt");
   }
 
   return {
