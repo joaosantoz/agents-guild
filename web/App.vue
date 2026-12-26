@@ -728,7 +728,7 @@ onUnmounted(() => {
     <FilePane v-if="shownSide === 'file' && openedFile" :key="openedFile.id" :opened="openedFile" :bots="bots" @again="files.readAgain" @close="closeFile" />
     <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />
   </div>
-  <CardWindow v-if="known && wantedCard" :team="known" :mark="state?.board ?? null" :wanted="wantedCard" :is-connected="isConnected" :ask="ask" :board-behind="isShown('board') ? project : null" @show-in-board="showOnBoard" />
+  <CardWindow v-if="known && wantedCard" :team="known" :rooms="rooms" :mark="state?.board ?? null" :wanted="wantedCard" :is-connected="isConnected" :ask="ask" :board-behind="isShown('board') ? project : null" @show-in-board="showOnBoard" />
   <SpokenItems :inbox="state?.inbox ?? null" :team="readyTeam" />
   <LargeImage v-if="largeImage" :large="largeImage" :images="sentImages" @close="closeImage" @remove="removeImage" />
   <PictureDialog v-if="openedPicture" :key="openedPicture.id" :opened="openedPicture" :bots="bots" @close="closePicture" @turn="files.turn" />

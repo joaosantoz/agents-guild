@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import type { RoomView } from "../../contract/rooms.ts";
 import type { TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import Icon from "../Icon.vue";
@@ -16,7 +17,7 @@ import { changeAnchor } from "./text.ts";
 import type { WantedCard } from "./wanted-card.ts";
 
 // The only open card of the page. Its reading of the board is its own, so the page behind stays as it is.
-const { team, mark, wanted, isConnected, ask, boardBehind } = defineProps<{ readonly team: TeamView; readonly mark: string | null; readonly wanted: WantedCard; readonly isConnected: boolean; readonly ask: Ask; readonly boardBehind: number | null }>();
+const { team, rooms, mark, wanted, isConnected, ask, boardBehind } = defineProps<{ readonly team: TeamView; readonly rooms: readonly RoomView[]; readonly mark: string | null; readonly wanted: WantedCard; readonly isConnected: boolean; readonly ask: Ask; readonly boardBehind: number | null }>();
 const emit = defineEmits<{ showInBoard: [card: CardPlaceOnWay] }>();
 
 type Step = CardPlaceOnWay & { readonly scroll: number; readonly link: ReturnType<typeof placeOfLink> };
@@ -212,7 +213,7 @@ onUnmounted(() => clearTimeout(timer));
       <button v-if="boardBehind !== project" type="button" class="toBoard" aria-label="Open in Board" title="Open in Board" @click="showInBoard"><Icon name="board" /><span>Open in Board</span></button>
       <button type="button" class="round" aria-label="Close" title="Close" autofocus @click="closeAtOnce(dialog)"><Icon name="close" /></button>
     </header>
-    <CardDetails v-if="card && shown" :key="nameOfCard(shown.card)" :model="shown.model" :card="card" :prefix="prefixOf(project)" :prefixes="prefixes" :bots="bots" :queue="team.queue" :is-connected="isConnected" :ask="ask" :epics="epics" :bot-name="botName" @open-card="goInside" />
+    <CardDetails v-if="card && shown" :key="nameOfCard(shown.card)" :model="shown.model" :card="card" :prefix="prefixOf(project)" :prefixes="prefixes" :bots="bots" :queue="team.queue" :is-connected="isConnected" :ask="ask" :epics="epics" :rooms="rooms" :bot-name="botName" @open-card="goInside" />
     <div v-else-if="unread" class="unread">
       <p class="problem" role="alert">The card couldn't be read.</p>
       <button type="button" @click="go({ ...unread, isLast: () => true })">Try again</button>

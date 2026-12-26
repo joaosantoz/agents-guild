@@ -3,13 +3,14 @@ import { computed, nextTick, onUnmounted, reactive, ref, shallowRef, useId, watc
 import type { BotPermissionsAnswer, StarterChangedAnswer } from "../../contract/board.ts";
 import type { BotView } from "../../contract/team.ts";
 import { failuresText, lostText, starterPoints, startsLines, takenBackText, takenBackUnseenText } from "../board/permissions.ts";
+import { recorderQuestion, recorderTakenBackText, recorderText } from "../board/recorded.ts";
 import { boardRequests, type Sent } from "../board/requests.ts";
 import type { Ask } from "../connection.ts";
 import { lastOrderText, operatorQuestion, operatorTakenBackText, operatorText, ordersInForce } from "./bot-orders.ts";
 import { organizerQuestion, organizerTakenBackText, organizerText } from "./changes.ts";
 import ConfirmDialog from "./ConfirmDialog.vue";
 
-type Permission = "manager" | "starter" | "operator" | "organizer";
+type Permission = "manager" | "starter" | "operator" | "organizer" | "recorder";
 
 const { bot, bots, project, mark, isConnected, now, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly project: string; readonly mark: string | null; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
 
@@ -20,11 +21,11 @@ const id = useId();
 const requests = boardRequests(ask);
 const known = shallowRef<BotPermissionsAnswer | null>(null);
 const hasFailed = ref(false);
-const isSending = reactive({ manager: false, starter: false, operator: false, organizer: false });
-const problems = reactive({ manager: "", starter: "", operator: "", organizer: "" });
-const takenBack = reactive({ manager: "", starter: "", operator: "", organizer: "" });
+const isSending = reactive({ manager: false, starter: false, operator: false, organizer: false, recorder: false });
+const problems = reactive({ manager: "", starter: "", operator: "", organizer: "", recorder: "" });
+const takenBack = reactive({ manager: "", starter: "", operator: "", organizer: "", recorder: "" });
 const asked = ref<Permission | null>(null);
-const boxes: Record<Permission, HTMLInputElement | null> = { manager: null, starter: null, operator: null, organizer: null };
+const boxes: Record<Permission, HTMLInputElement | null> = { manager: null, starter: null, operator: null, organizer: null, recorder: null };
 
 const isLocked = computed(() => !isConnected || !known.value || bot.state.kind === "removing");
 const lines = computed(() => (known.value?.isStarter ? startsLines(known.value.starts, now) : []));
@@ -33,10 +34,11 @@ const question = computed(() => {
   if (!asked.value || !known.value) return null;
   if (asked.value === "operator") return operatorQuestion(bot.name, project);
   if (asked.value === "organizer") return organizerQuestion(bot.name, project);
+  if (asked.value === "recorder") return recorderQuestion(bot.name, project);
   return { title: `Let ${bot.name} start cards?`, text: `It will be able to start approved cards of ${project} by itself. Each start spends tokens, and runs the Check that you confirmed.`, points: starterPoints(known.value.starts) };
 });
 
-const names = { manager: "isManager", starter: "isStarter", operator: "isOperator", organizer: "isOrganizer" } as const;
+const names = { manager: "isManager", starter: "isStarter", operator: "isOperator", organizer: "isOrganizer", recorder: "isRecorder" } as const;
 const has = (permission: Permission): boolean => Boolean(known.value?.[names[permission]]);
 
 // Only the newest reading counts, and who waits for an older one receives the newest.
@@ -61,6 +63,7 @@ function said(permission: Permission, isWanted: boolean, sent: Sent<unknown>): v
   else if (permission === "starter" && !isWanted) takenBack.starter = takenBackUnseenText(known.value.starts);
   else if (permission === "operator" && !isWanted) takenBack.operator = operatorTakenBackText(bot.id, bots);
   else if (permission === "organizer" && !isWanted) takenBack.organizer = organizerTakenBackText;
+  else if (permission === "recorder" && !isWanted) takenBack.recorder = recorderTakenBackText;
 }
 
 const setters = {
@@ -68,11 +71,13 @@ const setters = {
   starter: (isWanted: boolean) => requests.setStarter(bot.project, bot.id, isWanted),
   operator: (isWanted: boolean) => requests.setOperator(bot.project, bot.id, isWanted),
   organizer: (isWanted: boolean) => requests.setOrganizer(bot.project, bot.id, isWanted),
+  recorder: (isWanted: boolean) => requests.setRecorder(bot.project, bot.id, isWanted),
 };
 
 function saidBack(permission: Permission, answer: StarterChangedAnswer | null): string {
   if (permission === "operator") return operatorTakenBackText(bot.id, bots);
   if (permission === "organizer") return organizerTakenBackText;
+  if (permission === "recorder") return recorderTakenBackText;
   return permission === "starter" && answer ? takenBackText(answer) : "";
 }
 
@@ -141,6 +146,17 @@ onUnmounted(() => clearTimeout(timer));
       </div>
       <p v-if="problems.starter" class="problem" role="alert">{{ problems.starter }}</p>
       <div role="status"><p v-if="takenBack.starter && known && !known.isStarter">{{ takenBack.starter }}</p></div>
+    </div>
+    <div>
+      <label class="check">
+        <input :ref="(element) => (boxes.recorder = element as HTMLInputElement | null)" type="checkbox" :checked="has('recorder')" :indeterminate="!known" :disabled="isLocked || isSending.recorder" :aria-describedby="known ? `${id}-recorder` : undefined" @change="press('recorder', $event)" />
+        Record your approvals
+      </label>
+      <div v-if="known" :id="`${id}-recorder`">
+        <p class="details">{{ recorderText(known.isRecorder) }}</p>
+      </div>
+      <p v-if="problems.recorder" class="problem" role="alert">{{ problems.recorder }}</p>
+      <div role="status"><p v-if="takenBack.recorder && known && !known.isRecorder">{{ takenBack.recorder }}</p></div>
     </div>
     <div>
       <label class="check">

@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from "vue";
-import { cardPlaces, cardPriorities, cardTypes, type CardLabel, type CardPlace, type CardChangeView, type CardPriority, type CardType, type EpicView } from "../../contract/board.ts";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { cardPlaces, cardPriorities, cardTypes, type CardLabel, type CardPlace, type CardChangeView, type CardPriority, type CardType, type EpicView, type RecordedApprovalView } from "../../contract/board.ts";
 import type { QueueView } from "../../contract/queue.ts";
+import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
+import { showConversationOf, showRoom, showThread } from "../conversation/chosen.ts";
 import StillPicture from "../list/StillPicture.vue";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import CheckSection from "./CheckSection.vue";
@@ -13,14 +15,16 @@ import MentionText from "./MentionText.vue";
 import type { BoardModel, Opened } from "./model.ts";
 import { stepped } from "./moves.ts";
 import NamedCards from "./NamedCards.vue";
+import { appChecks, approvedText, notWaitingAnymore, placeOf, waitTexts } from "./recorded.ts";
+import RecordedTalk from "./RecordedTalk.vue";
 import { stampText } from "../list/time.ts";
-import { authorName, changeAnchor, changeText, fieldNames, type Names, namesWith, placeNames, reasonOf } from "./text.ts";
+import { changeAnchor, changeText, fieldNames, type Names, namesWith, placeNames, reasonOf } from "./text.ts";
 import { waitedByText } from "./wait-list.ts";
 import WaitsSection from "./WaitsSection.vue";
 import { changeBotText, removalText, textsOfBot } from "./work.ts";
 import WorkSection from "./WorkSection.vue";
 
-const { model, card, prefix, prefixes, bots, queue, isConnected, ask, epics, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly isConnected: boolean; readonly ask: Ask; readonly epics: readonly EpicView[]; readonly botName: Names }>();
+const { model, card, prefix, prefixes, bots, queue, isConnected, ask, epics, rooms, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly isConnected: boolean; readonly ask: Ask; readonly epics: readonly EpicView[]; readonly rooms: readonly RoomView[]; readonly botName: Names }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 
 const nameIn = computed(() => namesWith(card.removedBots ?? [], botName));
@@ -38,9 +42,11 @@ const labels = computed(() => model.labels.value);
 const lines = computed(() => model.list.value?.lines ?? []);
 const up = computed(() => stepped(lines.value, lines.value, card.number, "up"));
 const down = computed(() => stepped(lines.value, lines.value, card.number, "down"));
+const recorded = computed(() => card.card.approval?.recorded ?? null);
+const waiting = computed(() => card.card.waitingApproval ?? null);
 const inTexts = computed(() => mentioned([card.card.title, card.card.details, card.card.doneWhen], prefixes));
 const named = computed(() => inTexts.value.flatMap((mention) => labels.value.get(mention) ?? []));
-const allMentioned = computed(() => mentioned([...inTexts.value, ...textsOfBot(card.work), ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""])], prefixes));
+const allMentioned = computed(() => mentioned([...inTexts.value, ...textsOfBot(card.work), ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""]), ...[recorded.value, waiting.value].flatMap((one) => (one ? [one.words, one.question?.text ?? ""] : []))], prefixes));
 const askedFor = computed(() => JSON.stringify(allMentioned.value));
 
 // In a line about a run, its bot. In the others, who did it. The user and the app have no picture.
@@ -77,6 +83,48 @@ function move(event: Event): void {
 function fix(event: Event): void {
   (event.target as HTMLInputElement).checked = card.card.isFixed;
   void model.act("fix", { isFixed: !card.card.isFixed });
+}
+
+const approvalTitle = useTemplateRef("approvalTitle");
+const saidApproval = ref("");
+const isNotWaiting = ref(false);
+const messageOf = (one: RecordedApprovalView) => placeOf(one, { bots, rooms });
+
+function openMessage(one: RecordedApprovalView): void {
+  const place = messageOf(one);
+  if (!place) return;
+  model.close();
+  if (place.kind === "bot") showConversationOf(place.bot, { target: { delivery: null, what: "message", message: place.message } });
+  else if (place.thread === null) showRoom(place.room, place.message);
+  else showThread(place.room, place.thread, place.message, false);
+}
+
+async function sayApproval(): Promise<void> {
+  saidApproval.value = approvedText(card.card.approval, nameIn.value);
+  await nextTick();
+  approvalTitle.value?.focus({ preventScroll: true });
+}
+
+// "Take back" comes to the place of "Confirm", where a second click would undo the first.
+const shortestLook = 500;
+let confirmedAt = 0;
+
+async function confirmApproval(change: number): Promise<void> {
+  isNotWaiting.value = false;
+  saidApproval.value = "";
+  const end = await model.confirmApproval(change);
+  isNotWaiting.value = end === "notWaiting";
+  if (end !== "done") return;
+  confirmedAt = Date.now();
+  await sayApproval();
+}
+
+async function takeBack(): Promise<void> {
+  if (Date.now() - confirmedAt < shortestLook) return;
+  isNotWaiting.value = false;
+  saidApproval.value = "";
+  await model.decide("unapprove");
+  if (!card.card.approval) await sayApproval();
 }
 
 function remove(): void {
@@ -166,10 +214,14 @@ function remove(): void {
   <CheckSection ref="checkSection" :model="model" :card="card" :card-key="key" :bot-name="nameOfBot" />
   <WaitsSection :model="model" :card="card" :project="model.project.value ?? 0" :prefix="prefix" :bot-name="nameIn" @open="follow" />
   <section aria-label="Approval">
-    <h3>Approval</h3>
-    <p v-if="!card.card.approval">Not approved.</p>
-    <template v-else>
-      <p>Approved by {{ authorName(card.card.approval.author, nameIn) }}.</p>
+    <h3 ref="approvalTitle" tabindex="-1">Approval</h3>
+    <p>{{ approvedText(card.card.approval, nameIn) }}</p>
+    <p class="hidden" role="status">{{ saidApproval }}</p>
+    <template v-if="card.card.approval">
+      <template v-if="recorded">
+        <RecordedTalk :key="recorded.change" :recorded="recorded" name="What you approved" :bot-name="nameIn" :now="card.nowMilliseconds" :prefixes="prefixes" :labels="labels" :can-open="messageOf(recorded) !== null" @open-card="follow" @open-message="openMessage(recorded)" />
+        <p class="appChecks">{{ appChecks }}</p>
+      </template>
       <details v-if="card.card.approval.changedSince.length">
         <summary>Changed after the approval</summary>
         <div v-for="change in card.card.approval.changedSince" :key="change.id">
@@ -180,7 +232,20 @@ function remove(): void {
           <p class="text">{{ change.value || "(empty)" }}</p>
         </div>
       </details>
+      <div v-if="recorded" class="approvalActions">
+        <button type="button" :disabled="isLocked" @click="takeBack">Take back</button>
+      </div>
     </template>
+    <div v-if="waiting" :class="['waitingApproval', { afterAnother: card.card.approval }]">
+      <p class="situation">{{ nameIn(waiting.recordedBy) }} recorded that you approved this. It waits for you.</p>
+      <p v-for="text in waitTexts(waiting.waitsBecause, key)" :key="text" class="why">{{ text }}</p>
+      <RecordedTalk :key="waiting.change" :recorded="waiting" name="What waits for you" :bot-name="nameIn" :now="card.nowMilliseconds" :prefixes="prefixes" :labels="labels" :can-open="messageOf(waiting) !== null" @open-card="follow" @open-message="openMessage(waiting)" />
+      <p class="appChecks">{{ appChecks }}</p>
+      <div class="approvalActions">
+        <button type="button" class="main" :disabled="isLocked || needsReading || hasUnsavedText" @click="confirmApproval(waiting.change)">Confirm</button>
+      </div>
+    </div>
+    <p v-if="isNotWaiting" class="problem" role="alert">{{ notWaitingAnymore }}</p>
     <p v-if="needsReading" class="problem" role="status">The text changed while the card was open. <button type="button" @click="model.markRead()">I read it</button></p>
     <template v-else>
       <label>
@@ -190,7 +255,7 @@ function remove(): void {
       <p v-if="hasUnsavedText" class="details">Save or drop your changes before you approve.</p>
       <div class="actions">
         <button type="button" :disabled="isLocked || hasUnsavedText" @click="model.decide('approve')">Approve</button>
-        <button v-if="card.card.approval" type="button" :disabled="isLocked" @click="model.decide('unapprove')">Take back the approval</button>
+        <button v-if="card.card.approval && !recorded" type="button" :disabled="isLocked" @click="model.decide('unapprove')">Take back the approval</button>
       </div>
     </template>
   </section>

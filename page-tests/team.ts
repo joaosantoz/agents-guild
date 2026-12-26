@@ -93,6 +93,7 @@ export function teamOf(page: Page, folder: string, url: string) {
     },
     offBot,
     letOrganize: (project: number, bot: number) => post(`board/bots/${bot}/organizer`, { project, isOrganizer: true }),
+    letRecord: (project: number, bot: number) => post(`board/bots/${bot}/recorder`, { project, isRecorder: true }),
     category: async (project: number, version: number, name: string): Promise<number> => (await post(`team/projects/${project}/categories`, { version, name })).id,
     removeCategory: (category: number, version: number) => post(`team/categories/${category}/remove`, { version }),
     chooseCategory: (bot: number, version: number, category: number | null) => post(`team/bots/${bot}/category`, { version, category }),
@@ -170,7 +171,14 @@ export function teamOf(page: Page, folder: string, url: string) {
       writeFileSync(`${folder}/home/.claude.json`, JSON.stringify({ oauthAccount: { accountUuid: "made-up" }, cachedUsageUtilization: saved }));
     },
     // A result is given with the command of the team, as the stop of another bot, and "waitsFor" is a file that lets the turn go on.
-    willAnswer: (bot: string, ...answers: readonly (string | { readonly organizes: readonly string[]; readonly waitsFor?: string } | { readonly describes: string; readonly version: number; readonly text: string; readonly waitsFor?: string } | { readonly dresses: string; readonly version: number; readonly class: string; readonly waitsFor?: string } | { readonly turnsOff: string; readonly reason: string; readonly waitsFor?: string } | { readonly writesTo: string; readonly text: string; readonly waitsFor?: string } | { readonly result: "done" | "not-finished" | "needs-user"; readonly text: string; readonly waitsFor?: string })[]) => appendFileSync(`${folder}/answers-${bot}`, answers.map((answer) => `${JSON.stringify(answer)}\n`).join("")),
+    willAnswer: (bot: string, ...answers: readonly (string | { readonly boards: readonly string[]; readonly waitsFor?: string } | { readonly organizes: readonly string[]; readonly waitsFor?: string } | { readonly describes: string; readonly version: number; readonly text: string; readonly waitsFor?: string } | { readonly dresses: string; readonly version: number; readonly class: string; readonly waitsFor?: string } | { readonly turnsOff: string; readonly reason: string; readonly waitsFor?: string } | { readonly writesTo: string; readonly text: string; readonly waitsFor?: string } | { readonly result: "done" | "not-finished" | "needs-user"; readonly text: string; readonly waitsFor?: string })[]) => appendFileSync(`${folder}/answers-${bot}`, answers.map((answer) => `${JSON.stringify(answer)}\n`).join("")),
+    // How many messages arrived at the bots, and how many already have their answer saved.
+    delivered: (): { readonly arrived: number; readonly ended: number } => {
+      const database = new DatabaseSync(`${folder}/team/team.db`, { readOnly: true });
+      const { arrived, ended } = database.prepare("select count(arrived_ms) as arrived, count(ended_ms) as ended from delivery").get() ?? {};
+      database.close();
+      return { arrived: Number(arrived), ended: Number(ended) };
+    },
     goOn: (file: string) => writeFileSync(`${folder}/${file}`, ""),
     received: (bot: string): readonly string[] => (existsSync(`${folder}/received-${bot}`) ? readFileSync(`${folder}/received-${bot}`, "utf8") : "").split("\n").filter(Boolean).map((line) => JSON.parse(line)),
   };

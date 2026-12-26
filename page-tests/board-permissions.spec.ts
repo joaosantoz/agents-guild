@@ -48,6 +48,25 @@ test("a permission is given only after the question, by the keyboard too, and ta
   await expect(box(page, "Start cards")).not.toBeChecked();
 });
 
+test("the user lets a bot record approvals after the question, and takes it back at once", async ({ page, team }) => {
+  const bot = await openProfile(page, team);
+  const sent: unknown[] = [];
+  page.on("request", (request) => request.url().endsWith(`/api/board/bots/${bot}/recorder`) && sent.push(request.postDataJSON()));
+  await expect(box(page, "Record your approvals")).toBeEnabled();
+  await box(page, "Record your approvals").click();
+  const question = page.getByRole("dialog", { name: "Let maple record your approvals?" });
+  await expect(question).toContainText("The app checks who wrote them and where, not what they mean.");
+  await expect(box(page, "Record your approvals")).not.toBeChecked();
+  expect(sent).toEqual([]);
+  await question.getByRole("button", { name: "Give" }).click();
+  await expect(box(page, "Record your approvals")).toBeChecked();
+  await expect(box(page, "Manage the board")).not.toBeChecked();
+  await box(page, "Record your approvals").click();
+  await expect(box(page, "Record your approvals")).not.toBeChecked();
+  await expect(page.getByText("Taken back. What it recorded stays.")).toBeVisible();
+  expect(sent).toEqual([{ project: 1, isRecorder: true }, { project: 1, isRecorder: false }]);
+});
+
 test("a question that has just closed opens again with the next key", async ({ page, team }) => {
   await openProfile(page, team);
   await expect(box(page, "Start cards")).toBeEnabled();
