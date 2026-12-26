@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { suite, test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { withoutMaintenance } from "./repositories.ts";
 import { endGroup } from "./ending.ts";
 import { realHc } from "./sessions.ts";
 
@@ -27,7 +28,7 @@ function repository(context: TestContext, tools: Partial<typeof quick> = {}) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
   };
-  const git = (...words: readonly string[]) => execFileSync("git", ["-c", "user.name=maple", "-c", "user.email=maple@example.com", "-c", "commit.gpgsign=false", ...words], { cwd: folder, stdio: "ignore" });
+  const git = (...words: readonly string[]) => execFileSync("git", [...withoutMaintenance, "-c", "user.name=maple", "-c", "user.email=maple@example.com", "-c", "commit.gpgsign=false", ...words], { cwd: folder, stdio: "ignore" });
   ["scripts/changed.ts", "scripts/changed", "web/tsconfig.json", ".oxlintrc.json", "vite.config.ts"].forEach((path) => cpSync(join(root, path), join(folder, path), { recursive: true }));
   const settings = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const types = JSON.parse(readFileSync(join(root, "tsconfig.json"), "utf8"));

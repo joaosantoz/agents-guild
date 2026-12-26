@@ -5,7 +5,7 @@ import { createWorktrees } from "../server/adapters/git/worktrees.ts";
 import { type CommandResult, TerminalsError } from "../server/core/ports/terminals.ts";
 import { createTerminals } from "../server/adapters/hc/terminals.ts";
 import { createRepository } from "./repositories.ts";
-import { answers, fakeSession, privateSession, realHc, type Session } from "./sessions.ts";
+import { answers, commandsOf, fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
 
 const hc = realHc();
 const sessions: readonly { readonly name: string; readonly skip: string | false; readonly start: (context: TestContext) => Session }[] = [
@@ -193,6 +193,8 @@ test("a folder that isn't a repository is an error, never a missing base or a fr
   const place = { machine: null, path: session.folder };
   await assert.rejects(worktrees.findBase(place, "main"));
   await assert.rejects(worktrees.checkBranch(place, "main"));
+  // It asks three things together and refuses with the first answer, so the others can still write in the folder that the end of the test removes.
+  await until(() => commandsOf(session).length === 0);
 });
 
 test("a creation is refused only when hc proves that Git didn't start, and is in doubt otherwise", async (context) => {
