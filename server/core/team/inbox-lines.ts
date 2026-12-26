@@ -15,7 +15,7 @@ import { endedText, waitText } from "./wait-text.ts";
 export const longestShown = 300;
 
 type Common = { readonly bot: number; readonly sinceMilliseconds: number };
-type Ended = Pick<EndedBadly, "delivery" | "room" | "thread" | "message" | "reason" | "text">;
+type Ended = Pick<EndedBadly, "delivery" | "room" | "thread" | "message" | "reason" | "text" | "ofCard">;
 
 type CardName = Pick<WaitingCard, "number" | "title">;
 type WaitLine = Common & { readonly card: CardName } & ({ readonly kind: "waitedCardRemoved" | "confirmDone"; readonly cards: readonly number[] } | { readonly kind: "waitEnded"; readonly reason: ReturnType<typeof reasonOfEndedWait>; readonly owner: EndedWait["owner"] });
@@ -48,7 +48,7 @@ type Given = { readonly team: TeamSeen; readonly calls: readonly UserCall[]; rea
 type Line<Kind extends InboxLine["kind"]> = Extract<InboxLine, { readonly kind: Kind }>;
 
 const earliest = (times: readonly number[]): number => Math.min(...times);
-const endedOf = ({ delivery, room, thread, message, reason, text }: EndedBadly): Ended => ({ delivery, room, ...(thread === undefined ? {} : { thread }), message, reason, text });
+const endedOf = ({ delivery, room, thread, message, reason, text, ofCard }: EndedBadly): Ended => ({ delivery, room, ...(thread === undefined ? {} : { thread }), message, reason, text, ...(ofCard && { ofCard }) });
 
 function placeKey({ bot, project, place }: UserCall): string {
   if (place.kind === "chat") return `chat ${bot}`;

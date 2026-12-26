@@ -1820,6 +1820,8 @@ A run with [a Check](#when-a-check-runs) has states of its own. `core/team/check
 
 `mayBeOpen` says that the command began and the server doesn't know that everything it opened has ended. The output is only in the open card. The page shows every state in the card and in its line.
 
+A message that the app wrote for a run has `ofCard` in the queue, in the conversation and in the `stopped` and `failed` lines of the Inbox. It has the present number and title of the card, if the card was removed, who started it and which text of the run this is: the card, the answer of the user, the text that asks for the result or the failed Check. It comes from `message.run`, never from the words, because a user can write the same text. A run that goes on after [a result that waits](#a-result-that-waits-for-another-card) was started by the app, although the run keeps who started the one before.
+
 The page reads the board again when its mark in the state changes. The mark counts the writes, including a result that is saved or dropped, and has the state, the works and the hour of the reminder of each open run, because a work in the background or a turn in the terminal can end without a write.
 
 The page starts, cancels and answers with three routes under `/api/board/:project/cards/:number`, only with the token and the origin of the page: `start`, `cancel` and `answer`. The identifier of `start` and `answer` has to be a UUID, and any other is a 400.

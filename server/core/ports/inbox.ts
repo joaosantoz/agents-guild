@@ -1,5 +1,6 @@
 import type { WaitingFor } from "./bot-orders.ts";
 import type { OffReason } from "./sessions.ts";
+import type { CardMessage } from "./works.ts";
 
 export type UserRules = {
   readonly isUserName: (name: string) => boolean;
@@ -30,6 +31,7 @@ export type EndedBadly = {
   readonly wasStopped: boolean;
   readonly reason: string;
   readonly text: string;
+  readonly ofCard?: CardMessage;
   readonly endedAtMilliseconds: number;
 };
 

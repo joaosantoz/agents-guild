@@ -5,6 +5,16 @@ export type Work = { readonly run: number; readonly delivery: number | null; rea
 
 export type RunMessage = "card" | "answer" | "reminder" | "check";
 
+// A message that the app wrote for a run of a card: the card itself, the answer of the user to a question of the bot, the text that asks for the result, or the Check that failed. The number and the title are the ones of now.
+export type CardMessage = {
+  readonly number: number;
+  readonly title: string;
+  readonly isRemoved: boolean;
+  readonly part: RunMessage;
+  // "app": it started the card again, because the ones that it waited for are done.
+  readonly startedBy: { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
+};
+
 export type RunWorkView = { readonly kind: "command" | "subagent"; readonly name: string | null; readonly startedAtMilliseconds: number };
 
 // The hour of the first reminder that holds the run. Absent in a turn of the bot, and when no reminder holds the run.
