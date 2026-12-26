@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { SearchAnswer, SearchResult } from "../contract/search.ts";
+import type { SearchAnswer, SearchChoice, SearchResult } from "../contract/search.ts";
 import { keptCaret } from "../web/search/caret.ts";
 import { createSearchModel, longestWaitMilliseconds, repeatAfterMilliseconds } from "../web/search/model.ts";
 import { searchRequests, type Sent } from "../web/search/requests.ts";
@@ -13,11 +13,11 @@ const answered = (text: string, ...ids: readonly number[]): Sent<SearchAnswer> =
 const unfinished = (text: string, ...ids: readonly number[]): Sent<SearchAnswer> => ({ kind: "done", answer: { text, results: ids.map((id) => result(id)), hasMore: false, isComplete: false } });
 
 function world() {
-  const asked: { readonly project: number; readonly text: string; readonly answer: (sent: Sent<SearchAnswer>) => Promise<unknown> }[] = [];
+  const asked: { readonly project: number; readonly text: string; readonly only: SearchChoice | null; readonly answer: (sent: Sent<SearchAnswer>) => Promise<unknown> }[] = [];
   const timers = new Set<() => void>();
   const pauses = new Set<() => void>();
   const model = createSearchModel(
-    (project, text) => new Promise((resolve) => void asked.push({ project, text, answer: (sent) => (resolve(sent), settle()) })),
+    (project, text, only) => new Promise((resolve) => void asked.push({ project, text, only, answer: (sent) => (resolve(sent), settle()) })),
     (milliseconds, run) => {
       const waiting = milliseconds === repeatAfterMilliseconds ? pauses : timers;
       assert.ok(waiting === pauses || milliseconds === longestWaitMilliseconds);
@@ -148,11 +148,11 @@ test("a refused search says why, and can be asked again", async () => {
 test("the text goes in the address with its signs, and a problem has words", async () => {
   const paths: string[] = [];
   const requests = (response: () => Promise<Response>) => searchRequests((path) => (paths.push(path), response()));
-  await requests(async () => Response.json({})).find(1, `"a" & b*?`);
+  await requests(async () => Response.json({})).find(1, `"a" & b*?`, null);
   await requests(async () => Response.json({})).message(1, 2, 3);
   assert.deepEqual([new URL(paths[0] ?? "", "http://x").searchParams.get("text"), paths[1]], [`"a" & b*?`, "/api/search/1/messages/3?bot=2"]);
-  assert.deepEqual(await requests(async () => Response.json({ error: { code: "x", message: "why" } }, { status: 503 })).find(1, "a"), { kind: "refused", message: "why" });
-  assert.equal((await requests(() => Promise.reject(new Error("x"))).find(1, "a")).kind, "refused");
+  assert.deepEqual(await requests(async () => Response.json({ error: { code: "x", message: "why" } }, { status: 503 })).find(1, "a", null), { kind: "refused", message: "why" });
+  assert.equal((await requests(() => Promise.reject(new Error("x"))).find(1, "a", null)).kind, "refused");
 });
 
 test("the matches are marked and a cut piece says so", () => {
@@ -186,7 +186,7 @@ test("each result says where it is and who wrote it", () => {
   assert.deepEqual([whereText(result(1, { kind: "bot", author: null }), 0), whereText(result(1, { kind: "room", author: null }), 0)], ["Bot", "Room"]);
 });
 
-const status = (text: string, changes: Partial<SearchAnswer> | null, problem = "") => statusText({ text, problem, selected: 0, answer: changes && { text, results: [], hasMore: false, isComplete: true, ...changes } });
+const status = (text: string, changes: Partial<SearchAnswer> | null, problem = "") => statusText({ text, only: null, problem, selected: 0, answer: changes && { text, results: [], hasMore: false, isComplete: true, ...changes } });
 
 test("the page says when nothing was found and when there are more", () => {
   assert.deepEqual([status("", null), status("a", null), status("a", null, "why"), status("a", {}), status("ab", { text: "a" })], ["", "Searching…", "", "Nothing was found.", "Searching…"]);
@@ -230,4 +230,39 @@ test("the caret goes back to its place only in the field that has the focus agai
   assert.deepEqual(places, [[9, 13, "backward"]]);
   for (const other of [null, {}, { ...field, selectionStart: null }]) keptCaret(() => other)();
   assert.equal(places.length, 1);
+});
+
+test("a choice searches again at once, a late answer of the earlier choice doesn't count, and what was found can't be opened until then", async () => {
+  const { model, asked, ids, last } = world();
+  model.write("river");
+  await last().answer(answered("river", 1));
+  model.narrow("cards");
+  const ofCards = last();
+  assert.deepEqual([ids(), model.toOpen()], [[1], null]);
+  model.narrow("messages");
+  model.narrow("messages");
+  await ofCards.answer(answered("river", 2));
+  assert.deepEqual(ids(), [1]);
+  await last().answer(answered("river", 3));
+  assert.deepEqual([ids(), model.toOpen()?.id, asked.map(({ only }) => only)], [[3], 3, [null, "cards", "messages"]]);
+  model.write("");
+  model.choose(2);
+  model.write("sea");
+  assert.deepEqual([last().project, last().only], [2, "messages"]);
+});
+
+test("the request has the choice, and none for everything", async () => {
+  const paths: string[] = [];
+  const { find } = searchRequests(async (path) => (paths.push(path), new Response("{}")));
+  await find(1, "a", null);
+  await find(1, "a", "cards");
+  assert.deepEqual(paths, ["/api/search/1?text=a", "/api/search/1?text=a&only=cards"]);
+});
+
+const found = (text: string, isCutAfter = false, kind: "card" | "comment" = "card") =>
+  whereText(result(1, { kind, author: null, place: { kind: "card", number: 12, key: "ORC-12", title: "Water the pear tree" }, piece: { text, matches: [], isCutBefore: false, isCutAfter } }), 0);
+
+test("a card found by its title has only its key above the title, and one found by another text has the title too", () => {
+  assert.deepEqual([found("Water the pear tree"), found("Water the pear", true)], ["ORC-12", "ORC-12"]);
+  assert.deepEqual([found("tree"), found("Bring a ladder"), found("Water the pear tree", false, "comment")], ["ORC-12 Water the pear tree", "ORC-12 Water the pear tree", "Comment on ORC-12 Water the pear tree"]);
 });

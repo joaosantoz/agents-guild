@@ -2243,7 +2243,7 @@ dialog.opened {
   margin: 0;
 }
 
-.usage .periods {
+:is(.usage, .search) .periods {
   display: inline-flex;
   gap: 2px;
   padding: 3px;
@@ -2251,7 +2251,7 @@ dialog.opened {
   background: var(--control);
 }
 
-.usage .periods button {
+:is(.usage, .search) .periods button {
   min-height: 30px;
   padding: 0 12px;
   border-radius: 15px;
@@ -2261,12 +2261,12 @@ dialog.opened {
 }
 
 @media (hover: hover) {
-  .usage .periods button:hover {
+  :is(.usage, .search) .periods button:hover {
     background: var(--hover);
   }
 }
 
-.usage .periods button[aria-pressed="true"] {
+:is(.usage, .search) .periods button[aria-pressed="true"] {
   background: var(--on);
   box-shadow: none;
   font-weight: 600;
@@ -3132,6 +3132,10 @@ dialog.search {
 .searchField input {
   flex: 1;
   min-width: 0;
+}
+
+.search .periods {
+  margin-top: 10px;
 }
 
 .search ul {

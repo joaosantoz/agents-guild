@@ -1,10 +1,12 @@
-import type { SearchAnswer, SearchResult } from "../../contract/search.ts";
+import type { SearchAnswer, SearchChoice, SearchResult } from "../../contract/search.ts";
 import type { SearchRequests } from "./requests.ts";
 
 export type Box<Value> = { value: Value };
 
 export type Finding = {
   readonly text: string;
+  // Without a choice, everything is searched.
+  readonly only: SearchChoice | null;
   readonly answer: SearchAnswer | null;
   readonly problem: string;
   readonly selected: number;
@@ -13,8 +15,11 @@ export type Finding = {
 export const longestWaitMilliseconds = 5000;
 export const repeatAfterMilliseconds = 500;
 
-const nothing: Finding = { text: "", answer: null, problem: "", selected: 0 };
+const nothing: Finding = { text: "", only: null, answer: null, problem: "", selected: 0 };
 const tooLate = "The server is taking too long to answer.";
+
+// The answer is the one of the present text and choice.
+export const isOfNow = ({ text, only, answer }: Finding): boolean => answer !== null && answer.text === text && (answer.only ?? null) === only;
 
 export type SearchModel = ReturnType<typeof createSearchModel>;
 
@@ -28,7 +33,7 @@ export function createSearchModel(find: SearchRequests["find"], after: (millisec
 
   async function ask(isRepeat = false): Promise<void> {
     cancelRepeat?.();
-    const [ofProject, { text }] = [project.value, finding.value];
+    const [ofProject, { text, only }] = [project.value, finding.value];
     asked += 1;
     const current = asked;
     isAsking = false;
@@ -38,12 +43,12 @@ export function createSearchModel(find: SearchRequests["find"], after: (millisec
     const cancel = after(longestWaitMilliseconds, () => {
       if (current === asked) ended(isRepeat ? {} : { problem: tooLate, answer: null });
     });
-    const sent = await find(ofProject, text);
+    const sent = await find(ofProject, text, only);
     cancel();
     if (current !== asked) return;
     if (sent.kind === "refused") return ended(isRepeat ? {} : { problem: sent.message, answer: null });
     const mustRepeat = !isChanged && !sent.answer.isComplete;
-    ended({ problem: "", answer: { ...sent.answer, text }, selected: isRepeat ? placeIn(sent.answer.results) : 0 });
+    ended({ problem: "", answer: { text, ...(only && { only }), results: sent.answer.results, hasMore: sent.answer.hasMore, isComplete: sent.answer.isComplete }, selected: isRepeat ? placeIn(sent.answer.results) : 0 });
     if (mustRepeat) cancelRepeat = after(repeatAfterMilliseconds, () => void ask(true));
   }
 
@@ -61,7 +66,7 @@ export function createSearchModel(find: SearchRequests["find"], after: (millisec
   }
 
   const results = (): readonly SearchResult[] => finding.value.answer?.results ?? [];
-  const isCurrent = () => finding.value.answer?.text === finding.value.text;
+  const isCurrent = () => isOfNow(finding.value);
 
   return {
     project,
@@ -69,7 +74,7 @@ export function createSearchModel(find: SearchRequests["find"], after: (millisec
     isCurrent,
 
     write: (text: string): void => {
-      finding.value = text.trim() ? { ...finding.value, text } : { ...nothing, text };
+      finding.value = text.trim() ? { ...finding.value, text } : { ...nothing, text, only: finding.value.only };
       isChanged = true;
       if (!isAsking) void ask();
     },
@@ -77,7 +82,14 @@ export function createSearchModel(find: SearchRequests["find"], after: (millisec
     choose: (next: number): void => {
       if (project.value === next) return;
       project.value = next;
-      finding.value = { ...nothing, text: finding.value.text };
+      finding.value = { ...nothing, text: finding.value.text, only: finding.value.only };
+      void ask();
+    },
+
+    // What was found stays until the answer, but it can't be opened.
+    narrow: (only: SearchChoice | null): void => {
+      if (finding.value.only === only) return;
+      finding.value = { ...finding.value, only };
       void ask();
     },
 
