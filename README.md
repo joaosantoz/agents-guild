@@ -399,6 +399,8 @@ The app checks who wrote the message and where, not what it means. If a bot reco
 
 Open a card that has a bot and press `Start`. The bot receives the title, the details, "done when" and the comments, and the card goes to Doing. Start also approves the texts, so if they or the comments changed while the card was open, the page asks you to read them first. A card that is fixed in its place is let go.
 
+In the conversation of the bot, a started card is a small box with its key, its title and who started it. The title opens the card, and `Text sent` shows what the bot received.
+
 The section `Work` of the open card says what happens, and the card in its column has the same in one line. If the bot is busy, the card waits, and `Cancel` puts it back where it was. After the bot receives it, what you change on the card doesn't reach the bot until the next start.
 
 The bot ends with a result:
