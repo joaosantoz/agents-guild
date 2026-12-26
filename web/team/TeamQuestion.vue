@@ -19,7 +19,7 @@ const deliveryQuestions = {
   giveUp: { title: (name: string) => `Give up this message to ${name}?`, warning: giveUpText, action: "Give up", request: (asking: Ask, delivery: number) => changeTry(asking, delivery, "give-up") },
 } as const;
 
-const { question, work, openCards, startsNote, isSending, refusalOf, send, closeQuestion } = useTeamActions();
+const { question, work, openCards, startsNote, imagesNote, isSending, refusalOf, send, closeQuestion } = useTeamActions();
 const rowAt = (address: string | null) => rows.find((row) => row.address === address) ?? null;
 const prefixOf = ({ project }: BotView) => team.projects.find(({ id }) => id === project)?.cardPrefix ?? "";
 const botAt = (bot: number) => team.bots.find(({ id }) => id === bot) ?? null;
@@ -51,7 +51,7 @@ const asked = computed(() => {
   }
   const warning = botWarning(botAt(id) ?? current.bot, rows, areAgentsLive);
   if (current.kind === "turnOff") return { title: `Turn off ${name}?`, warning, text: "Its terminal closes. The next time, it goes on with the same conversation.", action: "Turn off" };
-  return { title: `Remove ${name}?`, warning, text: "It leaves the team and its terminal closes. Its folder and the files in it stay.", action: "Remove" };
+  return { title: `Remove ${name}?`, warning, text: `It leaves the team and its terminal closes. Its folder and the files in it stay.${imagesNote.value}`, action: "Remove" };
 });
 
 function confirm(): void {

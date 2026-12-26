@@ -1,7 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
+import type { EndedRun } from "../../core/ports/bot-starts.ts";
 import { type OpenRun, type RunEnd, runReasons } from "../../core/ports/runs.ts";
 import { checkOfRun, checkStateOf, endChecksOf } from "./check-runs.ts";
-import { placeInHistory } from "./history.ts";
+import { endedState, placeInHistory } from "./history.ts";
 
 const { afterChange, step } = placeInHistory("card_run.card");
 const deliveriesOfRun = "from delivery join message on message.id = delivery.message where message.run = card_run.id and delivery";
@@ -63,3 +64,19 @@ export function saveRun(database: DatabaseSync, card: number, { request, started
     .run(card);
   return run;
 }
+
+const textOrNull = (value: unknown) => (typeof value === "string" ? value : null);
+const numberOrNull = (value: unknown) => (typeof value === "number" ? value : null);
+
+export const endedRunsOf = (database: DatabaseSync, card: number): readonly EndedRun[] =>
+  database
+    .prepare(`select ${endedState} as state, ended_by, reason, started_by, continues, start_change, exists (select 1 from run_wait where run_wait.run = card_run.id and let_go_ms is null) as is_waiting from card_run where card = ? and ended_ms is not null order by id desc`)
+    .all(card)
+    .map((row) => ({
+      state: String(row["state"]),
+      endedBy: String(row["ended_by"]),
+      reason: textOrNull(row["reason"]),
+      isStartedByUser: row["started_by"] === null && row["continues"] === null,
+      hasBegun: row["is_waiting"] === 0,
+      startChange: numberOrNull(row["start_change"]),
+    }));

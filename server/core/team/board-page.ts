@@ -62,6 +62,9 @@ export type BoardPageOptions = {
   readonly now: () => number;
 };
 
+// No start is refused by these. The page still reads them.
+const noLimitInADay = { inADay: 0, mostInADay: 40, nextStartAtMilliseconds: null };
+
 const botsOfRecord = ({ recordedBy, question }: RecordedApproval): readonly number[] => [recordedBy, ...(question?.author.kind === "bot" ? [question.author.bot] : [])];
 
 function botsIn(history: readonly CardChange[], waitsFor: ReturnType<CardWaits["open"]>["waitsFor"]): readonly number[] {
@@ -151,7 +154,7 @@ export function createBoardPage({ store, team, works, waits, viewOf, onMessage, 
     setStarter: (project: number, bot: number, isStarter: boolean): StarterChange => (botsOf(project).some(({ id }) => id === bot) ? toldQueue(store.setStarter(bot, isStarter, now())) : { kind: "notFound" }),
     permissions: (bot: number) => {
       const saved = store.permissions(bot);
-      return saved && { isManager: saved.isManager, isStarter: saved.isStarter, isOperator: saved.isOperator, isOrganizer: saved.isOrganizer, isModelChanger: saved.isModelChanger, isRecorder: saved.isRecorder, lastOrder: saved.lastOrder, starts: { ...startLimitsOf(saved, now()), waiting: saved.waiting, running: saved.openStarts - saved.waiting } };
+      return saved && { isManager: saved.isManager, isStarter: saved.isStarter, isOperator: saved.isOperator, isOrganizer: saved.isOrganizer, isModelChanger: saved.isModelChanger, isRecorder: saved.isRecorder, lastOrder: saved.lastOrder, starts: { ...startLimitsOf(saved), ...noLimitInADay, waiting: saved.waiting, running: saved.openStarts - saved.waiting } };
     },
     setOperator: (project: number, bot: number, isOperator: boolean): OperatorChange => (botsOf(project).some(({ id }) => id === bot) ? store.setOperator(bot, isOperator, now()) : "notFound"),
     setOrganizer: (project: number, bot: number, isOrganizer: boolean): OperatorChange => (botsOf(project).some(({ id }) => id === bot) ? store.setOrganizer(bot, isOrganizer, now()) : "notFound"),

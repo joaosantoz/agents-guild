@@ -8,7 +8,7 @@ import type { OpenTeam } from "../server/adapters/sqlite/team.ts";
 import { createBoardPage } from "../server/core/team/board-page.ts";
 import { botPermissionRoutes, botStartRoutes } from "../server/http/bot-starts.ts";
 import type { Answer } from "../server/http/routes.ts";
-import { biscuit, cedar, day, key, maple, place } from "./bot-start-world.ts";
+import { biscuit, cedar, key, maple, place } from "./bot-start-world.ts";
 import { writeIn } from "./team-folders.ts";
 
 const noStarts = { open: 0, mostOpen: 8, inADay: 0, mostInADay: 40, nextStartAtMilliseconds: null, waiting: 0, running: 0 };
@@ -38,48 +38,18 @@ test("the page reads what one bot may do and its starts, and a bot without anyth
   [started(1), started(2)].slice(0, 1).forEach(arrive);
   team().waits.change(key(3), 2, () => ({ kind: "add" }), 1);
   started(3);
-  assert.deepEqual(shown().starts, { ...noStarts, open: 3, inADay: 3, waiting: 2, running: 1 });
+  assert.deepEqual(shown().starts, { ...noStarts, open: 3, waiting: 2, running: 1 });
   assert.deepEqual(shown(cedar).starts, noStarts);
   assert.deepEqual(["9", "x", "0", "1.5"].map((bot) => answerOf(botPermissionRoutes, bot).status), [404, 404, 404, 404]);
 });
 
 test("at 7 open starts the page and the rule allow another, and at 8 both don't", async (context) => {
-  const { create, started, both, shown } = await permissions(context);
+  const { create, started, both } = await permissions(context);
   Array.from({ length: 7 }).forEach(() => started(create()));
   const seven = both(create());
   assert.deepEqual([seven.shown.open, seven.shown.mostOpen, seven.refused], [7, 8, null]);
   const eight = both(create());
   assert.deepEqual([eight.shown.open, eight.refused], [8, { kind: "tooManyOpen" }]);
-  assert.equal(shown().starts.nextStartAtMilliseconds, null);
-});
-
-test("at 39 starts in a day the page and the rule allow another, and at 40 both say the same hour", async (context) => {
-  const { clock, create, started, end, both } = await permissions(context);
-  const first = clock.now;
-  Array.from({ length: 39 }).forEach(() => {
-    end(started(create()), "done", "bot");
-    clock.now += 1000;
-  });
-  const thirtyNine = both(create());
-  assert.deepEqual([thirtyNine.shown.inADay, thirtyNine.shown.nextStartAtMilliseconds, thirtyNine.refused], [39, null, null]);
-  const number = create();
-  const forty = both(number);
-  assert.deepEqual([forty.shown.inADay, forty.shown.nextStartAtMilliseconds, forty.refused], [40, first + day, { kind: "tooManyInADay", endsAtMilliseconds: first + day }]);
-
-  clock.now = first + day - 1;
-  assert.equal(both(number).shown.inADay, 40);
-  clock.now = first + day;
-  const later = both(number);
-  assert.deepEqual([later.shown.inADay, later.shown.nextStartAtMilliseconds, later.refused], [39, null, null]);
-});
-
-test("when the clock goes back, the starts that are now in the future count in the page and in the rule", async (context) => {
-  const { clock, create, started, end, both } = await permissions(context);
-  const first = clock.now;
-  Array.from({ length: 40 }).forEach(() => end(started(create()), "done", "bot"));
-  clock.now -= 3 * day;
-  const { shown, refused } = both(create());
-  assert.deepEqual([shown.inADay, shown.nextStartAtMilliseconds, refused], [40, first + day, { kind: "tooManyInADay", endsAtMilliseconds: first + day }]);
 });
 
 test("taking the permission back says how many were cancelled and how many go on, and a second time says none", async (context) => {
