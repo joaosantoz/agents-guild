@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { cardFilter, everything, type Filter } from "../contract/board-filter.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { CardFilter } from "../server/core/ports/board.ts";
 import { type CardRequest, createBoard } from "../server/core/team/board.ts";
@@ -48,7 +49,11 @@ async function world(context: TestContext) {
     const answer = page.list(project, doneShown) ?? assert.fail("no list");
     return [answer.lines.map(({ number }) => number), answer.doneCount];
   };
-  return { cards, boardPage, list, read };
+  const inDone = (changes: Partial<Filter>, shown = 20, project = 1) => {
+    const answer = page.filterDone(project, shown, (prefix) => cardFilter({ ...everything, ...changes }, prefix)) ?? assert.fail("no answer");
+    return [answer.lines.map(({ number }) => number), answer.matchCount, answer.doneCount];
+  };
+  return { cards, board, store, ask, page, boardPage, list, inDone, read };
 }
 
 test("the board has every card outside Done, and then the last ones that got to Done", async (context) => {
@@ -61,6 +66,26 @@ test("the board reads only the cards that it shows, and only their work", async 
   const { list, read } = await world(context);
   list(1, 2);
   assert.deepEqual(read, { cards: 4, works: [[7, 6, 2, 3]] });
+});
+
+test("a filter looks at the whole column of Done, and gives the newest cards that match with the real counts", async (context) => {
+  const { inDone, read, page } = await world(context);
+  assert.deepEqual(inDone({ text: "changed" }, 1), [[2], 2, 5]);
+  assert.deepEqual(read, { cards: 1, works: [[2]] });
+  assert.deepEqual([inDone({ text: "changed" }), inDone({ text: " CHÁNGED later" }), inDone({ text: "one-4" }), inDone({ text: "nothing" })], [[[2, 1], 2, 5], [[1], 1, 5], [[4], 1, 5], [[], 0, 5]]);
+  assert.deepEqual([inDone({}), inDone({ text: "one-8" }), inDone({ text: "one-6" }), inDone({}, 20, 2)], [[[2, 3, 5, 4, 1], 5, 5], [[], 0, 5], [[], 0, 5], [[1], 1, 1]]);
+  assert.equal(page.filterDone(9, 20, () => () => true), null);
+});
+
+test("a filter in Done finds a bot, a priority and an epic, and the cards without one", async (context) => {
+  const { board, store, ask, inDone } = await world(context);
+  assert.equal(store.createBot({ project: 1, name: "maple", agent: "claude", folder: temporaryFolder(context), description: "", reusesFolder: false }, 1).kind, "created");
+  assert.equal(board.changeEpic(user, 1, { kind: "create", name: "First" }).kind, "epicChanged");
+  assert.equal(board.putInEpic(user, { project: 1, number: 4 }, 1).kind, "changed");
+  ask(3, { kind: "assign", bot: 1 });
+  ask(5, { kind: "edit", priority: "high" });
+  assert.deepEqual([inDone({ bot: 1 }), inDone({ priority: "high" }), inDone({ epic: 1 })], [[[3], 1, 5], [[5], 1, 5], [[4], 1, 5]]);
+  assert.deepEqual([inDone({ bot: "none" }), inDone({ epic: "none", text: "example" })], [[[2, 5, 4, 1], 4, 5], [[3, 5], 2, 5]]);
 });
 
 test("a list can leave Done out, or have only some numbers", async (context) => {

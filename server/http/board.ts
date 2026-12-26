@@ -1,4 +1,5 @@
-import type { BoardListAnswer, EpicAnswer, CardLabelsAnswer, CardAnswer, ChangedCardAnswer, StaleCardAnswer } from "../../contract/board.ts";
+import type { BoardListAnswer, EpicAnswer, FilteredDoneAnswer, CardLabelsAnswer, CardAnswer, ChangedCardAnswer, StaleCardAnswer } from "../../contract/board.ts";
+import { cardFilter, type Filter, longestFilterText } from "../../contract/board-filter.ts";
 import { type BoardPage, cardKinds, type CardKey, type CardRequest, type EpicRequest, type LineKey, places, priorities, changeSources } from "../core/team/board-page.ts";
 import { failure, failures } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
@@ -15,6 +16,7 @@ const projectNotFound = failure(404, "project_not_found", "This project doesn't 
 const cardNotFound = failure(404, "card_not_found", "This card isn't on the board anymore.");
 const botNotFound = failure(404, "bot_not_found", "This bot isn't in the project.");
 const epicNotFound = failure(404, "epic_not_found", "This epic isn't on the board anymore.");
+const filterRefused = failure(400, "filter_refused", "This filter isn't one of the board, or its text is too long.");
 const requestReused = failure(409, "request_reused", "This request was already used for another card, comment or epic.");
 
 const fields = { title: "title", details: "details", doneWhen: '"done when"', comment: "comment", reason: "reason", epicName: "name of the epic", result: "text of the result", answer: "answer" } as const;
@@ -69,6 +71,14 @@ const isOrNull = <Value>(is: (value: unknown) => value is Value, value: unknown)
 const isPriority = (value: unknown) => isOneOf(priorities, value);
 const isCardKind = (value: unknown) => isOneOf(cardKinds, value);
 const isOptional = <Value>(is: (value: unknown) => value is Value, value: unknown): value is Value | undefined => value === undefined || is(value);
+
+const optionIn = (value: string): number | "any" | "none" | null => (value === "any" || value === "none" ? value : numberIn(value));
+
+function filterIn(query: URLSearchParams): Filter | null {
+  const [text, bot, epic, priority] = [query.get("text") ?? "", optionIn(query.get("bot") ?? "any"), optionIn(query.get("epic") ?? "any"), query.get("priority") ?? "any"];
+  if (text.length > longestFilterText || bot === null || epic === null || !(priority === "any" || isOneOf(priorities, priority))) return null;
+  return { text, bot, epic, priority };
+}
 
 function editOf({ title, details, doneWhen, priority, cardKind }: Fields): CardRequest | null {
   if (!isOptional(isText, title) || !isOptional(isText, details) || !isOptional(isText, doneWhen)) return null;
@@ -176,6 +186,16 @@ export function boardRoutes(page: BoardPage): readonly Route[] {
         const id = numberIn(project);
         const list = id && page.list(id, numberIn(query.get("done") ?? "") ?? doneShownFirst);
         return list ? { status: 200, body: list satisfies BoardListAnswer } : projectNotFound;
+      },
+    },
+    {
+      method: "GET",
+      pattern: "/api/board/:project/done",
+      answer: ({ parameters: { project = "" }, query }) => {
+        const [id, filter] = [numberIn(project), filterIn(query)];
+        if (!filter) return filterRefused;
+        const found = id && page.filterDone(id, numberIn(query.get("shown") ?? "") ?? doneShownFirst, (prefix) => cardFilter(filter, prefix));
+        return found ? { status: 200, body: found satisfies FilteredDoneAnswer } : projectNotFound;
       },
     },
     {

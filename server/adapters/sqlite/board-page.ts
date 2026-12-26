@@ -1,9 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
+import { priorities } from "../../core/ports/board.ts";
 import type { BoardPageStore } from "../../core/ports/board-page.ts";
 
 export function createBoardPageStore(database: DatabaseSync): BoardPageStore {
   const inDone = "from card where card.project = ?1 and card.place = 'done' and card.removed_ms is null";
-  const newest = database.prepare(`select card.number ${inDone} order by (select max(id) from card_change where card_change.card = card.id and card_change.field = 'place') desc limit ?2`);
+  const newestFirst = "order by (select max(id) from card_change where card_change.card = card.id and card_change.field = 'place') desc";
+  const newest = database.prepare(`select card.number ${inDone} ${newestFirst} limit ?2`);
+  const all = database.prepare(`select card.number, card.title, card.bot, card.priority, (select epic from card_epic where card_epic.card = card.id) as epic ${inDone} ${newestFirst}`);
   const count = database.prepare(`select count(*) as count ${inDone}`);
 
   return {
@@ -19,6 +22,15 @@ export function createBoardPageStore(database: DatabaseSync): BoardPageStore {
       numbers: newest.all(project, limit).map((row) => Number(row["number"])),
       count: Number(count.get(project)?.["count"]),
     }),
+
+    doneCards: (project) =>
+      all.all(project).map((row) => ({
+        number: Number(row["number"]),
+        title: String(row["title"]),
+        bot: row["bot"] === null ? null : Number(row["bot"]),
+        priority: priorities.find((priority) => priority === row["priority"]) ?? null,
+        epic: row["epic"] === null ? null : Number(row["epic"]),
+      })),
 
     removedBots: (ids) =>
       database
