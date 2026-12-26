@@ -165,9 +165,9 @@ test("a day of 23 hours is still one day", (context) => {
 });
 
 test("the keys go from row to row and stop at the ends", () => {
-  const keys = ["inbox", "bot 1", "others"];
-  assert.deepEqual(["ArrowDown", "ArrowUp", "Home", "End", "Enter"].map((key) => nextKey(keys, "bot 1", key)), ["others", "inbox", "inbox", "others", null]);
-  assert.deepEqual([nextKey(keys, "inbox", "ArrowUp"), nextKey(keys, "others", "ArrowDown")], ["inbox", "others"]);
+  const keys = ["bot 2", "bot 1", "others"];
+  assert.deepEqual(["ArrowDown", "ArrowUp", "Home", "End", "Enter"].map((key) => nextKey(keys, "bot 1", key)), ["others", "bot 2", "bot 2", "others", null]);
+  assert.deepEqual([nextKey(keys, "bot 2", "ArrowUp"), nextKey(keys, "others", "ArrowDown")], ["bot 2", "others"]);
 });
 
 test("the list has the bots of each project, also of an empty one, and what is folded stays so", () => {

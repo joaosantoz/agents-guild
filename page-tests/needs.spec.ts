@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { conversationOf, expect, inbox, openInbox, openRoom, openRow, row, type Team, test } from "./team.ts";
+import { conversationOf, expect, inbox, openInbox, openRoom, openRow, type Team, test, inboxButton } from "./team.ts";
 
 type Lines = readonly object[];
 
@@ -211,6 +211,50 @@ test("with two terminals in the place of the conversation, the shortcut shows th
   await expect(page.locator(".screen")).toHaveCount(2);
 });
 
+test("with terminals in the place of the conversation, the Inbox stays at the top right with its number, and opens", async ({ page, team }) => {
+  const { ids: [, pebble] } = await fourBots(team);
+  const show = await withLines(page);
+  await team.open();
+  await openRow(page, "maple");
+  await line(page, "Open the terminal of maple").click();
+  await show([asks(pebble)]);
+  const button = page.getByRole("button", { name: "Inbox, 1 waits for you", exact: true });
+  const isAtCorner = async () => {
+    await expect(button).toHaveCount(1);
+    const place = await button.boundingBox();
+    const right = page.viewportSize()?.width ?? 0;
+    expect(place && [place.width, right - place.x - place.width <= 12, place.y <= 12]).toEqual([28, true, true]);
+    // Nothing is over it, and it is over no other button.
+    expect(await button.evaluate((element) => {
+      const own = element.getBoundingClientRect();
+      const isOver = [...document.querySelectorAll(".terminals header button, .terminals .screen")].some((other) => {
+        const one = other.getBoundingClientRect();
+        return one.width > 0 && one.right > own.left && one.left < own.right && one.bottom > own.top && one.top < own.bottom;
+      });
+      return element.contains(document.elementFromPoint(own.x + own.width / 2, own.y + own.height / 2)) && !isOver;
+    })).toBe(true);
+    await expect(button.locator(".waitingNumber")).toHaveText("1");
+  };
+  for (const count of ["2", "4"]) {
+    await page.getByRole("group", { name: "How many terminals" }).getByRole("button", { name: count, exact: true }).click();
+    await isAtCorner();
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(inbox(page)).toBeVisible();
+    await expect(button).toBeFocused();
+    await page.keyboard.press("Enter");
+    await line(page, "Open the terminal of maple").click();
+    await expect(page.locator(".screen")).toBeVisible();
+  }
+  for (const [width, count] of [[420, "2"], [420, "1"], [320, "1"]] as const) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.getByRole("group", { name: "How many terminals" }).getByRole("button", { name: count, exact: true }).click();
+    await isAtCorner();
+  }
+  await button.click();
+  await expect(inbox(page)).toBeVisible();
+});
+
 test("the shortcut closes a card as Esc does and goes on, does nothing over another dialog, and keeps a text that would be lost", async ({ page, team }) => {
   const { project, ids: [maple, pebble] } = await fourBots(team);
   const { card: { number } } = await team.card(project, "Paint the door");
@@ -247,7 +291,7 @@ test("a new item is read once, together with what arrives in the same three seco
   const show = await withLines(page);
   await team.open();
   await openRow(page, "maple");
-  await expect(row(page, "Inbox")).toBeVisible();
+  await expect(inboxButton(page)).toBeVisible();
   const heard = page.getByRole("status").filter({ hasText: /Inbox|: / });
   await show([asks(pebble)]);
   await expect(heard).toHaveText("pebble: Asks you", { timeout: 6000 });

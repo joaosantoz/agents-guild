@@ -3,6 +3,7 @@ import type { CancelReminderAnswer } from "../../contract/reminders.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { BotLeadAnswer, BotLeadRequest, BotLookAnswer, BotLookRequest, BotOrdersAnswer, CreatedAnswer, DescribeBotRequest, KeepOffRequest, LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest, SendsDuringWorkRequest, StopTurnAnswer, StopTurnRequest, UndoChangeRequest } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
+import { lostText } from "../saving.ts";
 
 export type Refusal = { readonly code: string; readonly message: string; readonly address: string | null; readonly order?: number; readonly isOfKeepOff?: true };
 
@@ -78,7 +79,10 @@ export const sendRestored = (ask: Ask, delivery: number): Promise<Sent<null>> =>
 
 export const closeRestore = (ask: Ask, restore: number): Promise<Sent<null>> => post(ask, `restores/${restore}/close`, {}, nothing);
 
-export const changePause = (ask: Ask, action: "pause" | "go-on"): Promise<Sent<null>> => post(ask, action, {}, nothing);
+export async function changePause(ask: Ask, action: "pause" | "go-on"): Promise<Sent<null>> {
+  const sent = await post(ask, action, {}, nothing);
+  return sent.kind === "refused" && sent.refusal.code === "no_answer" ? { kind: "refused", refusal: { ...sent.refusal, message: lostText } } : sent;
+}
 
 export const sayBoxIsEmpty = (ask: Ask, bot: number, { address, createdAtMilliseconds, seen }: EmptyBoxRequest): Promise<Sent<null>> => post(ask, `bots/${bot}/box-is-empty`, { address, createdAtMilliseconds, seen }, nothing);
 
