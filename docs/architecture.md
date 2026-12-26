@@ -2289,9 +2289,11 @@ erDiagram
   }
   TEAM_CHANGE {
     int id PK
+    int project FK "the same for both bots"
     int author FK "the bot that made it"
-    text kind "description"
+    text kind "description. The kinds of the categories aren't used yet"
     int bot FK "the one that was changed"
+    int category "not used yet"
     text before "what the undo brings back"
     text after
     int created_ms

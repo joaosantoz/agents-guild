@@ -26,7 +26,7 @@ export function createTeamChanges(database: DatabaseSync): TeamChangeStore {
     if (bot["description_version"] !== version) return { kind: "changed" };
     if (bot["description"] === description) return { kind: "sameDescription" };
     if (isTooLong(description)) return { kind: "descriptionTooLong" };
-    run("insert into team_change (author, kind, bot, before, after, created_ms) values (?, 'description', ?, ?, ?, ?)", Number(caller["id"]), Number(bot["id"]), String(bot["description"]), description, nowMilliseconds);
+    run("insert into team_change (project, author, kind, bot, before, after, created_ms) values (?, ?, 'description', ?, ?, ?, ?)", Number(caller["project"]), Number(caller["id"]), Number(bot["id"]), String(bot["description"]), description, nowMilliseconds);
     write(Number(bot["id"]), description);
     return { kind: "described", version: version + 1 };
   }
@@ -66,7 +66,7 @@ export function createTeamChanges(database: DatabaseSync): TeamChangeStore {
 
     undoChange: (change, version, nowMilliseconds) =>
       inTransaction(database, () => {
-        const saved = one("select team_change.bot, before, closed_ms, description_version from team_change join bot on bot.id = team_change.bot where team_change.id = ? and bot.removed_ms is null", change);
+        const saved = one("select team_change.bot, before, closed_ms, description_version from team_change join bot on bot.id = team_change.bot where team_change.id = ? and kind = 'description' and bot.removed_ms is null", change);
         if (!saved) return "notFound";
         const bot = Number(saved["bot"]);
         const isNewest = !one("select 1 from team_change where kind = 'description' and bot = ? and closed_ms is null and id > ?", bot, change);
