@@ -115,6 +115,12 @@ test("a name and a folder of different bots, or two bots of the file for one her
   assert.deepEqual((await compared([bot("oak", { folder: "~/maple" }), bot("elm", { folder: "~/link" })])).bots.map(stateOf), ["conflict", "conflict", "onlyHere", "onlyHere"]);
 });
 
+test("a bot with the same name in another project is another bot", async (context) => {
+  const { compared } = await here(context);
+  const { bots } = await compared([bot("maple", { project: "two", folder: "~/new" })], [project, { name: "two", cardPrefix: "TWO", categories: [] }]);
+  assert.deepEqual(bots.map(stateOf), ["onlyInFile", "onlyHere", "onlyHere", "onlyHere"]);
+});
+
 test("a folder with ~/ is found in the home of the server, and a link to a folder is the folder", async (context) => {
   const { compared, read, root } = await here(context);
   symlinkSync(join(root, "maple"), join(root, "link"));
