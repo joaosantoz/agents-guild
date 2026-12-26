@@ -108,7 +108,8 @@ test("a body without its length is counted while it arrives", async (context) =>
   };
   const tooLarge = { status: 413 };
   const long = Object.assign(chunks(), { headers: { "content-type": "application/octet-stream" } }) as unknown as Parameters<typeof readBytes>[0];
-  assert.deepEqual(await readBytes(long, { longest: 5000, tooLarge }), { refusal: tooLarge });
+  const result = await readBytes(long, { longest: 5000, tooLarge });
+  assert.equal("refusal" in result && result.refusal, tooLarge);
   assert.equal(read, 6);
   assert.deepEqual(names(), [one]);
 });
