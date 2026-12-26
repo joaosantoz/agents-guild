@@ -3,13 +3,21 @@ import type { Ask } from "../connection.ts";
 import { lastChoice } from "../last-choice.ts";
 import { createFiles, type NoteFrom, type PictureFrom, type TextFrom } from "./opening.ts";
 import { createTurns, type Found, smallSize, type TakeTurn } from "./places.ts";
-import { fileReader, smallReader } from "./requests.ts";
+import { fileReader, outsideOpener, smallReader } from "./requests.ts";
 
-export type OpenedText = TextFrom<HTMLElement>;
-export type OpenedPicture = PictureFrom<HTMLElement>;
-export type Note = NoteFrom<HTMLElement>;
+// What was clicked: an element, or a part of a text that has none.
+export type Anchor = {
+  readonly getClientRects: () => Iterable<DOMRect>;
+  readonly contains: (node: Node | null) => boolean;
+  readonly isConnected: boolean;
+  readonly closest: (selector: string) => HTMLElement | null;
+  readonly focus: (options?: FocusOptions) => void;
+};
+export type OpenedText = TextFrom<Anchor>;
+export type OpenedPicture = PictureFrom<Anchor>;
+export type Note = NoteFrom<Anchor>;
 type SmallOnes = { readonly takeTurn: TakeTurn; readonly load: (bot: number, path: string) => Promise<Found<ImageBitmap>> };
-export type Files = ReturnType<typeof createFiles<HTMLElement>> & { readonly small: SmallOnes };
+export type Files = ReturnType<typeof createFiles<Anchor>> & { readonly small: SmallOnes };
 
 const key: InjectionKey<Files> = Symbol("the files that the messages name");
 
@@ -34,8 +42,9 @@ function smallOnes(ask: Ask): SmallOnes {
 }
 
 export function provideFiles(ask: Ask, folderOf: (bot: number) => string | null): Files {
-  const opening = createFiles<HTMLElement>({
+  const opening = createFiles<Anchor>({
     read: fileReader(ask),
+    outside: outsideOpener(ask),
     after: (milliseconds, work) => {
       const timer = setTimeout(work, milliseconds);
       return () => clearTimeout(timer);

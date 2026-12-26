@@ -19,6 +19,7 @@ import { useTeamActions } from "./actions.ts";
 import { shownWork } from "./background.ts";
 import { stoppedByOf, turnedOffAt } from "./bot-orders.ts";
 import BotOrders from "./BotOrders.vue";
+import MessagesPart from "./MessagesPart.vue";
 import BoardPermissions from "./BoardPermissions.vue";
 import ChangeLine from "./ChangeLine.vue";
 import { jobChange, lookChange } from "./changes.ts";
@@ -34,7 +35,7 @@ import { canRemove, canTurnOff, canTurnOn } from "./text.ts";
 import { createUndo } from "./undo.ts";
 import WorkList from "./WorkList.vue";
 
-const { bot, bots, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly project: string; readonly isOnlyProject: boolean; readonly categories: ProjectCategoriesView | null; readonly categoryChanges: readonly CategoryChangeView[]; readonly mark: string | null; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isPaused: boolean; readonly now: number; readonly ask: Ask }>();
+const { bot, bots, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly project: string; readonly sendsDuringWork: boolean | null; readonly isOnlyProject: boolean; readonly categories: ProjectCategoriesView | null; readonly categoryChanges: readonly CategoryChangeView[]; readonly mark: string | null; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isPaused: boolean; readonly now: number; readonly ask: Ask }>();
 
 const emit = defineEmits<{ choose: []; categories: [] }>();
 
@@ -121,6 +122,7 @@ async function turnOn(): Promise<void> {
     <PinRow :bot="bot" :bots="bots" :project="isOnlyProject ? null : project" :is-connected="isConnected" :ask="ask" />
   </template>
   <ImagesPart :owner="{ kind: 'bot', id: bot.id }" :name="bot.name" :ask="ask" />
+  <MessagesPart v-if="sendsDuringWork !== null && bot.duringWork" :bot="bot" :project="project" :is-on="sendsDuringWork" :is-connected="isConnected" :ask="ask" />
   <BoardPermissions :bot="bot" :bots="bots" :project="project" :mark="mark" :is-connected="isConnected" :now="now" :ask="ask" />
   <BotOrders :bot="bot" :is-connected="isConnected" :now="now" :ask="ask" />
   <!-- The styles of the profile never reach the dialog. -->

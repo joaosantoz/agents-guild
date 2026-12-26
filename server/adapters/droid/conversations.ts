@@ -1,6 +1,8 @@
 import { join } from "node:path";
 import type { Conversations, Entry } from "../../core/ports/conversations.ts";
 import { createConversations } from "../lines/conversations.ts";
+import { opened, ran, searched, searchedWeb, type Tool, withFile, wordsOf } from "../lines/did.ts";
+import { blockSteps } from "../lines/step.ts";
 import { type Block, blocksOf, type Fields, fieldsOf, textIn, textOf } from "../lines/fields.ts";
 
 const complete = ["completed", "spec_handoff"];
@@ -15,9 +17,29 @@ function endingOf(line: Fields, atMilliseconds: number): Entry {
   return { kind: "ended", id, atMilliseconds, how: "failed", reason, isTemporary: "unknown" };
 }
 
+const tools: ReadonlyMap<string, Tool> = new Map([
+  ["Execute", { doing: "command", didOf: (input) => ran(input.command) }],
+  ["Read", { doing: "reading", didOf: (input) => withFile("read", input.file_path) }],
+  ["Edit", { doing: "editing", didOf: (input) => withFile("edited", input.file_path) }],
+  ["Create", { doing: "editing", didOf: (input) => withFile("wrote", input.file_path) }],
+  ["Grep", { doing: "searching", didOf: ({ pattern, path }) => searched(pattern, path) }],
+  ["LS", { doing: "searching", didOf: (input) => withFile("listed", input.directory_path) }],
+  ["FetchUrl", { doing: "web", didOf: (input) => opened(input.url) }],
+  ["WebSearch", { doing: "web", didOf: (input) => searchedWeb(input.query) }],
+]);
+
+// Droid writes its own words in "summary", and those of a subagent in "description".
+function stepOf({ name, input }: Fields) {
+  const [tool, given] = [textOf(name) ?? "", fieldsOf(input)];
+  const description = wordsOf(given.summary) ?? wordsOf(given.description);
+  const known = tools.get(tool);
+  const did = description === null ? known?.didOf(given) : null;
+  return { title: description ?? tool, doing: known?.doing ?? "tool", ...(did && { did }) } as const;
+}
+
 function partOf({ type, text, fields }: Block, id: string, atMilliseconds: number): readonly Entry[] {
   if (type === "text" && text) return [{ kind: "reply", id, atMilliseconds, text }];
-  if (type === "tool_use") return [{ kind: "step", id, atMilliseconds, title: textOf(fieldsOf(fields.input).summary) ?? textOf(fields.name) ?? "" }];
+  if (type === "tool_use") return [{ kind: "step", id, atMilliseconds, ...stepOf(fields) }];
   return [];
 }
 
@@ -51,5 +73,6 @@ export function createDroidConversations(home: string): Conversations {
     uselessWhenLong: [{ content: `"type":"tool_result"` }],
     isSubagent: ({ callingSessionId }) => Boolean(callingSessionId),
     entriesOf,
+    steps: blockSteps(tools),
   });
 }

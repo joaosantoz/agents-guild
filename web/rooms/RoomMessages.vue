@@ -23,7 +23,7 @@ const hasWords = ({ text, quote }: RoomMessageView): boolean => text !== "" || q
 <template>
   <template v-for="{ message, by, name, day, isSameWriter, calm, troubled } in lines" :key="message.id">
     <p v-if="day" class="day">{{ day }}</p>
-    <article :class="['entry', 'said', 'inRoom', by, { isSameWriter, found: message.id === found }]">
+    <article :class="['entry', 'said', 'inRoom', by, { isSameWriter, found: message.id === found }]" :data-files-of="message.author.kind === 'bot' ? message.author.bot : ''">
       <StillPicture v-if="message.author.kind === 'bot' && !isSameWriter" :bot="message.author.bot" :size="30" />
       <p :class="by === 'user' || isSameWriter ? 'hidden' : 'name'"><strong>{{ name }}</strong><template v-if="message.isContinuation"> · Continues its earlier answer</template></p>
       <MessageImages v-if="message.images?.length && hasWords(message)" :images="message.images" :at-milliseconds="message.atMilliseconds" :whose="null" />
