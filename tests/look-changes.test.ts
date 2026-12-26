@@ -101,7 +101,7 @@ test("the look of a removed bot can't be undone, and the one of a removed author
 });
 
 test("the update keeps each saved change with its number and its state, and the next one gets a new number", async (context) => {
-  const { path, team, open } = await place(context, { migrations: readMigrations().slice(0, 53), starters: [] });
+  const { path, team, open } = await place(context, { migrations: readMigrations().slice(0, 54), starters: [] });
   await team().close();
   const saved = "select id, project, author, kind, bot, category, before, after, created_ms, closed_ms, closed_by from team_change order by id";
   writeIn(path, `insert into team_change (id, project, author, kind, bot, category, before, after, created_ms, closed_ms, closed_by) values

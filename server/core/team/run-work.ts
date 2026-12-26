@@ -37,6 +37,7 @@ function endStateOf({ state, result, reason, question, place, hadCheckAtStart, c
   if (state === "interrupted") return { kind: "interrupted", endedAtMilliseconds, reason: reason ?? "", wasBotRemoved: reason === runReasons.botRemoved } as const;
   if (state === "cancelled" && reason === runReasons.restored) return { kind: "cancelledByCopy", endedAtMilliseconds } as const;
   if (state === "cancelled") return { kind: "closedByMove", endedAtMilliseconds, text: question.text ?? (reason === runReasons.checkLeft && check ? check.result : null) } as const;
+  if (state === "waiting") return { kind: "waiting", endedAtMilliseconds, result: result ?? "" } as const;
   return { kind: "notFinished", endedAtMilliseconds, result } as const;
 }
 
@@ -78,6 +79,7 @@ export function lineOfWork(work: CardWork) {
   if (work.kind === "checking") return { kind: work.kind, startedAtMilliseconds: work.check.startedAtMilliseconds };
   if (work.kind === "donePassed") return { kind: work.kind, result: work.result };
   if (work.kind === "done") return { kind: work.kind, result: work.result ?? "" };
+  if (work.kind === "waiting") return { kind: work.kind, sinceMilliseconds: work.endedAtMilliseconds, result: work.result };
   if (work.kind === "waitsForCards") return { kind: work.kind, missing: work.missing, toConfirm: work.toConfirm };
   return { kind: work.kind };
 }

@@ -35,7 +35,7 @@ export type RoomTurnView = { readonly bot: number; readonly message: number } & 
 
 type OpenCallView = CallReason & { readonly bot: number; readonly delivery: number; readonly message: number; readonly state: RoomCallState; readonly waitingMessages: number };
 
-// The beginning of a message, in one line of up to 200 characters. The text is empty when the message has only characters that don't show.
+// The beginning of a message, in one line of up to 200 characters. A message with only images says `Image` or `3 images`. The text is empty when it has only characters that don't show.
 export type RoomLastLine = Pick<RoomMessageView, "author" | "atMilliseconds" | "text">;
 
 // `lastLine` is of the message `lastMessage`, or null in a room without messages. `first` is the first message of a thread. `lastThreadMessage` is the newest in all the threads of the room, or 0. `openThreads` has only the threads with an open call.

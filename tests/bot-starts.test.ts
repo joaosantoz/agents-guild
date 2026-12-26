@@ -238,6 +238,35 @@ test("after 3 failures in a row only the user starts the card, and a cancelled r
   assert.equal(start(2).kind, "started");
 });
 
+test("a wait isn't a failure, and doesn't begin the count of the failures again", async (context) => {
+  const { create, start, started, end } = await place(context);
+  create();
+  ["waiting", "waiting", "waiting"].forEach((state) => end(started(1), state, "bot"));
+  assert.equal(start(1).kind, "started", "a fourth start of a bot");
+  create();
+  ["failed", "not finished", "waiting"].forEach((state) => end(started(2), state));
+  assert.equal(start(2).kind, "started");
+  create();
+  ["failed", "not finished", "waiting", "failed"].forEach((state) => end(started(3), state));
+  assert.equal(start(3).kind, "tooManyFailures");
+});
+
+test("the fifth wait without a done leaves the card to the user, also after a restart, and a failure between them doesn't begin the count again", async (context) => {
+  const { create, start, started, startByUser, end, restart } = await place(context);
+  create();
+  ["waiting", "waiting", "failed", "waiting", "waiting"].forEach((state) => end(started(1), state));
+  end(started(1), "waiting");
+  assert.equal(start(1).kind, "tooManyWaits");
+  await restart();
+  assert.equal(start(1).kind, "tooManyWaits");
+  end(startByUser(1), "waiting");
+  ["waiting", "waiting", "waiting"].forEach((state) => end(started(1), state));
+  assert.equal(start(1).kind, "started", "the start of the user begins the count again");
+  create();
+  ["waiting", "waiting", "waiting", "waiting", "done", "waiting"].forEach((state) => end(started(2), state));
+  assert.equal(start(2).kind, "started", "a done too");
+});
+
 test("two starts at the same time make one run", async (context) => {
   const { create, start, runs, read } = await place(context, { starters: [biscuit, cedar] });
   create();

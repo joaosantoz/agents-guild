@@ -1,6 +1,6 @@
 import type { BoardStore } from "../ports/board.ts";
 import { mostStartsInADay } from "../ports/bot-starts.ts";
-import { type BotStartRefusal, type BotStarts, mostFailuresInARow, mostOpenStarts } from "./bot-starts.ts";
+import { type BotStartRefusal, type BotStarts, mostFailuresInARow, mostOpenStarts, mostWaitsInARow } from "./bot-starts.ts";
 
 export type StartAction = { readonly kind: "startCard"; readonly card: string; readonly version: number; readonly check: number | null };
 
@@ -10,6 +10,7 @@ const reasons = {
   mayNotStart: "Your bot doesn't have the permission to start cards, which only the user gives.",
   tooManyOpen: `You started ${mostOpenStarts} cards that haven't ended, which is the limit. When one of them ends, you can start another.`,
   tooManyFailures: `This card failed ${mostFailuresInARow} times in a row. Only the user can start it now.`,
+  tooManyWaits: `This card stopped ${mostWaitsInARow} times to wait for something, and was never done. Only the user can start it now.`,
   onlyUserStarts: "The user stopped this card or put it back in Backlog, so only the user starts it again.",
   asksUser: "This card has a question to the user, so it waits for the answer.",
   alreadyStarted: "This card was already started, and its run hasn't ended.",

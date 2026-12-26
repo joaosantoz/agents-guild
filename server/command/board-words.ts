@@ -183,7 +183,7 @@ const lineOf = ({ key, version, place, bot, priority, type, epic, approval, titl
 const names: Readonly<Record<string, string>> = { done_when: "done when", place: "column", kind: "type" };
 const quoted = (value: string | null) => (value === null ? "none" : `"${value}"`);
 
-const isResult = ({ author, value }: CommandCardChange) => author !== "app" && (value === "done" || value === "not finished");
+const isResult = ({ author, value }: CommandCardChange) => author !== "app" && (value === "done" || value === "not finished" || value === "waiting");
 
 function deedOf(change: CommandCardChange): string {
   const { field, previous, value } = change;

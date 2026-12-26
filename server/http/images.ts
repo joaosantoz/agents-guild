@@ -1,7 +1,7 @@
-import { type ImageRefusal, type ImagesNotSeen, longestImageBytes, mostImages, type SavedImage } from "../../contract/images.ts";
+import { type ImageRefusal, type ImagesNotSeen, type ImagesSpace, longestImageBytes, mostImages, type SavedImage } from "../../contract/images.ts";
 import type { ImageDeleted, ImageOpened, Images, ImageSaved } from "../core/team/images.ts";
 import type { Written } from "../core/team/team-queue.ts";
-import { failure } from "./answers.ts";
+import { failure, failures } from "./answers.ts";
 import { servedPicture } from "./files.ts";
 import type { Answer, Route } from "./routes.ts";
 
@@ -56,9 +56,22 @@ export function imagesRefused(refused: Extract<Written, { readonly kind: "imageR
   return { status: 409, body: { error: { code: "images_not_seen", message, because, bots } satisfies ImagesNotSeen & { readonly code: ImageRefusal; readonly message: string } } };
 }
 
-export function imageRoutes(images: Pick<Images, "save" | "open" | "delete">): readonly Route[] {
+const numberIn = (text = ""): number | null => (/^[1-9]\d{0,14}$/.test(text) ? Number(text) : null);
+
+const spaceRoute = (images: Pick<Images, "spaceOf">, pattern: string, ownerOf: (id: number) => Parameters<Images["spaceOf"]>[0]): Route => ({
+  method: "GET",
+  pattern,
+  answer: ({ parameters }) => {
+    const id = numberIn(parameters["id"]);
+    return id ? { status: 200, body: images.spaceOf(ownerOf(id)) satisfies ImagesSpace } : failures.notFound;
+  },
+});
+
+export function imageRoutes(images: Pick<Images, "save" | "open" | "delete" | "spaceOf">): readonly Route[] {
   const pattern = "/api/team/images/:id";
   return [
+    spaceRoute(images, "/api/team/bots/:id/images", (bot) => ({ bot })),
+    spaceRoute(images, "/api/rooms/:id/images", (room) => ({ room })),
     {
       method: "POST",
       pattern,

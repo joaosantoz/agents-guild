@@ -5,7 +5,7 @@ import type { UsageAction, UsageAnswer } from "./usage.ts";
 
 export const commandPath = "/command";
 
-export type CommandResultKind = "done" | "not finished" | "needs user";
+export type CommandResultKind = "done" | "not finished" | "waiting" | "needs user";
 
 export type ResultAction = { readonly kind: "giveResult"; readonly card: string; readonly run: number; readonly result: CommandResultKind; readonly text: string; readonly worktree: string | null };
 
