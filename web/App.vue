@@ -43,7 +43,7 @@ import MenuButton from "./list/MenuButton.vue";
 import ListEdge from "./list/ListEdge.vue";
 import { closesByItself, isNarrow, isStoredClosed, saveClosed, type Side } from "./list/order.ts";
 import { type ListSize, longestIn, saveWidth, storedWidth } from "./list/width.ts";
-import { formChoices, type FormKind, formTitle, type Middle, ofProject as pagesOfProject, type PageKind, pageNames } from "./list/places.ts";
+import { formChoices, type FormKind, formTitle, inBar, type Middle, ofProject as pagesOfProject, type PageKind, pageNames } from "./list/places.ts";
 import RoomPicture from "./list/RoomPicture.vue";
 import { knowsAgents, noticesOf } from "./notices.ts";
 import { createProjectChoice } from "./projects/choice.ts";
@@ -67,6 +67,7 @@ import BotProfile from "./team/BotProfile.vue";
 import ProjectForm from "./team/ProjectForm.vue";
 import { afterCommand, type CreatedBot, withCreated, withoutText } from "./team/command.ts";
 import { changePause } from "./team/requests.ts";
+import { pauseButtonOf } from "./team/queue-text.ts";
 import TeamQuestion from "./team/TeamQuestion.vue";
 import { opened as withOpened, panelOf, replaced, type Layout, type OpenTerminal } from "./terminals/open.ts";
 
@@ -350,6 +351,20 @@ async function begin(): Promise<void> {
 function leaveGoneThread(room: number, first: number): void {
   steps.followServer();
   showRoom(room, first);
+}
+
+const pauseButton = computed(() => pauseButtonOf(known.value?.queue.pause ?? null));
+
+// Enter that is held presses the button again and again, and each press would undo the one before.
+function ignoreRepeat(event: KeyboardEvent): void {
+  if (event.repeat) event.preventDefault();
+}
+
+// The button changes under the pointer, so the second click of a double one would undo the first. It isn't disabled while it sends, or it would lose the focus.
+function changePauseOnce({ detail }: MouseEvent): void {
+  if (detail > 1 || teamActions.isSending.value) return;
+  const action = known.value?.queue.pause ? "go-on" : "pause";
+  void teamActions.send("pause", () => changePause(ask, action));
 }
 
 function openForm(form: FormKind, ofForm: number | null = form === "bot" || form === "room" ? project.value : null): void {
@@ -734,10 +749,8 @@ onUnmounted(() => {
       </div>
       <ListNotices @open-usage="openPage('usage')" :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isShown('others')) openPage('others'); }" @drop="(text) => (createdBots = withoutText(createdBots, text))" @open-list="toggleList" />
       <div v-if="state?.team" class="dock">
-        <button type="button" class="named" :aria-pressed="isShown('board')" title="Board" @click="openPage('board')"><Icon name="board" /><span>Board</span></button>
-        <button type="button" class="round" :aria-pressed="isShown('notes')" aria-label="Notes" title="Notes" @click="openPage('notes')"><Icon name="notes" /></button>
-        <button type="button" class="round" :aria-pressed="isShown('usage')" aria-label="Usage" title="Usage" @click="openPage('usage')"><Icon name="usage" /></button>
-        <button v-if="known && !known.queue.pause && bots.length" type="button" class="round" :disabled="teamActions.isSending.value" aria-label="Pause messages" title="Pause messages" @click="teamActions.send('pause', () => changePause(ask, 'pause'))"><Icon name="pause" /></button>
+        <button v-for="page in inBar" :key="page" type="button" :aria-pressed="isShown(page)" :aria-label="pageNames[page]" :title="pageNames[page]" @click="openPage(page)"><Icon :name="page" /><span>{{ pageNames[page] }}</span></button>
+        <button v-if="known && (known.queue.pause || bots.length)" type="button" :aria-disabled="teamActions.isSending.value" :aria-label="pauseButton.label" :title="pauseButton.tip" @keydown.enter="ignoreRepeat" @click="changePauseOnce"><Icon :name="known.queue.pause ? 'play' : 'pause'" /><span>{{ pauseButton.text }}</span></button>
       </div>
       <ListEdge v-if="hasEdge" :size="listSize" :most="longestList" @small="(isNowSmall) => (isListClosed = isNowSmall)" @choose="chooseList" @toggle="toggleList" />
     </aside>

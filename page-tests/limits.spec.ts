@@ -180,7 +180,7 @@ test("giving up a message that failed without a limit says that its card fails",
   await expect(page.getByRole("dialog", { name: "Give up this message to maple?" })).toContainText("the message ends as failed. WEB-4 ends as failed, and you can try again there.");
 });
 
-for (const [name, held, after] of [["the team is paused", { isPaused: true }, "continue the messages"], ["the bot is off", { isOff: true }, "turn it on"]] as const) {
+for (const [name, held, after] of [["the team is paused", { isPaused: true }, "resume the messages"], ["the bot is off", { isOff: true }, "turn it on"]] as const) {
   test(`while ${name}, nothing says that the bot goes on by itself`, async ({ page, team }) => {
     const { bot, show } = await withLimits(page, team);
     const conversation = conversationOf(page, "maple");

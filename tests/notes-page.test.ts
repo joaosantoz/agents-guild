@@ -74,6 +74,72 @@ test("a note that a bot edited after the user read it doesn't become a decision"
   assert.deepEqual(page.decide(1, 1, "Merge alone"), { kind: "decided", note: 2 });
 });
 
+test("the user brings back any removed note, with its number, text, author and date, and a second time changes nothing", async (context) => {
+  const { page, addAs, notes, rows } = await place(context);
+  const bot = { kind: "session", session: 1 } as const;
+  addAs(1, "Of the bot");
+  addAs(1, "Removed by the user");
+  page.add(1, "Of the user", false);
+  page.add(1, "Decided", true);
+  const all = "id, text, author, author_bot, is_decision, created_ms, removed_ms, removed_by, removed_by_bot";
+  const before = rows(all);
+  notes.remove(bot, 1, 6);
+  [2, 3, 4].forEach((id) => page.remove(1, id));
+  for (const id of [1, 2, 3, 4]) assert.deepEqual([page.restore(1, id), page.restore(1, id)], [{ kind: "restored" }, { kind: "notRemoved" }], String(id));
+  assert.deepEqual(rows(all), before);
+  const listed = page.changes(1, null);
+  assert.deepEqual(listed.kind === "changes" && listed.changes.slice(0, 4).map(({ note: changed, kind, by, before: text }) => [changed, kind, by.kind, text]), [[4, "restored", "user", "Decided"], [3, "restored", "user", "Of the user"], [2, "restored", "user", "Removed by the user"], [1, "restored", "user", "Of the bot"]]);
+  assert.equal(listed.kind === "changes" && listed.changes.length, 8);
+});
+
+test("a note doesn't come back beside an active one with its text, nor from another project", async (context) => {
+  const { page, addAs, rows } = await place(context);
+  addAs(1, "Use tabs");
+  page.remove(1, 1);
+  page.add(1, "use  TABS", false);
+  const before = rows("id, removed_ms");
+  assert.deepEqual([page.restore(1, 1), page.restore(2, 1), page.restore(1, 9), page.restore(9, 1)], [{ kind: "alreadyThere", note: 2 }, { kind: "notFound" }, { kind: "notFound" }, { kind: "notACaller" }]);
+  assert.deepEqual(rows("id, removed_ms"), before);
+});
+
+test("the limit of the notes of a bot doesn't stop the user", async (context) => {
+  const { page, addAs, notes } = await place(context);
+  for (let index = 1; index <= mostNotesOfBot; index += 1) addAs(1, `Note ${index}`);
+  notes.remove({ kind: "session", session: 1 }, 1, 6);
+  addAs(1, "One more");
+  assert.equal(notes.restore({ kind: "session", session: 1 }, 1, mostNotesOfBot, 6).kind, "tooMany");
+  assert.deepEqual(page.restore(1, 1), { kind: "restored" });
+});
+
+test("after the user brings a text back, a bot can write it again until the user removes it again", async (context) => {
+  const { page, addAs, notes } = await place(context);
+  const bot = { kind: "session", session: 1 } as const;
+  addAs(1, "Use tabs");
+  page.remove(1, 1);
+  page.add(1, "use tabs", false);
+  page.remove(1, 2);
+  assert.deepEqual(addAs(1, "Use tabs"), { kind: "removedByUser" });
+  page.restore(1, 1);
+  notes.remove(bot, 1, 8);
+  assert.deepEqual(notes.restore(bot, 2, mostNotesOfBot, 8), { kind: "notYours" }, "a note of the user");
+  assert.deepEqual(addAs(1, "Use tabs"), { kind: "added", note: 3 });
+  page.remove(1, 3);
+  assert.deepEqual([addAs(1, "Use tabs"), notes.restore(bot, 1, mostNotesOfBot, 9)], [{ kind: "removedByUser" }, { kind: "removedByUser" }]);
+});
+
+test("a bot never brings back a note that the user removed, not even when its text is free again", async (context) => {
+  const { page, addAs, notes, board } = await place(context);
+  board.setOrganizer(1, true, 1);
+  const bot = { kind: "session", session: 1 } as const;
+  addAs(1, "Use tabs");
+  page.remove(1, 1);
+  page.add(1, "Use tabs", false);
+  page.remove(1, 2);
+  page.restore(1, 2);
+  notes.remove(bot, 2, 8);
+  assert.deepEqual(notes.restore(bot, 1, mostNotesOfBot, 9), { kind: "removedByUser" });
+});
+
 test("a failure while a note becomes a decision keeps the note", async (context) => {
   const { page, addAs, rows, path } = await place(context);
   addAs(1, "Use tabs");
@@ -185,11 +251,18 @@ test("the server saves, decides and removes notes only for the page of the user,
   assert.deepEqual(await Promise.all(refused), ["404 project_not_found", "404 project_not_found", "400 invalid_place", "404 note_not_found", "400 invalid_body", "400 invalid_body", "404 note_not_found", "404 note_not_found", "404 note_not_found"]);
   assert.deepEqual([await outcome("1", undefined, { ...headers, Authorization: "Bearer x" }), await outcome("1/2/remove", {}, { ...headers, Origin: "http://other.test" })], ["401 token_refused", "403 origin_refused"]);
   assert.deepEqual([await page.remove({ id: 2 }), await page.remove({ id: 2 }), await outcome("1/1/decide", { text: "SECRET <b>" })], [{ kind: "done", answer: null }, { kind: "done", answer: null }, "409 note_removed"]);
+  const restored = async (path: string) => {
+    const response = await ask(`/api/notes/${path}/restore`, {});
+    return [response.status, response.ok ? await response.json() : null];
+  };
+  assert.deepEqual([await restored("1/2"), await restored("1/2"), await restored("1/1")], [[200, { kind: "restored", note: 2 }], [200, { kind: "restored", note: 2 }], [200, { kind: "alreadyThere", note: 2 }]]);
+  assert.deepEqual([await outcome("2/2/restore", {}), await outcome("1/9/restore", {}), await outcome("9/2/restore", {}), await outcome("1/2/restore", {}, { ...headers, Origin: "http://other.test" })], ["404 note_not_found", "404 note_not_found", "404 note_not_found", "403 origin_refused"]);
+  assert.deepEqual(await page.remove({ id: 2 }), { kind: "done", answer: null });
   const history = (await (await ask("/api/notes/1/changes")).json()) as NoteChangesAnswer;
-  assert.deepEqual([history.left, history.changes.map(({ id, note: changed, kind, by, before, after }) => [id, changed, kind, by.kind, before, after])], [0, [[2, 2, "removed", "user", "SECRET <b>", null], [1, 1, "removed", "user", "SECRET <b>", null]]]);
+  assert.deepEqual([history.left, history.changes.map(({ id, note: changed, kind, by, before, after }) => [id, changed, kind, by.kind, before, after])], [0, [[4, 2, "removed", "user", "SECRET <b>", null], [3, 2, "restored", "user", "SECRET <b>", null], [2, 2, "removed", "user", "SECRET <b>", null], [1, 1, "removed", "user", "SECRET <b>", null]]]);
   assert.deepEqual([((await (await ask("/api/notes/1/changes?before=2")).json()) as NoteChangesAnswer).changes.length, await outcome("1/changes?before=x"), await outcome("9/changes")], [1, "400 invalid_place", "404 project_not_found"]);
   const empty = (await (await ask("/api/notes/1")).json()) as NoteListAnswer;
   assert.deepEqual(empty, { notes: [], left: 0 });
-  await until(() => server.states.at(-1)?.notes === "2:0:2");
+  await until(() => server.states.at(-1)?.notes === "2:0:4");
   assert.ok(!JSON.stringify(server.states).includes("SECRET") && !server.log().includes("SECRET"));
 });

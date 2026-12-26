@@ -11,7 +11,8 @@ export function noteActionOf([command, first, second, ...others]: readonly strin
   if (command === "list") return first === "--after" && after !== null ? { kind: "listNotes", after } : null;
   if (command === "edit") {
     const edited = idIn(first);
-    return edited !== null && second !== undefined ? { kind: "editNote", note: edited, text: second } : null;
+    if (edited === null || second === undefined) return null;
+    return { kind: "editNote", note: edited, text: second };
   }
   if (first === undefined || second !== undefined) return null;
   if (command === "add") return { kind: "addNote", text: first };

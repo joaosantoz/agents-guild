@@ -1,7 +1,7 @@
 import { type GoOn, type GoOnView, runReasons } from "../ports/runs.ts";
 import { problemToLetGo } from "./bot-starts.ts";
 import { problemWithWait } from "./card-waits.ts";
-import { failuresToSay, hasTooManyWaits } from "./run-counts.ts";
+import { failuresToSay, hasTooManyWaits, mostWaitsInARow } from "./run-counts.ts";
 import { runText } from "./run-text.ts";
 
 const whyNotSaved = {
@@ -20,13 +20,14 @@ function problemWithStart({ start: { card, presenceOf }, asBot, bot }: GoOnView)
   return asBot && problemToLetGo({ view: asBot, startChange: Number.MAX_SAFE_INTEGER });
 }
 
-// What comes after a result that waits for another card. Null leaves a plain wait: the card left Doing, or waited too many times.
+// What comes after a result that waits for another card. Null leaves a plain wait, because the card left Doing.
 export function goOn(view: GoOnView, team: string): GoOn | null {
   const { start, asBot, wait } = view;
   const { card, cardPrefix, history, nameOf, nextRun, check, lastCheck, endedRuns } = start;
-  if (card.place !== "doing" || hasTooManyWaits(endedRuns)) return null;
+  if (card.place !== "doing") return null;
   const waited = `${cardPrefix}-${wait.number}`;
   const refused = (why: string): GoOn => ({ kind: "refused", end: { state: "interrupted", reason: `${runReasons.waitNotSaved}, ${waited}: ${why}`, by: "app" } });
+  if (hasTooManyWaits(endedRuns)) return refused(`the card stopped ${mostWaitsInARow} times to wait without being done, so only the user can start it now`);
   const problem = problemWithWait(wait);
   if (problem) return refused(whyNotSaved[problem]);
   const why = problemWithStart(view);

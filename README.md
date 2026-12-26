@@ -35,7 +35,7 @@ The terminal shows an address that ends with a token. Open it in the browser. Wh
 
 `npm start` reads `~/.config/agents-guild/config.json`. To use another file, give its path: `npm start -- /path/to/config.json`. The line below the address says which files were read.
 
-The page puts the agents that need you at the top. Agents that run on the same computer as the server are in a closed group below the others, with the number that need attention. If Coder doesn't answer, the page says what to do and keeps showing the agents.
+`Other terminals` shows the agents that are not bots, and each of its lists has the ones that need you at the top. The agents on the computer of the server are below the ones on other computers, and the row `Other terminals` has the number that need attention. If Coder doesn't answer, the page says what to do and keeps showing the agents.
 
 Ctrl+C stops the server and leaves the agents running. A message that is being sent goes out first. If the server is still there after 10 seconds, press Ctrl+C again to end it. The terminal also shows one line for each request, with the method, the route and the result.
 
@@ -149,7 +149,7 @@ In a server with a team, the list at the left has the bots of every [project](#p
 
 An answer counts as seen when its conversation shows it, in any browser. A room counts as seen in this browser when you open it.
 
-Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The second one, `Rooms`, says how many rooms have a message that you haven't seen, and opens the page with the [rooms](#rooms). The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Notes`, `Usage` and the button that pauses all messages. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded.
+Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The second one, `Rooms`, says how many rooms have a message that you haven't seen, and opens the page with the [rooms](#rooms). The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Notes`, `Usage` and `Pause`, which stops all messages. While they are paused, it is `Resume`. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded.
 
 The arrows, Home and End go through the list, and Enter opens the row. The button at the top left makes the list narrow, with only the pictures. A narrow window does this by itself. Drag the edge of the list to change its width, from 220 to 400 pixels, or down to only the pictures. A double click on the edge gives the usual width. With the focus on the edge, the arrows change the width, `Home` leaves only the pictures and `End` gives the largest one. The browser keeps the width.
 
@@ -159,7 +159,7 @@ Press the name above a conversation to open the profile. It has the job of the b
 
 ## Class and color of a bot
 
-Each bot is a small figure with a class, such as Mage or Smith, and one of twelve colors. Both only help you to recognize it, and change nothing in what the bot does. A new bot is an Apprentice in the color of its number. To choose others, press `Change class and color` in its profile or in the form of a new bot. The choice is saved by itself, and the bots have no command for it.
+Each bot is a small figure with a class, such as Mage or Smith, and one of twelve colors. Both only help you to recognize it, and change nothing in what the bot does. A new bot is an Apprentice in the color of its number. To choose others, press `Change class and color` in its profile or in the form of a new bot. The choice is saved by itself. A bot with the permission `Organize the team` can change it with `guild team look`.
 
 The figure also shows what the bot does. It looks up while it thinks, looks from side to side while it works, and has half-closed eyes when it is stopped. A bot that needs you has wide eyes, one with a problem leans to a side, and one with an answer that you haven't seen smiles. The words and the marks beside the figure say the same. Without a connection to the server, or when the bot is off, the figure is pale.
 
@@ -167,7 +167,7 @@ Figures move in the list, above the conversation, above the message field and in
 
 ## Model of a bot
 
-In the profile of a bot, `Model` says which model and effort it used in its last answer. Press it to choose others. The bot goes on in the same conversation, and only you can make this change: the bots have no command for it.
+In the profile of a bot, `Model` says which model and effort it used in its last answer. Press it to choose others. The bot goes on in the same conversation. A bot can make this change with `guild model` only if it has the permission to change models, which the page has no button to give yet.
 
 Before it closes the terminal of the bot, the app asks the new model for one word, which spends a little of your plan. If the model is refused, the bot keeps the one that it had, and the line below `Model` says why. Claude Code only tells its model in an answer, so after a change the line says that the next answer confirms it. That answer can cost more when the model is another one, because it reads the whole conversation again.
 
@@ -225,6 +225,7 @@ A bot gets a line when it:
 - has a message that failed, was interrupted or isn't confirmed
 - was turned off by the app, or was held with another bot because the two wrote too much to each other
 - has messages that can't go out for more than 15 minutes
+- works on a turn whose conversation has nothing new for 20 minutes. The app only tells it: a long command is normal, and nothing is stopped. When another bot started its card, that bot gets a message too. This works with the agents whose [work in the background](docs/architecture.md#work-in-the-background) the app knows
 
 When Claude Code reaches a limit of your plan, its bots wait for the hour when the limit ends and go on by themselves a few minutes later, one at a time. The messages that you send meanwhile wait too. A notice below the list of bots says the hour and how many bots go on then, and each bot, its message, its card and its call in a room say it too. In the conversation or on the card, `Continue now` makes only that bot try before the hour, and if it works the others follow. `Cancel…` ends the wait for that message: what the bot did before stays, and a card ends as interrupted, or as cancelled if the bot hadn't received it. When Claude Code doesn't say the hour, the app tries at most every 15 minutes, and the Inbox has one line for the agent, which isn't counted because you have nothing to do. If Claude Code asks in its terminal what to do about the limit, you don't need to answer: after the hour, the app closes that terminal and opens the bot again in the same conversation. If you pressed a key there, or the app isn't sure that it is that question, the terminal stays open and the bot appears in this list. A bot that you turn off during the wait goes on with its message when you turn it on.
 
@@ -316,7 +317,7 @@ The profile of a bot or a room shows how many images it has and their size. They
 
 Only Claude Code opens the images. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
 
-When you write to a bot or to a room, type `#` to choose a card or a room of the project. Go on with part of the title, the key or the name of the room, choose with the arrows, and press Enter. The field gets the key of the card, such as `WEB-12`, or the name of the room, such as `#design`. Esc closes the list and keeps what you typed. The list has the open cards and the 50 done cards that the board shows first.
+When you write to a bot or to a room, type `#` to choose a card or a room of the project. Go on with part of the title, the key or the name of the room, choose with the arrows, and press Enter. The field gets the key of the card, such as `WEB-12`, or the name of the room, such as `#design`. Esc closes the list and keeps what you typed. The list has the open cards and up to 50 done cards.
 
 A change that a bot makes appears without a reload. A field that you are editing keeps your text, and the page shows below it what is on the card now.
 
@@ -368,13 +369,13 @@ A card can wait for up to 20 other cards of its project. Open it and write a key
 
 `Start` then approves the card and keeps it in its column. The bot receives it by itself when all the others are done, once, with the text that the card had when you pressed `Start`. To send a newer text, cancel and start again.
 
-If a bot moved one of the others to Done, nothing starts until you press `Confirm Done`. If one is removed, the card needs you: `Start without it` takes it out of the list. The [Inbox](#inbox) shows both cases, and the card says before the click what will start at once.
+If a bot moved one of the others to Done, nothing starts until you press `Confirm Done`. If one is removed, the card needs you: `Start without it` takes it out of the list. The button reads `Go on without it` when the card still can't start after that, and names the card, as in `Go on without WEB-1`, when more than one was removed. The [Inbox](#inbox) shows both cases, and the card says before the click what will start at once.
 
 ## Search
 
 In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. It starts with the project that you see, and a result of another project changes the page to that one. On macOS, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.
 
-Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was.
+Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was. The whole key of a card, such as `WEB-12`, brings that card first, also from another project.
 
 A message opens in its room or conversation, outlined, and a comment opens its card. The page looks for a message in the last ten parts of the last conversation of the bot. If it isn't there, or the file of the conversation is gone, the page says so and shows the text that the app saved.
 
@@ -388,7 +389,7 @@ Only you can make a decision. Check `This is a decision` when you write the note
 
 You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. On the page a note can't be edited: remove it and write another.
 
-A bot edits and removes its own notes, and with the permission `Organize the team` any note that isn't a decision. It can also bring back a note that a bot removed. The other bots see who edited a note of another author.
+A bot edits and removes its own notes, and with the permission `Organize the team` any note that isn't a decision. It can also bring back a note that it removed, and with that permission one that another bot removed. The other bots see who edited a note of another author.
 
 A bot receives the notes of its project with its next message, and again when they change. The part with the notes has up to 4,000 characters: decisions go in first, then the newest notes, and it says how many were left out. The notes wait for the message after that when they don't fit beside a long one. A bot can read all of them with `guild note list`.
 
@@ -438,7 +439,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
 | `agents` | command that starts each agent. The app knows Claude Code, Antigravity, Devin and Droid, by the name `claude`, `antigravity`, `devin` or `droid`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code and Antigravity work only in a team, not in "New task", and Droid works in both | required, with at least one |
 | `repositories` | where each repository is on the computer that runs the task, the folder for its worktrees and the branch where a task starts | no repositories |
-| `team` | folder of the database of the team. The server creates it and makes [one copy a day](#going-back-to-a-copy-of-the-team) in it. It refuses a folder that other users can open, and one that they could exchange because they can write in a folder above it. The error has the command that corrects it. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
+| `team` | folder of the database of the team. The server creates it and makes [one copy a day](#going-back-to-a-copy-of-the-team) in it. It refuses a folder that other users can open, and one that they could exchange because they can write in a folder above it. The error has the command that corrects it. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
 
@@ -538,7 +539,7 @@ If your own settings have a rule `ask` for `AskUserQuestion`, Claude Code ignore
 
 While the server runs, it makes one copy of the data of the team a day, in the folder `copies` inside `team.folder`, and keeps the last 7. It also makes one before a new version of the app changes the database, with a name such as `before-12.db`. If the copy of the day fails, the page says so below the list, with the reason and the day of the last good copy. The server tries again every 30 minutes, and the bots go on working.
 
-A copy has the projects, bots, messages, rooms, notes and cards. It doesn't have the files in the folders of the bots or the conversations of Claude Code. All the copies are on the same disk as the data, so keep one somewhere else if you need to survive the loss of that disk.
+A copy has the projects, bots, messages, rooms, notes and cards. It doesn't have the conversations of Claude Code or the files in the folders of the bots, except for [the instructions and the memory](#going-back-to-an-older-memory-of-a-bot) of each one. All the copies are on the same disk as the data, so keep one somewhere else if you need to survive the loss of that disk.
 
 The app never goes back by itself. To do it:
 
@@ -566,6 +567,35 @@ The app never goes back by itself. To do it:
 What was written after the copy isn't in it. The messages that waited are cancelled, because they may have gone out already, and the page lists them so you can send each one again. A card that a bot was working on is cancelled too. No bot can start cards until you give that permission again, and each Check has to be confirmed again. A bot that was on in the copy opens its terminal again. If its old terminal is still open, the page asks you to close that one first.
 
 To undo it, stop the server, move the files `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and move the ones in `before-going-back-...` to their place.
+
+### Going back to an older memory of a bot
+
+After the daily copy of the data, the app copies the `AGENTS.md` and the `MEMORY.md` of each bot, also of one that is off, to a folder such as `copies/bots-2026-01-31`. That folder leaves together with the copy of the data of the same day. In it, each bot has a folder with its number, and `list.json` says the name and the folder of each number. The list also says which files were left out and why: a file that is missing, has more than 1 MB, changed while it was read or is a link to a place outside the folder of the bot.
+
+Only your user can read these copies. A password that somebody wrote in one of the two files by mistake is in them too, so delete it from there as well. They are on the same disk as the folders of the bots and are lost with it.
+
+The app never restores these files, so bringing one back is up to you:
+
+1. Turn the bot off, so that it doesn't write at the same time.
+2. Find its number and its folder in `list.json`.
+3. Run this with your `team.folder`, the copy that you chose and the folder of the bot. The file of now stays beside it with another name:
+
+```sh
+(
+  set -e
+  cd "$HOME/guild-trial/team"
+  copy=copies/bots-2026-01-31/1/MEMORY.md
+  folder="$HOME/guild-trial/maple"
+  test -f "$copy"
+  file="$folder/$(basename "$copy")"
+  if [ -e "$file" ] || [ -L "$file" ]; then mv "$file" "$file.before-$(date +%Y%m%d-%H%M%S)"; fi
+  cp "$copy" "$file"
+)
+```
+
+4. Turn the bot on.
+
+If the folder of the bot was deleted, create it again before step 3.
 
 ## Development
 
@@ -599,6 +629,8 @@ npm test
 
 This Chromium has no window. When a test fails, `npx playwright show-trace` opens the file that Playwright names and shows each step.
 
+To run the same tests in the WebKit of Playwright, on Linux or macOS, start the workflow by hand: `gh workflow run page.yml --ref BRANCH -f browser=webkit -f system=macos`. To run only some, add `-f only=drag.spec.ts`. It isn't a check of pull requests, and the WebKit of Playwright isn't Safari.
+
 To see your changes in the open page, run `npm run dev` in the place of `npm start`. It uses the same configuration, or the one that you give, as in `npm run dev -- /path/config.json`. The address that it prints works until you press Ctrl+C.
 
 - A change in `web/` appears without a reload when Vue allows it.
@@ -606,7 +638,7 @@ To see your changes in the open page, run `npm run dev` in the place of `npm sta
 - After a `git pull`, the new code can change the database of your team. The server makes a copy before that. To only test, use another configuration, with another `team.folder` and another port.
 - If `package-lock.json` changed, stop the command, run `npm ci` and start it again.
 
-GitHub runs the same checks on Linux for each pull request, with the tests in 4 parts and the ones of the page in 2, all at the same time, and on Linux and macOS after the merge, where macOS has them in 2 parts. The check `all` passes only if every other one of the pull request did. If you change how the app deals with processes, terminals or files, run the checks on macOS before the merge too, with the name of your branch: `gh workflow run macos.yml --ref BRANCH`. The check `all` has no `hc` and no Claude Code, so it skips the tests that need them.
+GitHub runs the same checks on Linux for each pull request, with the tests in 4 parts and the ones of the page in 4, all at the same time. After the merge they run again on Linux, and macOS runs the types, the lint and the tests, in 2 parts, without the ones of the page. The check `all` passes only if every other one of the pull request did. If you change how the app deals with processes, terminals or files, run the checks on macOS before the merge too, with the name of your branch: `gh workflow run macos.yml --ref BRANCH`. The check `all` has no `hc` and no Claude Code, so it skips the tests that need them.
 
 The tests with the real `hc` and with the real Claude Code hold no pull request. They run on GitHub only by hand, before a version is used: `gh workflow run real-hc.yml --ref BRANCH --field system=linux`. On Linux, two jobs run side by side. The one with Claude Code uses a made-up service, without an account or a network. With `system=macos`, only the tests with the real `hc` run.
 

@@ -21,7 +21,8 @@ export type EndState = { readonly endedAtMilliseconds: number } & (
   // The bot stopped to wait for what `result` says, since the end of the run. Nothing failed.
   | { readonly kind: "waiting"; readonly result: string }
   | { readonly kind: "failed"; readonly reason: string }
-  | { readonly kind: "interrupted"; readonly reason: string; readonly wasBotRemoved: boolean }
+  // `wasStoppedByUser` is a Stop on the page, never an Esc in the terminal.
+  | { readonly kind: "interrupted"; readonly reason: string; readonly wasBotRemoved: boolean; readonly wasStoppedByUser?: true }
   | { readonly kind: "cancelledByCopy" }
   // The text is the question that was open, or the result that the Check hadn't proved.
   | { readonly kind: "closedByMove"; readonly text: string | null }
@@ -55,7 +56,7 @@ export type WaitState =
   | { readonly kind: "waitedCardRemoved"; readonly removed: readonly { readonly number: number; readonly title: string }[]; readonly changedAfterStart: boolean }
   | { readonly kind: "waitEnded"; readonly endedAtMilliseconds: number; readonly reason: EndedWaitReason };
 
-export type EndedWaitReason = "botRemoved" | "botBeingRemoved" | "botChanged" | "approvalTaken" | "startNotAllowed" | "waitNotSaved" | "notStarted";
+export type EndedWaitReason = "botRemoved" | "botBeingRemoved" | "botChanged" | "approvalTaken" | "startNotAllowed" | "startTakenBack" | "waitNotSaved" | "notStarted";
 
 export type CardWork = Work & (BotState | EndState | CheckState | WaitState);
 

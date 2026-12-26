@@ -1,7 +1,7 @@
 import type { Answer, News, Written } from "../ports/background.ts";
 import type { QueueStore } from "../ports/deliveries.ts";
 import { imagesInWords } from "../ports/images.ts";
-import { inOneLine } from "../ports/one-line.ts";
+import { inLines } from "../ports/one-line.ts";
 import type { Said, SaidMessage, SaidStore } from "../ports/said.ts";
 import { receivedIn } from "./received.ts";
 
@@ -37,7 +37,7 @@ export function createSaid({ store, sentWith, imagesOf }: SaidOptions): SaidByBo
   function messagesIn(bot: number, { kind, atMilliseconds, text }: Written): readonly SaidMessage[] {
     const parts = kind === "reply" ? [{ author: { kind: "self" } as const, text, message: null }] : receivedIn(text, (marks) => sentWith(bot, marks)).map((part) => ({ author: authorOf(part.sent), text: part.text, message: part.sent?.message }));
     return parts.flatMap(({ author, text: whole, message }) => {
-      const line = author && (inOneLine(whole) || wordsOf(message));
+      const line = author && (inLines(whole) || wordsOf(message));
       return author && line ? [{ author, atMilliseconds, text: line }] : [];
     });
   }

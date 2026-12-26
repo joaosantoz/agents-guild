@@ -223,6 +223,12 @@ export async function openRoom(page: Page, name: string): Promise<void> {
   await roomsPage(page).getByRole("button", { name: new RegExp(`^${name}(,| |$)`) }).click();
 }
 
+// The messages between bots come closed, in signs.
+export async function openSign(area: Locator, name: string | RegExp): Promise<void> {
+  const sign = area.getByRole("button", { name });
+  if ((await sign.getAttribute("aria-expanded")) === "false") await sign.click();
+}
+
 export async function writeTo(page: Page, bot: string, text: string): Promise<void> {
   const letter = page.getByRole("form", { name: `Message to ${bot}` });
   if (!(await letter.isVisible())) await openRow(page, bot);

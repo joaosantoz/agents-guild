@@ -2904,17 +2904,54 @@ kbd {
 }
 
 @container side (max-width: 249px) {
-  .seek kbd,
-  .dock .named span {
+  .seek kbd {
     display: none;
   }
 }
 
-.top,
-.dock {
+.top {
   display: flex;
   gap: 8px;
   padding: 12px;
+}
+
+.dock {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 8px;
+}
+
+.dock > button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  height: 50px;
+  padding: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.dock > button:active:not(:disabled) {
+  background: var(--on);
+}
+
+.dock > button[aria-pressed="true"] {
+  background: var(--on);
+  color: var(--text);
+}
+
+@media (hover: hover) {
+  .dock > button:hover:not(:disabled, [aria-pressed="true"]) {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 
 .top {
@@ -2949,10 +2986,6 @@ button.seek {
 
 .seek kbd {
   margin-left: auto;
-}
-
-.dock .named {
-  flex: 1;
 }
 
 .menuPlace {
@@ -3460,8 +3493,7 @@ button.listRow.last {
   width: 68px;
 }
 
-.isSmall .top,
-.isSmall .dock {
+.isSmall .top {
   flex-direction: column;
   align-items: center;
 }
@@ -3474,14 +3506,18 @@ button.listRow.last {
 }
 
 .isSmall .seek :not(svg, path),
-.isSmall .dock .named span {
+.isSmall .dock span {
   display: none;
 }
 
-.isSmall .dock .named {
-  flex: none;
-  width: 36px;
-  padding: 0;
+.isSmall .dock {
+  grid-auto-flow: row;
+  grid-auto-columns: 44px;
+  justify-content: center;
+}
+
+.isSmall .dock > button {
+  height: 40px;
 }
 
 .isSmall .rows {
@@ -4387,6 +4423,92 @@ button.cap {
       opacity: 0;
     }
   }
+}
+
+/* The messages between bots, closed: one line in the middle, as the one of a day. */
+.entry.sign {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  align-items: center;
+  align-self: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 4px 26px;
+  border-radius: 14px;
+  color: var(--quiet);
+  background: none;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.sign > span {
+  min-width: 0;
+}
+
+.sign > strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sign > .signName {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.sign > .signPictures {
+  display: flex;
+}
+
+.signPictures > * + * {
+  margin-left: -5px;
+}
+
+.sign > .is-forward {
+  position: absolute;
+  top: calc(50% - 5px);
+  right: 10px;
+  width: 10px;
+  height: 10px;
+  opacity: 0;
+  stroke-width: 2.2;
+}
+
+.sign:is(:focus-visible, [aria-expanded="true"]) > .is-forward {
+  opacity: 1;
+}
+
+.sign[aria-expanded="true"] > .is-forward {
+  rotate: 90deg;
+}
+
+@media (hover: hover) {
+  .entry.sign:hover {
+    color: var(--text);
+    background: var(--control);
+  }
+
+  .sign:hover > .is-forward {
+    opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .sign > .is-forward {
+    opacity: 1;
+  }
+}
+
+.sign + .entry.between {
+  margin-top: 8px;
+}
+
+.waitingList.ofSign > .waitingOne:first-child {
+  margin-top: 8px;
 }
 
 /* Two or more in a row have one line around them. */
@@ -6588,23 +6710,23 @@ button.cap {
 
 /* A round button goes back a little under the finger. The boxes and the lists keep only the color. */
 @media (prefers-reduced-motion: no-preference) {
-  :is(.top, .dock, .atEnd, .top > .menuPlace) > button.round,
-  .isSmall :is(.top > .seek, .dock > .named),
+  :is(:is(.top, .atEnd, .top > .menuPlace) > button.round, .dock > button),
+  .isSmall .top > .seek,
   .write .send {
     transition:
       background-color 120ms ease,
       scale 120ms ease;
   }
 
-  :is(.top, .dock, .atEnd, .top > .menuPlace) > button.round:active:not(:disabled, :focus-visible),
-  .isSmall :is(.top > .seek, .dock > .named):active:not(:disabled, :focus-visible),
+  :is(:is(.top, .atEnd, .top > .menuPlace) > button.round, .dock > button):active:not(:disabled, :focus-visible),
+  .isSmall .top > .seek:active:not(:disabled, :focus-visible),
   .write .send:active:not(:disabled, :focus-visible) {
     scale: 0.95;
   }
 
   /* The click at the very edge still counts. */
-  :is(.top, .dock, .atEnd, .top > .menuPlace) > button.round:active:not(:disabled, :focus-visible)::after,
-  .isSmall :is(.top > .seek, .dock > .named):active:not(:disabled, :focus-visible)::after,
+  :is(:is(.top, .atEnd, .top > .menuPlace) > button.round, .dock > button):active:not(:disabled, :focus-visible)::after,
+  .isSmall .top > .seek:active:not(:disabled, :focus-visible)::after,
   .write .send:active:not(:disabled, :focus-visible)::after {
     position: absolute;
     inset: -2px;

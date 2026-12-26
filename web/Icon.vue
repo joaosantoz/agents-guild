@@ -11,6 +11,7 @@ const paths = {
   list: "M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M9.5 5v14",
   notes: "M7 4h7l4 4v12H7zM10 12h5M10 16h5",
   pause: "M9 6v12M15 6v12",
+  play: "M8 5.5v13l10.5-6.5z",
   plus: "M12 5v14M5 12h14",
   rooms: "M5 6h14v10h-8l-4 3.5V16H5z",
   search: "M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M16 16l4 4",

@@ -1,4 +1,4 @@
-import { type FoundText, type SavedMessage, type SearchAuthor, SearchError, type SearchPlace, type SearchProblem, type SearchStore } from "../ports/search.ts";
+import { type FoundCard, type FoundText, type SavedMessage, type SearchAuthor, SearchError, type SearchPlace, type SearchProblem, type SearchProject, type SearchStore } from "../ports/search.ts";
 import { startOf } from "./text.ts";
 
 export const longestSearch = 200;
@@ -22,6 +22,7 @@ export type SearchResult = {
   readonly place: SearchPlace;
   readonly author: SearchAuthor | null;
   readonly atMilliseconds: number;
+  readonly project?: SearchProject;
   readonly piece: Piece;
 };
 
@@ -40,16 +41,49 @@ const tokensIn = (text: string): readonly string[] => [...text.matchAll(tokens)]
 export const wordsOf = (given: string): readonly string[] =>
   [...given.toWellFormed()].slice(0, longestSearch).join("").split(/[\s\p{Cc}]+/u).filter((word) => tokensIn(word).length > 0);
 
-function matcherOf(words: readonly string[]): (token: string) => boolean {
+// The words of the search that one word of the text answers: a whole one, and the last one also by its beginning.
+function matcherOf(words: readonly string[]): (token: string) => readonly string[] {
   const wanted = words.flatMap(tokensIn);
   const beginning = wanted.at(-1);
   const whole = new Set(wanted);
-  return (token) => whole.has(token) || (beginning !== undefined && token.startsWith(beginning));
+  return (token) => [...(whole.has(token) ? [token] : []), ...(beginning !== undefined && token !== beginning && token.startsWith(beginning) ? [beginning] : [])];
 }
 
-function placeOfFirst(text: string, isWanted: (token: string) => boolean): number | null {
-  for (const { 0: token, index } of text.matchAll(tokens)) if (isWanted(folded(token))) return index;
-  return null;
+type Match = { readonly start: number; readonly end: number; readonly order: number; readonly words: readonly string[] };
+// The distance is in words of the text.
+type Stretch = { readonly place: number; readonly words: number; readonly distance: number };
+
+const isBetter = (one: Stretch, other: Stretch | null): boolean => other === null || one.words > other.words || (one.words === other.words && one.distance < other.distance);
+
+// One pass, with two ends that only go forward, so a word that appears thousands of times doesn't make it slow.
+function bestStretch(text: string, wantedOf: (token: string) => readonly string[], most: number): Stretch | null {
+  const matches: Match[] = [];
+  const counts = new Map<string, number>();
+  let first = 0;
+  let order = 0;
+  let best: Stretch | null = null;
+  const count = (word: string, by: number) => {
+    const next = (counts.get(word) ?? 0) + by;
+    if (next) counts.set(word, next);
+    else counts.delete(word);
+  };
+  for (const { 0: token, index } of text.matchAll(tokens)) {
+    const words = wantedOf(folded(token));
+    order += 1;
+    if (!words.length) continue;
+    const last = { start: index, end: index + token.length, order, words };
+    matches.push(last);
+    words.forEach((word) => count(word, 1));
+    for (let left = matches[first]; left && left !== last && (last.end - left.start > pieceLength - pieceBefore || left.words.every((word) => (counts.get(word) ?? 0) > 1)); left = matches[first]) {
+      left.words.forEach((word) => count(word, -1));
+      first += 1;
+    }
+    const { start: place, order: from } = matches[first] ?? last;
+    const stretch = { place, words: counts.size, distance: order - from };
+    if (isBetter(stretch, best)) best = stretch;
+    if (best?.words === most && best.distance < most) return best;
+  }
+  return best;
 }
 
 function wholeLetters(text: string, from: number, to: number): readonly [start: number, end: number] {
@@ -61,14 +95,26 @@ function wholeLetters(text: string, from: number, to: number): readonly [start: 
 }
 
 export function pieceOf(texts: readonly string[], words: readonly string[]): Piece {
-  const isWanted = matcherOf(words);
-  const found = texts.map((text) => ({ text, place: placeOfFirst(text, isWanted) })).find(({ place }) => place !== null);
-  const { text, place } = { text: found?.text ?? texts[0] ?? "", place: found?.place ?? 0 };
+  const wantedOf = matcherOf(words);
+  const most = new Set(words.flatMap(tokensIn)).size;
+  const { text, place } = texts
+    .map((each) => ({ text: each, stretch: bestStretch(each, wantedOf, most) }))
+    .reduce<{ readonly text: string; readonly place: number; readonly stretch: Stretch | null }>(
+      (best, { text: each, stretch }) => (stretch && isBetter(stretch, best.stretch) ? { text: each, place: stretch.place, stretch } : best),
+      { text: texts[0] ?? "", place: 0, stretch: null },
+    );
   const from = Math.max(0, place - pieceBefore);
   const [start, end] = wholeLetters(text, from, from + pieceLength);
   const piece = text.slice(start, end);
-  const matches = [...piece.matchAll(tokens)].filter(([token]) => isWanted(folded(token))).map(({ 0: token, index }) => [index, index + token.length] as const);
-  return { text: piece.replaceAll(/\s/g, " "), matches, isCutBefore: start > 0, isCutAfter: end < text.length };
+  const matches = [...piece.matchAll(tokens)].filter(([token]) => wantedOf(folded(token)).length > 0).map(({ 0: token, index }) => [index, index + token.length] as const);
+  return { text: piece.replaceAll(/[^\S\n]/g, " "), matches, isCutBefore: start > 0, isCutAfter: end < text.length };
+}
+
+const wholeKey = /^\s*(\S+)-([1-9]\d{0,14})\s*$/u;
+
+// The line of the result already has the title, so the piece begins with the details.
+function resultOf({ texts: [title = "", details = ""], project, ...card }: FoundCard, searched: number): SearchResult {
+  return { ...card, ...(project.id !== searched && { project }), piece: pieceOf([details || title], []) };
 }
 
 export type ShownMessage = SavedMessage & { readonly cutFrom: number | null };
@@ -146,9 +192,13 @@ export function createSearch({ store, now, after, tell }: SearchOptions) {
         kind, id, author: null, atMilliseconds, texts: [name],
         place: kind === "bot" ? ({ kind: "conversation", bot: id, name } as const) : ({ kind: "room", room: id, name } as const),
       }));
-      const all = [...named, ...answer.texts.toSorted((first, second) => second.atMilliseconds - first.atMilliseconds)];
-      const results = all.slice(0, mostResults).map(({ texts, ...found }) => ({ ...found, piece: pieceOf(texts, words) }));
-      return { kind: "found", results, hasMore: all.length > mostResults, isComplete: answer.isComplete };
+      const [, prefix, number] = wholeKey.exec(given) ?? [];
+      const card = prefix === undefined ? null : store.card(prefix, Number(number));
+      const others = answer.texts.filter(({ kind, id }) => kind !== "card" || id !== card?.id);
+      const all = [...named, ...others.toSorted((first, second) => second.atMilliseconds - first.atMilliseconds)];
+      const most = card ? mostResults - 1 : mostResults;
+      const results = [...(card ? [resultOf(card, project)] : []), ...all.slice(0, most).map(({ texts, ...found }) => ({ ...found, piece: pieceOf(texts, words) }))];
+      return { kind: "found", results, hasMore: all.length > most, isComplete: answer.isComplete };
     },
 
     message: (project: number, bot: number, message: number): ShownMessage | null => {

@@ -1,3 +1,5 @@
+import type { InputKind } from "../ports/send-records.ts";
+
 const stopKeys = ["\x1b", "\x03"];
 const escape = String.fromCodePoint(27);
 const bell = String.fromCodePoint(7);
@@ -41,6 +43,24 @@ export function isKey(keys: string): boolean {
   const button = mouse.exec(keys)?.[1];
   return button === undefined ? !isReply(keys) : Number(button) < 32;
 }
+
+const focus = new RegExp(`^${escape}\\[[IO]`);
+const firstMouse = new RegExp(`^${escape}\\[<(\\d+);`);
+
+export function inputKindOf(keys: string): InputKind {
+  if (!isReply(keys)) return "key";
+  if (focus.test(keys)) return "focus";
+  const code = firstMouse.exec(keys)?.[1];
+  if (code === undefined) return "reply";
+  if (Number(code) & 64) return "wheel";
+  return Number(code) & 32 ? "mouseMove" : "mouseButton";
+}
+
+const movements = new RegExp(`^(?:${escape}\\[<\\d+;\\d+;\\d+M)+$`);
+const codes = new RegExp(`${escape}\\[<(\\d+);`, "g");
+
+// Only movement and wheel, also with a button down. A press or a release of a button makes it false.
+export const isOnlyMovement = (keys: string): boolean => movements.test(keys) && [...keys.matchAll(codes)].every(([, code]) => (Number(code) & (32 | 64)) > 0);
 
 const paste = new RegExp(`^${escape}\\[200~([^${escape}]*)${escape}\\[201~$`);
 const choice = new RegExp(`^(?:(?:${escape}[[O][A-D])+|\\t| |\\d)$`);

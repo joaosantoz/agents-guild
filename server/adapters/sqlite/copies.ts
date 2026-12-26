@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { backup, DatabaseSync } from "node:sqlite";
 import type { CopyProblem, DailyCopy } from "../../core/ports/store.ts";
+import { removeBotCopy } from "./bot-copies.ts";
 import { entryAt, TeamDatabaseError } from "./files.ts";
 import { countsOf, requireIntact, tableWithFewerRows, textOf, type Counts } from "./rows.ts";
 
@@ -12,8 +13,8 @@ const dailyName = /^team-\d{4}-\d{2}-\d{2}\.db$/;
 const anyCopyName = /^(?:team-\d{4}-\d{2}-\d{2}|before-\d+(?:-\d{8}T\d{9}Z)?)\.db$/;
 const unfinishedName = /^copying-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.part(?:-journal|-wal|-shm)?$/;
 
-// They lose rows in normal use between two days, as when the user takes a permission back or a bot leaves a room. Any other table counts, and a new copy is compared with the database in all of them.
-export const tablesThatLoseRows: ReadonlySet<string> = new Set(["permission", "member", "category", "bot_category"]);
+// They lose rows in normal use between two days, as when the user takes a permission back or a bot leaves a room, the silence of a bot that writes again, and the oldest record of a send. Any other table counts, and a new copy is compared with the database in all of them.
+export const tablesThatLoseRows: ReadonlySet<string> = new Set(["permission", "member", "category", "bot_category", "unproved_send", "silence"]);
 
 type Content = { readonly team: string; readonly counts: Counts };
 
@@ -122,12 +123,26 @@ async function readEach(folder: string, files: readonly string[]): Promise<reado
   return read;
 }
 
+const dayOfCopy = (file: string): string => file.slice("team-".length, -".db".length);
+
+// The files of the bots go first, so a copy whose files can't be deleted is tried again on the next day.
+function removeCopy(folder: string, file: string): CopyProblem | null {
+  try {
+    removeBotCopy(folder, dayOfCopy(file));
+  } catch {
+    return { kind: "filesNotDeleted", file };
+  }
+  rmSync(join(folder, file));
+  return null;
+}
+
 async function removeOldCopies(folder: string, today: string, copy: Content): Promise<CopyProblem | null> {
   const files = newestFirst(folder).filter((file) => file !== today);
   const others = (await readEach(folder, files)).filter(({ content }) => !content || content.team === copy.team);
   const problem = others.map(({ file, content }) => problemWith(file, content, today, copy)).find((found) => found !== null) ?? null;
-  if (!problem) others.slice(daysKept - 1).forEach(({ file }) => rmSync(join(folder, file)));
-  return problem;
+  if (problem) return problem;
+  const removals = others.slice(daysKept - 1).map(({ file }) => removeCopy(folder, file));
+  return removals.find((found) => found !== null) ?? null;
 }
 
 export async function copyDaily(database: DatabaseSync, folder: string, day: string): Promise<DailyCopy> {
@@ -143,5 +158,5 @@ export async function copyDaily(database: DatabaseSync, folder: string, day: str
 export function lastGoodCopy(database: DatabaseSync, folder: string, today: string): string | null {
   const team = textOf(database, "select id from team");
   const file = newestFirst(folder).find((name) => name <= `team-${today}.db` && readContent(join(folder, name))?.team === team);
-  return file ? file.slice("team-".length, -".db".length) : null;
+  return file ? dayOfCopy(file) : null;
 }

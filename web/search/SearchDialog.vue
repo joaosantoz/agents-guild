@@ -5,7 +5,7 @@ import type { Ask } from "../connection.ts";
 import { keptCaret } from "./caret.ts";
 import { createSearchModel } from "./model.ts";
 import { searchRequests } from "./requests.ts";
-import { segmentsOf, statusText, whereText } from "./text.ts";
+import { plainPiece, segmentsOf, statusText, whereText } from "./text.ts";
 import { closeAtOnce } from "../team/close-at-once.ts";
 
 const { projects, ask, shortcut } = defineProps<{ readonly projects: readonly { readonly id: number; readonly name: string }[]; readonly ask: Ask; readonly shortcut: string }>();
@@ -31,7 +31,7 @@ function choose(next: number): void {
 function open(result: SearchResult | null): void {
   if (!result || !model.isCurrent() || model.project.value === null) return;
   closeAtOnce(dialog.value);
-  emit("open", model.project.value, result);
+  emit("open", result.project?.id ?? model.project.value, result);
 }
 
 async function move(by: number): Promise<void> {
@@ -92,8 +92,8 @@ onMounted(() => {
     <p v-else-if="finding.answer && !finding.answer.isComplete" class="notice" role="status">Some texts aren't in the search yet, so a result may be missing. <button type="button" class="link" @click="model.askAgain()">Search again</button></p>
     <ul v-show="results.length" id="search-results" ref="list" role="listbox" aria-label="Results">
       <li v-for="(result, index) in results" :id="`search-result-${index}`" :key="`${result.kind} ${result.id}`" role="option" :aria-selected="index === finding.selected" @click="open(result)">
-        <p class="details">{{ whereText(result) }}</p>
-        <p class="text"><component :is="segment.isMatch ? 'mark' : 'span'" v-for="(segment, place) in segmentsOf(result.piece)" :key="place">{{ segment.text }}</component></p>
+        <p class="details">{{ whereText(result, Date.now()) }}</p>
+        <p class="text"><component :is="segment.isMatch ? 'mark' : 'span'" v-for="(segment, place) in segmentsOf(plainPiece(result))" :key="place">{{ segment.text }}</component></p>
       </li>
     </ul>
     <p class="details" role="status">{{ statusText(finding) }}</p>

@@ -2,7 +2,7 @@ import { imagesInWords, type ShownImage } from "../../core/ports/images.ts";
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import type { Work } from "../../core/ports/background.ts";
 import type { DeliveryState } from "../../core/ports/deliveries.ts";
-import { inOneLine, longestLooked } from "../../core/ports/one-line.ts";
+import { inLines, longestLooked } from "../../core/ports/one-line.ts";
 import type { OpenRoomCall, RoomCallState, RoomPlace, RoomsPageStore, SavedRoomLine } from "../../core/ports/rooms-page.ts";
 import { shownImages } from "./message-images.ts";
 import { shownQuotes } from "./quotes.ts";
@@ -60,7 +60,7 @@ export function createRoomsPageStore(database: DatabaseSync, mostLaterTexts: num
     const known = beginnings.get(room);
     if (known?.message === message) return known.text;
     const [row] = all(`select substr(ltrim(text, char(9, 10, 13, 32)), 1, ${longestLooked}) as text from message where id = ?`, message);
-    const text = inOneLine(String(row?.["text"] ?? "")) || imagesInWords(shownImages(database, [message]).get(message)?.length ?? 0);
+    const text = inLines(String(row?.["text"] ?? "")) || imagesInWords(shownImages(database, [message]).get(message)?.length ?? 0);
     beginnings.set(room, { message, text });
     return text;
   }

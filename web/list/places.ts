@@ -3,7 +3,9 @@ export type PageKind = "inbox" | "others" | "rooms" | "board" | "notes" | "usage
 export type Middle = { readonly kind: "conversation" } | { readonly kind: PageKind } | { readonly kind: "form"; readonly form: FormKind; readonly project: number | null };
 
 export const pageNames: Readonly<Record<PageKind, string>> = { inbox: "Inbox", others: "Other terminals", rooms: "Rooms", board: "Board", notes: "Notes", usage: "Usage" };
-export const ofProject: readonly PageKind[] = ["rooms", "board", "notes", "usage"];
+// The buttons of the bar below the list. The rooms have a row in the list.
+export const inBar = ["board", "notes", "usage"] as const satisfies readonly PageKind[];
+export const ofProject: readonly PageKind[] = ["rooms", ...inBar];
 
 const formNames: Readonly<Record<FormKind, string>> = { bot: "New bot", room: "New room", project: "New project", task: "New task" };
 

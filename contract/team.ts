@@ -35,8 +35,14 @@ export type BackgroundView = { readonly kind: "notKnown" } | { readonly kind: "k
 // The step of a turn. Never the command, the path or the content.
 export type BotDoing = "thinking" | "command" | "reading" | "editing" | "searching" | "web" | "message" | "tool";
 
+// "stop" names this turn, and is there only while the user can stop it.
 // "doing" is null when a turn runs and the app doesn't know in which step it is.
-export type BotTurn = { readonly kind: "none" | "notKnown" } | { readonly kind: "running"; readonly doing: BotDoing | null };
+export type BotTurn = { readonly kind: "none" | "notKnown" } | { readonly kind: "running"; readonly doing: BotDoing | null; readonly stop?: string };
+
+// The page sends the "stop" that it showed.
+export type StopTurnRequest = { readonly turn: string };
+// "ended" and "anotherTurn" pressed nothing. "unconfirmed" says that hc didn't answer after the key was asked for.
+export type StopTurnAnswer = { readonly kind: "pressed" | "unconfirmed" | "ended" | "anotherTurn" };
 
 // The beginning of the text, in one line of up to 200 characters. "self" is the bot of the conversation.
 export type LastMessage = {
@@ -52,7 +58,7 @@ export type UnseenAnswer = { readonly entry: string; readonly atMilliseconds: nu
 export type SeenAnswerRequest = { readonly atMilliseconds: number };
 
 // The class and the color only help the user to recognize a bot. A new one needs only its name here.
-export const botClasses = ["mage", "warrior", "hunter", "master", "smith", "bard", "druid", "rogue", "apprentice"] as const;
+export const botClasses = ["mage", "warrior", "hunter", "master", "smith", "bard", "druid", "rogue", "healer", "apprentice"] as const;
 export const botColors = ["red", "orange", "yellow", "lime", "green", "teal", "blue", "violet", "pink", "brown", "chalk", "stone"] as const;
 export type BotClass = (typeof botClasses)[number];
 export type BotColor = (typeof botColors)[number];

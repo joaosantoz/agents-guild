@@ -87,6 +87,7 @@ test("the call is the last paragraph that names the user, whole", () => {
 });
 
 test("a name in code, in a quote, in a link or as @@name is no call", () => {
+  ["_@zoe, which?_", "_Which one, @zoe_"].forEach((text) => assert.equal(callIn(text), text));
   ["`@zoe`", "```\n@zoe\n```", "> @zoe", "@@zoe", "https://example.com/@zoe", "me@zoe", "@zoey", "zoe", "[see `a\nb`](@zoe)"].forEach((text) => assert.equal(callIn(text), null, text));
 });
 
@@ -338,7 +339,7 @@ test("the routes ask for the warning before a message goes again, and refuse wha
   tell(1);
   const received = receive(1);
   received.end({ kind: "stopped" });
-  const routes = inboxRoutes(inbox());
+  const routes = inboxRoutes(inbox(), { open: () => [], goOn: () => assert.fail("no crash"), close: () => assert.fail("no crash") });
   const post = async (path: string, id: string | number, body: unknown = {}) => {
     const route = routes.find(({ pattern }) => pattern === `/api/team/inbox/${path}`) ?? assert.fail(path);
     return (await route.answer({ parameters: { id: String(id) }, body, query: new URLSearchParams() })).status;

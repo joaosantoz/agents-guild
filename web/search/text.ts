@@ -1,9 +1,23 @@
 import type { SavedMessageAnswer, SearchAuthor, SearchResult } from "../../contract/search.ts";
+import { oneLine } from "../formatted/plain.ts";
 import { stampText } from "../list/time.ts";
 import type { Sent } from "./requests.ts";
 import type { Finding } from "./model.ts";
 
 export type Segment = { readonly text: string; readonly isMatch: boolean };
+
+// The same words as the server reads in a text.
+const words = /[\p{L}\p{N}\p{Co}][\p{L}\p{N}\p{M}\p{Co}]*/gu;
+
+// The piece as it is read, without the signs of its format. What the user wrote stays as it is, and so does a piece that would lose a word that was found, such as one in the address of a link.
+export function plainPiece({ piece, author }: Pick<SearchResult, "piece" | "author">): SearchResult["piece"] {
+  if (author?.kind === "user") return piece;
+  const wanted = new Set(piece.matches.map(([start, end]) => piece.text.slice(start, end)));
+  const text = oneLine(piece.text, { before: piece.isCutBefore, after: piece.isCutAfter });
+  const found = [...text.matchAll(words)].filter(([word]) => wanted.has(word));
+  if (new Set(found.map(([word]) => word)).size < wanted.size) return piece;
+  return { ...piece, text, matches: found.map(({ 0: word, index }) => [index, index + word.length] as const) };
+}
 
 export function segmentsOf({ text, matches, isCutBefore, isCutAfter }: SearchResult["piece"]): readonly Segment[] {
   const ends = [0, ...matches.map(([, end]) => end)];
@@ -25,9 +39,9 @@ function placeText({ kind, place }: SearchResult): string {
   return `${kind === "comment" ? "Comment on " : ""}${place.key} ${place.title}`;
 }
 
-export function whereText(result: SearchResult): string {
-  const { author, atMilliseconds } = result;
-  return [placeText(result), ...(author ? [authorName(author), stampText(atMilliseconds)] : [])].join(" · ");
+export function whereText(result: SearchResult, now: number): string {
+  const { author, atMilliseconds, project } = result;
+  return [placeText(result), ...(project ? [`Project ${project.name}`] : []), ...(author ? [authorName(author), stampText(atMilliseconds, now)] : [])].join(" · ");
 }
 
 export function savedText(sent: Sent<SavedMessageAnswer>, piece: SearchResult["piece"], from: "search" | "quote" = "search"): { readonly text: string; readonly note: string } {
