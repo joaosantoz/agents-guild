@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { CategoriesAnswer, ProjectCategoriesView } from "../contract/team.ts";
 import { categoryOf, moved, partsOf, saveParts, stillThere, storedParts } from "../web/categories/groups.ts";
-import { createCategoriesModel } from "../web/categories/model.ts";
+import { createCategoriesModel, sendTo } from "../web/categories/model.ts";
 import { countText, removalText } from "../web/categories/text.ts";
 import type { Sent } from "../web/team/requests.ts";
 
@@ -185,4 +185,24 @@ test("the second of a request that ended doesn't say that the next one is slow",
   assert.deepEqual([model.isBusy(), model.isSlow.value], [true, false]);
   answer(4);
   await next;
+});
+
+test("the undo shares the version, waits for its turn, and says at itself that the answer was lost", async () => {
+  const { model, state, sent, answer, refuse } = world();
+  const first = model.undo(8);
+  assert.equal(await model.create("Review"), false);
+  assert.equal(await model.undo(8), false);
+  state.onWait = () => (state.view = { ...state.view, version: 5 });
+  answer(5);
+  assert.equal(await first, true);
+  const second = model.undo(7);
+  refuse("no_answer");
+  assert.equal(await second, false);
+  assert.deepEqual(sent, [{ path: "changes/8/undo", body: { version: 4 } }, { path: "changes/7/undo", body: { version: 5 } }]);
+  assert.deepEqual(model.problem.value, { at: "undo", text: "The server didn't answer. Look at the categories before you try again." });
+});
+
+test("an answer without a body gives the next version", async () => {
+  const send = sendTo(async () => new Response(null, { status: 204 }));
+  assert.deepEqual(await send("changes/8/undo", { version: 4 }), { kind: "done", answer: { version: 5 } });
 });

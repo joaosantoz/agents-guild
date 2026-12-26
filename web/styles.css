@@ -5473,6 +5473,59 @@ button.cap {
   padding: 11px 14px;
 }
 
+.changeLine,
+.changeProblem {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.changeLine {
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+}
+
+.profile :is(.changeLine, .changeProblem) {
+  padding: 0 14px;
+}
+
+.changeLine p {
+  margin: 0;
+}
+
+.changeLine .link {
+  margin-right: 6px;
+  font-size: inherit;
+  line-height: inherit;
+  white-space: nowrap;
+}
+
+.changeLine .textBefore {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 21px;
+  white-space: pre-line;
+}
+
+.conflict p {
+  margin: 6px 0 0;
+}
+
+.conflict .details {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.conflict .presentText {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.conflict .link {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
 .modelButton {
   display: flex;
   flex-wrap: wrap;

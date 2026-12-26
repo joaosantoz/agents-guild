@@ -804,14 +804,14 @@ The description of a bot is what the others read about it, in `guild bots` and i
 | `guild team category create`, `rename` or `order`, with `--version VERSION` | a bot with the permission |
 | Remove a category | only the user |
 
-Only a request with the token and the origin of the page gives the permission, `POST /api/board/bots/:id/organizer`, and the page has no button for it yet. No command gives it, and no other permission includes it. It stays through a restart and an update, leaves with the bot, and a restored copy opens without it.
+Only a request with the token and the origin of the page gives the permission, `POST /api/board/bots/:id/organizer`, from the profile of the bot. No command gives it, and no other permission includes it. It stays through a restart and an update, leaves with the bot, and a restored copy opens without it.
 
 One transaction checks that the session of the author is open, that it has the permission, that the bot is of the same project and that the version is the present one, and then saves the change. An old version is refused, so of two changes at once only one is saved. A description written by a bot becomes one line, without the characters that can't be seen. It can't be empty, and its limit is 300 characters, as on the page.
 
 - **`team_change` keeps what bots changed,** with the author, the time and the text of before. Only the page receives that text, never a bot or a log.
 - **The state of a bot brings `descriptionChange`, the newest change that is still open.** `POST /api/team/changes/ID/undo`, only of the page, brings the text of before back and closes the change, and the page then shows the one before it. The request has the version that the page showed. The transaction that writes the text also reads the version and that this is the newest open change, so two clicks undo once.
 - **A new text of the user closes all the open changes of that bot,** so an undo never takes back what the user wrote later.
-- **`POST /api/team/bots/ID/describe` takes the version that the page showed.** If a bot changed the description while the user was writing, the answer is `description_changed` and nothing is saved. The page doesn't send the version yet, and without it the text of the user replaces the one of the bot.
+- **`POST /api/team/bots/ID/describe` takes the version that the page showed.** If a bot changed the description while the user was writing, the answer is `description_changed` and nothing is saved. The dialog keeps the text of the user, shows the present one, and saves over it only when the user asks again. Without a version, the text of the user replaces the one of the bot.
 - **The categories have two more kinds of open changes:** the category of each bot, and the creation, the names and the order of the categories of a project together. `categoryChanges`, in the state of the team, has the newest of each. Their version is the one of the categories of the project. Only the newest of its kind can be undone.
 - **The creation of a category that has bots can't be undone.** The answer is `category_in_use`. When a category leaves, by its removal or by the undo, the moves to it and from it are closed.
 - **A change of the categories by the user closes the ones of bots that it replaces.** The choice of a category for one bot closes only the moves of this bot.
