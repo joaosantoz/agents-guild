@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, shallowRef, useTemplateRef } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef } from "vue";
 import type { SearchResult } from "../../contract/search.ts";
 import type { Ask } from "../connection.ts";
 import { keptCaret } from "./caret.ts";
@@ -55,6 +55,8 @@ function closed(): void {
   restoreCaret();
   emit("close");
 }
+
+onUnmounted(model.close);
 
 onMounted(() => {
   const chosen = projects.find(({ id }) => id === project.value) ?? projects[0];
