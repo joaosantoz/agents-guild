@@ -501,6 +501,24 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
       lastMessage: () => Number(one("select coalesce(max(id), 0) as last from message")?.["last"]),
 
+      lastMessageBefore: (bot, atMilliseconds) => Number(one("select id from message where author_bot = ? and created_ms < ? order by created_ms desc, id desc limit 1", bot, atMilliseconds)?.["id"] ?? 0),
+
+      placeOf: (bot, target) => {
+        if ("message" in target) {
+          const sent = one("select created_ms from message where id = ? and author_bot = ? and room is null", target.message, bot);
+          return sent ? { atMilliseconds: Number(sent["created_ms"]), mark: null, answer: null } : null;
+        }
+        const row = one(
+          "select mark.text as mark, coalesce(mark.arrived_ms, mark.sending_ms) as at, delivery.sending_ms, message.id as answer, message.text, message.created_ms from delivery join mark on mark.delivery = delivery.id and mark.kind = 'message' and mark.refused_ms is null left join message on message.id = delivery.answer where delivery.id = ? and delivery.bot = ? order by mark.arrived_ms is null, mark.sending_ms limit 1",
+          target.delivery, bot,
+        );
+        if (!row) return null;
+        const answer = target.what === "answer" && row["answer"] !== null
+          ? { message: Number(row["answer"]), text: String(row["text"]), sentAtMilliseconds: Number(row["sending_ms"]), savedAtMilliseconds: Number(row["created_ms"]) }
+          : null;
+        return { atMilliseconds: answer?.savedAtMilliseconds ?? Number(row["at"]), mark: String(row["mark"]), answer };
+      },
+
       answersOf: (bot, { from, to }) =>
         all(
           `select message.id, message.text, delivery.sending_ms, message.created_ms from delivery join message on message.id = delivery.answer where delivery.bot = ?1 and delivery.room is null and delivery.ended_ms >= ?2 and delivery.sending_ms <= ?3

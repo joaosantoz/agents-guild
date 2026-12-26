@@ -37,4 +37,6 @@ export type ConversationAnswer = {
   readonly newer: string | null;
   readonly hasNewer: boolean;
   readonly startsAgain: boolean;
+  // Only in a part around a message: its entry, or null with the last part when the conversation doesn't have it.
+  readonly found?: string | null;
 };

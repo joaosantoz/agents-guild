@@ -18,7 +18,7 @@ async function place(context: TestContext) {
   const { store, sessions, close } = await openTeam({ rules: deliveryRules, folder: join(folder, "team"), now: () => 1 });
   context.after(close);
   store.createProject({ name: "one", cardPrefix: "ONE" });
-  const conversations = { exists: () => assert.fail(), find: () => assert.fail(), read: () => assert.fail(), readPage: () => assert.fail() };
+  const conversations = { exists: () => assert.fail(), find: () => assert.fail(), read: () => assert.fail(), readPage: () => assert.fail(), positionOf: () => assert.fail() };
   const programs = new Map([["claude", { agent: createClaude(["claude"]), conversations }]]);
   const create = createBotCreation({ store, sessions, programs, writeInstructions: createInstructionsWriter({ folders: createFolders(), programs, instructionsOf: (name) => `# ${name}\n` }), now: () => 1 });
   return { store, work, create, bot: { project: 1, name: "ant", agent: "claude", folder: work, description: "", reusesFolder: false } };
