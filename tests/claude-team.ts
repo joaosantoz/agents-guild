@@ -79,7 +79,7 @@ export async function claudeTeam(context: TestContext, commandIn?: (home: string
   mkdirSync(`${home}/.claude`);
   writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { disableAutoMode: "disable", allow: ["Bash(sleep:*)", "Bash(* card result *)", "Bash(* message biscuit *)", "Agent"] } }));
   const programs = new Map([["claude", { agent, conversations, oldConversations: createClaudeOldConversations(home, createProcesses().startOf), background: createClaudeBackground(home), rest: createClaudeRest(home), models: createClaudeModels([command], { ...process.env, HOME: home }) }]]);
-  const said = createSaid({ store: team.said, sentWith: team.queue.sentWith });
+  const said = createSaid({ store: team.said, sentWith: team.queue.sentWith, imagesOf: team.queue.imagesOf });
   const background = followBackground({
     store: team.background, said, programs, now: Date.now, onChange: () => undefined, onError: (_bot, error) => assert.fail(String(error)),
     after: (_milliseconds, run) => {

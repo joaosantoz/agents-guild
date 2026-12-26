@@ -2745,6 +2745,8 @@ The server keeps the images that the user sends to a bot or a room. A message ca
 | `POST /api/team/images/ID` | saves the image. The body is its bytes, as `application/octet-stream`, and the answer has its type, width, height and size |
 | `GET /api/team/images/ID` | gives the bytes, with the type, the size headers and the policy of [the files that open](#files-that-a-message-names) |
 | `POST /api/team/images/ID/delete` | deletes the file and keeps the line in the database |
+| `GET /api/team/bots/BOT/images` | says how many images the messages of the bot have, their bytes, and how many would be deleted with the bot |
+| `GET /api/rooms/ROOM/images` | the same for a room with its threads |
 
 They need the token and the origin, and the socket of the bots has no action for them. The log has the pattern of the route and never the identifier.
 
@@ -2760,7 +2762,9 @@ The file has the identifier as its name, with mode 600, in a folder with mode 70
 
 If the server dies in the middle, the next start looks at each `.part`. It finishes the ones that have a line with the same SHA-256 and removes the others.
 
-**No image is deleted by age or space.** The user deletes one by hand, and the line with `deleted_ms` tells a deleted image from one that isn't on this computer. If its file can't be removed, the answer says so, and the next start tries again.
+**No image is deleted by age or space.** The user deletes one by hand, or removes the bot or the room that has it. The transaction of the removal marks the images that no other bot or room shows, and the server removes their files after it. An image sent to two bots stays while one of them exists. One that a bot received in a room belongs to the room.
+
+The line with `deleted_ms` tells a deleted image from one that isn't on this computer. If its file can't be removed, the answer says so, and the next start tries again.
 
 The daily copy of the team has the lines and not the files. After going back to a copy, an image whose file is missing answers `image_not_here`. A file without a line stays in the folder, because the user can go back to the newer database, which has it. An image that was saved and never sent also stays until the user deletes it: the page can have it in a draft, and the server doesn't know the drafts.
 
@@ -2791,7 +2795,9 @@ The session remembers if it opened with the rule. A bot that was already on befo
 | an image was deleted or its file is missing | a new message is refused. One that already waits goes out, and a line in the place of the image says why it isn't there |
 | the path of the team has `"`, `&`, `<`, `>`, `[`, `]`, `\` or a control character | images are refused, and the bots open without the rule |
 
-In a room, each bot has its own path. A bot that wasn't called and has no rule receives the line without a path, so its terminal doesn't open a question. Deleting an image also removes it from the folders of the bots.
+In a room, each bot has its own path. A bot that wasn't called and has no rule receives the line without a path, so its terminal doesn't open a question. Deleting an image also removes it from the folders of the bots. In a thread, a bot that already knows the first message gets only the number of its images, in `images="2"`, so it doesn't open them again in each turn.
+
+Where only one line fits, as in the list, a message with images and no text says `Image` or `3 images`.
 
 ## When something fails
 
