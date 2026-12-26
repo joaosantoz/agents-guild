@@ -8,7 +8,7 @@ import { reply, started, type World } from "./card-world.ts";
 import { complete } from "./delivering-world.ts";
 
 const byUser = { kind: "user" } as const;
-const card = { number: 1, title: "Example", isRemoved: false, part: "card", startedBy: byUser } as const;
+const card = { project: 1, number: 1, title: "Example", isRemoved: false, part: "card", startedBy: byUser } as const;
 
 const inQueue = (world: World) => world.queue().view().bots.flatMap(({ bot, deliveries }) => (bot === 1 ? deliveries.map(({ state, ofCard }) => [state, ofCard]) : []));
 
@@ -39,10 +39,12 @@ test("a message of a card has the card and who started it, in the queue and in t
 
 test("each text that the app writes for a card says which part of the run it is", async (context) => {
   const world = await started(context);
-  for (const part of ["card", "answer", "reminder", "check"] as const) {
+  for (const part of ["card", "reminder", "check"] as const) {
     world.write(`update message set run_part = '${part}' where run = 1`);
     assert.deepEqual([inQueue(world), await shown(world)], [[["arrived", { ...card, part }]], [{ ...card, part }]]);
   }
+  world.write("update message set run_part = 'answer' where run = 1");
+  assert.deepEqual([inQueue(world), await shown(world)], [[["arrived", undefined]], [undefined]], "an answer of the user is a message as any other");
 });
 
 test("a message of a run that ended keeps its card, but its cancel ends no card", async (context) => {
