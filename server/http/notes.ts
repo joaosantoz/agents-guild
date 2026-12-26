@@ -1,4 +1,4 @@
-import type { NoteListAnswer, SavedNoteAnswer } from "../../contract/notes.ts";
+import type { NoteChangesAnswer, NoteListAnswer, SavedNoteAnswer } from "../../contract/notes.ts";
 import type { NotesPage } from "../core/team/notes-page.ts";
 import { failure, failures } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
@@ -16,6 +16,13 @@ function read(page: NotesPage, project: number, given: string | null): Answer {
   const listed = page.list(project, after);
   if (listed.kind === "notes") return { status: 200, body: { notes: listed.notes, left: listed.left } satisfies NoteListAnswer };
   return listed.kind === "notFound" ? noteNotFound : projectNotFound;
+}
+
+function readChanges(page: NotesPage, project: number, given: string | null): Answer {
+  const before = idIn(given ?? "");
+  if (given !== null && before === null) return failure(400, "invalid_place", "This isn't the number of a change.");
+  const listed = page.changes(project, before);
+  return listed.kind === "changes" ? { status: 200, body: { changes: listed.changes, left: listed.left } satisfies NoteChangesAnswer } : projectNotFound;
 }
 
 function save(page: NotesPage, project: number, body: unknown): Answer {
@@ -47,6 +54,14 @@ export function noteRoutes(page: NotesPage): readonly Route[] {
       answer: ({ parameters, query }) => {
         const project = idIn(parameters["project"]);
         return project ? read(page, project, query.get("after")) : projectNotFound;
+      },
+    },
+    {
+      method: "GET",
+      pattern: "/api/notes/:project/changes",
+      answer: ({ parameters, query }) => {
+        const project = idIn(parameters["project"]);
+        return project ? readChanges(page, project, query.get("before")) : projectNotFound;
       },
     },
     {

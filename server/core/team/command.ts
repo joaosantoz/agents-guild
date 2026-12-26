@@ -145,7 +145,7 @@ export function createTeamCommand({ store, board, notes, rooms, results, starts,
     if (action.kind === "list") return { kind: "messages", messages: store.messagesOf(session, listed).map((message) => ({ ...message, deliveries: withReasons(message.id, message.deliveries) })) };
     if (action.kind === "listOfUser") return listOfUser(session, action.room);
     if (action.kind === "cancel") return cancel(session, action.message);
-    if (action.kind === "listNotes" || action.kind === "addNote" || action.kind === "removeNote") return onNotes(session, action) ?? notABot;
+    if (action.kind === "listNotes" || action.kind === "addNote" || action.kind === "removeNote" || action.kind === "listRemovedNotes" || action.kind === "editNote" || action.kind === "restoreNote") return onNotes(session, action) ?? notABot;
     if (action.kind === "giveResult") return (await onResult(session, action)) ?? notABot;
     if (action.kind === "startCard") return startCard(session, action);
     if (action.kind === "startBot") return onStartBot ? ((await onStartBot(session, action)) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was started.");

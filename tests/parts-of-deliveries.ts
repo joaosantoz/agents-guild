@@ -15,7 +15,7 @@ export const directText = (mark: string, text: string) => `<guild id="${mark}" f
 export async function teamOfParts(context: TestContext) {
   const place = temporaryFolder(context);
   const folder = join(place, "team");
-  const { store, sessions, queue, notes, rooms, close } = await openTeam({ rules: deliveryRules, folder, now: () => 1 });
+  const { store, sessions, queue, notes, rooms, board, close } = await openTeam({ rules: deliveryRules, folder, now: () => 1 });
   context.after(close);
   ["one", "other"].forEach((name) => store.createProject({ name, cardPrefix: name.toUpperCase() }));
   ["maple", "biscuit", "pebble"].forEach((name, index) => {
@@ -37,7 +37,7 @@ export async function teamOfParts(context: TestContext) {
   const arrive = (delivery: number, mark: string) => change(delivery, { kind: "markFound", mark });
   const end = (delivery: number, mark: string) => change(delivery, { kind: "turnRead", mark, turn: finished });
   return {
-    file, place, folder, queue, sessions, store, rooms, change, claim, send, arrive, end,
+    file, place, folder, queue, notes, board, sessions, store, rooms, change, claim, send, arrive, end,
     turn: (mark: string, text = "hello", bot = 1, session = bot): string => {
       const letter = send(mark, text, bot, session);
       arrive(letter.delivery.id, mark);

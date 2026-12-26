@@ -21,7 +21,10 @@ export const usage = `Usage:
   guild room write ROOM [--in-room] [--after MESSAGE] < FILE
   guild note list [--after NOTE]
   guild note add "TEXT"
+  guild note edit NOTE "TEXT"
   guild note remove NOTE
+  guild note list --removed   (shows the last notes that bots removed)
+  guild note restore NOTE     (brings back a note that a bot removed)
   guild usage             (shows the tokens of the bots and the limits. More: guild usage --help)
   guild start BOT
   guild stop BOT --reason "TEXT"
@@ -96,7 +99,7 @@ export function textOf(answer: CommandAnswer, words: readonly string[] = []): st
   if (answer.kind === "messages") return answer.messages.map(messageText).join("\n") || "You sent no message.";
   if (answer.kind === "messagesOfUser") return visible(answer.messages.map(messageOfUser).join("\n") || "There is no message of the user here.");
   if (answer.kind === "resultSaved") return resultText(answer);
-  if (answer.kind === "notes" || "note" in answer) return visible(noteText(answer));
+  if (answer.kind === "notes" || answer.kind === "removedNotes" || "note" in answer) return visible(noteText(answer));
   if (answer.kind === "ownRooms" || answer.kind === "writtenInRoom" || answer.kind === "alreadyInRoom") return visible(roomText(answer));
   if (answer.kind !== "bots") return boardText(answer);
   return answer.bots.map(({ name, agent, description, isOn, note }) => `${name}  ${agent}  ${isOn ? "on" : "off"}${note ? ` (${note})` : ""}${description && `  ${description}`}`).join("\n") || "There is no other bot in this project.";

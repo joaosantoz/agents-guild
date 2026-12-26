@@ -50,6 +50,25 @@ test("the notes go once to each bot of the project, before the message, and agai
   assert.ok(turn("i").includes(`run: '${folder}/bin/guild' note list --after `));
 });
 
+test("an edit, a removal and a return go once with the next message, and an edit never passes for the text of the author", async (context) => {
+  const { note, turn, rows, notes, board } = await teamOfParts(context);
+  const byBiscuit = { kind: "session", session: 2 } as const;
+  assert.equal(board.setOrganizer(2, true, 1), "changed");
+  const first = note("Example");
+  turn("a");
+  const changes = [
+    [() => notes.edit(byBiscuit, first, { text: "Corrected", sameAs: "corrected" }, 5), `number="${first}" from="user" edited-by-bot="biscuit">Corrected<`],
+    [() => notes.remove(byBiscuit, first, 5), none],
+    [() => notes.restore(byBiscuit, first, 50, 5), ">Corrected<"],
+  ] as const;
+  for (const [index, [change, expected]] of changes.entries()) {
+    change();
+    assert.ok(turn(`b${index}`).includes(expected), expected);
+    assert.equal(turn(`c${index}`), directText(`c${index}`, "hello"));
+  }
+  assert.equal(rows("select id from note_change").length, 3);
+});
+
 test("a bot that never received a note isn't told that there is none", async (context) => {
   const { note, removeNote, turn } = await teamOfParts(context);
   removeNote(note("Example"));

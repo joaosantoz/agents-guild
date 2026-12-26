@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import test, { type TestContext } from "node:test";
-import type { CommandNote, NoteListAnswer } from "../contract/notes.ts";
+import type { CommandNote, NoteChangesAnswer, NoteListAnswer } from "../contract/notes.ts";
 import type { BotView } from "../contract/team.ts";
 import { comparedText, mostNotesOfBot } from "../server/core/team/notes.ts";
 import { announcedNotes, createNotesPage } from "../server/core/team/notes-page.ts";
@@ -98,6 +98,7 @@ test("each write tells the page once, after it is saved, and a reading tells not
   page.remove(1, 2);
   page.list(1, null);
   page.revision();
+  page.changes(1, null);
   assert.deepEqual(told, [1, 3, 4]);
 });
 
@@ -173,8 +174,11 @@ test("the server saves, decides and removes notes only for the page of the user,
   assert.deepEqual(await Promise.all(refused), ["404 project_not_found", "404 project_not_found", "400 invalid_place", "404 note_not_found", "400 invalid_body", "400 invalid_body", "404 note_not_found", "404 note_not_found", "404 note_not_found"]);
   assert.deepEqual([await outcome("1", undefined, { ...headers, Authorization: "Bearer x" }), await outcome("1/2/remove", {}, { ...headers, Origin: "http://other.test" })], ["401 token_refused", "403 origin_refused"]);
   assert.deepEqual([await page.remove(2), await page.remove(2), await outcome("1/1/decide", {})], [{ kind: "done", answer: null }, { kind: "done", answer: null }, "409 note_removed"]);
+  const history = (await (await ask("/api/notes/1/changes")).json()) as NoteChangesAnswer;
+  assert.deepEqual([history.left, history.changes.map(({ id, note: changed, kind, by, before, after }) => [id, changed, kind, by.kind, before, after])], [0, [[2, 2, "removed", "user", "SECRET <b>", null], [1, 1, "removed", "user", "SECRET <b>", null]]]);
+  assert.deepEqual([((await (await ask("/api/notes/1/changes?before=2")).json()) as NoteChangesAnswer).changes.length, await outcome("1/changes?before=x"), await outcome("9/changes")], [1, "400 invalid_place", "404 project_not_found"]);
   const empty = (await (await ask("/api/notes/1")).json()) as NoteListAnswer;
   assert.deepEqual(empty, { notes: [], left: 0 });
-  await until(() => server.states.at(-1)?.notes === "2:0");
+  await until(() => server.states.at(-1)?.notes === "2:0:2");
   assert.ok(!JSON.stringify(server.states).includes("SECRET") && !server.log().includes("SECRET"));
 });
