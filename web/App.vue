@@ -51,6 +51,8 @@ import { marksOf } from "./projects/marks.ts";
 import { roomRequests } from "./rooms/requests.ts";
 import RoomForm from "./rooms/RoomForm.vue";
 import RoomProfile from "./rooms/RoomProfile.vue";
+import { categoriesIn, partsOf } from "./categories/groups.ts";
+import { withNew } from "./list/room-row.ts";
 import RoomsSection from "./rooms/RoomsSection.vue";
 import { isNew, seeShown } from "./rooms/seen.ts";
 import { searchRequests } from "./search/requests.ts";
@@ -243,7 +245,8 @@ let lastExisting: string | null = null;
 let settled: typeof opened.value = null;
 function settleOpened(): void {
   if (!known.value) return;
-  const all = { projects: projects.value, bots: bots.value, rooms: rooms.value };
+  const inList = projects.value.flatMap(({ id }) => partsOf(bots.value.filter((bot) => bot.project === id), categoriesIn(categories.value, id)).flatMap((part) => part.bots));
+  const all = { projects: projects.value, bots: inList, rooms: rooms.value };
   const key = opened.value && `${opened.value.kind} ${opened.value.id}`;
   if (existsIn(all, opened.value)) {
     lastExisting = key;
@@ -746,7 +749,7 @@ onUnmounted(() => {
           <button v-if="middle.kind === 'conversation' && openedName !== null" ref="pill" type="button" class="cap" :aria-expanded="shownSide === 'profile'" :aria-label="`${openedThread === null ? '' : 'Thread · '}${openedName}, profile`" @click="toggleProfile">
             <BotPicture v-if="openedBot" :bot="openedBot.id" :size="26" :face="rowOfBots.get(openedBot.id)?.face ?? 'awake'" is-live /><RoomPicture v-else-if="openedRoom" :members="openedRoom.members" :size="28" /><span class="cut">{{ openedThread === null ? "" : "Thread · " }}{{ openedName }}</span>
           </button>
-          <MenuButton v-else-if="shownPage && pagesOfProject.includes(shownPage) && projects.length > 1" button-class="cap" :items="projects.map(({ id, name }) => ({ id, text: name }))" :chosen="project" @choose="(id) => enter(Number(id))"><Icon :name="shownPage as 'rooms' | 'board' | 'notes' | 'usage'" /><span class="cut">{{ pageNames[shownPage] }} · {{ projectNamed(project)?.name }}</span><Icon name="down" /></MenuButton>
+          <MenuButton v-else-if="shownPage && pagesOfProject.includes(shownPage) && projects.length > 1" button-class="cap" :items="projects.map(({ id, name }) => ({ id, text: isShown('rooms') ? withNew(name, newRooms.filter((room) => room.project === id).length) : name }))" :chosen="project" @choose="(id) => enter(Number(id))"><Icon :name="shownPage as 'rooms' | 'board' | 'notes' | 'usage'" /><span class="cut">{{ pageNames[shownPage] }} · {{ projectNamed(project)?.name }}</span><Icon name="down" /></MenuButton>
           <p v-else-if="shownPage" class="cap"><Icon :name="shownPage === 'others' ? 'terminal' : shownPage" /><span class="cut">{{ pageNames[shownPage] }}</span></p>
           <p v-else-if="middle.kind === 'form'" class="cap"><Icon name="plus" /><span class="cut">{{ formTitle(middle.form) }}</span></p>
           <NeedsLine v-if="!isShown('inbox')" :needs="elsewhere" :has-one-here="elsewhere.length < steady.length" :now="now" :is-apple="onApple" @open="openNeed" @inbox="lookAtInbox" @lost="pill?.focus()" />

@@ -1,4 +1,4 @@
-import { expect, messagesOf, openRow, roomsPage, row, test } from "./team.ts";
+import { conversationOf, expect, messagesOf, roomsPage, row, test } from "./team.ts";
 
 test("the rooms are on their page, and the row says how many have something new until they are opened", async ({ page, team }) => {
   const garden = await team.project("garden", "GAR");
@@ -8,7 +8,7 @@ test("the rooms are on their page, and the row says how many have something new 
   const website = await team.project("website", "WEB");
   const colors = await team.room(website, "colors", []);
   await team.open();
-  await openRow(page, "maple");
+  await expect(conversationOf(page, "maple")).toBeVisible();
   for (const room of [plans, colors]) await team.writeInRoom(room, "The door is white.", []);
   const rooms = row(page, "Rooms");
   await expect(rooms).toHaveAccessibleName("Rooms , 2 new");
@@ -29,7 +29,7 @@ test("the rooms are on their page, and the row says how many have something new 
   await expect(rooms).toHaveAttribute("aria-current", "true");
   await rooms.click();
   await page.getByRole("button", { name: "Rooms · garden" }).click();
-  await page.getByRole("menuitemradio", { name: "website" }).click();
+  await page.getByRole("menuitemradio", { name: "website · 1 new", exact: true }).click();
   await expect(roomsPage(page).getByRole("listitem")).toHaveText([/^colors/]);
   await page.getByRole("button", { name: "Close the list" }).click();
   await expect(rooms).toHaveAccessibleName("Rooms , 1 new");

@@ -85,7 +85,7 @@ test("a reload opens the last conversation of this team, and without one the fir
   saveOpened("team", { kind: "room", id: 8 }, storage);
   assert.deepEqual([savedOpened("team", storage), savedOpened("other", storage)], [{ kind: "room", id: 8 }, null]);
   assert.deepEqual([existsIn(known, { kind: "room", id: 8 }), existsIn(known, { kind: "bot", id: 8 }), existsIn(known, null)], [true, false, false]);
-  assert.deepEqual([firstOf(known), firstOf({ ...known, rooms: [] }), firstOf({ ...known, rooms: [], bots: [] })], [{ kind: "room", id: 7 }, { kind: "bot", id: 1 }, null]);
+  assert.deepEqual([firstOf(known), firstOf({ ...known, bots: known.bots.slice(1) }), firstOf({ ...known, bots: [] }), firstOf({ ...known, rooms: [], bots: [] })], [{ kind: "bot", id: 1 }, { kind: "bot", id: 2 }, { kind: "room", id: 7 }, null]);
 });
 
 test("the line of an agent at its limit is in the project of each bot that waits, and counts in none", () => {
