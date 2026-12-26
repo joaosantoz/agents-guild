@@ -30,8 +30,8 @@ const recorded = `select user_approval.*, card_change.author_bot, card_change.cr
   from user_approval join card_change on card_change.id = user_approval.change join message as first on first.id = user_approval.written_as
   left join room on room.id = first.room left join message as asked on asked.id = user_approval.question`;
 
-// The first number of a message that was sent again after a failure.
-const firstOf = (message: string) => `(with recursive sent (id) as (select ${message} union select delivery.message from delivery join sent on delivery.repeated_as = sent.id) select min(id) from sent)`;
+// The first number of a message that was sent again after a failure. The text to go on after a crash is of the app, so it has no words of the user.
+const firstOf = (message: string) => `(with recursive sent (id) as (select ${message} union select delivery.message from delivery join sent on delivery.repeated_as = sent.id where not exists (select 1 from delivery as next where next.message = sent.id and next.continues is not null)) select min(id) from sent)`;
 
 // In the conversation of the bot ?1, or in a room where it was when the user wrote.
 const arrivedAt = "exists (select 1 from delivery where delivery.message = message.id and delivery.bot = ?1 and delivery.arrived_ms is not null)";

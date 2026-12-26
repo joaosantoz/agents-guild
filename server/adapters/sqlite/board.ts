@@ -484,6 +484,11 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
         return { kind: "told" };
       }),
 
+    previewStart: (key, decide) => {
+      const row = rowOf(key);
+      return row ? decide(startViewOf(row)) : { kind: "cardNotFound" };
+    },
+
     startRun: (key, request, decide, nowMilliseconds) =>
       inTransaction(database, () => {
         const row = rowOf(key);

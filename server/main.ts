@@ -83,6 +83,8 @@ import { followResults } from "./core/team/result-turns.ts";
 import { followLongWaits, type LongWaits } from "./core/team/long-waits.ts";
 import { followSilences, type Silences } from "./core/team/silences.ts";
 import { createInboxLines } from "./core/team/inbox-lines.ts";
+import { createCrashes } from "./core/team/crashes.ts";
+import { createRuns } from "./core/team/run-start.ts";
 import { createInbox } from "./core/team/inbox.ts";
 import { userRules } from "./core/team/user-calls.ts";
 import { createWake, type Wake } from "./core/team/wake.ts";
@@ -465,11 +467,12 @@ async function start(path: string, development: Development | null): Promise<voi
   const awake = team && runningTeam && configuration.team && keepAwakeOf(configuration.team.keepsAwake, () => needsAwake(workOf(team, runningTeam), Date.now()), source.changed);
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
   const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
+  const crashes = team && runningTeam && createCrashes({ store: team.crashes, runs: createRuns(team.board, Date.now, checkRunner.identityOf, teamCommand), boardRevision: team.boardPage.revision, onChange: runningTeam.queue.changed, now: Date.now });
   const user = configuration.team?.user ?? null;
   let longWaits: LongWaits | null = null;
   let dailyCopy: CopyFollower | null = null;
   let isGuildClosed = false;
-  const readInbox = team && createInboxReader(createInboxLines({ store: team.inbox, waits: team.waits, user: user === null ? null : { name: user, isUserName: userRules(user).isUserName }, isConnected: () => liveAgents.connection() === "connected", agents: () => liveAgents.agents(), hasEnded: (bot) => longWaits?.hasEnded(bot) ?? false, silences: () => runningTeam?.silences.view() ?? [], willClose: (bot) => runningTeam?.limitQuestions.willClose(bot) ?? false, now: Date.now }), writeLog);
+  const readInbox = team && createInboxReader(createInboxLines({ store: team.inbox, waits: team.waits, ...(crashes && { crashes }), user: user === null ? null : { name: user, isUserName: userRules(user).isUserName }, isConnected: () => liveAgents.connection() === "connected", agents: () => liveAgents.agents(), hasEnded: (bot) => longWaits?.hasEnded(bot) ?? false, silences: () => runningTeam?.silences.view() ?? [], willClose: (bot) => runningTeam?.limitQuestions.willClose(bot) ?? false, now: Date.now }), writeLog);
   const readTeam = team && runningTeam && restores && createTeamReader(team.id, runningTeam.live, runningTeam.queue, restores, () => dailyCopy?.failed() ?? null, () => isGuildClosed, [...programs.keys()], writeLog);
   const board = team && announced(team.board, () => {
     source.changed();
@@ -537,7 +540,7 @@ async function start(path: string, development: Development | null): Promise<voi
 
       ...(restores ? restoreRoutes(restores) : []),
 
-      ...(inbox ? inboxRoutes(inbox) : []),
+      ...(inbox && crashes ? inboxRoutes(inbox, crashes) : []),
 
       ...(team && runningTeam ? teamSetupRoutes(createTeamSetup({ setup: read.setup, files: createSetupFiles(), store: team.store, models: team.models, home: homedir(), writersOf }), runningTeam.createFromSetup) : []),
 

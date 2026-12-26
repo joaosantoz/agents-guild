@@ -162,6 +162,8 @@ export interface BoardStore {
   messagesOfUser(session: number, room: string | null, limit: number): readonly ListedUserMessage[] | "notMember" | null;
   comment(key: CardKey, caller: Caller, text: string, nowMilliseconds: number): { readonly kind: "commented" } | MissingCard;
   tellPullRequest<Refusal extends Refused>(key: CardKey, bot: number, decide: (history: readonly CardChange[]) => PullRequestWrite | Refusal, nowMilliseconds: number): { readonly kind: "told" } | MissingCard | Refusal;
+  // What a start would decide now. It writes nothing and opens no transaction.
+  previewStart<Decision>(key: CardKey, decide: (view: StartView) => Decision): Decision | { readonly kind: "cardNotFound" };
   startRun<Refusal extends Refused>(key: CardKey, request: string, decide: (view: StartView) => RunStart | Refusal, nowMilliseconds: number): { readonly kind: "started"; readonly run: number; readonly bot: number; readonly card: Card | null } | { readonly kind: "cardNotFound" | "requestReused" } | Refusal;
   startRunAsBot<Refusal extends Refused>(key: CardKey, starter: number, decide: (view: BotStartView) => RunStart | Refusal, nowMilliseconds: number): { readonly kind: "started"; readonly run: number; readonly bot: number; readonly waits: boolean; readonly card: Card | null } | { readonly kind: "cardNotFound" } | { readonly kind: "callerNotFound" } | Refusal;
   cancelRun(key: CardKey, run: number, nowMilliseconds: number): { readonly kind: "cancelled"; readonly card: Card | null } | { readonly kind: "cardNotFound" | "runNotFound" | "runNotWaiting" };

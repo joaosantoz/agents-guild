@@ -96,6 +96,8 @@ export type Delivery = {
   readonly endedAtMilliseconds: number | null;
   readonly retries: Retries;
   readonly limit: SavedLimit | null;
+  // It continues a turn that a crash cut, so what waited goes after it.
+  readonly goesFirst?: true;
 };
 
 export const isWaitingAtLimit = ({ state, limit, retries }: Delivery): boolean => state === "arrived" && limit !== null && retries.nextAtMilliseconds !== null;
@@ -192,6 +194,7 @@ export type DeliveryRules = QuoteRules & {
   readonly withPart: (text: string, part: string) => string | null;
   readonly pairWindowMilliseconds: number;
   readonly longestWaitMilliseconds: number;
+  readonly goOnSpaceMilliseconds: number;
   readonly endsLimit: (finished: Delivery, limit: AgentLimit, nowMilliseconds: number) => boolean;
   readonly limitEnded: Decide;
 };
