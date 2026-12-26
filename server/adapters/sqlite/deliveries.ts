@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { isDeepStrictEqual as isDeepEqual } from "node:util";
-import type { ImagesRefusal } from "../../core/ports/images.ts";
+import type { ImagesRefusal, LimitsOfAgents } from "../../core/ports/images.ts";
 import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, isTryAskedFor, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent, type SentByBot, type SentStretch, stopTexts } from "../../core/ports/deliveries.ts";
 import { runStartTakenBack } from "../../core/ports/runs.ts";
 import type { AppOffReason } from "../../core/ports/sessions.ts";
@@ -451,11 +451,11 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     }
   }
 
-  function refusalOfImages(given: readonly string[], bots: readonly number[], seenBy: readonly string[]): ImagesRefusal | null {
+  function refusalOfImages(given: readonly string[], bots: readonly number[], seenBy: readonly string[], limitsOfAgents: LimitsOfAgents): ImagesRefusal | null {
     const blind = images.blind(bots, seenBy);
     if (blind.length) return { kind: "imagesNotSeen", because: "agent", bots: blind };
     const waiting = images.waitingForRule(bots, seenBy);
-    return waiting.length ? { kind: "imagesNotSeen", because: "offAndOn", bots: waiting } : images.refusalOf(given);
+    return waiting.length ? { kind: "imagesNotSeen", because: "offAndOn", bots: waiting } : (images.refusalOf(given) ?? images.beyondLimits(bots, given, limitsOfAgents));
   }
 
   const isChangingModel = (bot: number) => one("select 1 from model_change where bot = ? and state in ('asking', 'closing', 'opening')", bot) !== undefined;
@@ -596,7 +596,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
         all("select delivery.id, delivery.bot, bot.name from delivery join bot on bot.id = delivery.bot where delivery.message = ? and delivery.state = 'waiting' order by delivery.id", message)
           .map((row) => ({ delivery: Number(row["id"]), bot: Number(row["bot"]), name: String(row["name"]) })),
 
-      saveUserMessage: ({ request, project, to, text: given, quoted = null, images: newImages = [], seenBy = [] }, nowMilliseconds) =>
+      saveUserMessage: ({ request, project, to, text: given, quoted = null, images: newImages = [], seenBy = [], limitsOfAgents = {} }, nowMilliseconds) =>
         inTransaction(database, () => {
           const bots = [...new Set(to)];
           const text = given.toWellFormed();
@@ -609,7 +609,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           const isHere = (bot: number) => one("select 1 from bot where id = ? and project = ? and removed_ms is null and removing_ms is null", bot, project) !== undefined;
           if (!bots.length || !bots.every(isHere)) return { kind: "botNotFound" };
           if (quoted !== null && !bots.every((bot) => quotes.isOfConversation(quoted, bot))) return { kind: "quoteNotFound" };
-          const refusal = newImages.length ? refusalOfImages(newImages, bots, seenBy) : null;
+          const refusal = newImages.length ? refusalOfImages(newImages, bots, seenBy, limitsOfAgents) : null;
           if (refusal) return refusal;
           const message = insert("insert into message (project, author, text, created_ms, request, quoted) values (?, 'user', ?, ?, ?, ?)", project, text, nowMilliseconds, request ?? null, quoted);
           images.save(message, newImages);

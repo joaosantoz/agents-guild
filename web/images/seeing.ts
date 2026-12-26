@@ -7,7 +7,7 @@ export type Seeing = { readonly blocked: string | null; readonly held: string | 
 
 const namesOf = (bots: readonly Seer[]) => listText(bots.map(({ name }) => name));
 
-const folderText = "Images don't work in this team, because the path of its folder has a character that Claude Code doesn't accept.";
+const folderText = "Images don't work in this team, because the path of its folder has a character that a message with images can't have.";
 
 const heldText = (bots: readonly Seer[]) => (bots.length === 1 ? `${namesOf(bots)} sees images after you turn it off and on.` : `${namesOf(bots)} see images after you turn them off and on.`);
 

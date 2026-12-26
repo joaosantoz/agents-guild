@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createDroid, createDroidBot, hasEmptyBox } from "../server/adapters/droid/agent.ts";
 import { createStartQuestions, followStartQuestions } from "../server/core/team/start-questions.ts";
 import { isOnlyOfTeam, isTeamKind } from "../server/main.ts";
 import { complete, deliveringWorld, interrupted } from "./delivering-world.ts";
+import { png } from "./pictures.ts";
 
 const second = 1000;
 const [top, bottom] = [`╭${"─".repeat(60)}╮`, `╰${"─".repeat(60)}╯`];
@@ -60,6 +64,43 @@ test("a message goes once to an empty box, and the next one waits for the end of
   await world.look(1);
   await world.advance(5 * second);
   assert.deepEqual([world.terminals.sent.length, world.states()], [2, ["finished", "sending"]]);
+});
+
+const imageAt = (index: number) => `00000000-0000-4000-8000-00000000000${index}`;
+
+for (const count of [1, 3]) {
+  test(`a message with ${count} ${count === 1 ? "image" : "images"} goes once to Droid, with a path in the folder of the bot for each one`, async (context) => {
+    const world = await droidWorld(context);
+    const { images, imagesFolder, botImagesFolder, queue } = world.team();
+    const { imageLimits: limits, readsImages } = createDroidBot(["droid"]);
+    assert.ok(limits && readsImages);
+    world.write("update session set reads_images = 1");
+    const given = Array.from({ length: count }, (_, index) => imageAt(index + 1));
+    given.forEach((id) => {
+      images.add({ id, type: "image/png", width: 6, height: 4, bytes: png(6, 4).length }, createHash("sha256").update(png(6, 4)).digest("hex"), 1);
+      writeFileSync(join(imagesFolder, id), png(6, 4));
+    });
+    const message = { project: 1, to: [1], text: "what is here?", images: given, seenBy: ["claude"], limitsOfAgents: { claude: limits }, request: imageAt(9) };
+    assert.deepEqual([queue.saveUserMessage(message, world.clock.now).kind, queue.saveUserMessage(message, world.clock.now).kind], ["saved", "saved"]);
+    await world.look(1);
+    world.receives(1);
+    await world.look(1);
+    world.tell(1, { kind: "reply", text: "Done" }, complete);
+    world.status(1, "done");
+    await world.look(1);
+    await world.advance(60 * second);
+    assert.deepEqual([world.terminals.sent.length, world.states()], [1, ["finished"]]);
+    const text = world.terminals.sent[0]?.text ?? "";
+    assert.deepEqual([...text.matchAll(/<guild-image file="([^"]+)"\/>/g)].map(([, path]) => path), given.map((id) => join(botImagesFolder, "1", `${id}.png`)));
+    assert.match(text, /what is here\?/);
+  });
+}
+
+test("Droid takes PNG, JPEG and GIF of up to 5 MB, and opens without a rule for the images", () => {
+  const bot = createDroidBot(["droid"]);
+  assert.deepEqual(bot.imageLimits, { types: ["image/png", "image/jpeg", "image/gif"], mostBytes: 5_242_880 });
+  assert.deepEqual(bot.beginCommand("ours", null, null, "/t/images/bots/1"), bot.beginCommand("ours"));
+  assert.deepEqual(bot.resumeCommand("one", null, null, "/t/images/bots/1"), bot.resumeCommand("one"));
 });
 
 for (const [name, screen] of [["a menu", modelMenu], ["a text in the box", boxWith(["> draft"], below)], ["a permission", permission]] as const) {

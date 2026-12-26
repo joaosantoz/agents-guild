@@ -124,6 +124,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Peers | the process that opened a connection and its parents, to know which bot runs the command | `perl` and `ps` |
 | Checks | run a command of the user in a folder, with a limit of time, say how it ended and give the end of its output, and end every process of it | `checks` |
 | Awake | ask the system not to sleep for a minute, and read the battery | `macos` |
+| Conflicts | which branches have a worktree, and which files of two commits would conflict, for [two cards](#two-cards-whose-work-conflicts) | `git`, which runs directly |
 | Repository links | if a folder is a worktree of a repository, for [a Check](#a-check-in-a-worktree) | `git`, which runs directly |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
 | Files | the bytes of a file in the folder of a bot, up to a limit, or why it wasn't read | `files` |
@@ -265,6 +266,7 @@ sequenceDiagram
 ```
 
 - Every end of `hc events` is a loss, whatever its exit code. It ended with 0 when we killed the core of `hc`.
+- When the server has no free file descriptor, Node gives a program that it starts without its streams, and tells the failure in an event that stops the server if nobody hears it. `startHc` is the only place that starts `hc` outside a terminal, and it handles both. `hc events` that didn't start is one more loss, with the same pauses.
 - `hc events` sends a heartbeat every 15 s, says `hc schema` of version 0.1.23. The server looks every 15 s if anything arrived, and ends the process after three looks in a row without a line, so the silence lasts 30 to 45 s. Then it starts it again, as after any end. A computer that sleeps counts as one look.
 - The browser always receives the whole state, so a page that reconnects has nothing to catch up on. The team is a part of this state. If its database can't be read, only the team is marked as unavailable, and the rest still arrives.
 - `hc events` says nothing when the connection to another computer falls. It goes on with its heartbeats, and only sends `missed` when the connection returns. `hc machine ls` shows `unreachable` in the meantime, so the server asks it.
@@ -712,7 +714,7 @@ Right before the close, the server reads everything again, and it needs all of t
 - the terminal is the one that the app opened for this bot, and `hc` says `blocked`, without calling it a permission
 - the screen ends with the question about the limit, with the first answer still marked. The adapter of Claude Code knows its text, and any other text is a doubt
 - the last turn of the conversation is the refusal that the delivery saved
-- no key was typed in the page since that refusal. `session.used_ms` keeps the last one, so a restart doesn't forget it
+- no key was typed in the page since that refusal. The hour of the last one stays in memory, and goes to `session.used_ms` with the ones of the same half second and when the server stops, so a restart doesn't forget it. A server that is killed can lose the last half second
 - no work runs in the background, and the server knows that
 - the bot is the next one to go on: the team isn't paused, no change of model is running, and 20 s have passed since the last bot of that agent
 
@@ -1304,6 +1306,7 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **A conversation from before an import has the header of the other app,** `<hc from="..." message="N">`. The import gives the mark `imported-N` to a delivery that had arrived, so the same rule finds its author. Both the bot and the text have to be the same, after the escapes of that app are undone. Any other text with that header is shown as typed.
 - **What a bot sent comes from the database, not from the title of its command.** Each message to other bots is one entry, `sent`, at the time when it was saved, with the present name of each receiver and the state of its last delivery. The step of the command stays, because nothing in the file says which message it saved. Texts to a room and answers aren't entries of this kind.
 - **A position has two halves, `POSITION@N`,** one of the file and one of what the bot sent. Before a part, `N` is the time of its first entry, and the part before it brings what was sent until then. After a part, `N` is the last message that was saved, so one that was sent since then comes once, also when the file has nothing new. The server reads the file first and the database after it. What was sent before the conversation began isn't shown. A message sent while a session of the bot was open in another conversation isn't shown either. A session keeps only its last conversation, so after a `/clear` what came before it is shown in neither of the two. What was sent before an import, or while no session was open, has nothing that says its conversation. It is shown by its time, because hiding it would take history away.
+- **The state of a message that didn't end is read again with the last part, every 2 seconds.** A long turn can take the message out of that part. From then on the page reads the parts before, up to the one that has it, only when the queue of the bot changes in the state of the team.
 - **The page asks only for the states of what was sent and hasn't ended,** with `GET /api/team/bots/ID/sent?messages=1,2`, and up to 50 numbers in a request. It asks when the queue of a receiver changes in the state of the team, and not every 2 seconds. A message to a bot that is off can wait for days, and may have left the last part by then.
 - **The page draws only the last rows of a conversation,** 24 at the opening, and 24 more until there is one screen above the view. `web/conversation/drawn.ts` decides which ones. The rows before come when the user scrolls near them, and only then the page asks the server for an older part. The first new answer and a message opened from the search or from a quote are always drawn. A row that was drawn stays until the conversation is opened again. The search of the browser finds only what was drawn.
 - **The marks of a pasted text are taken out.** Claude Code 2.1.358 saved every text of ours with more than one line, and one of 900 characters in a single line, between `<pasted_content id="4cc9">` and `</pasted_content id="4cc9">`. Its reader removes the two lines when the number is the same and they have nothing else. If a message quotes these two lines with the number of the conversation itself, the page shows it as typed. In a message that names the mark, it also saves `<\pasted_content` in the place of `<pasted_content`. The page compares the two texts without this backslash, and shows the text that was sent.
@@ -1449,6 +1452,7 @@ After a crash, `hc` 0.1.23 says `stopped_by_restart` for each terminal that was 
 `crashes`, in the Inbox, has the turns that each crash cut, with the title of the card, or the author and the first 120 letters of the message. The page sends the ones that it showed to `POST /api/team/inbox/crashes/ID/go-on`, and only the page can ask for it.
 
 - **Each cut goes on once.** One transaction reads the list again, takes the cuts that can go on and marks each one. A second click or another page finds them taken. The line stays while there are others, until the user closes it with `crashes/ID/done`.
+- **The page has one line for each crash.** What the crash has leaves the line of its bot, also in the counts and in the notices. A click sends only the turns that the page showed as possible. After a lost answer, the page looks at the list for up to two seconds before it says that nothing went on.
 - **A bot that is off stays in the list and isn't continued.** The user can turn it on and ask again.
 - **These are left out:** what the user stopped, closed or sent again, a message that isn't confirmed, a call of a room, a bot that is being removed, one that is in another conversation now, one to which the user wrote directly after the cut, and a card that has a newer run. They keep their own lines.
 - **The queue doesn't wait for the click.** What already waited goes when the bot opens again. A message of a bot, of the app or one that already waited doesn't take the turn out of the list.
@@ -1851,6 +1855,23 @@ The bot receives the text that the user saw at Start. If the title, the details 
 | a copy of the team is restored | the run is cancelled, as every open run |
 
 **A card that can't start never undoes the Done of the other.** Each one has a savepoint. After an error, only its own changes are undone, its run ends and the Inbox has a line.
+
+### Two cards whose work conflicts
+
+While two cards of a project are being done by two bots, the server compares what they have in commits. If a file would conflict in a merge, it tells the bot that began later, and both cards show it. The notice stops no turn, moves no card and approves nothing.
+
+The server doesn't know in which worktree a bot works, so it goes by the name of the branch. In each folder of `repositories` that is on this computer, `git worktree list` gives the branches, and the one of a card is its key, or the key and more after a hyphen, such as `GARDEN-27-page`. A branch with another name is not compared, nor one that is in two worktrees or could be of two cards. A worktree without a branch, such as in the middle of a rebase, stays out too. `defaultBase` is the main branch, as this computer has it, because the server makes no fetch.
+
+- **Only what is in commits is seen.** `git merge-tree` joins two commits in memory. The work that isn't in a commit is in no comparison, and the message says so.
+- **Nothing is written in the repository.** The objects of a comparison go to `comparisons`, a private folder inside the folder of the team. It is deleted at the start and after each round. There is no index, lock or fetch, and no merge driver, filter, hook or file watcher of the configuration runs. A file with a merge driver of its own counts as joined.
+- **A file that also conflicts with the main branch stays out,** because it has to be joined with or without the other card. An old copy of the main branch gives fewer notices, never more. Lock files, such as `package-lock.json`, stay out too.
+- **A conflict has to last 2 minutes** before it is told. A restart begins this time again.
+- **One comparison runs at a time, with a low priority.** Each command of git has 10 s and a round has 60 s. The next round begins 30 s after the last one ended, so a slow one doesn't make others wait in a line. What it didn't compare goes to the next round, and two commits that were compared aren't compared again.
+- **A git that is late or fails gives no notice.** A notice that exists stays until a later round can read the repository that has the conflict. The comparisons that failed go last in the next round.
+
+`card_conflict` has one row for each pair of cards. The row and the message are saved in one transaction, which first looks if both runs are still open. The same pair is told again only for a file that wasn't told in these two runs, and at least 30 minutes after the last message. A conflict that ends and comes back is shown on the cards, but isn't told again.
+
+The notice leaves the cards without a message when the conflict ends, a worktree is gone, a card leaves Doing or a bot is removed. If the message still waits, it is cancelled, and the same files can be told again. The names of the files come from the repository, so each one becomes a line of at most 200 characters, with a mark in the place of each letter that can't be seen. A card and a message show 10 of them, and how many more there are.
 
 ### A result that waits for another card
 
@@ -3042,7 +3063,7 @@ Claude Code saves the last limits that it received in `~/.claude.json`, in the f
 The index is in `search.db`, apart from `team.db`. Triggers in `team.db` would run in the transaction that saves each message, so a damaged index would refuse the message. With one in place, saving failed with `constraint failed`, and `pragma quick_check` still answered `ok`. The daily copy counts the rows of each table to find lost data, and the internal tables of an index lose rows in normal use.
 
 - **Saving never waits for the index.** The search has its own connection, which opens `team.db` only for reading. It reads what came after the last message and the last change of a card that it knows, and saves how far it got in the same transaction as the index. Every change of the texts of a card is in `card_change`, so a card with a new title is indexed again.
-- **It works in parts of about 10 ms,** because `node:sqlite` stops the server while it works. It looks at the start and then each minute. A search first reads for up to 50 ms what is new. If that wasn't enough, `isComplete` is false and the rest follows.
+- **It works in parts of about 10 ms,** because `node:sqlite` stops the server while it works. It looks at the start and then each minute. A search first reads for up to 50 ms what is new. If that wasn't enough, `isComplete` is false and the rest follows. The page says so, and asks again 500 ms after each such answer, only while the search is open with the same text.
 - **`search.db` has the words and their positions, but not the texts.** Each result comes from `team.db` at that moment, so what was removed doesn't show.
 - **The piece of a result is where the most different words of the search are.** With the same number of words, it is where they are closest, and then the first place. One pass over the text finds it, so the time grows with the length of the text. The piece keeps the line breaks.
 - **It can always be made again.** The server deletes `search.db` and starts over when the file is damaged, is ahead of `team.db` or has the id of another team, as after a restored copy. It does this once at the start, and then only in a search, at most once a minute.
@@ -3190,12 +3211,17 @@ The path is never alone in a line, because Claude Code takes such a line for a p
 
 **Claude Code opens with `--allowedTools "Read(//PATH/images/bots/3/**)"`,** so it reads the images without asking. The rule only allows reading, and only in the folder of that bot. It adds to another `--allowedTools` of the command. `--add-dir` isn't used: it opens a question about trust when the bot starts, and allows writing there too.
 
+**Droid opens without a rule.** Droid 1.41.0 read an image outside its folder without asking, with every action on approval. Its adapter has `imageLimits`: PNG, JPEG and GIF of up to 5 MB, the limits that its `Read` tool gave in its errors. A message with another type or size is refused before it is saved, also in a room when one of the called bots has these limits. A bot that wasn't called can still meet such an image later, in the messages of the room, and then Droid gives the error to the model.
+
+Droid also makes a large image smaller, and can fail at that. The reader of its conversation shows this error as a step of the turn, because Droid gives it only to the model. If the model sees no images, Droid tells the model and writes nothing about it in the conversation, so the page can't say it.
+
 The session remembers if it opened with the rule. A bot that was already on before this version has to be turned off and on, and the field `images` of the bot says so.
 
 | When | What happens |
 | --- | --- |
 | a bot that receives the message is open without the rule | `images_not_seen` with `offAndOn` and the names of the bots, and nothing is saved |
 | the agent can't open images | the same, with `agent`. In a room, only when none of the called bots can. Otherwise that bot receives the text, and a line says that there was an image |
+| the agent of a bot that receives the message doesn't open one of the images | `images_not_seen` with `limits` and the names of the bots, and nothing is saved. The message says the types and the size that it opens |
 | an image was deleted or its file is missing | a new message is refused. One that already waits goes out, and a line in the place of the image says why it isn't there |
 | the path of the team has `"`, `&`, `<`, `>`, `[`, `]`, `\` or a control character | images are refused, and the bots open without the rule |
 

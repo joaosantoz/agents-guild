@@ -72,7 +72,7 @@ function placeInRoom(room: { readonly id: number; readonly name: string }, { thr
 
 const whereIn = (room: number, thread: number | undefined, known: Known): string => `${thread === undefined ? "" : "a thread of "}${roomName(room, known)}`;
 
-function endedItem(ended: Ended, bot: BotView, what: string, known: Known): Item {
+export function endedItem(ended: Ended, bot: BotView, what: string, known: Known): Item {
   const { delivery, room, thread, reason, text } = ended;
   const place = room === null ? "" : ` in ${whereIn(room, thread, known)}`;
   const again = room === null ? { text: "Send again…", title: `Send this message to ${bot.name} again?`, action: "Send again", send: repeatAfterWarning } : { text: "Call again…", title: `Call ${bot.name} again${place}?`, action: "Call again", send: callAgainAfterWarning };

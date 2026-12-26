@@ -392,6 +392,15 @@ test("Claude Code: a long copy of a request isn't parsed", async (context) => {
   assert.equal(count, 1);
 });
 
+const resultOf = (content: unknown, isError = true) => ({ type: "tool_result", tool_use_id: "call", is_error: isError, content });
+
+test("Droid: an image that it didn't open is said in the conversation, and no other output is", async (context) => {
+  const problems = ["Unsupported image type: image/webp. Supported types: image/jpeg, image/png, image/gif", "Image file exceeds 5MB size limit. File size: 6.02MB", "Error reading file: Unable to compress image below provider size limit"];
+  const others = [resultOf("Error: Error reading file: ENOENT"), resultOf(`Error: ${problems[0]}`, false), resultOf(`$ cat x\nError: ${problems[0]}`), resultOf([{ type: "text", text: "Image file: a.png" }], false)];
+  const entries = await entriesOf(context, droid, [droidLine("user", [others[0], ...problems.map((problem) => resultOf(`Error: ${problem}`))]), droidLine("user", others)]);
+  assert.deepEqual(entries.map((entry) => [entry.id, entry.kind === "step" && entry.title]), problems.map((problem, index) => [`m/${index + 1}`, `An image wasn't opened. ${problem}`]));
+});
+
 ([[claude, droid], [droid, claude]] as const).forEach(([kind, other]) => test(`${kind.name}: a request begins only after the one before it ended, also one of ${other.name} or one that failed`, async (context) => {
   const [one, two] = [filesOf(context, kind), filesOf(context, other)];
   one.write("one", [kind.received(header("one"))]);

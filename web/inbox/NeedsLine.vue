@@ -4,7 +4,7 @@ import { elapsedText } from "../agents/rows.ts";
 import Icon from "../Icon.vue";
 import { shortElapsed } from "../list/bot-row.ts";
 import BotPicture from "../list/BotPicture.vue";
-import { faceOf, markOf, nameOf, type Need, nextName, picturesOf, reasonOf, waitText, wholeName } from "./needs.ts";
+import { botsOf, faceOf, markOf, nameOf, type Need, nextName, picturesOf, reasonOf, waitText, wholeName } from "./needs.ts";
 
 const { needs, hasOneHere, now, isApple } = defineProps<{ readonly needs: readonly Need[]; readonly hasOneHere: boolean; readonly now: number; readonly isApple: boolean }>();
 const emit = defineEmits<{ open: [need: Need]; inbox: []; lost: [] }>();
@@ -16,6 +16,7 @@ const list = useTemplateRef("list");
 const only = computed(() => (needs.length === 1 ? (needs[0] ?? null) : null));
 const text = computed(() => waitText(needs.length, hasOneHere));
 const nextText = computed(() => `${nextName(isApple)} goes to the next one`);
+const titleOf = ({ shown: { bot, state } }: Need) => [bot, state].filter(Boolean).join(" · ");
 const buttons = () => [...(list.value?.querySelectorAll("button") ?? [])];
 const isFocused = (element: Element | null | undefined) => element?.contains(document.activeElement) ?? false;
 
@@ -79,12 +80,12 @@ watch(() => needs, async (after) => {
   <div ref="root" class="needsPlace" @focusout="left">
     <div v-if="only" class="needsLine">
       <button type="button" class="only" :title="[reasonOf(only), nextText].filter(Boolean).join('\n')" :aria-label="wholeName(only)" @click="emit('open', only)">
-        <BotPicture :bot="only.bot" :size="28" :mark="markOf(only)" :face="faceOf(only)" /><span class="who">{{ only.shown.bot }}</span><span class="what">{{ only.shown.state }}</span>
+        <BotPicture v-for="bot in botsOf(only)" :key="bot" :bot="bot" :size="28" :mark="markOf(only)" :face="faceOf(only)" /><span class="who">{{ only.shown.bot }}</span><span v-if="only.shown.state" class="what">{{ only.shown.state }}</span>
       </button>
     </div>
     <div v-else-if="needs.length" class="needsLine">
       <span class="faces">
-        <button v-for="need in picturesOf(needs)" :key="need.bot" type="button" :title="`${need.shown.bot} · ${need.shown.state}`" :aria-label="nameOf(need)" @click="choose(() => emit('open', need))"><BotPicture :bot="need.bot" :size="28" :mark="markOf(need)" :face="faceOf(need)" /></button>
+        <button v-for="need in picturesOf(needs)" :key="need.bot" type="button" :title="titleOf(need)" :aria-label="nameOf(need)" @click="choose(() => emit('open', need))"><BotPicture :bot="need.bot" :size="28" :mark="markOf(need)" :face="faceOf(need)" /></button>
       </span>
       <button type="button" class="all" :title="nextText" :aria-label="`${needs.length}${text}`" :aria-expanded="isOpen" :aria-controls="isOpen ? id : undefined" @click="isOpen ? close() : show()" @keydown.down.prevent="show"><span>{{ needs.length }}<span class="long">{{ text }}</span></span><Icon name="down" /></button>
     </div>
@@ -92,7 +93,7 @@ watch(() => needs, async (after) => {
       <button v-for="need in needs" :key="need.key" type="button" @click="choose(() => emit('open', need))">
         <BotPicture :bot="need.bot" :size="36" :mark="markOf(need)" :face="faceOf(need)" />
         <span class="need">
-          <span class="needTitle"><span class="whole">{{ need.shown.bot }} · {{ need.shown.state }}</span> <span class="when">{{ shortElapsed(elapsedText(now - need.sinceMilliseconds)) }}</span></span>
+          <span class="needTitle"><span class="whole">{{ titleOf(need) }}</span> <span class="when">{{ shortElapsed(elapsedText(now - need.sinceMilliseconds)) }}</span></span>
           <span v-if="reasonOf(need)" class="reason">{{ reasonOf(need) }}</span>
         </span>
       </button>
