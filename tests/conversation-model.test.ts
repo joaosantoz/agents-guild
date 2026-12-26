@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ConversationAnswer, ConversationEntry } from "../contract/conversation.ts";
+import { type ConversationAnswer, type ConversationEntry, mostSentAsked, type SentStatesAnswer } from "../contract/conversation.ts";
 import type { ShownQuote } from "../contract/quotes.ts";
 import { createConversationModel, mostPartsBack, type Position, type Read } from "../web/conversation/model.ts";
-import { conversationRequests } from "../web/conversation/requests.ts";
+import { conversationRequests, sentRequests } from "../web/conversation/requests.ts";
 import { moveAfter } from "../web/conversation/scroll.ts";
 import { entryOf } from "../web/conversation/target.ts";
 import { emptyText, shownOf } from "../web/conversation/text.ts";
@@ -17,11 +17,13 @@ type Call = { readonly bot: number; readonly position: Position; readonly answer
 
 function world() {
   const calls: Call[] = [];
+  const askedStates: { readonly bot: number; readonly messages: readonly number[]; readonly answer: (sent: SentStatesAnswer["sent"] | null) => Promise<unknown> }[] = [];
   const model = createConversationModel(
     (bot, position) =>
       new Promise((resolve) => {
         calls.push({ bot, position, answer: (read) => (resolve(read), settle()) });
       }),
+    (bot, messages) => new Promise((resolve) => void askedStates.push({ bot, messages, answer: (sent) => (resolve(sent), settle()) })),
     (value) => ({ value }),
   );
   const last = () => calls.at(-1) ?? assert.fail("nothing was read");
@@ -31,7 +33,7 @@ function world() {
     void model.show(bot);
     await last().answer(part(["b", "c"]));
   };
-  return { model, calls, last, shown, ids, opened };
+  return { model, calls, askedStates, last, shown, ids, opened };
 }
 
 test("the last part comes first, then what was written since, and what came before", async () => {
@@ -383,19 +385,56 @@ test("a question is at the last answer of its turn, and a message at itself", ()
 const at = (id: string, atMilliseconds: number): ConversationEntry => ({ ...reply(id), atMilliseconds });
 const answer = (entries: readonly ConversationEntry[], changes: Partial<ConversationAnswer> = {}): Read => ({ kind: "done", answer: { entries, older: null, newer: "c/n", hasNewer: false, startsAgain: false, ...changes } });
 
-test("a message that the bot sent goes to its time, and its state is read again until each receiver is done", async () => {
-  const { model, last, ids, shown, opened } = world();
-  const receiver = { bot: 2, name: "pebble", delivery: 1, reason: null } as const;
-  const sent = (id: string, atMilliseconds: number, state: "waiting" | "finished" = "finished"): ConversationEntry => ({ kind: "sent", id, atMilliseconds, text: id, cutFrom: null, message: 1, to: [{ ...receiver, state: "finished" }, { ...receiver, delivery: 2, state }] });
+const receiver = { bot: 2, name: "pebble", delivery: 1, reason: null } as const;
+const sent = (id: string, atMilliseconds: number, state: "waiting" | "finished" = "finished", number = 1): ConversationEntry => ({ kind: "sent", id, atMilliseconds, text: id, cutFrom: null, message: number, to: [{ ...receiver, state: "finished" }, { ...receiver, delivery: 2, state }] });
+
+test("a message that the bot sent goes to its time, also when it arrives after what came later", async () => {
+  const { model, last, ids, opened } = world();
   await opened();
   void model.poll();
-  await last().answer(answer([at("d", 10), sent("s", 30, "waiting")]));
+  await last().answer(answer([at("d", 10), sent("s", 30)]));
   void model.poll();
-  assert.equal(last().position, null);
-  await last().answer(answer([sent("s", 30)]));
-  assert.deepEqual(shown().entries.at(-1), sent("s", 30));
   await last().answer(answer([at("e", 20), sent("t", 5), at("f", 40)]));
   assert.deepEqual(ids(), ["b", "c", "t", "d", "e", "s", "f"]);
+});
+
+test("the state of what the bot sent is asked by its number until each receiver is done, also after it left the last part", async () => {
+  const { model, calls, askedStates, last, shown, opened } = world();
+  await opened();
   void model.poll();
+  await last().answer(answer([sent("s", 1, "waiting", 7), sent("t", 2, "finished", 8), at("d", 3)]));
+  const before = calls.length;
+  void model.poll();
+  assert.deepEqual([askedStates.at(-1)?.bot, askedStates.at(-1)?.messages, calls.length], [1, [7], before], "the last part isn't read again");
+  await askedStates.at(-1)?.answer(null);
+  await last().answer(answer([]));
+  void model.poll();
+  await askedStates.at(-1)?.answer([{ message: 7, to: [{ ...receiver, state: "finished" }] }]);
   assert.deepEqual(last().position, { after: "c/n" });
+  await last().answer(answer([]));
+  assert.deepEqual(shown().entries.flatMap((entry) => (entry.kind === "sent" ? [entry.to.map(({ state }) => state)] : [])), [["finished"], ["finished", "finished"]]);
+  void model.poll();
+  assert.equal(askedStates.length, 2);
+});
+
+test("a late state of what one bot sent never shows under another, and one look asks for a limited number", async () => {
+  const { model, askedStates, last, shown, opened } = world();
+  await opened();
+  void model.poll();
+  await last().answer(answer(Array.from({ length: mostSentAsked + 1 }, (_, index) => sent(`s${index}`, index, "waiting", index + 1))));
+  void model.poll();
+  assert.deepEqual([askedStates[0]?.messages.length, askedStates[0]?.messages.at(-1)], [mostSentAsked, mostSentAsked + 1]);
+  void model.show(2);
+  await last().answer(answer([sent("s", 1, "waiting", 1)]));
+  await askedStates[0]?.answer([{ message: 1, to: [] }]);
+  assert.deepEqual(shown().entries, [sent("s", 1, "waiting", 1)]);
+});
+
+test("the states are asked in one address, and a refusal or no answer changes nothing", async () => {
+  const paths: string[] = [];
+  const done = [{ ...receiver, state: "finished" }];
+  const read = (response: () => Response) => sentRequests(async (path) => (paths.push(path), response()))(3, [7, 8]);
+  assert.deepEqual(await read(() => new Response(JSON.stringify({ sent: [{ message: 7, to: done }] }))), [{ message: 7, to: done }]);
+  assert.deepEqual([await read(() => new Response("{}", { status: 503 })), await read(() => assert.fail())], [null, null]);
+  assert.equal(paths[0], "/api/team/bots/3/sent?messages=7,8");
 });

@@ -8,7 +8,7 @@ import { createConversation, type PageEntry } from "../server/core/team/conversa
 import { afterEvent } from "../server/core/team/delivery.ts";
 import { chooseDelivery, deliveryRules } from "../server/core/team/queue.ts";
 import { goOnText, textToSend } from "../server/core/team/text.ts";
-import { conversationRoute } from "../server/http/conversation.ts";
+import { conversationRoute, sentStatesRoute } from "../server/http/conversation.ts";
 import { writeInRoom } from "./room-messages.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
@@ -228,6 +228,21 @@ test("what a bot sent is at its time, with each receiver and the state of its de
     kind: "sent", id: "sent/1", atMilliseconds: 5, text: "to three", cutFrom: null, message: 1,
     to: [{ bot: 4, name: "dale", delivery: 1, state: "cancelled", reason: null }, { bot: 2, name: "bay", delivery: 2, state: "sending", reason: null }, { bot: 3, name: "cedar", delivery: 3, state: "failed", reason: "the bot was removed: today" }],
   });
+});
+
+test("the states of what a bot sent come by the numbers, without what another bot or the user wrote, a room and an answer", async (context) => {
+  const { store, queue, rooms, send, path } = await writer(context);
+  send("mine", 5);
+  assert.equal(store.saveMessage({ session: 2, to: ["ant"], text: "of another bot" }, 5).kind, "saved");
+  queue.saveUserMessage({ project: 1, to: [2], text: "of the user" }, 5);
+  rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 5);
+  assert.equal(rooms.writeAsBot({ session: 1, room: "plans", text: "in a room", after: null }, 5).kind, "saved");
+  writeIn(path, "insert into message (project, author, author_bot, text, created_ms) values (1, 'bot', 1, 'an answer', 7)");
+  const { answer } = sentStatesRoute(queue.sentStates);
+  const ask = async (id: string, messages: string) => answer({ parameters: { id }, query: new URLSearchParams({ messages }), body: null });
+  assert.deepEqual(await ask("1", "1,2,3,4,5,99"), { status: 200, body: { sent: [{ message: 1, to: [{ bot: 2, name: "bay", delivery: 1, state: "waiting", reason: null }] }] } });
+  const statuses = [await ask("x", "1"), await ask("1", ""), await ask("1", "1,b"), await ask("1", Array(201).fill(1).join()), await ask("1", Array(200).fill(1).join())].map(({ status }) => status);
+  assert.deepEqual(statuses, [404, 400, 400, 400, 200]);
 });
 
 test("a long text with HTML that a bot sent goes to the page as it was written, and one over the limit is cut", async (context) => {

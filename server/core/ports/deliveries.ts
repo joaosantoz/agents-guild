@@ -231,6 +231,8 @@ export interface QueueStore {
   sentWith(bot: number, marks: readonly string[]): readonly Sent[];
   // Outside the rooms, in the order in which they were saved.
   sentBy(bot: number, stretch: SentStretch): readonly SentByBot[];
+  // Of these messages, the ones that this bot sent outside the rooms.
+  sentStates(bot: number, messages: readonly number[]): readonly Pick<SentByBot, "message" | "to">[];
   lastMessage(): number;
   answersOf(bot: number, between: { readonly from: number; readonly to: number }): readonly SavedAnswer[];
   quotesOf(messages: readonly number[]): ReadonlyMap<number, ShownQuote>;
