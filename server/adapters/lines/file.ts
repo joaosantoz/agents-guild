@@ -25,6 +25,8 @@ export type Part = {
   readonly end: number;
   readonly startsAgain: boolean;
   readonly hasMore: boolean;
+  // After these lines there is only one that isn't complete.
+  readonly isCut: boolean;
 };
 
 async function bytesAt(file: FileHandle, start: number, length: number): Promise<Buffer> {
@@ -84,7 +86,8 @@ export function readLines(path: string, position: number, uselessWhenLong: reado
     const isBetweenLines = position === 0 || (await bytesAt(file, position - 1, 1))[0] === lineBreak;
     const start = isBetweenLines ? position : 0;
     const { bytes, hasMore } = await completeLines(file, start, size);
-    return { lines: linesIn(bytes, uselessWhenLong), end: start + bytes.length, startsAgain: !isBetweenLines, hasMore };
+    const end = start + bytes.length;
+    return { lines: linesIn(bytes, uselessWhenLong), end, startsAgain: !isBetweenLines, hasMore, isCut: !hasMore && end < size };
   });
 }
 
