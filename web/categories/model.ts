@@ -1,5 +1,6 @@
-import type { CategoriesAnswer, ChooseCategoryRequest, NameCategoryRequest, OrderCategoriesRequest, ProjectCategoriesView, RemoveCategoryRequest } from "../../contract/team.ts";
+import type { CategoriesAnswer, ChooseCategoryRequest, NameCategoryRequest, OrderCategoriesRequest, ProjectCategoriesView, RemoveCategoryRequest, UndoChangeRequest } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
+import { undoRefusal } from "../team/changes.ts";
 import { postTo, type Sent } from "../team/requests.ts";
 import { categoryOf } from "./groups.ts";
 import { notMadeText, refusalText } from "./text.ts";
@@ -7,14 +8,17 @@ import { notMadeText, refusalText } from "./text.ts";
 type Cell<Value> = { value: Value };
 export type MakeCell = <Value>(value: Value) => Cell<Value>;
 
-// "at" is what caused the problem: the field of a new name, a category or a bot.
+// "at" is what caused the problem: the field of a new name, a category, a bot or the undo.
 export type Problem = { readonly at: string; readonly text: string };
-type Body = NameCategoryRequest | OrderCategoriesRequest | RemoveCategoryRequest | ChooseCategoryRequest;
+type Body = NameCategoryRequest | OrderCategoriesRequest | RemoveCategoryRequest | ChooseCategoryRequest | UndoChangeRequest;
 type WithoutVersion<One> = One extends unknown ? Omit<One, "version"> : never;
 
 export type SendChange = (path: string, body: Body) => Promise<Sent<CategoriesAnswer>>;
 
-export const sendTo = (ask: Ask): SendChange => (path, body) => postTo(ask, `/api/team/${path}`, body, (response) => response.json() as Promise<CategoriesAnswer>);
+// The undo answers without a body, and it also makes the next version.
+const answerOf = async (response: Response, { version }: Body): Promise<CategoriesAnswer> => (response.status === 204 ? { version: version + 1 } : ((await response.json()) as CategoriesAnswer));
+
+export const sendTo = (ask: Ask): SendChange => (path, body) => postTo(ask, `/api/team/${path}`, body, (response) => answerOf(response, body));
 
 export type CategoriesOptions = {
   readonly send: SendChange;
@@ -61,7 +65,7 @@ export function createCategoriesModel({ send, view, wait, cell }: CategoriesOpti
     requests += 1;
     isSlow.value = false;
     if (sent.kind === "done") answered = sent.answer.version;
-    else refuse(at, refusalText(sent.refusal));
+    else refuse(at, at === "undo" ? undoRefusal(sent.refusal, "the categories") : refusalText(sent.refusal));
     return sent.kind === "done";
   }
 
@@ -113,6 +117,7 @@ export function createCategoriesModel({ send, view, wait, cell }: CategoriesOpti
     create: (name: string) => change("new", `projects/${view()?.project}/categories`, { name }),
     order: (category: number, order: readonly number[]) => change(`category ${category}`, `projects/${view()?.project}/categories/order`, { order }),
     rename: (category: number, name: string) => change(`category ${category}`, `categories/${category}/rename`, { name }),
+    undo: (id: number) => change("undo", `changes/${id}/undo`, {}),
     remove: (category: number) => change(`category ${category}`, `categories/${category}/remove`, {}),
     choose,
   };

@@ -37,7 +37,9 @@ import { limitCalls, limitOfBot } from "./limits/text.ts";
 import { keepSame } from "./same.ts";
 import ListNotices from "./list/ListNotices.vue";
 import MenuButton from "./list/MenuButton.vue";
+import ListEdge from "./list/ListEdge.vue";
 import { closesByItself, isNarrow, isStoredClosed, saveClosed, type Side } from "./list/order.ts";
+import { type ListSize, longestIn, saveWidth, storedWidth } from "./list/width.ts";
 import { formChoices, type FormKind, formTitle, type Middle, ofProject as pagesOfProject, type PageKind, pageNames } from "./list/places.ts";
 import RoomPicture from "./list/RoomPicture.vue";
 import { knowsAgents, noticesOf } from "./notices.ts";
@@ -107,6 +109,7 @@ const choice = createProjectChoice(() => localStorage);
 const project = ref<number | null>(null);
 const width = ref(window.innerWidth);
 const isListClosed = ref(isStoredClosed(localStorage));
+const chosenWidth = ref(storedWidth(localStorage));
 const isListOver = ref(false);
 const isVisible = ref(document.visibilityState === "visible");
 
@@ -192,6 +195,9 @@ watch(() => isOverNames.value || isNamePressed.value, (isHeld) => (heldNeeds.val
 const steady = computed(() => steadyNeeds(needs.value, heldNeeds.value));
 const elsewhere = computed(() => steady.value.filter((need) => !isIn(need, shownConversation.value)));
 const isSmall = computed(() => (isNarrow(width.value) ? !isListOver.value : isListClosed.value || closesByItself(width.value, shownSide.value)));
+const longestList = computed(() => longestIn(width.value, isWithoutMiddle.value ? null : shownSide.value));
+const listSize = computed<ListSize>(() => ({ isSmall: isSmall.value, width: Math.min(chosenWidth.value, longestList.value) }));
+const hasEdge = computed(() => !closesByItself(width.value, shownSide.value));
 const shownPage = computed(() => (middle.value.kind === "conversation" || middle.value.kind === "form" ? null : middle.value.kind));
 const isShown = (page: PageKind) => middle.value.kind === page;
 const projectNamed = (id: number | null) => projects.value.find((one) => one.id === id);
@@ -487,6 +493,15 @@ function toggleList(): void {
   saveClosed(isListClosed.value, localStorage);
 }
 
+function chooseList(next: ListSize): void {
+  isListClosed.value = next.isSmall;
+  saveClosed(next.isSmall, localStorage);
+  // The width from before stays for when the names come back.
+  if (next.isSmall) return;
+  chosenWidth.value = next.width;
+  saveWidth(next.width, localStorage);
+}
+
 function canOpen(place: Place): boolean {
   if (place.kind === "terminal") return rowAt(place.address) !== null;
   return place.kind !== "room" || (state.value?.rooms ?? []).some(({ id }) => id === place.room);
@@ -632,7 +647,7 @@ onUnmounted(() => {
 
 <template>
   <h1 class="hidden">agents-guild</h1>
-  <div class="app" :class="{ isSmall, isListOver, withoutMiddle: isWithoutMiddle, isLost: state && !areAgentsLive }">
+  <div class="app" :class="{ isSmall, isListOver, withoutMiddle: isWithoutMiddle, isLost: state && !areAgentsLive }" :style="{ '--list': isNarrow(width) ? undefined : `${listSize.width}px` }">
     <aside class="side" aria-label="Bots and rooms">
       <div class="top">
         <button type="button" class="round" :aria-label="isSmall ? 'Open the list' : 'Close the list'" :title="isSmall ? 'Open the list' : 'Close the list'" :aria-expanded="!isSmall" @click="toggleList"><Icon name="list" /></button>
@@ -651,6 +666,7 @@ onUnmounted(() => {
         <button type="button" class="round" :aria-pressed="isShown('usage')" aria-label="Usage" title="Usage" @click="openPage('usage')"><Icon name="usage" /></button>
         <button v-if="known && !known.queue.pause && bots.length" type="button" class="round" :disabled="teamActions.isSending.value" aria-label="Pause messages" title="Pause messages" @click="teamActions.send('pause', () => changePause(ask, 'pause'))"><Icon name="pause" /></button>
       </div>
+      <ListEdge v-if="hasEdge" :size="listSize" :most="longestList" @small="(isNowSmall) => (isListClosed = isNowSmall)" @choose="chooseList" @toggle="toggleList" />
     </aside>
     <div v-if="isListOver" class="scrim" @click="isListOver = false" />
     <main v-show="!isWithoutMiddle" ref="middlePart">
@@ -705,7 +721,7 @@ onUnmounted(() => {
     <Transition :css="false" @enter="(element, done) => profileOpening.enter(element as HTMLElement, done)" @leave="(element, done) => profileOpening.leave(element as HTMLElement, done)">
       <aside v-if="shownSide === 'profile'" class="profile" :aria-label="`Profile of ${openedName}`">
         <div class="atEnd"><button type="button" class="round" aria-label="Close the profile" title="Close the profile" @click="closeProfile"><Icon name="close" /></button></div>
-        <BotProfile v-if="openedBot" :categories="categoriesOf(openedBot.project)" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :key="openedBot.id" :bot="openedBot" :bots="bots" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
+        <BotProfile v-if="openedBot" :categories="categoriesOf(openedBot.project)" :category-changes="known?.categoryChanges ?? []" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :key="openedBot.id" :bot="openedBot" :bots="bots" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
         <RoomProfile v-else-if="openedRoom" :key="openedRoom.id" :room="openedRoom" :bots="bots" :requests="requestsOfRooms" :ask="ask" />
       </aside>
     </Transition>
@@ -716,7 +732,7 @@ onUnmounted(() => {
   <SpokenItems :inbox="state?.inbox ?? null" :team="readyTeam" />
   <LargeImage v-if="largeImage" :large="largeImage" :images="sentImages" @close="closeImage" @remove="removeImage" />
   <PictureDialog v-if="openedPicture" :key="openedPicture.id" :opened="openedPicture" :bots="bots" @close="closePicture" @turn="files.turn" />
-  <CategoriesDialog v-if="openedCategories" :key="openedCategories.view.project" :view="openedCategories.view" :project="projectNamed(openedCategories.view.project)?.name ?? ''" :bots="bots.filter((bot) => bot.project === openedCategories?.view.project)" :is-from-bot="openedCategories.isFromBot" :is-connected="isConnected" :ask="ask" @close="shownCategories = null" />
+  <CategoriesDialog v-if="openedCategories" :key="openedCategories.view.project" :view="openedCategories.view" :changes="known?.categoryChanges ?? []" :now="now" :project="projectNamed(openedCategories.view.project)?.name ?? ''" :bots="bots.filter((bot) => bot.project === openedCategories?.view.project)" :is-from-bot="openedCategories.isFromBot" :is-connected="isConnected" :ask="ask" @close="shownCategories = null" />
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
   <TeamQuestion v-if="known" :team="known" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
 </template>

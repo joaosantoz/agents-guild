@@ -69,7 +69,7 @@ test("the queue says who answers and who needs the user, and the list has all of
   await expect(list).toHaveCount(0);
   await expect(more).toBeFocused();
   await more.click();
-  await messagesOf(page, "Harvest").click({ position: { x: 5, y: 100 } });
+  await messagesOf(page, "Harvest").click({ position: { x: 20, y: 100 } });
   await expect(list).toHaveCount(0);
   await more.focus();
   await page.keyboard.press("Enter");

@@ -115,7 +115,7 @@ test("what isn't known has a dash, and can be read again", async ({ page, team }
   await page.route(readings, lost);
   await openProfile(page, team);
   await expect(page.getByText("It isn't known what maple can do.")).toBeVisible();
-  for (const name of ["Manage the board", "Start cards", "Turn other bots on and off"]) {
+  for (const name of ["Manage the board", "Start cards", "Turn other bots on and off", "Organize the team"]) {
     await expect(box(page, name)).toBeDisabled();
     await expect(box(page, name)).toBeChecked({ indeterminate: true });
   }
