@@ -2,6 +2,10 @@
 import { computed, ref } from "vue";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
+import type { Ask } from "../connection.ts";
+import ImagesPart from "../images/ImagesPart.vue";
+import { removedImagesText, spaceOf } from "../images/space.ts";
+import { lastChoice } from "../last-choice.ts";
 import BotPicture from "../list/BotPicture.vue";
 import RoomPicture from "../list/RoomPicture.vue";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
@@ -9,7 +13,7 @@ import type { RoomRequests, Sent } from "./requests.ts";
 import { removeText } from "./text.ts";
 import { unsavedNames } from "./unsaved-names.ts";
 
-const { room, bots, requests } = defineProps<{ readonly room: RoomView; readonly bots: readonly BotView[]; readonly requests: RoomRequests }>();
+const { room, bots, requests, ask } = defineProps<{ readonly room: RoomView; readonly bots: readonly BotView[]; readonly requests: RoomRequests; readonly ask: Ask }>();
 
 const problem = ref("");
 const name = computed({
@@ -17,6 +21,7 @@ const name = computed({
   set: (text) => void (text === null ? unsavedNames.delete(room.id) : unsavedNames.set(room.id, text)),
 });
 const isRemoving = ref(false);
+const imagesNote = ref("");
 const projectBots = computed(() => bots.filter((bot) => bot.project === room.project));
 
 async function isDone(request: Promise<Sent<null>>): Promise<boolean> {
@@ -27,6 +32,15 @@ async function isDone(request: Promise<Sent<null>>): Promise<boolean> {
 
 async function rename(): Promise<void> {
   if (name.value !== null && (await isDone(requests.rename(room.id, name.value)))) name.value = null;
+}
+
+// The question opens only after the answer, so the buttons never move under the mouse.
+async function askToRemove(): Promise<void> {
+  const isLast = lastChoice.hold();
+  const space = await spaceOf(ask, { kind: "room", id: room.id });
+  if (!isLast()) return;
+  imagesNote.value = removedImagesText(space);
+  isRemoving.value = true;
 }
 
 async function remove(): Promise<void> {
@@ -55,7 +69,7 @@ async function toggle(bot: number, box: HTMLInputElement): Promise<void> {
   </form>
   <div v-else class="actions">
     <button type="button" class="small" @click="name = room.name">Rename</button>
-    <button type="button" class="small" @click="isRemoving = true">Remove…</button>
+    <button type="button" class="small" @click="askToRemove">Remove…</button>
   </div>
   <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
   <h3>Members</h3>
@@ -67,5 +81,6 @@ async function toggle(bot: number, box: HTMLInputElement): Promise<void> {
     </label>
     <p v-if="!projectBots.length" class="details">This project has no bots.</p>
   </div>
-  <ConfirmDialog v-if="isRemoving" :title="`Remove ${room.name}?`" :warning="removeText(room)" text="The bots of the room stay in the team." action="Remove" back="Keep it" :refusal="null" :is-sending="false" @confirm="remove" @close="isRemoving = false" />
+  <ImagesPart :owner="{ kind: 'room', id: room.id }" name="the room" :ask="ask" />
+  <ConfirmDialog v-if="isRemoving" :title="`Remove ${room.name}?`" :warning="removeText(room)" :text="`The bots of the room stay in the team.${imagesNote}`" action="Remove" back="Keep it" :refusal="null" :is-sending="false" @confirm="remove" @close="isRemoving = false" />
 </template>

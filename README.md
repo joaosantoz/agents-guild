@@ -296,6 +296,8 @@ A message to a bot, a room or a thread can have up to 5 images, with or without 
 
 After you send them, the images are above the text of the message. A GIF doesn't move there. Click an image to open it large, with `Previous`, `Next` and `Real size`. `Delete…` asks first, then deletes the file from this computer. The message stays, with `Image deleted` in place of the image.
 
+The profile of a bot or a room shows how many images it has and their size. They stay on this computer until you delete them or remove the bot or the room, and the question before removing says how many go with it. The daily copy doesn't have them.
+
 Only Claude Code opens the images. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
 
 When you write to a bot or to a room, type `#` to choose a card or a room of the project. Go on with part of the title, the key or the name of the room, choose with the arrows, and press Enter. The field gets the key of the card, such as `WEB-12`, or the name of the room, such as `#design`. Esc closes the list and keeps what you typed. The list has the open cards and the 50 done cards that the board shows first.

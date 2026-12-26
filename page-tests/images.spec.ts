@@ -245,3 +245,31 @@ test("in a room, an image without text has its place before it arrives, and one 
   await page.getByRole("button", { name: "Delete…" }).click();
   await expect(page.getByRole("dialog", { name: "Delete this image?" })).toContainText("and the bots of this room can't open it anymore");
 });
+
+test("the profile of a bot and of a room says how many images it has, and the question before removing says how many are deleted", async ({ page, team }) => {
+  const project = await team.project("garden", "GAR");
+  const maple = await team.bot(project, "maple");
+  await team.room(project, "Harvest", [maple]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await team.open();
+  for (const [name, count, title] of [["maple", 2, "Remove maple?"], ["Harvest", 1, "Remove Harvest?"]] as const) {
+    await openRow(page, name);
+    const profile = page.locator(".profile");
+    await page.getByRole("button", { name: `${name}, profile` }).click();
+    await expect(profile.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(profile.getByRole("heading", { name: "Images" })).toHaveCount(0);
+    await page.locator(".imageChooser").setInputFiles(Array.from({ length: count }, (_, index) => ({ name: `${index}.png`, mimeType: "image/png", buffer: png(200 + index, 100) })));
+    await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByRole("button", { name: `Open image 1 of ${count}` })).toBeVisible();
+    await page.reload();
+    await openRow(page, name);
+    await page.getByRole("button", { name: `${name}, profile` }).click();
+    await expect(profile).toContainText(count === 1 ? /1 image, \d+ KB/ : /2 images, \d+ KB/);
+    await profile.getByRole("button", { name: /^Remove/ }).click();
+    const question = page.getByRole("dialog", { name: title });
+    await expect(question).toContainText(count === 1 ? "Its image is deleted too." : "Its 2 images are deleted too.");
+    await page.keyboard.press("Escape");
+    await expect(question).toHaveCount(0);
+  }
+});

@@ -6,6 +6,7 @@ import type { AgentRow } from "../agents/rows.ts";
 import { removalNote } from "../board/permissions.ts";
 import { boardRequests } from "../board/requests.ts";
 import type { Ask } from "../connection.ts";
+import { removedImagesText, spaceOf } from "../images/space.ts";
 import { lastChoice } from "../last-choice.ts";
 import { type AskedWork, askedWork } from "./background.ts";
 import { type OpenCards, openCardsOf } from "./open-cards.ts";
@@ -27,6 +28,8 @@ export type TeamActions = {
   readonly work: Readonly<ShallowRef<AskedWork | null>>;
   readonly openCards: Readonly<ShallowRef<OpenCards | null>>;
   readonly startsNote: Readonly<Ref<string | null>>;
+  // With its space, to come after another sentence.
+  readonly imagesNote: Readonly<Ref<string>>;
   readonly isSending: Readonly<Ref<boolean>>;
   readonly refusalOf: (key: string) => Refusal | null;
   readonly send: (key: string, request: () => Promise<Sent<null>>) => Promise<void>;
@@ -50,6 +53,7 @@ export function provideTeamActions({ ask, team, rows, areAgentsLive }: Around): 
   const work = shallowRef<AskedWork | null>(null);
   const openCards = shallowRef<OpenCards | null>(null);
   const startsNote = ref<string | null>(null);
+  const imagesNote = ref("");
   const isSending = ref(false);
   const refused = shallowRef<Refused | null>(null);
 
@@ -68,6 +72,7 @@ export function provideTeamActions({ ask, team, rows, areAgentsLive }: Around): 
     question.value = next;
     openCards.value = null;
     startsNote.value = null;
+    imagesNote.value = "";
     // It stays as it was when the question opened, so the buttons never move under the mouse.
     work.value = next.kind === "turnOff" || next.kind === "remove" ? askedWork(next.bot, areAgentsLive(), Date.now()) : null;
   }
@@ -77,11 +82,12 @@ export function provideTeamActions({ ask, team, rows, areAgentsLive }: Around): 
     const prefix = team()?.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "";
     const isLast = lastChoice.hold();
     const requests = boardRequests(ask);
-    const [cards, permissions] = await Promise.all([openCardsOf(requests.list, bot, prefix), requests.permissions(bot.id)]);
+    const [cards, permissions, space] = await Promise.all([openCardsOf(requests.list, bot, prefix), requests.permissions(bot.id), spaceOf(ask, { kind: "bot", id: bot.id })]);
     if (question.value || !isLast()) return;
     show({ kind: "remove", bot });
     openCards.value = cards;
     startsNote.value = removalNote(permissions);
+    imagesNote.value = removedImagesText(space);
   }
 
   // The state can show that it is done before the lost answer arrives, so this also runs for each new refusal.
@@ -94,6 +100,7 @@ export function provideTeamActions({ ask, team, rows, areAgentsLive }: Around): 
     work,
     openCards,
     startsNote,
+    imagesNote,
     isSending,
     refusalOf: (name) => (refused.value?.key === name ? refused.value.refusal : null),
     send,
