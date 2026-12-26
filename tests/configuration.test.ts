@@ -308,6 +308,6 @@ test("the folders that the page may open are accepted only in the local file, wi
     write(local, { team: { opensFolders: [join(home, "small"), path] } });
     await stops(new RegExp(`^${escaped(`${local}: team.opensFolders[1]: ${problem}`)}`));
   }
-  write(local, { team: { folder: join(designs, "team"), opensFolders: [join(designs, "team")] } });
+  write(local, { team: { folder: join(link, "team"), opensFolders: [join(designs, "team")] } });
   await stops(new RegExp(`^${escaped(`${local}: team.opensFolders[0]: is a folder of the data`)}`));
 });

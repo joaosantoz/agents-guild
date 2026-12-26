@@ -277,7 +277,7 @@ async function openFolderOf(written: string, field: string, foldersOfApp: readon
 
 async function openFoldersOf({ team }: Configuration, folders: readonly string[]): Promise<readonly OpenFolder[]> {
   if (!team?.opensFolders) return [];
-  const foldersOfApp = [...folders, team.folder, (await realPathOf(team.folder)) ?? team.folder];
+  const foldersOfApp = [...folders, (await realPathOf(team.folder)) ?? team.folder];
   return Promise.all(team.opensFolders.map((folder, index) => openFolderOf(folder, `team.opensFolders[${index}]`, foldersOfApp)));
 }
 
