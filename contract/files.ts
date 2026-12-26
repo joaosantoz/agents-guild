@@ -18,7 +18,7 @@ export type FileRefusal =
   | "folder_gone"
   | "files_busy";
 
-export type FileType = "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "text/plain; charset=utf-8";
+export type FileType = "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "text/plain; charset=utf-8" | "application/pdf";
 
 // The size of a picture as the user sees it, also when the photo is turned. They come before the bytes, so the page can stop the reading.
 export const widthHeader = "Picture-Width";
