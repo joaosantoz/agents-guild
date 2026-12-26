@@ -9,6 +9,7 @@ import { createClaude } from "./adapters/claude/agent.ts";
 import { createClaudeBackground } from "./adapters/claude/background.ts";
 import { createClaudeModels } from "./adapters/claude/models.ts";
 import { createClaudePermissions } from "./adapters/claude/permission.ts";
+import { createClaudePlaces } from "./adapters/claude/places.ts";
 import { createClaudeRest } from "./adapters/claude/rest.ts";
 import { createClaudeOldConversations } from "./adapters/claude/old-conversations.ts";
 import { createClaudeConversations } from "./adapters/claude/conversations.ts";
@@ -224,10 +225,11 @@ function textOf(notice: CopyNotice): string {
 }
 
 function programsOf(configured: readonly ConfiguredAgent[], hook: string | null, answers: Parameters<typeof createClaude>[2]): Programs {
-  const conversations = createClaudeConversations(homedir());
+  const places = createClaudePlaces(homedir());
+  const conversations = createClaudeConversations(homedir(), places);
   const oldConversations = createClaudeOldConversations(homedir(), createProcesses().startOf);
-  const background = createClaudeBackground(homedir());
-  const rest = createClaudeRest(homedir());
+  const background = createClaudeBackground(homedir(), places);
+  const rest = createClaudeRest(homedir(), places);
   const claude = (command: readonly string[]) => ({ agent: createClaude(command, hook, answers), conversations, oldConversations, background, rest, models: createClaudeModels(command, process.env) });
   const antigravityConversations = createAntigravityConversations(homedir());
   const antigravity = (command: readonly string[]) => ({ agent: createAntigravity(command), conversations: antigravityConversations });

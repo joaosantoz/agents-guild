@@ -120,17 +120,24 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
 
   const talk = (place: string) => talks.get(place) ?? talks.set(place, []).get(place) ?? assert.fail();
   const requireReadable = () => assert.ok(!broken.conversations, "the conversation can't be read");
+  // A bot can go on in a conversation of an older folder, so each search has to name it.
+  const requireLast = (place: string, last: string | null | undefined) => {
+    const bot = names.findIndex((name) => join(folder, name) === place) + 1;
+    assert.equal(last, opened().sessions.lastConversation(bot), "the search names the last conversation of the bot");
+  };
   const conversations: Conversations = {
     exists: async () => true,
     readPage: () => assert.fail(),
-    find: async (place, mark) => {
+    find: async (place, mark, _since, last) => {
       requireReadable();
+      requireLast(place, last);
       const entries = talk(place);
       const index = entries.findLastIndex((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
       return index === -1 ? null : { conversation: `talk of ${place}`, position: String(index), arrivedAtMilliseconds: entries[index]?.atMilliseconds ?? 0 };
     },
-    findReceipt: async (place, receipt) => {
+    findReceipt: async (place, receipt, _givenAt, last) => {
       requireReadable();
+      requireLast(place, last);
       during.search();
       const entries = talk(place);
       const index = entries.findIndex((entry) => entry.kind === "receipt" && entry.receipt === receipt);
