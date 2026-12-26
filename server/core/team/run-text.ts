@@ -15,6 +15,7 @@ export type RunTextSource = {
   readonly lastCheck?: LastCheck | null;
   readonly allowsWorktree?: boolean;
   readonly start?: BotStart | null;
+  readonly waitedFor?: string | null;
 };
 
 export type BotStart = { readonly starter: number; readonly isItself: boolean; readonly approvedBy: Author };
@@ -27,6 +28,8 @@ function introductionOf(start: BotStart | null, nameOf: (bot: number) => string)
   const approver = start.approvedBy.kind === "bot" ? `the bot ${inPart(nameOf(start.approvedBy.bot))}` : `the ${start.approvedBy.kind}`;
   return `${starter} started this card${start.isItself ? "" : " for you"}, and ${approver} approved ${aboutParts}`;
 }
+
+const overText = (waited: string): string => `You stopped this card to wait for ${waited}. The wait is over: ${waited} is done, or the user took it out of the list.\n`;
 
 const inPart = (text: string): string => cleaned(text).replaceAll(/<(?=\/?card)/gi, "&lt;");
 
@@ -47,9 +50,10 @@ const howToGiveResult = (team: string, key: string, run: number, allowsWorktree:
 To give the result, run one of these commands. Run it alone: don't join it to another command and don't hide its output.
 ${command} done "What you did"
 ${command} waiting "What it waits for, such as: the review of the study"
+${command} waiting "Why it waits" --card KEY
 ${command} not-finished "What is missing, and why"
 ${command} needs-user "Your question to the user"${allowsWorktree ? howToSayWorktree(command) : ""}
-Use waiting when nothing failed and you can't go on now, for example because of a queue or a review, or when a part that the card asks for first, such as a study, is ready. The card stays in Doing until somebody starts it again. Use not-finished when you tried and couldn't finish, and needs-user only for a question that the user has to answer.
+Use waiting when nothing failed and you can't go on now, for example because of a queue or a review, or when a part that the card asks for first, such as a study, is ready. The card stays in Doing until somebody starts it again. With --card, the app starts it again by itself when that other card of the board is done. Use not-finished when you tried and couldn't finish, and needs-user only for a question that the user has to answer.
 A long text can come from a file, with < FILE in the place of the text. The result counts when your turn ends, and the last one of the turn is the one that counts.`;
 };
 
@@ -87,14 +91,14 @@ export type AnswerTextSource = { readonly team: string; readonly key: string; re
 export const answerText = ({ team, key, run, question, answer, allowsWorktree }: AnswerTextSource): string =>
   `${question === null ? `You ended twice without a result for ${key}, and the user answered.` : `The user answered your question about ${key}.\n<card-question>\n${inPart(question)}\n</card-question>`}\n<card-answer from="user">\n${inPart(answer)}\n</card-answer>${howToGiveResult(team, key, run, allowsWorktree)}`;
 
-export function runText({ team, key, run, card, history, nameOf, needsLastComment = false, lastCheck = null, allowsWorktree = false, start: botStart = null }: RunTextSource): string | null {
+export function runText({ team, key, run, card, history, nameOf, needsLastComment = false, lastCheck = null, allowsWorktree = false, start: botStart = null, waitedFor = null }: RunTextSource): string | null {
   const nameIn = (author: Author) => (author.kind === "bot" ? `bot="${inPart(nameOf(author.bot)).replaceAll('"', "&quot;")}"` : `from="${author.kind}"`);
   const part = (name: string, author: Author, text: string, more = "") => `<card-${name} ${nameIn(author)}${more}>\n${inPart(text)}\n</card-${name}>\n`;
   const optional = (name: string, field: CardChange["field"], text: string) => (text.trim() === "" ? "" : part(name, lastAuthorOf(history, field), text));
 
   const result = history.findLast(isResult);
   const start = [
-    `${introductionOf(botStart, nameOf)}\n<card key="${key}">\n`,
+    `${waitedFor === null ? "" : overText(waitedFor)}${introductionOf(botStart, nameOf)}\n<card key="${key}">\n`,
     part("title", lastAuthorOf(history, "title"), card.title),
     optional("details", "details", card.details),
     optional("done-when", "done_when", card.doneWhen),

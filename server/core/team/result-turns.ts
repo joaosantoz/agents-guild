@@ -1,6 +1,7 @@
 import type { Entry } from "../ports/conversations.ts";
 import type { Ending, ResultStore, ResultWait } from "../ports/results.ts";
 import { createFollower, type Follower } from "./follower.ts";
+import { goOn } from "./go-on.ts";
 import { effectOf } from "./run-results.ts";
 import type { TeamProgram } from "./sessions.ts";
 import { stillnessIn, type StillnessOptions } from "./stillness.ts";
@@ -20,6 +21,7 @@ export const dropReasons = {
 
 export type ResultTurnsOptions = StillnessOptions & {
   readonly store: Pick<ResultStore, "waitingResults" | "settleResult">;
+  readonly team: string;
   readonly programs: ReadonlyMap<string, Pick<TeamProgram, "conversations">>;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly onSettled: () => void;
@@ -48,7 +50,7 @@ export function endingWithDelivery({ delivery }: Pick<ResultWait, "delivery">, i
   return delivery && ["failed", "interrupted", "cancelled"].includes(delivery.state) ? dropped("delivery") : null;
 }
 
-export function followResults({ store, programs, after, onSettled, onError, ...sight }: ResultTurnsOptions): Follower {
+export function followResults({ store, team, programs, after, onSettled, onError, ...sight }: ResultTurnsOptions): Follower {
   const { now } = sight;
   const reader = createTurnReader(now);
   const stillnessOf = stillnessIn(sight);
@@ -75,7 +77,7 @@ export function followResults({ store, programs, after, onSettled, onError, ...s
     const { ending, isSoon } = await endingOf(wait);
     if (isStopped) return false;
     if (!ending) return isSoon;
-    store.settleResult(wait.id, ending, effectOf, now());
+    store.settleResult(wait.id, ending, effectOf, (view) => goOn(view, team), now());
     onSettled();
     return false;
   }
