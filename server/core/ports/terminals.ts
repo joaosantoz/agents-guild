@@ -91,7 +91,7 @@ export type SendEnding =
 
 export type SendReport =
   | { readonly kind: "started"; readonly ending?: SendEnding }
-  | { readonly kind: "refused"; readonly reason: "blocked" | "finished" | "terminalNotFound" | "machineNotFound" | "notIdle" }
+  | { readonly kind: "refused"; readonly reason: "blocked" | "finished" | "terminalNotFound" | "machineNotFound" | "notIdle" | "notWorking" }
   | { readonly kind: "unconfirmed"; readonly ending?: SendEnding };
 
 export type RemoteCommand = {
@@ -128,7 +128,7 @@ export interface Terminals {
   open(terminal: NewTerminal): Promise<Address>;
   close(address: Address): Promise<void>;
   attach(address: Address, options: AttachOptions): Attachment;
-  send(address: Address, text: string, options: { readonly onlyIfIdle: boolean; readonly createdAtMilliseconds: number }): Promise<SendReport>;
+  send(address: Address, text: string, options: { readonly onlyIfIdle: boolean; readonly onlyIfWorking?: boolean; readonly createdAtMilliseconds: number }): Promise<SendReport>;
   interrupt(address: Address): Promise<void>;
   run(command: RemoteCommand): Promise<CommandResult>;
   stopReading(): void;

@@ -14,14 +14,16 @@ function typeIn<Type extends string>(known: readonly Type[], value: unknown): Ty
 
 export const imageOf = (row: Record<string, SQLOutputValue>): ImageRow => ({ id: String(row["id"]), type: typeIn(types, row["type"]), width: Number(row["width"]), height: Number(row["height"]), bytes: Number(row["bytes"]), sha256: String(row["sha256"]), isDeleted: row["deleted_ms"] !== null });
 
-const fileOf = (row: Record<string, SQLOutputValue>): AttachedRow => ({ id: String(row["id"]), type: typeIn(fileTypes, row["type"]), name: String(row["name"]), ending: String(row["ending"]), bytes: Number(row["bytes"]), sha256: String(row["sha256"]), isDeleted: row["deleted_ms"] !== null });
+export const isFile = (row: Record<string, SQLOutputValue>): boolean => row["name"] !== null;
+
+export const fileOf = (row: Record<string, SQLOutputValue>): AttachedRow => ({ id: String(row["id"]), type: typeIn(fileTypes, row["type"]), name: String(row["name"]), ending: String(row["ending"]), bytes: Number(row["bytes"]), sha256: String(row["sha256"]), isDeleted: row["deleted_ms"] !== null });
 
 export function createImageStore(database: DatabaseSync): ImageStore {
   return {
     image: (id) => {
       const row = database.prepare("select * from image where id = ?").get(id);
       if (!row) return null;
-      return row["name"] === null ? imageOf(row) : fileOf(row);
+      return isFile(row) ? fileOf(row) : imageOf(row);
     },
     add: (added, sha256, nowMilliseconds) => {
       const { width, height, name, ending } = "name" in added ? { ...added, width: null, height: null } : { ...added, name: null, ending: null };

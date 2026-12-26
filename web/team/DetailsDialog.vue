@@ -13,6 +13,9 @@ const emit = defineEmits<{ close: [] }>();
 
 const { name: title } = bot;
 const place = String(bot.id);
+// What was saved without an answer isn't unsaved anymore.
+if (unsaved.names.read(place)?.text === bot.name) unsaved.names.forget(place);
+if (unsaved.descriptions.read(place)?.text === bot.description) unsaved.descriptions.forget(place);
 const [keptName, keptDescription] = [unsaved.names.read(place), unsaved.descriptions.read(place)];
 const fields = reactive({ name: keptName?.text ?? bot.name, description: keptDescription?.text ?? bot.description });
 const cameBack = reactive({ name: keptName?.at ?? null, description: keptDescription?.at ?? null });
@@ -23,7 +26,7 @@ const details = createDetails({
   wait: (milliseconds) => new Promise((resolve) => void setTimeout(resolve, milliseconds)),
 });
 const problem = ref("");
-const conflict = shallowRef<Conflict | null>(keptDescription && conflictSince(keptDescription.seen, bot));
+const conflict = shallowRef<Conflict | null>(keptDescription && conflictSince(keptDescription.seen, bot, keptDescription.text));
 const isSending = ref(false);
 const dialog = useTemplateRef("dialog");
 const text = useTemplateRef("text");

@@ -5,7 +5,7 @@ import type { Note } from "./provided.ts";
 
 const { note } = defineProps<{ readonly note: Note }>();
 // `leave` also gives up the file that is still being opened.
-const emit = defineEmits<{ again: []; hide: []; leave: [] }>();
+const emit = defineEmits<{ again: []; here: []; hide: []; leave: [] }>();
 
 const [gap, edge] = [6, 8];
 const box = useTemplateRef("box");
@@ -22,7 +22,7 @@ function setPlace(): void {
   const hasSpaceBelow = path.bottom + gap + height <= field;
   const top = hasSpaceBelow ? path.bottom + gap : path.top - gap - height;
   const left = Math.max(edge, Math.min(path.left - around.left, around.width - width - edge));
-  place.value = { top: `${Math.max(edge, top - around.top)}px`, left: `${left}px` };
+  place.value = { top: `${Math.max(edge, top - around.top) + (own.offsetParent?.scrollTop ?? 0)}px`, left: `${left}px` };
 }
 
 const isInside = (target: EventTarget | null) => target instanceof Node && Boolean(box.value?.contains(target));
@@ -47,7 +47,7 @@ function typed(event: KeyboardEvent): void {
   // The box comes right after its path in the order of the keyboard, although it is drawn over the conversation.
   const buttons = [...(box.value?.querySelectorAll("button") ?? [])];
   const at = buttons.findIndex((button) => button === document.activeElement);
-  const isOnPath = document.activeElement === anchor;
+  const isOnPath = anchor.contains(document.activeElement);
   if (isOnPath && !event.shiftKey && buttons[0]) {
     event.preventDefault();
     buttons[0].focus();
@@ -63,6 +63,11 @@ const hide = () => emit("hide");
 function tryAgain(): void {
   note.asked.anchor.focus({ preventScroll: true });
   emit("again");
+}
+
+function openHere(): void {
+  note.asked.anchor.focus({ preventScroll: true });
+  emit("here");
 }
 
 watch(() => note, () => nextTick(setPlace));
@@ -88,6 +93,7 @@ onUnmounted(() => {
       <p class="problem" role="alert">{{ note.refused.message }}</p>
       <div class="actions">
         <button v-if="note.refused.canTryAgain" type="button" class="small" @click="tryAgain">Try again</button>
+        <button v-if="note.canOpenHere && !note.asked.anchor.closest('dialog')" type="button" class="small" @click="openHere">Open here</button>
         <CopyPath :path="note.asked.file.path" />
       </div>
     </template>

@@ -9,6 +9,8 @@ import InlineButton from "../InlineButton.vue";
 import { shortened } from "./address.ts";
 import { type Block, type Item, readFormatted } from "./blocks.ts";
 import CodeBlock from "./CodeBlock.vue";
+import { isApple } from "../search/shortcut.ts";
+import { opensOutside } from "../files/texts.ts";
 import type { Part } from "./inline.ts";
 import LinkAddress from "./LinkAddress.vue";
 import type { FilePath } from "./path.ts";
@@ -21,6 +23,7 @@ const { text, prefixes, labels, bot = null, botName = "" } = defineProps<{ reado
 const emit = defineEmits<{ open: [label: CardLabel] }>();
 
 const files = useFiles();
+const outsideTip = `Open here. ${isApple(navigator) ? "⌘ click" : "Ctrl click"} opens it outside the app`;
 const tree = computed(() => readFormatted(text, files !== null && bot !== null));
 const pictures = computed(() => (files !== null && bot !== null && tree.value ? picturesIn(tree.value) : null));
 const open = (label: CardLabel): void => emit("open", label);
@@ -35,7 +38,7 @@ function openFile(file: FilePath, anchor: HTMLElement): void {
 }
 
 function drawPath({ file, written, parts }: Extract<Part, { readonly kind: "path" }>): VNodeChild {
-  const button = h(InlineButton, { class: "path", "aria-label": `Open ${file.path}${file.line === null ? "" : `, line ${file.line}`}`, onPress: (anchor: HTMLElement) => openFile(file, anchor) }, () => drawParts(parts, true));
+  const button = h(InlineButton, { class: "path", "data-path": file.path, "data-line": file.line ?? undefined, title: opensOutside(file.path) ? outsideTip : undefined, "aria-label": `Open ${file.path}${file.line === null ? "" : `, line ${file.line}`}`, onPress: (anchor: HTMLElement) => openFile(file, anchor) }, () => drawParts(parts, true));
   return h("span", { class: "outside" }, written === null ? button : [button, " ", h("span", { class: "address" }, written)]);
 }
 
@@ -81,6 +84,6 @@ const Drawn = () => tree.value?.map(drawBlock);
 </script>
 
 <template>
-  <div v-if="tree" class="formatted"><Drawn /></div>
+  <div v-if="tree" class="formatted" :data-files-of="bot ?? undefined"><Drawn /></div>
   <p v-else class="text"><MentionText :text="text" :prefixes="prefixes" :labels="labels" @open="open" /></p>
 </template>

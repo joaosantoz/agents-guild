@@ -22,7 +22,7 @@ const turnsOfCrash = `select delivery.id, delivery.bot, bot.is_on, delivery.proj
   from delivery join session on session.id = delivery.session join crash on crash.id = session.crash and crash.closed_ms is null join bot on bot.id = delivery.bot join message on message.id = delivery.message
     left join card_run on card_run.id = message.run left join card on card.id = card_run.card
   where session.crash = ? and delivery.state = 'interrupted' and delivery.reason = ? and delivery.inbox_done_ms is null and delivery.repeated_as is null and delivery.room is null
-    and bot.removing_ms is null and bot.removed_ms is null and not exists (select 1 from early_try where early_try.delivery = delivery.id and early_try.outcome = 'entered')
+    and bot.removing_ms is null and bot.archived_ms is null and bot.removed_ms is null and not exists (select 1 from early_try where early_try.delivery = delivery.id and early_try.outcome = 'entered')
     and not exists (select 1 from delivery as later join message as said on said.id = later.message where later.bot = delivery.bot and later.id > delivery.id and later.room is null and later.state <> 'cancelled'
       and said.author = 'user' and said.run is null and said.created_ms > session.ended_ms and later.continues is null and not exists (select 1 from delivery as older where older.repeated_as = said.id))
     and not exists (select 1 from session as present where present.bot = delivery.bot and present.ended_ms is null and present.conversation is not session.conversation)

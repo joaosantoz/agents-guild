@@ -243,7 +243,7 @@ test("the text names the author, the hour and the first words, on one line betwe
   assert.match(goOnAfterCrashText({ ...written, author: "app", text: "a" }), /from the app, /);
 });
 
-test("what the user stopped, a removed bot, one that ended alone and one to which the user wrote after are left out", async (context) => {
+test("what the user stopped, a removed bot, an archived one, one that ended alone and one to which the user wrote after are left out", async (context) => {
   const cut = await working(context, [1, 2, 3, 4, 5]);
   cut.tell(1, interrupted);
   cut.status(1, "idle");
@@ -259,6 +259,9 @@ test("what the user stopped, a removed bot, one that ended alone and one to whic
   cut.fromUser("newer", 4);
   await cut.look(4);
   assert.deepEqual(cut.cut(), [5]);
+  cut.write("update bot set is_on = 0, pinned_ms = null, archived_ms = 5 where id = 5");
+  assert.deepEqual(cut.cut(), []);
+  cut.write("update bot set archived_ms = null where id = 5");
   cut.team().inbox.repeat(Number(cut.rows("select id from delivery where bot = 5").flat()[0]), cut.clock.now);
   assert.deepEqual(cut.open(), []);
 });

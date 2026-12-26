@@ -94,6 +94,20 @@ export type BotLeadChange = Omit<BotDescriptionChange, "before"> & { readonly be
 export type DescribeBotRequest = { readonly description: string; readonly version?: number };
 export type UndoChangeRequest = { readonly version: number };
 
+// What waits for a bot, for the question that archives it. The cards and the messages of the user stay with it, and the rest ends.
+// `key` is the whole key of the card. A card with an open run has it cancelled.
+export type BotWaitingAnswer = {
+  readonly cards: readonly { readonly key: string; readonly title: string; readonly hasOpenRun: boolean }[];
+  readonly messagesOfUser: number;
+  readonly otherMessages: number;
+  readonly questions: number;
+  readonly reminders: number;
+};
+// What there was at that moment. Null when the bot was already archived, as after a second click.
+export type ArchiveAnswer = { readonly ended: BotWaitingAnswer | null };
+// The bot stays off, and these messages go when the user turns it on.
+export type BringBackAnswer = { readonly messagesOfUser: number };
+
 export type BotView = {
   readonly id: number;
   readonly project: number;
@@ -108,10 +122,14 @@ export type BotView = {
   // The newest change that a bot made and the user can undo. A choice of the user, or the undo, ends it.
   readonly lookChange: BotLookChange | null;
   readonly lead: BotLead;
+  // Only in an archived bot, which is off and can't be turned on, written to or given a card.
+  readonly archivedAtMilliseconds?: number;
   // The newest change that a bot made and the user can undo. A choice of the user, the undo, or the removal of a lead that it has ends it.
   readonly leadChange: BotLeadChange | null;
   // Only of a pinned bot. The first one that was pinned has the lowest, and a project has up to 3.
   readonly pinnedAtMilliseconds?: number;
+  // Absent for an agent that takes no message during its turn, and in an older server.
+  readonly duringWork?: DuringWorkView;
   readonly state: BotState;
   readonly address: string | null;
   // The user can still choose the conversation of the bot, on or off. False when a message begins to go to it.
@@ -130,6 +148,12 @@ export type BotView = {
   readonly command: BotCommand | null;
   readonly oldTerminal: OldTerminalView | null;
 };
+
+// `isClosed` says that nobody knows if one message sent this way arrived, so the next ones wait until the bot is turned on again.
+export type DuringWorkView = { readonly isClosed: boolean };
+
+// The body of POST /api/team/projects/ID/sends-during-work.
+export type SendsDuringWorkRequest = { readonly isOn: boolean };
 
 export type OldTerminalView = LeftOverTerminal & { readonly restoredAtMilliseconds: number };
 
@@ -161,7 +185,8 @@ export type FailedCopy = { readonly reason: string; readonly lastGoodDay: string
 export type TeamView = {
   readonly kind: "ready";
   readonly id: string;
-  readonly projects: readonly { readonly id: number; readonly name: string; readonly cardPrefix: string }[];
+  // `sendsDuringWork`: a message of the user to a bot that works goes at once. Absent in an older server.
+  readonly projects: readonly { readonly id: number; readonly name: string; readonly cardPrefix: string; readonly sendsDuringWork?: boolean }[];
   readonly agents: readonly string[];
   readonly categories: readonly ProjectCategoriesView[];
   readonly categoryChanges: readonly CategoryChangeView[];

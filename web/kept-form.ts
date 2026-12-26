@@ -11,6 +11,8 @@ export function useKeptForm<Name extends string>(team: string | null, form: stri
   const wasTried = ref(kept?.wasTried ?? false);
   let isOver = false;
 
+  // With another text it is another one, which wasn't sent.
+  watch(texts, () => (wasTried.value = false), { flush: "sync" });
   watch([texts, wasTried], () => {
     const next = isOver ? null : formTextOf(texts, Date.now(), wasTried.value);
     if (!next) wasTried.value = false;

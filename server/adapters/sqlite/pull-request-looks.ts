@@ -31,7 +31,7 @@ export function createPullRequestLookStore(database: DatabaseSync, { tell, takeB
             select told.link, told.last, bot.id as author, seen.look from told
               join pull_request_action as last on last.id = told.last
               left join pull_request_action as opened on opened.id = told.opened
-              left join bot on bot.id = opened.bot and bot.removed_ms is null and bot.removing_ms is null
+              left join bot on bot.id = opened.bot and bot.removed_ms is null and bot.removing_ms is null and bot.archived_ms is null
               left join pull_request_look as seen on seen.link = told.link
             where last.action <> 'merged' and (seen.closed_after is null or told.opened > seen.closed_after) order by told.last`,
         )

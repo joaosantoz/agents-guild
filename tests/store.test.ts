@@ -23,14 +23,14 @@ test("a project has a name and a prefix of its own", async (context) => {
   assert.deepEqual(store.createProject({ name: "one", cardPrefix: "TWO" }), { kind: "nameTaken" });
   assert.deepEqual(store.createProject({ name: "two", cardPrefix: "ONE" }), { kind: "cardPrefixTaken" });
   assert.deepEqual(store.createProject({ name: "two", cardPrefix: "TWO" }), { kind: "created", id: 2 });
-  assert.deepEqual(store.projects(), [{ id: 1, name: "one", cardPrefix: "ONE" }, { id: 2, name: "two", cardPrefix: "TWO" }]);
+  assert.deepEqual(store.projects(), [{ id: 1, name: "one", cardPrefix: "ONE", sendsDuringWork: false }, { id: 2, name: "two", cardPrefix: "TWO", sendsDuringWork: false }]);
 });
 
 test("a bot is saved in its project, with a name and a folder of its own", async (context) => {
   const { store, folder, bot } = await place(context);
   store.createProject({ name: "two", cardPrefix: "TWO" });
   assert.deepEqual(store.createBot(bot(), 7), { kind: "created", id: 1 });
-  assert.deepEqual(store.bots(1), [{ id: 1, project: 1, name: "ant", agent: "droid", folder: join(folder, "Ant"), description: "writes the tests", descriptionVersion: 1, look: { version: 1, class: null, color: null }, lead: { version: 1, bot: null, removed: null }, pinnedAtMilliseconds: null, isOn: false, createdAtMilliseconds: 7 }]);
+  assert.deepEqual(store.bots(1), [{ id: 1, project: 1, name: "ant", agent: "droid", folder: join(folder, "Ant"), description: "writes the tests", descriptionVersion: 1, look: { version: 1, class: null, color: null }, lead: { version: 1, bot: null, removed: null }, pinnedAtMilliseconds: null, archivedAtMilliseconds: null, isOn: false, createdAtMilliseconds: 7 }]);
   assert.deepEqual(store.bots(2), []);
   assert.deepEqual(store.createBot(bot({ folder: join(folder, "Bay") }), 8), { kind: "nameTaken" });
   assert.deepEqual(store.createBot(bot({ name: "bay" }), 8), { kind: "folderTaken" });
