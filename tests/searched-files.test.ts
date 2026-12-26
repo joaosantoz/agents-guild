@@ -48,6 +48,16 @@ test("only the last line of a cut result can be a part of a path", () => {
   assert.equal(files("src/lon\na.ts:1:b", {}, true), "notKnown");
 });
 
+test("the last line of a cut result is looked at when it has more than a part of a path", () => {
+  assert.equal(files(`a.ts:1:b\nconf/list:3:${"h:5432:p,".repeat(60)}`, {}, true), "notKnown");
+  assert.equal(files("conf/list-words", { isNumbered: false, hasContext: true }, true), "notKnown");
+  assert.equal(files(`conf/list${"-1-b".repeat(51)}`, { hasContext: true }, true), "notKnown");
+  assert.equal(files("a.ts:1:b\n3:words", {}, true), "notKnown");
+  assert.equal(files("w".repeat(5000), {}, true), "notKnown");
+  assert.deepEqual(files("a.ts:1:b\nsrc/b.ts:12", {}, true), ["a.ts"]);
+  assert.deepEqual(files("a.ts:1:b\n.env:3:wor", {}, true), ["a.ts", ".env"]);
+});
+
 test("a line with too many ends, or too many files, is not known", () => {
   assert.equal(files(`a${":b".repeat(51)}`, { isNumbered: false }), "notKnown");
   assert.equal(files(Array.from({ length: 2001 }, (_, index) => `${index}.ts`).join("\n"), { showsContent: false }), "notKnown");

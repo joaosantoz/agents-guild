@@ -3,7 +3,7 @@ import type { Did, Entry } from "../../core/ports/conversations.ts";
 import { longestShown, type OpenedStep, type ShownText, type StepResult, type StepSought } from "../../core/ports/steps.ts";
 import type { Search, Tool } from "./did.ts";
 import { blocksOf, type Fields, fieldsOf, parsed, textOf } from "./fields.ts";
-import { filesInResult, filesOfGlob } from "./searched-files.ts";
+import { filesInResult, filesOfGlob, longestPath } from "./searched-files.ts";
 import { linesBefore, linesFrom, type LongLine, pointOfTime, type Seen } from "./file.ts";
 
 export type Call = Pick<OpenedStep, "tool" | "doing" | "input" | "files" | "file"> & { readonly call: string | null; readonly search: Search | null };
@@ -31,9 +31,6 @@ function fieldsShown(input: Fields): ShownText {
 }
 
 const isOfFile = (did: Did): did is Extract<Did, { readonly path: string }> => did.kind === "read" || did.kind === "edited" || did.kind === "wrote";
-
-// No system opens a longer path.
-const longestPath = 4096;
 
 function pathIn(input: Fields, { pathOf }: Tool): string | null {
   return textOf(pathOf?.(input))?.trim() || null;

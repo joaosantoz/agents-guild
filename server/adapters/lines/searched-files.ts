@@ -3,11 +3,14 @@ import type { Search } from "./did.ts";
 
 type Files = OpenedStep["files"];
 
+// No system opens a longer path.
+export const longestPath = 4096;
 const mostNamesInLine = 50;
 const mostNames = 2000;
 // What the search says for itself, between the lines of the files.
 const saidBySearch = /^(?:--|No (?:matches|files) found\.?|\[Showing results with pagination = [^/]*\]|\[Results truncated: .*\])$/;
 const numbered = /[:-](?=\d+[:-])/g;
+const partOfPath = /^[^:]*(?::\d*)?$/;
 const ofOneFile = /^\d+[:-]/;
 
 // A pattern that leaves files out doesn't show them.
@@ -27,13 +30,16 @@ function namesIn(line: string, { path, isNumbered, hasContext }: Search): Files 
   return names.length || isInFile ? names : "notKnown";
 }
 
-// The files that the result of a search names. `isCut` says that its last line can be only a part of a path.
+// The last line of a cut result can end inside its path, before any content.
+const isPartOfPath = (line: string, { isNumbered, hasContext }: Search): boolean => (isNumbered || !hasContext) && line.length <= longestPath && partOfPath.test(line) && !beforeEach(line, numbered).length;
+
+// The files that the result of a search names. `isCut` says that its last line can be only a part.
 export function filesInResult(text: string, isCut: boolean, search: Search): Files {
   const lines = text.split(/\r?\n/).filter((line) => line.trim() !== "" && !saidBySearch.test(line));
   const found = new Set<string>();
   for (const [index, line] of lines.entries()) {
     const names = search.showsContent ? namesIn(line, search) : [line, ...beforeEach(line, colon).slice(-1)];
-    if (names === "notKnown" && !(isCut && index === lines.length - 1)) return names;
+    if (names === "notKnown" && !(isCut && index === lines.length - 1 && isPartOfPath(line, search))) return names;
     if (names !== "notKnown") names.forEach((name) => found.add(name));
     if (found.size > mostNames) return "notKnown";
   }
