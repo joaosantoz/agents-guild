@@ -12,6 +12,7 @@ import { afterEvent, type DeliveryEvent } from "../server/core/team/delivery.ts"
 import { chooseDelivery, deliveryRules } from "../server/core/team/queue.ts";
 import { goOnText, textToSend } from "../server/core/team/text.ts";
 import { writeInRoom } from "./room-messages.ts";
+import { createMessageImages } from "../server/adapters/sqlite/message-images.ts";
 import { rowsIn, temporaryFolder, withDatabase, writeIn } from "./team-folders.ts";
 
 const names = ["ant", "bay", "cod"];
@@ -43,7 +44,7 @@ async function room(context: TestContext, members: readonly number[] = [1, 2, 3]
     rows: (sql: string) => rowsIn(path, sql),
     seen: (id = 1) => rowsIn(path, `select seen from member where bot = ${id}`)[0],
     write: (text: string) => writeInRoom(rooms, 1, text),
-    writeAs: (author: Author, text: string, depth = 1) => withDatabase(path, (database) => createRoomQueue(database, deliveryRules.rooms, createQuotes(database, deliveryRules)).post({ room: 1, author, text, depth }, 2)),
+    writeAs: (author: Author, text: string, depth = 1) => withDatabase(path, (database) => createRoomQueue(database, deliveryRules.rooms, createQuotes(database, deliveryRules), createMessageImages(database, path)).post({ room: 1, author, text, depth }, 2)),
     receive: (delivery: number, mark: string, id = 1) => {
       const letter = claim(mark, id) ?? assert.fail("Nothing was claimed");
       assert.equal(letter.delivery.id, delivery);

@@ -27,7 +27,7 @@ type Changes = { readonly files?: (files: ImageFiles) => Partial<ImageFiles>; re
 async function opened(context: TestContext, root: string, { files: changeFiles = () => ({}), store: changeStore = () => ({}) }: Changes = {}) {
   const team = await openTeam({ rules: deliveryRules, folder: `${root}/team`, now: Date.now });
   const errors: unknown[] = [];
-  const files = createImageFiles({ folder: team.imagesFolder, files: createFiles(), longest: longestImageBytes });
+  const files = createImageFiles({ folder: team.imagesFolder, ofBots: team.botImagesFolder, files: createFiles(), longest: longestImageBytes });
   const images = createImages({ store: { ...team.images, ...changeStore(team.images) }, files: { ...files, ...changeFiles(files) }, now: () => 7, onError: (error) => void errors.push(error) });
   await images.start();
   const server = await startServer({ port: 0, access: { allowedOrigins: [origin], token }, page: new Map(), routes: imageRoutes(images), sockets: [], log: () => undefined });

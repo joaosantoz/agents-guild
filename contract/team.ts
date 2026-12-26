@@ -1,3 +1,4 @@
+import type { BotImages } from "./images.ts";
 import type { BotModel } from "./model.ts";
 import type { ConversationHolder } from "./old-conversations.ts";
 import type { BotPermissions } from "./permission.ts";
@@ -82,6 +83,7 @@ export type BotView = {
   readonly unseenAnswer: UnseenAnswer | null;
   readonly model: BotModel;
   readonly permissions: BotPermissions;
+  readonly images: BotImages;
   // Null when no terminal is open, or when it opened before the app gave this.
   readonly command: BotCommand | null;
   readonly oldTerminal: OldTerminalView | null;

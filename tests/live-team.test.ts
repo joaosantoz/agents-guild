@@ -7,6 +7,7 @@ import { createLiveTeam } from "../server/core/team/live.ts";
 import { createSaid } from "../server/core/team/said.ts";
 import { createTeamReader } from "../server/http/team.ts";
 import { noModel } from "./models.ts";
+import { createImageRules } from "../server/core/team/images-text.ts";
 import { world } from "./team-world.ts";
 
 const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -25,6 +26,7 @@ async function liveTeam(context: TestContext, agent?: readonly string[]) {
   let changes = 0;
   const said = createSaid({ store: team.said, sentWith: () => [{ mark: "m", kind: "message", text: "hi", parts: null, room: null, author: { kind: "bot", bot: 2, name: "before" } }] as never });
   const live = createLiveTeam({
+    images: createImageRules("/images", ["claude"]),
     store: team.store,
     sessionStore: team.sessions,
     sessions,

@@ -101,6 +101,7 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
         if (row["repeated_as"] !== null) return { kind: "sent", message: Number(row["repeated_as"]) };
         if (row["removed_ms"] !== null || row["removing_ms"] !== null) return { kind: "botRemoved" };
         const message = Number(run("insert into message (project, author, author_bot, text, quoted, depth, created_ms) select project, author, author_bot, text, quoted, depth, ? from message where id = ?", nowMilliseconds, Number(row["message"])).lastInsertRowid);
+        run("insert into message_image (message, position, image) select ?, position, image from message_image where message = ?", message, Number(row["message"]));
         run("insert into delivery (message, project, bot) values (?, ?, ?)", message, Number(row["project"]), Number(row["bot"]));
         run("update delivery set repeated_as = ?, inbox_done_ms = coalesce(inbox_done_ms, ?) where id = ?", message, nowMilliseconds, delivery);
         return { kind: "sent", message };

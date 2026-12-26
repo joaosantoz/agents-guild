@@ -6,6 +6,7 @@ export type HeaderOfText = {
   readonly mark: string;
   readonly from: string;
   readonly quote?: string | null;
+  readonly images?: string | null;
 };
 
 export const escaped = (text: string): string => text.replaceAll(/<(?=\/?guild)/gi, "&lt;");
@@ -14,7 +15,7 @@ export const problemWithText = (text: string): string | null => problemWithPlain
 
 export const cleaned = (text: string): string => escaped(withPlainLines(text).replaceAll(controls, ""));
 
-export const textToSend = (text: string, { mark, from, quote }: HeaderOfText): string => `<guild id="${mark}" from="${from}">\n${quote ?? ""}${cleaned(text)}\n</guild>`;
+export const textToSend = (text: string, { mark, from, quote, images }: HeaderOfText): string => `<guild id="${mark}" from="${from}">\n${quote ?? ""}${images ?? ""}${cleaned(text)}\n</guild>`;
 
 export const goOnText = "The last turn ended with an error of the model. Go on with the last message that you received.";
 

@@ -24,6 +24,7 @@ import { followLongWaits, type LongWaits } from "../server/core/team/long-waits.
 import { createSessions, type Sessions } from "../server/core/team/sessions.ts";
 import { createTeamQueue, type TeamQueue } from "../server/core/team/team-queue.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
+import { createImageRules } from "../server/core/team/images-text.ts";
 import { FakeTerminals } from "./team-world.ts";
 
 type Sent = { readonly to: string; readonly text: string; readonly onlyIfIdle: boolean };
@@ -188,6 +189,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       onChange: changed,
     });
     actions = createTeamQueue({
+      images: createImageRules("/images", ["claude"]),
       sight, sessions, queue, delivering,
       terminals: shown,
       release: (address, createdAtMilliseconds) => {

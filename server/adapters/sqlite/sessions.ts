@@ -45,7 +45,7 @@ function commandOf(row: Row): ToldCommand | null {
 function sessionOf(row: Row): BotSession {
   const conversation = row["conversation"];
   const openedAtMilliseconds = Number(row["opened_ms"]);
-  return { id: Number(row["id"]), openedAtMilliseconds, terminal: terminalOf(row), conversation: typeof conversation === "string" ? conversation : null, hasReceived: Number(row["conversation_ms"]) > openedAtMilliseconds, isChosen: row["is_chosen"] === 1, wasReady: row["was_ready"] === 1, usedAtMilliseconds: numberOrNull(row["used_ms"]), command: commandOf(row) };
+  return { id: Number(row["id"]), openedAtMilliseconds, terminal: terminalOf(row), conversation: typeof conversation === "string" ? conversation : null, hasReceived: Number(row["conversation_ms"]) > openedAtMilliseconds, isChosen: row["is_chosen"] === 1, wasReady: row["was_ready"] === 1, usedAtMilliseconds: numberOrNull(row["used_ms"]), command: commandOf(row), readsImages: row["reads_images"] === 1 };
 }
 
 export function createSessionStore(database: DatabaseSync, { changeAll, tellOff }: Deliveries, rules: DeliveryRules): SessionStore {
@@ -124,10 +124,10 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
   const usedSession = database.prepare("select 1 from session where bot = ? and conversation is not null and exists (select 1 from delivery where delivery.session = session.id) limit 1");
   const wasUsed = (bot: number): boolean => usedSession.get(bot) !== undefined;
 
-  const begin: SessionStore["begin"] = (bot, conversation, nowMilliseconds, instructions, isChosen = false, { command, isNew } = { command: null, isNew: false }) => {
+  const begin: SessionStore["begin"] = (bot, conversation, nowMilliseconds, instructions, isChosen = false, { command, isNew, readsImages = false } = { command: null, isNew: false }) => {
     const changes = change("update bot set is_on = 1, off_reason = null, off_by = null where id = ? and removed_ms is null and removing_ms is null", bot);
     if (!changes) throw new Error(`The bot ${bot} can't open, because it is being removed`);
-    const session = Number(database.prepare("insert into session (bot, opened_ms, conversation, conversation_ms, is_chosen, instructions_hash, command_text, command_left_out, began) values (?1, ?2, ?3, coalesce((select max(conversation_ms) from session where bot = ?1 and conversation = ?3), ?2), ?4, ?5, ?6, ?7, ?8)").run(bot, nowMilliseconds, conversation, Number(isChosen), instructions ?? null, command?.kind === "given" ? command.text : null, command && command.kind !== "given" ? leftOutTexts[command.kind] : null, isNew ? conversation : null).lastInsertRowid);
+    const session = Number(database.prepare("insert into session (bot, opened_ms, conversation, conversation_ms, is_chosen, instructions_hash, command_text, command_left_out, began, reads_images) values (?1, ?2, ?3, coalesce((select max(conversation_ms) from session where bot = ?1 and conversation = ?3), ?2), ?4, ?5, ?6, ?7, ?8, ?9)").run(bot, nowMilliseconds, conversation, Number(isChosen), instructions ?? null, command?.kind === "given" ? command.text : null, command && command.kind !== "given" ? leftOutTexts[command.kind] : null, isNew ? conversation : null, Number(readsImages)).lastInsertRowid);
     if (change("update model_change set opens = ? where bot = ? and state = 'opening'", session, bot)) change("update session set model_change = (select id from model_change where opens = ?1) where id = ?1", session);
     return session;
   };

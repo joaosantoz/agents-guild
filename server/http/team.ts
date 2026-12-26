@@ -6,6 +6,7 @@ import type { TeamRestores } from "../core/team/restores.ts";
 import type { SentAgain, TeamQueue } from "../core/team/team-queue.ts";
 import { longestLine } from "../core/team/team-file.ts";
 import { failure, failures } from "./answers.ts";
+import { imagesIn, imagesRefused } from "./images.ts";
 import type { Answer, Route } from "./routes.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -113,11 +114,12 @@ function botOf(body: unknown): NewBotRequest | null {
 }
 
 function messageOf(body: unknown): NewMessageRequest | null {
-  const { request, project, to, text, quoted = null } = fieldsOf(body);
-  if (typeof request !== "string" || !uuid.test(request) || !Number.isSafeInteger(project) || typeof text !== "string") return null;
+  const { request, project, to, text, quoted = null, images: givenImages } = fieldsOf(body);
+  const images = imagesIn(givenImages);
+  if (typeof request !== "string" || !uuid.test(request) || !Number.isSafeInteger(project) || typeof text !== "string" || !images) return null;
   if (!Array.isArray(to) || !to.length || to.length > mostReceivers || !to.every((bot) => Number.isSafeInteger(bot))) return null;
   if (quoted !== null && !(Number.isSafeInteger(quoted) && Number(quoted) > 0)) return null;
-  return { request, project: Number(project), to, text, quoted: quoted === null ? null : Number(quoted) };
+  return { request, project: Number(project), to, text, quoted: quoted === null ? null : Number(quoted), images };
 }
 
 function boxOf(body: unknown): EmptyBoxRequest | null {
@@ -130,6 +132,7 @@ function write(queue: TeamQueue, message: NewMessageRequest): Answer {
   if (result.kind === "saved") return { status: 201, body: { message: result.message } satisfies SavedMessageAnswer };
   if (result.kind === "invalidText") return failure(400, "invalid_text", result.problem);
   if (result.kind === "quoteNotFound") return failure(404, "quote_not_found", "The quoted message isn't in the conversation of each of these bots.");
+  if (result.kind === "imageRefused" || result.kind === "imagesNotSeen") return imagesRefused(result);
   return result.kind === "botNotFound" ? failure(404, "bot_not_found", "One of these bots isn't in this project anymore.") : failure(409, "request_reused", "This request was already used for another message.");
 }
 
