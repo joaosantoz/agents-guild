@@ -1,3 +1,4 @@
+import { botArchived } from "./team.ts";
 import type { CallsChangedAnswer, NewRoomAnswer, RoomCallAnswer, RoomCallsAnswer, RoomMessageAnswer, RoomMessagesAnswer, ThreadMessagesAnswer } from "../../contract/rooms.ts";
 import type { RoomMessages } from "../core/team/room-messages.ts";
 import type { RoomsPage } from "../core/team/rooms-page.ts";
@@ -29,6 +30,7 @@ const callAnswers: Readonly<Record<CallResult["kind"], Answer>> = {
   anotherCallOpen: failure(409, "another_call_open", "This bot already has another call in this room. Try again when it ends."),
   notMember: failure(409, "not_member", "This bot isn't in the room anymore."),
   notFound: callNotFound,
+  botArchived,
 };
 
 const fieldsOf = (body: unknown): Fields => (typeof body === "object" && body !== null ? { ...body } : {});
@@ -105,7 +107,7 @@ function create(page: RoomsPage, { project, name, members }: Fields): Answer {
   if (!isId(project) || typeof name !== "string" || !areBots(members)) return failures.invalidBody;
   const result = page.create({ project, name, members });
   if (result.kind === "created") return { status: 201, body: { id: result.id } satisfies NewRoomAnswer };
-  return { projectNotFound: failure(404, "project_not_found", "This project doesn't exist."), invalidName, nameTaken, botNotFound }[result.kind];
+  return { projectNotFound: failure(404, "project_not_found", "This project doesn't exist."), invalidName, nameTaken, botNotFound, botArchived }[result.kind];
 }
 
 function roomPageRoutes(page: RoomsPage): readonly Route[] {
@@ -114,7 +116,7 @@ function roomPageRoutes(page: RoomsPage): readonly Route[] {
     roomRoute("GET", "/messages", (room, { query }) => read(query, (place) => page.part(room, place), roomNotFound)),
     roomRoute("POST", "/rename", (room, { fields: { name } }) => (typeof name === "string" ? { renamed: done, invalidName, nameTaken, notFound: roomNotFound }[page.rename(room, name)] : failures.invalidBody)),
     roomRoute("POST", "/remove", (room) => ({ removed: done, notFound: roomNotFound })[page.remove(room)]),
-    roomRoute("POST", "/members", (room, { fields: { bot } }) => (isId(bot) ? { added: done, alreadyMember: done, roomNotFound, botNotFound }[page.addMember(room, bot)] : failures.invalidBody)),
+    roomRoute("POST", "/members", (room, { fields: { bot } }) => (isId(bot) ? { added: done, alreadyMember: done, roomNotFound, botNotFound, botArchived }[page.addMember(room, bot)] : failures.invalidBody)),
     roomRoute("POST", "/members/:bot/remove", (room, { bot }) => (bot ? { removed: done, notFound: callAnswers.notMember }[page.removeMember(room, bot)] : callAnswers.notMember)),
   ];
 }

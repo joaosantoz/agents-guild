@@ -5,9 +5,10 @@ import { type Choice, lookOf } from "../bots/choice.ts";
 import LookChoice from "../bots/LookChoice.vue";
 import BotPicture from "../list/BotPicture.vue";
 import CameBack from "../CameBack.vue";
+import FormOthers from "../FormOthers.vue";
 import type { Ask } from "../connection.ts";
 import { useKeptForm } from "../kept-form.ts";
-import { newBotName } from "../kept-texts.ts";
+import { formTextIn, newBotName } from "../kept-texts.ts";
 import { lastChoice } from "../last-choice.ts";
 import { createBot } from "./requests.ts";
 import { instructionsText } from "./text.ts";
@@ -17,6 +18,8 @@ const emit = defineEmits<{ close: [notice: string | null, created?: { readonly b
 
 const fields = reactive({ agent: agents[0] ?? "", reusesFolder: false });
 const { texts, cameBackAt, empty, end } = useKeptForm(team, newBotName(project.id), ["name", "folder", "description"]);
+const names = { name: "Name", folder: "Folder", description: "What it does" };
+const textsIn = (content: unknown) => formTextIn(content, Object.keys(names));
 const nameField = useTemplateRef("nameField");
 // Without a choice nothing is sent, and the server follows the number of the bot.
 const chosen = shallowRef<Choice>({});
@@ -58,6 +61,7 @@ function cancel(): void {
   <form :aria-label="`New bot in ${project.name}`" @submit.prevent="send">
     <p class="details">New bot in <strong>{{ project.name }}</strong></p>
     <CameBack v-if="cameBackAt !== null && !isSending" :at="cameBackAt" :now="now" can-discard @discard="discard" />
+    <FormOthers :team="team" :place="newBotName(project.id)" :names="names" :own="texts" :texts-in="textsIn" :now="now" @discarded="nameField?.focus()" />
     <fieldset :disabled="isSending">
       <label>
         Agent

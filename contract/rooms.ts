@@ -7,7 +7,9 @@ export type RoomCallsRequest = { readonly text: string };
 
 export type RoomCallsAnswer = {
   readonly bots: readonly number[];
-  readonly absent: { readonly name: string; readonly because: "left" | "removed" } | null;
+  readonly absent: { readonly name: string; readonly because: "left" | "removed" | "archived" } | null;
+  // Names in the text that call nobody, because these bots are archived.
+  readonly archived?: readonly string[];
 };
 
 export type RoomMessageRequest = { readonly id: string; readonly text: string; readonly bots: readonly number[]; readonly quoted?: number | null; readonly images?: readonly string[]; readonly files?: readonly NewFile[] };

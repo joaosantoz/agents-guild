@@ -56,8 +56,10 @@ export function turnLine(turn: RoomTurnView, nameOf: NameOf): string {
   return turn.for === null ? `${name} waits.` : `${name} waits for ${nameOf(turn.for)}.`;
 }
 
-export function callsText({ bots, absent }: RoomCallsAnswer, nameOf: NameOf, isOff: (bot: number) => boolean, isInThread = false): string {
-  const gone = absent ? ` ${absent.name} ${absent.because === "left" ? "left the room" : "was removed"}.` : "";
+const goneText = { left: "left the room", removed: "was removed", archived: "is archived" } as const;
+
+export function callsText({ bots, absent, archived = [] }: RoomCallsAnswer, nameOf: NameOf, isOff: (bot: number) => boolean, isInThread = false): string {
+  const gone = `${absent ? ` ${absent.name} ${goneText[absent.because]}.` : ""}${archived.map((name) => ` ${name} is archived.`).join("")}`;
   if (!bots.length) return `No bot will answer.${gone}`;
   const names = bots.map((bot) => (isOff(bot) ? `${nameOf(bot)} (off)` : nameOf(bot))).join(", ");
   const count = bots.length === 1 ? "" : ` This calls ${bots.length} bots, and each one spends a turn.`;

@@ -28,7 +28,9 @@ const query = (runs: string, where: string) => `select card.id as card_id, card.
     join bot on bot.id = card_run.bot left join card_result on card_result.id = card_run.question
     left join run_wait on run_wait.run = card_run.id and run_wait.let_go_ms is null
     left join delivery as last on last.id = (select max(other.id) ${deliveriesOfRun}) left join message as last_message on last_message.id = last.message
-  where card.removed_ms is null and (last.id is not null or run_wait.run is not null) and ${where} order by card.number`;
+  where ${where} order by card.number`;
+
+const isShown = "card.removed_ms is null and (last.id is not null or run_wait.run is not null)";
 
 export function createWorkStore(database: DatabaseSync): WorkStore {
   const checkRunOf = checkRunReader(database);
@@ -74,15 +76,17 @@ export function createWorkStore(database: DatabaseSync): WorkStore {
     return () => (statement ??= database.prepare(sql));
   }
 
-  const inProject = lazily(query(`card join card_run on card_run.id = ${lastRun}`, "card.project = ?1 and (?2 is null or card.number in (select value from json_each(?2)))"));
+  const inProject = lazily(query(`card join card_run on card_run.id = ${lastRun}`, `${isShown} and card.project = ?1 and (?2 is null or card.number in (select value from json_each(?2)))`));
   // An open run is always the last one of its card.
-  const open = lazily(query("card_run join card on card.id = card_run.card", "card_run.ended_ms is null"));
+  const open = lazily(query("card_run join card on card.id = card_run.card", `${isShown} and card_run.ended_ms is null`));
+  const asked = lazily(query("card_run join card on card.id = card_run.card", "last.id is not null and card_run.bot = ?1 and card_run.id in (select value from json_each(?2))"));
 
   const doneWithCheck = database.prepare("select card.number from card join card_check on card_check.id = (select max(id) from card_check where card = card.id) where card.project = ? and card.place = 'done' and card.removed_ms is null and card_check.command is not null");
 
   return {
     oldProcesses: checkRows(database).oldProcesses,
     doneWithCheck: (project) => doneWithCheck.all(project).map(({ number }) => Number(number)),
+    runs: (bot, runs) => asked().all(bot, JSON.stringify(runs)).map(workOf),
     works: (of) => (of === "open" ? open().all() : inProject().all(of.project, of.cards ? JSON.stringify(of.cards) : null)).map(workOf),
   };
 }

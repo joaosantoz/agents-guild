@@ -6,7 +6,7 @@ import { cardName, cardSign, startedLabel, startedText } from "../web/conversati
 import { signLabel } from "../web/conversation/signs.ts";
 import { shownOf } from "../web/conversation/text.ts";
 
-const card: CardMessage = { project: 1, number: 415, title: "Paint the button", isRemoved: false, part: "card", startedBy: { kind: "user" } };
+const card: CardMessage = { run: 1, project: 1, number: 415, title: "Paint the button", isRemoved: false, part: "card", startedBy: { kind: "user" } };
 const says = (changes: Partial<CardMessage> = {}, state: Parameters<typeof cardSign>[2] = "finished") => signLabel(cardSign({ ...card, ...changes }, "ORC", state));
 const message = (changes: object): ConversationEntry => ({ kind: "message", id: "a", atMilliseconds: 1, text: "<card key=\"ORC-415\">", cutFrom: null, author: { kind: "user" }, message: 1, quote: null, delivery: 7, state: "finished", ...changes });
 

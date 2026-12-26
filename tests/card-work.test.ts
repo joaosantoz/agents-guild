@@ -345,10 +345,11 @@ test("the dialog of the Check goes on from what is on the card now, except when 
   const refused = { kind: "refused", code: "check_changed", message: "It changed." } as const;
   const other = withCheck({ id: 6, command: "npm run all" });
   const moved: CheckAnswer = { check: null, place: { ...place, identity: "8 /work/maple", touchesTeamData: true } };
-  assert.deepEqual(afterRefusal(refused, withCheck(), other), { problem: "It changed.", seen: other, nowOnCard: "npm run all", isOtherFolder: false });
-  assert.deepEqual(afterRefusal(refused, withCheck(), noCheck), { problem: "The Check was removed from the card.", seen: noCheck, nowOnCard: null, isOtherFolder: false });
-  assert.deepEqual(afterRefusal(refused, noCheck, moved), { problem: "It changed.", seen: moved, nowOnCard: null, isOtherFolder: true });
-  const unknown = afterRefusal({ kind: "noAnswer" }, withCheck(), other);
+  assert.deepEqual(afterRefusal(refused, withCheck(), other, "npm run mine"), { problem: "It changed.", seen: other, nowOnCard: "npm run all", isOtherFolder: false });
+  assert.deepEqual(afterRefusal(refused, withCheck(), noCheck, "npm run mine"), { problem: "The Check was removed from the card.", seen: noCheck, nowOnCard: null, isOtherFolder: false });
+  assert.deepEqual(afterRefusal(refused, noCheck, moved, "npm run mine"), { problem: "It changed.", seen: moved, nowOnCard: null, isOtherFolder: true });
+  assert.equal(afterRefusal(refused, withCheck(), other, "npm run all").nowOnCard, null);
+  const unknown = afterRefusal({ kind: "noAnswer" }, withCheck(), other, "npm run mine");
   assert.deepEqual([unknown.seen.check?.id, unknown.nowOnCard], [5, null]);
   assert.match(unknown.problem, /doesn't know if the Check was saved/);
 });

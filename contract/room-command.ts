@@ -13,6 +13,8 @@ export type RoomAnswer =
       readonly called: readonly RoomMember[];
       readonly callsUser: boolean;
       readonly notCalled: { readonly names: readonly string[]; readonly because: "limit" | "unknownTurn" } | null;
+      // Named in the text and not called, because these bots are archived.
+      readonly archived?: readonly string[];
       readonly namesEveryone: boolean;
     }
   | { readonly kind: "alreadyInRoom"; readonly message: number; readonly createdAtMilliseconds: number; readonly isInThread: boolean };

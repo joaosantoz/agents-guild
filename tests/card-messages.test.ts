@@ -8,7 +8,7 @@ import { reply, started, type World } from "./card-world.ts";
 import { complete } from "./delivering-world.ts";
 
 const byUser = { kind: "user" } as const;
-const card = { project: 1, number: 1, title: "Example", isRemoved: false, part: "card", startedBy: byUser } as const;
+const card = { run: 1, project: 1, number: 1, title: "Example", isRemoved: false, part: "card", startedBy: byUser } as const;
 
 const inQueue = (world: World) => world.queue().view().bots.flatMap(({ bot, deliveries }) => (bot === 1 ? deliveries.map(({ state, ofCard }) => [state, ofCard]) : []));
 
@@ -29,11 +29,11 @@ async function shown(world: World, texts: readonly string[] = world.terminals.se
 
 test("a message of a card has the card and who started it, in the queue and in the conversation, and the same text of the user has none", async (context) => {
   const world = await started(context, 2);
-  assert.deepEqual(inQueue(world), [["arrived", card], ["waiting", { ...card, number: 2 }]]);
+  assert.deepEqual(inQueue(world), [["arrived", card], ["waiting", { ...card, run: 2, number: 2 }]]);
   assert.deepEqual(await shown(world), [card]);
   const text = String(world.rows("select text from message where run = 1").flat()[0]);
   world.queue().write({ project: 1, to: [1], text });
-  assert.deepEqual(inQueue(world), [["arrived", card], ["waiting", undefined], ["waiting", { ...card, number: 2 }]]);
+  assert.deepEqual(inQueue(world), [["arrived", card], ["waiting", undefined], ["waiting", { ...card, run: 2, number: 2 }]]);
   assert.deepEqual(await shown(world, [text]), ["typed"]);
 });
 
@@ -71,7 +71,7 @@ test("a card that the app started again says so, also when a bot had started it 
   world.gives("waiting", "its design", { waitsFor: 2 });
   await world.ends(reply("Later"), complete);
   world.ask({ kind: "move", place: "done", before: null }, 2);
-  assert.deepEqual(inQueue(world).map(([, ofCard]) => ofCard), [{ ...card, startedBy: { kind: "app" } }]);
+  assert.deepEqual(inQueue(world).map(([, ofCard]) => ofCard), [{ ...card, run: 2, startedBy: { kind: "app" } }]);
 });
 
 test("the title is the one of now, and a removed card says so", async (context) => {

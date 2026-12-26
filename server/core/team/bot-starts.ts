@@ -14,7 +14,7 @@ export type BotStartRequest = { readonly version: number; readonly check: number
 
 export type BotStartRefusal =
   | { readonly kind: "stale"; readonly card: Card }
-  | { readonly kind: "botNotFound" | "botBeingRemoved"; readonly bot: number }
+  | { readonly kind: "botNotFound" | "botBeingRemoved" | "botArchived"; readonly bot: number }
   | { readonly kind: "mayNotStart" | "tooManyOpen" | "tooManyWaits" | "onlyUserStarts" | "asksUser" | "alreadyStarted" | "alreadyDone" | "fixed" | "noBot" | "withoutApproval" | "changedAfterApproval" | "approvalTakenByUser" | "approvedByStarter" | "recordedByStarter" | "checkChanged" | "checkNotConfirmed" | "cardTooLong" };
 
 // What the user stopped or put back in Backlog goes on only when the user says so.
@@ -67,11 +67,17 @@ const whyNot: Readonly<Partial<Record<BotStartRefusal["kind"], string>>> = {
 
 const approvedTexts: readonly string[] = ["title", "details", "done_when"];
 
+// A bot that was archived meanwhile had started the card, and the start still holds.
+function problemWithStarter(view: BotStartView): BotStartRefusal | null {
+  const problem = problemWithBot(view.starter, view);
+  return problem?.kind === "botArchived" ? null : problem;
+}
+
 // The rules of the start, read again, without the Check: only the user changes it. The text of the message is the one of the start.
 export function problemToLetGo({ view, startChange }: StartToLetGo): string | null {
   const hasChanged = view.history.some(({ source, id, field }) => source === "change" && id > startChange && approvedTexts.includes(field));
   if (hasChanged) return "the card changed while it waited";
-  const problem = view.mayStart ? (problemWithBot(view.starter, view) ?? problemWithCard(view) ?? problemWithApproval(view) ?? problemWithLimits(view)) : ({ kind: "mayNotStart" } as const);
+  const problem = view.mayStart ? (problemWithStarter(view) ?? problemWithCard(view) ?? problemWithApproval(view) ?? problemWithLimits(view)) : ({ kind: "mayNotStart" } as const);
   return problem && (whyNot[problem.kind] ?? problem.kind);
 }
 

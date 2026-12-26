@@ -130,6 +130,26 @@ test("a new task that was sent without an answer says after a reload that it may
   await expect(page.getByText("Not sent yet")).toHaveCount(0);
 });
 
+test("a task without an answer that the user left to write another one still says that it may have started", async ({ page, own }) => {
+  await own.team.project("Orchard", "ORC");
+  await page.route("**/api/tasks/options", (route) => route.fulfill({ json: { runsOnThisComputer: true, repositories: [{ name: "example", defaultBase: "main" }], agents: ["claude"] } }));
+  await page.route("**/api/tasks", (route) => route.abort());
+  await own.team.open();
+  await openForm(page, "New task");
+  await page.getByLabel("Prompt").fill("Paint the door");
+  await page.getByLabel("New branch").fill("door");
+  await page.getByRole("button", { name: "Start task" }).click();
+  await page.getByRole("button", { name: "Write another task" }).click();
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await openForm(page, "New task");
+  await expect(page.getByLabel("Prompt")).toHaveValue("Paint the door");
+  await expect(page.getByText("This task was sent, and may have started.")).toBeVisible();
+  await page.getByLabel("Prompt").fill("Paint the roof");
+  await expect(page.getByText("Not sent yet, only kept in this browser.")).toBeVisible();
+  await expect(page.getByText("This task was sent, and may have started.")).toHaveCount(0);
+});
+
 test("the texts of a new bot come back after a reload, and leave with Discard, with Cancel and when it is created", async ({ page, own }) => {
   await own.team.project("Orchard", "ORC");
   own.team.makeFolder("maple");
@@ -218,6 +238,166 @@ test("what is missing in a card comes back after a restart, open and not sent", 
   await page.reload();
   await openCard(page);
   await expect(work.getByRole("button", { name: "Send back…" })).toBeVisible();
+});
+
+test("a priority and a type that weren't saved say so after a reload", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  await own.team.card(project, "Paint the door");
+  await own.team.open();
+  const kept = card(page).getByText("Not saved yet, only kept in this browser.");
+  for (const [name, value] of [["Priority", "high"], ["Type", "bug"]] as const) {
+    await openCard(page);
+    await card(page).getByRole("combobox", { name, exact: true }).selectOption(value);
+    await page.waitForTimeout(1000);
+    await page.reload();
+    await openCard(page);
+    await expect(card(page).getByRole("combobox", { name, exact: true })).toHaveValue(value);
+    await expect(kept).toHaveCount(1);
+    await expect(kept).toContainText("You changed it");
+    await card(page).getByRole("button", { name: "Drop my changes" }).click();
+    await expect(kept).toHaveCount(0);
+    await page.reload();
+  }
+});
+
+const note = (page: Page) => page.getByLabel("New note");
+const newCard = (page: Page) => page.getByRole("dialog", { name: "New card" });
+const otherLine = "Another tab kept a different text";
+
+test("two tabs with the same card keep both texts, and the older one is shown, copied or discarded", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  await own.team.card(project, "Paint the door");
+  await own.team.open();
+  const second = await page.context().newPage();
+  await own.team.open(second);
+  for (const one of [page, second]) await openCard(one);
+  const details = (one: Page) => card(one).getByLabel("Details", { exact: true });
+  await details(page).fill("In blue\nand two coats");
+  await page.waitForTimeout(1000);
+  await details(second).fill("In green");
+  await second.waitForTimeout(1000);
+  await expect(card(page)).not.toContainText(otherLine);
+  await expect(card(second)).not.toContainText(otherLine);
+  await second.close();
+  await (await own.restart()).open();
+  await openCard(page);
+  await expect(details(page)).toHaveValue("In green");
+  await expect(card(page).getByText(otherLine)).toHaveCount(1);
+  await card(page).getByRole("button", { name: "Show it" }).click();
+  const other = card(page).getByRole("group", { name: "Text of another tab" });
+  await expect(other).toHaveText("In blue\nand two coats");
+  await card(page).getByRole("button", { name: "Drop my changes" }).click();
+  await expect(other).toBeVisible();
+  await card(page).getByRole("button", { name: "Discard" }).click();
+  await expect(other).toHaveCount(0);
+  await expect(details(page)).toBeFocused();
+  await page.reload();
+  await openCard(page);
+  await expect(details(page)).toHaveValue("");
+  await expect(card(page)).not.toContainText(otherLine);
+});
+
+test("a tab that opens after the other wrote, and changes that text, leaves both", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  await own.team.card(project, "Paint the door");
+  await own.team.open();
+  const details = (one: Page) => card(one).getByLabel("Details", { exact: true });
+  await openCard(page);
+  await details(page).fill("In blue, a long text");
+  await page.waitForTimeout(1000);
+  const second = await page.context().newPage();
+  await own.team.open(second);
+  await openCard(second);
+  await expect(details(second)).toHaveValue("In blue, a long text");
+  await details(second).fill("In green");
+  await second.waitForTimeout(1000);
+  await expect(details(page)).toHaveValue("In blue, a long text");
+  await expect(card(page)).not.toContainText(otherLine);
+  await second.close();
+  await (await own.restart()).open();
+  await openCard(page);
+  await expect(details(page)).toHaveValue("In green");
+  await card(page).getByRole("button", { name: "Show it" }).click();
+  await expect(card(page).getByRole("group", { name: "Text of another tab" })).toHaveText("In blue, a long text");
+});
+
+test("one tab that is reloaded and goes on writing has no text of another tab", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  await own.team.card(project, "Paint the door");
+  await own.team.open();
+  const details = card(page).getByLabel("Details", { exact: true });
+  for (const text of ["In blue", "In blue, a long text", "In green"]) {
+    await openCard(page);
+    await details.fill(text);
+    await page.waitForTimeout(1000);
+    await page.reload();
+  }
+  await openCard(page);
+  await expect(details).toHaveValue("In green");
+  await expect(card(page)).not.toContainText(otherLine);
+});
+
+test("the line of another tab leaves when that tab empties its text", async ({ page, own }) => {
+  await own.team.project("Orchard", "ORC");
+  await own.team.open();
+  const second = await page.context().newPage();
+  await own.team.open(second);
+  for (const one of [page, second]) {
+    await one.getByRole("button", { name: "Notes", exact: true }).click();
+    await expect(note(one)).toBeVisible();
+  }
+  for (const [one, text] of [[page, "The blue is 12"], [second, "The green is 7"]] as const) {
+    await note(one).fill(text);
+    await one.waitForTimeout(1000);
+  }
+  await page.reload();
+  await expect(note(page)).toHaveValue("The green is 7");
+  await expect(page.getByText(otherLine)).toHaveCount(1);
+  await page.getByRole("button", { name: "Show it" }).click();
+  await expect(page.getByRole("group", { name: "Text of another tab" })).toHaveText("The blue is 12");
+  await page.getByRole("button", { name: "Hide it" }).click();
+  await expect(page.getByRole("group", { name: "Text of another tab" })).toHaveCount(0);
+  await second.reload();
+  await expect(note(second)).toHaveValue("The green is 7");
+  await second.getByRole("button", { name: "Show it" }).click();
+  await second.getByRole("button", { name: "Discard" }).last().click();
+  await expect(page.getByText(otherLine)).toHaveCount(0);
+});
+
+test("the forms of a new card and of a new bot name the fields of the other tab", async ({ page, own }) => {
+  await own.team.project("Orchard", "ORC");
+  await own.team.open();
+  const second = await page.context().newPage();
+  await own.team.open(second);
+  for (const one of [page, second]) {
+    await openForm(one, "New bot");
+    await expect(one.getByLabel("What it does")).toBeVisible();
+  }
+  for (const [one, job] of [[page, "Paints the doors"], [second, "Paints the roof"]] as const) {
+    await one.getByLabel("Name").fill("maple");
+    await one.getByLabel("What it does").fill(job);
+    await one.waitForTimeout(1000);
+  }
+  await page.reload();
+  await openForm(page, "New bot");
+  await expect(page.getByLabel("What it does")).toHaveValue("Paints the roof");
+  await page.getByRole("button", { name: "Show it" }).click();
+  await expect(page.getByRole("group", { name: "Text of another tab" })).toHaveText(/^What it does\s*Paints the doors$/);
+  await page.getByRole("button", { name: "Board", exact: true }).click();
+  await second.getByRole("button", { name: "Board", exact: true }).click();
+  for (const one of [page, second]) {
+    await one.getByRole("button", { name: "New card" }).click();
+    await expect(newCard(one)).toBeVisible();
+  }
+  for (const [one, title] of [[page, "The door"], [second, "The roof"]] as const) {
+    await newCard(one).getByLabel("Title").fill(title);
+    await one.waitForTimeout(1000);
+  }
+  await page.reload();
+  await page.getByRole("button", { name: "New card" }).click();
+  await expect(newCard(page).getByLabel("Title")).toHaveValue("The roof");
+  await newCard(page).getByRole("button", { name: "Show it" }).click();
+  await expect(newCard(page).getByRole("group", { name: "Text of another tab" })).toHaveText(/^Title\s*The door$/);
 });
 
 test("a note that wasn't saved comes back after a restart", async ({ page, own }) => {
@@ -350,6 +530,27 @@ test("a hidden page that the server refuses says so in its title, and with one n
   await next.open();
   await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
   await expect(page).toHaveTitle("agents-guild");
+});
+
+test("a hidden page whose notice fails is refused all the same", async ({ page, own }) => {
+  await page.addInitScript(() => {
+    window.Notification = class {
+      static readonly permission = "granted";
+      constructor() {
+        Object.assign(window, { hasTried: true });
+        throw new TypeError("Illegal constructor");
+      }
+    } as unknown as typeof Notification;
+    Object.defineProperty(document, "visibilityState", { get: () => (window as unknown as { isAway?: boolean }).isAway ? "hidden" : "visible" });
+  });
+  await own.team.project("Orchard", "ORC");
+  await own.team.open();
+  await page.evaluate(() => Object.assign(window, { isAway: true }));
+  await own.restart();
+  await expect(page).toHaveTitle("Open the new address · agents-guild");
+  await expect(page.getByText("The server restarted, so this page stopped.")).toBeVisible();
+  await expect(page.getByText("Reconnecting")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { hasTried?: boolean }).hasTried)).toBe(true);
 });
 
 test("a wrong address has the same title, and sends no notice", async ({ page, own }) => {

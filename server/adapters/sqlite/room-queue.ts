@@ -46,7 +46,7 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes
   const write = (sql: string, ...values: readonly SQLInputValue[]) => void database.prepare(sql).run(...values);
 
   const membersOf = (room: number): readonly Member[] =>
-    all("select bot.id, bot.name from member join bot on bot.id = member.bot where member.room = ? order by member.position", room).map((row) => ({ bot: Number(row["id"]), name: String(row["name"]) }));
+    all("select bot.id, bot.name, bot.archived_ms from member join bot on bot.id = member.bot where member.room = ? order by member.position", room).map((row) => ({ bot: Number(row["id"]), name: String(row["name"]), ...(row["archived_ms"] !== null && { isArchived: true }) }));
 
   const waitingIn = (room: number, bot: number) => one("select id from delivery where room = ? and bot = ? and state = 'waiting'", room, bot)?.["id"];
 
@@ -67,12 +67,13 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes
   // While no bot wrote in a thread, the one that wrote its first message counts as the last.
   function lastWriterOf(room: number, first: number | null): LastWriter | null {
     const writer = (where: string, value: number) =>
-      one(`select bot.id, bot.removed_ms, member.bot as member from message join bot on bot.id = message.author_bot left join member on member.room = ? and member.bot = bot.id where ${where} order by message.id desc limit 1`, room, value);
+      one(`select bot.id, bot.removed_ms, bot.archived_ms, member.bot as member from message join bot on bot.id = message.author_bot left join member on member.room = ? and member.bot = bot.id where ${where} order by message.id desc limit 1`, room, value);
     const began = first ?? one("select first_message from room where id = ?", room)?.["first_message"] ?? null;
     const row = (first === null ? writer("message.room = ?", room) : undefined) ?? (began === null ? undefined : writer("message.id = ?", Number(began)));
     if (!row) return null;
     const absence = row["removed_ms"] === null ? "left" : "removed";
-    return { bot: Number(row["id"]), absence: row["member"] === null ? absence : null };
+    if (row["member"] === null) return { bot: Number(row["id"]), absence };
+    return { bot: Number(row["id"]), absence: row["archived_ms"] === null ? null : "archived" };
   }
 
   const callsOf = ({ room, author, text, depth }: NewPost, first: number | null = null): RoomCalls => rules.callsOf({ author, text, depth, members: membersOf(room), lastWriter: lastWriterOf(room, first) });
@@ -109,7 +110,7 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes
     if (given.because.kind !== "answerRefused") return { message: null, because: given.because, told: null };
     const notice = rules.refusedAnswerText({ bot: String(row["bot_name"]), room: String(row["room_name"]), problem: given.because.detail ?? "" });
     post({ room, author: { kind: "app" }, text: notice, depth }, nowMilliseconds);
-    const callers = all("select distinct bot.id from mention join message on message.id = mention.message join bot on bot.id = message.author_bot where mention.carried_by = ? and mention.waits = 0 and bot.removed_ms is null and bot.removing_ms is null order by bot.id", delivery);
+    const callers = all("select distinct bot.id from mention join message on message.id = mention.message join bot on bot.id = message.author_bot where mention.carried_by = ? and mention.waits = 0 and bot.removed_ms is null and bot.removing_ms is null and bot.archived_ms is null order by bot.id", delivery);
     return { message: null, because: given.because, told: { bots: callers.map(({ id }) => Number(id)), text: notice } };
   }
 
@@ -155,7 +156,7 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes
         quote: message["quoted"] === null ? null : quotes.quoteOf(Number(message["id"])),
         images: message["author"] === "user" ? images.place(Number(message["id"]), bot, session) : [],
       }));
-      const members = all("select bot.name, bot.description from member join bot on bot.id = member.bot where member.room = ? order by member.position", room).map((member) => ({ name: String(member["name"]), description: String(member["description"]) }));
+      const members = all("select bot.name, bot.description from member join bot on bot.id = member.bot where member.room = ? and bot.archived_ms is null order by member.position", room).map((member) => ({ name: String(member["name"]), description: String(member["description"]) }));
       const written = rules.roomTextOf({ mark, room: String(row["room"]), reader: String(row["reader"]), members, messages, hasJustJoined: seen < Number(row["joined_after"]), seen, first: row["first_message"] === null ? null : firstFor(Number(row["first_message"]), delivery, bot, session) });
       if (!written) throw new Error(`The delivery ${delivery} has no message for its bot`);
       if (written.hasFirstMessage) write("update mark set has_first_message = 1 where text = ?", mark);

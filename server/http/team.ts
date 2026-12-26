@@ -1,7 +1,7 @@
-import { type BotLook, type BotLookAnswer, type BotLookRequest, type BotLeadAnswer, type BotLeadRequest, type BotOrdersAnswer, type BotView, botClasses, botColors, type CategoriesAnswer, type ChooseCategoryRequest, type CreatedAnswer, type NameCategoryRequest, type NewCategoryAnswer, type OrderCategoriesRequest, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type StopTurnAnswer, type FailedCopy, type TeamState } from "../../contract/team.ts";
+import { type ArchiveAnswer, type BotWaitingAnswer, type BringBackAnswer, type BotLook, type BotLookAnswer, type BotLookRequest, type BotLeadAnswer, type BotLeadRequest, type BotOrdersAnswer, type BotView, botClasses, botColors, type CategoriesAnswer, type ChooseCategoryRequest, type CreatedAnswer, type NameCategoryRequest, type NewCategoryAnswer, type OrderCategoriesRequest, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type StopTurnAnswer, type FailedCopy, type TeamState } from "../../contract/team.ts";
 import type { EmptyBoxRequest, NewMessageRequest, ReleasePairRequest, SavedMessageAnswer, SendAgainAnswer, SendAgainRequest } from "../../contract/queue.ts";
 import type { ConversationHolder, OldConversationsAnswer, StartBotRequest } from "../../contract/old-conversations.ts";
-import type { LeftOver, LiveTeam } from "../core/team/live.ts";
+import type { NotArchived, LeftOver, LiveTeam } from "../core/team/live.ts";
 import type { TeamRestores } from "../core/team/restores.ts";
 import type { SentAgain, TeamQueue } from "../core/team/team-queue.ts";
 import { longestLine } from "../core/team/file-fields.ts";
@@ -43,7 +43,7 @@ const leadRefusals: Refusals<Exclude<ReturnType<LiveTeam["chooseLead"]>["kind"],
   notFound: botNotFound,
   beingRemoved,
   changed: failure(409, "lead_changed", "The lead of this bot changed after the page showed it."),
-  leadNotFound: failure(409, "lead_not_found", "This lead isn't in the project of the bot anymore, or is being removed."),
+  leadNotFound: failure(409, "lead_not_found", "This lead isn't in the project of the bot anymore, is archived, or is being removed."),
   itself: failure(409, "lead_itself", "A bot can't lead itself."),
   circle: failure(409, "lead_circle", "This bot leads the one that you chose, directly or through others."),
 };
@@ -51,12 +51,14 @@ export const terminalsUnavailable = failure(503, "terminals_unavailable", "The t
 
 export const modelChanging = failure(409, "model_changing", "The model of this bot is being changed. Wait for its end.");
 
+export const botArchived = failure(409, "bot_archived", "This bot is archived. Bring it back first.");
 const deliveryNotFound = failure(404, "delivery_not_found", "This message doesn't exist.");
 const notTrying = failure(409, "not_trying", "This message isn't waiting for another try.");
 const warningNotShown = failure(400, "warning_not_shown", "The first message may have arrived. The page must warn the user before it sends the message again.");
 const sentAgainAnswers: Refusals<SentAgain> = {
   called: { status: 200, body: { kind: "called" } satisfies SendAgainAnswer },
   joinedWaitingCall: { status: 200, body: { kind: "joinedWaitingCall" } satisfies SendAgainAnswer },
+  botArchived,
   notMember: failure(409, "not_member", "This bot isn't in the room anymore. The message was cancelled and wasn't sent again."),
   arrived: failure(409, "already_arrived", "The message had arrived, so it wasn't sent again."),
   notInDoubt: failure(409, "not_in_doubt", "This message isn't in doubt anymore, so it wasn't sent again."),
@@ -82,6 +84,7 @@ export const openingRefusals: Refusals<OpeningRefusal> = {
   modelChanging,
   alreadyOn: done,
   beingRemoved,
+  botArchived,
   stillClosing: failure(409, "still_closing", "The last terminal of this bot is still closing. Try again in a moment."),
   agentNotConfigured: failure(409, "agent_not_configured", "The agent of this bot isn't in the configuration."),
   folderMissing: failure(409, "folder_missing", "The folder of this bot isn't there anymore, can't be reached, or became a link."),
@@ -96,6 +99,16 @@ export const openingRefusals: Refusals<OpeningRefusal> = {
   agentInFolder: failure(409, "agent_in_folder", "Another agent is open in the folder of this bot, inside it or in one that contains it."),
   oldTerminal: failure(409, "old_terminal", "The old terminal of this bot is still open, from before the copy was restored. Close it first."),
   nameInUse: failure(409, "name_in_use", "A terminal that isn't of this bot's session has its name."),
+};
+
+const archiveRefusals: Refusals<NotArchived> = {
+  notFound: botNotFound,
+  beingRemoved,
+  modelChanging,
+  stillClosing: openingRefusals.stillClosing,
+  botIsOn: failure(409, "bot_is_on", "This bot is on. Turn it off first."),
+  messageBeingSent: failure(409, "message_being_sent", "A message is being sent to this bot. Try again in a moment."),
+  turnBeingRead: failure(409, "turn_being_read", "The app is still reading the last work of this bot. Try again in a moment."),
 };
 
 const fieldsOf = (body: unknown): Fields => (typeof body === "object" && body !== null ? { ...body } : {});
@@ -162,6 +175,7 @@ function write(queue: TeamQueue, message: NewMessage): Answer {
   if (result.kind === "invalidText") return failure(400, "invalid_text", result.problem);
   if (result.kind === "quoteNotFound") return failure(404, "quote_not_found", "The quoted message isn't in the conversation of each of these bots.");
   if (result.kind === "imageRefused" || result.kind === "imagesNotSeen") return imagesRefused(result);
+  if (result.kind === "botArchived") return botArchived;
   return result.kind === "botNotFound" ? failure(404, "bot_not_found", "One of these bots isn't in this project anymore.") : failure(409, "request_reused", "This request was already used for another message.");
 }
 
@@ -372,7 +386,7 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       const result = team.chooseLead(id, request.version, request.lead);
       return result.kind === "chosen" ? { status: 200, body: { version: result.version } satisfies BotLeadAnswer } : leadRefusals[result.kind];
     }),
-    botRoute("pin", (id) => ({ pinned: done, tooManyPinned, beingRemoved, notFound: botNotFound })[team.pin(id)]),
+    botRoute("pin", (id) => ({ pinned: done, tooManyPinned, beingRemoved, botArchived, notFound: botNotFound })[team.pin(id)]),
     botRoute("unpin", (id) => ({ unpinned: done, notFound: botNotFound })[team.unpin(id)]),
     ...categoryRoutes(team),
     botRoute("seen", (id, body) => {
@@ -407,6 +421,23 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
         return orders ? { status: 200, body: { orders } satisfies BotOrdersAnswer } : botNotFound;
       },
     },
+    {
+      method: "GET",
+      pattern: "/api/team/bots/:id/waiting",
+      answer: ({ parameters: { id = "" } }) => {
+        const waiting = wholeNumber.test(id) ? team.waitingOf(Number(id)) : null;
+        return waiting ? { status: 200, body: waiting satisfies BotWaitingAnswer } : botNotFound;
+      },
+    },
+    botRoute("archive", async (id) => {
+      const result = await team.archive(id);
+      if (result.kind === "archived") return { status: 200, body: { ended: result.ended } satisfies ArchiveAnswer };
+      return result.kind === "alreadyArchived" ? { status: 200, body: { ended: null } satisfies ArchiveAnswer } : archiveRefusals[result.kind];
+    }),
+    botRoute("bring-back", async (id) => {
+      const result = await team.bringBack(id);
+      return result.kind === "notFound" ? botNotFound : { status: 200, body: { messagesOfUser: result.messagesOfUser } satisfies BringBackAnswer };
+    }),
     botRoute("remove", async (id) => {
       const result = await team.remove(id).catch(() => null);
       if (!result) return terminalsUnavailable;

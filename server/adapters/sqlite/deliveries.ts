@@ -39,6 +39,7 @@ export type Deliveries = {
   readonly roomTurns: RoomTurnsStore;
   // Each run tells once, when it ends or needs the user.
   readonly tellStarters: (nowMilliseconds: number) => void;
+  readonly writeAsApp: (project: number, bot: number, text: string, nowMilliseconds: number) => number;
   // Without `isTold`, who calls it tells the starters later in the same transaction.
   readonly endRun: (run: number, end: RunEnd, nowMilliseconds: number, isTold?: boolean) => void;
   readonly changeAll: (where: string, value: number, decide: Decide, nowMilliseconds: number) => readonly SavedChange[];
@@ -178,20 +179,22 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
   const writeAsApp = (...words: Parameters<typeof sendAsApp>): number => sendAsApp(...words).message;
 
-  const tellBots = (bots: readonly number[], text: string, nowMilliseconds: number) => bots.forEach((bot) => writeAsApp(projectOf(bot), bot, text, nowMilliseconds));
+  const isArchived = (bot: number) => one("select 1 from bot where id = ? and archived_ms is not null", bot) !== undefined;
+
+  const tellBots = (bots: readonly number[], text: string, nowMilliseconds: number) => bots.filter((bot) => !isArchived(bot)).forEach((bot) => writeAsApp(projectOf(bot), bot, text, nowMilliseconds));
 
   function tellOff(bot: number, why: Parameters<Deliveries["tellOff"]>[1], nowMilliseconds: number): void {
     const name = String(one("select name from bot where id = ?", bot)?.["name"]);
     const text = "author" in why ? rules.textOfStop(name, why.author) : rules.textOfOff(name, why.reason);
     all(
-      "select distinct sender.id, sender.project from delivery join message on message.id = delivery.message join bot as sender on sender.id = message.author_bot where delivery.bot = ?1 and delivery.state = 'waiting' and delivery.room is null and sender.id <> ?1 and sender.removed_ms is null and sender.removing_ms is null order by sender.id",
+      "select distinct sender.id, sender.project from delivery join message on message.id = delivery.message join bot as sender on sender.id = message.author_bot where delivery.bot = ?1 and delivery.state = 'waiting' and delivery.room is null and sender.id <> ?1 and sender.removed_ms is null and sender.removing_ms is null and sender.archived_ms is null order by sender.id",
       bot,
     ).forEach((sender) => writeAsApp(Number(sender["project"]), Number(sender["id"]), text, nowMilliseconds));
   }
 
   function saveNotice(notice: Notice, nowMilliseconds: number): void {
     const isTold = one("select 1 from notice where delivery = ? and kind = ?", notice.delivery, notice.kind) !== undefined;
-    const receiver = one("select project from bot where id = ? and removed_ms is null and removing_ms is null", notice.bot);
+    const receiver = one("select project from bot where id = ? and removed_ms is null and removing_ms is null and archived_ms is null", notice.bot);
     const about = one("select delivery.message, bot.name from delivery join bot on bot.id = delivery.bot where delivery.id = ?", notice.delivery);
     if (isTold || !receiver || !about) return;
     const project = Number(receiver["project"]);
@@ -315,7 +318,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       `select card_run.id, card_run.card, card_run.project, card_run.started_by, ${endedState} as state, card_run.reason, case card_run.is_wait when 1 then card_run.result_text end as waits_for,
         (select waited.number from card_run as next join card_result on card_result.run = next.continues and card_result.outcome = 'counted' join card as waited on waited.id = card_result.waits_for where next.continues = card_run.id) as goes_on_after, project.card_prefix, card.number, card.removed_ms, bot.name
       from card_run join bot as starter on starter.id = card_run.started_by join bot on bot.id = card_run.bot join card on card.id = card_run.card join project on project.id = card_run.project
-      where card_run.started_by <> card_run.bot and card_run.starter_told_ms is null and (card_run.ended_ms is not null or card_run.state = 'needs user') and starter.removed_ms is null and starter.removing_ms is null order by card_run.id`,
+      where card_run.started_by <> card_run.bot and card_run.starter_told_ms is null and (card_run.ended_ms is not null or card_run.state = 'needs user') and starter.removed_ms is null and starter.removing_ms is null and starter.archived_ms is null order by card_run.id`,
     ).forEach((row) => {
       const end = { key: `${row["card_prefix"]}-${row["number"]}`, isRemoved: row["removed_ms"] !== null, bot: String(row["name"]), state: String(row["state"]), reason: textOrNull(row["reason"]), waitsFor: textOrNull(row["waits_for"]), goesOnAfter: row["goes_on_after"] === null ? null : `${row["card_prefix"]}-${row["goes_on_after"]}`, endedRuns: endedRunsOf(database, Number(row["card"])) };
       writeAsApp(Number(row["project"]), Number(row["started_by"]), rules.textOfStartEnd(end, folder), nowMilliseconds);
@@ -338,7 +341,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   }
 
   function saveLongWait({ bot, deliveries, text }: LongWaitChanges["notices"][number], nowMilliseconds: number): void {
-    const receiver = one("select project from bot where id = ? and removed_ms is null and removing_ms is null", bot);
+    const receiver = one("select project from bot where id = ? and removed_ms is null and removing_ms is null and archived_ms is null", bot);
     if (!receiver) return;
     const message = writeAsApp(Number(receiver["project"]), bot, text, nowMilliseconds);
     deliveries.forEach((delivery) => write("update delivery set stuck_notice = ? where id = ?", message, delivery));
@@ -574,6 +577,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     changeAll,
     releasePairsOf,
     tellOff,
+    writeAsApp,
     rooms,
     roomTurns: {
       ...turns,
@@ -765,6 +769,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
         all("select delivery.id, delivery.bot, bot.name from delivery join bot on bot.id = delivery.bot where delivery.message = ? and delivery.state = 'waiting' order by delivery.id", message)
           .map((row) => ({ delivery: Number(row["id"]), bot: Number(row["bot"]), name: String(row["name"]) })),
 
+      isArchived,
+
       saveUserMessage: ({ request, project, to, text: given, quoted = null, images: newImages = [], ...rest }, nowMilliseconds) =>
         inTransaction(database, () => {
           const bots = [...new Set(to)];
@@ -777,6 +783,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           }
           const isHere = (bot: number) => one("select 1 from bot where id = ? and project = ? and removed_ms is null and removing_ms is null", bot, project) !== undefined;
           if (!bots.length || !bots.every(isHere)) return { kind: "botNotFound" };
+          if (bots.some(isArchived)) return { kind: "botArchived" };
           if (quoted !== null && !bots.every((bot) => quotes.isOfConversation(quoted, bot))) return { kind: "quoteNotFound" };
           const refusal = newImages.length ? refusalOfImages({ images: newImages, ...rest }, bots) : null;
           if (refusal) return refusal;
