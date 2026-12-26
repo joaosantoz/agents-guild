@@ -233,10 +233,111 @@ test("a priority and a type that weren't saved say so after a reload", async ({ 
     await openCard(page);
     await expect(card(page).getByRole("combobox", { name, exact: true })).toHaveValue(value);
     await expect(kept).toHaveCount(1);
+    await expect(kept).toContainText("You changed it");
     await card(page).getByRole("button", { name: "Drop my changes" }).click();
     await expect(kept).toHaveCount(0);
     await page.reload();
   }
+});
+
+const note = (page: Page) => page.getByLabel("New note");
+const otherLine = "Another tab kept a different text";
+
+test("two tabs with the same card keep both texts, and the older one is shown, copied or discarded", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  await own.team.card(project, "Paint the door");
+  await own.team.open();
+  const second = await page.context().newPage();
+  await own.team.open(second);
+  for (const one of [page, second]) await openCard(one);
+  const details = (one: Page) => card(one).getByLabel("Details", { exact: true });
+  await details(page).fill("In blue\nand two coats");
+  await page.waitForTimeout(1000);
+  await details(second).fill("In green");
+  await second.waitForTimeout(1000);
+  await expect(card(page)).not.toContainText(otherLine);
+  await expect(card(second)).not.toContainText(otherLine);
+  await second.close();
+  await (await own.restart()).open();
+  await openCard(page);
+  await expect(details(page)).toHaveValue("In green");
+  await expect(card(page).getByText(otherLine)).toHaveCount(1);
+  await card(page).getByRole("button", { name: "Show it" }).click();
+  const other = card(page).getByRole("group", { name: "Text of another tab" });
+  await expect(other).toHaveText("In blue\nand two coats");
+  await card(page).getByRole("button", { name: "Drop my changes" }).click();
+  await expect(other).toBeVisible();
+  await card(page).getByRole("button", { name: "Discard" }).click();
+  await expect(other).toHaveCount(0);
+  await expect(details(page)).toBeFocused();
+  await page.reload();
+  await openCard(page);
+  await expect(details(page)).toHaveValue("");
+  await expect(card(page)).not.toContainText(otherLine);
+});
+
+test("the line of another tab leaves when that tab empties its text", async ({ page, own }) => {
+  await own.team.project("Orchard", "ORC");
+  await own.team.open();
+  const second = await page.context().newPage();
+  await own.team.open(second);
+  for (const one of [page, second]) {
+    await one.getByRole("button", { name: "Notes", exact: true }).click();
+    await expect(note(one)).toBeVisible();
+  }
+  for (const [one, text] of [[page, "The blue is 12"], [second, "The green is 7"]] as const) {
+    await note(one).fill(text);
+    await one.waitForTimeout(1000);
+  }
+  await page.reload();
+  await expect(note(page)).toHaveValue("The green is 7");
+  await expect(page.getByText(otherLine)).toHaveCount(1);
+  await page.getByRole("button", { name: "Show it" }).click();
+  await expect(page.getByRole("group", { name: "Text of another tab" })).toHaveText("The blue is 12");
+  await page.getByRole("button", { name: "Hide it" }).click();
+  await expect(page.getByRole("group", { name: "Text of another tab" })).toHaveCount(0);
+  await second.reload();
+  await expect(note(second)).toHaveValue("The green is 7");
+  await second.getByRole("button", { name: "Show it" }).click();
+  await second.getByRole("button", { name: "Discard" }).last().click();
+  await expect(page.getByText(otherLine)).toHaveCount(0);
+});
+
+test("the forms of a new card and of a new bot name the fields of the other tab", async ({ page, own }) => {
+  await own.team.project("Orchard", "ORC");
+  await own.team.open();
+  const second = await page.context().newPage();
+  await own.team.open(second);
+  for (const one of [page, second]) {
+    await openForm(one, "New bot");
+    await expect(one.getByLabel("What it does")).toBeVisible();
+  }
+  for (const [one, job] of [[page, "Paints the doors"], [second, "Paints the roof"]] as const) {
+    await one.getByLabel("Name").fill("maple");
+    await one.getByLabel("What it does").fill(job);
+    await one.waitForTimeout(1000);
+  }
+  await page.reload();
+  await openForm(page, "New bot");
+  await expect(page.getByLabel("What it does")).toHaveValue("Paints the roof");
+  await page.getByRole("button", { name: "Show it" }).click();
+  await expect(page.getByRole("group", { name: "Text of another tab" })).toHaveText(/^What it does\s*Paints the doors$/);
+  await page.getByRole("button", { name: "Board", exact: true }).click();
+  await second.getByRole("button", { name: "Board", exact: true }).click();
+  const dialog = (one: Page) => one.getByRole("dialog", { name: "New card" });
+  for (const one of [page, second]) {
+    await one.getByRole("button", { name: "New card" }).click();
+    await expect(dialog(one)).toBeVisible();
+  }
+  for (const [one, title] of [[page, "The door"], [second, "The roof"]] as const) {
+    await dialog(one).getByLabel("Title").fill(title);
+    await one.waitForTimeout(1000);
+  }
+  await page.reload();
+  await page.getByRole("button", { name: "New card" }).click();
+  await expect(dialog(page).getByLabel("Title")).toHaveValue("The roof");
+  await dialog(page).getByRole("button", { name: "Show it" }).click();
+  await expect(dialog(page).getByRole("group", { name: "Text of another tab" })).toHaveText(/^Title\s*The door$/);
 });
 
 test("a note that wasn't saved comes back after a restart", async ({ page, own }) => {

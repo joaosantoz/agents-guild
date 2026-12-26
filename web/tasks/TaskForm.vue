@@ -5,8 +5,9 @@ import type { WorkspaceView } from "../../contract/state.ts";
 import { elapsedText } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
 import CameBack from "../CameBack.vue";
+import FormOthers from "../FormOthers.vue";
 import { useKeptForm } from "../kept-form.ts";
-import { newTaskName } from "../kept-texts.ts";
+import { formTextIn, newTaskName } from "../kept-texts.ts";
 import { createSender, type Attempt } from "./attempt.ts";
 import { basePath, placeLabel, placesFor } from "./places.ts";
 
@@ -19,6 +20,8 @@ const attempt = shallowRef<Attempt>({ kind: "writing" });
 const base = shallowRef<BaseAnswer | string | null>(null);
 const fields = reactive({ place: "", repository: "", baseReference: "", agent: "" });
 const { texts, cameBackAt, wasTried, empty, end, begin } = useKeptForm(team, newTaskName, ["branch", "prompt"]);
+const names = { branch: "New branch", prompt: "Prompt" };
+const textsIn = (content: unknown) => formTextIn(content, Object.keys(names));
 const branchField = useTemplateRef("branchField");
 
 const sender = createSender(ask, () => crypto.randomUUID(), (next) => {
@@ -92,6 +95,7 @@ void loadOptions();
     <form v-else-if="options" @submit.prevent="send">
       <p v-if="cameBackAt !== null && !isLocked && wasTried" class="cameBack">This task was sent, and may have started. Look at Other terminals before you start it again. <button type="button" class="link" @click="discard">Discard</button></p>
       <CameBack v-else-if="cameBackAt !== null && !isLocked" :at="cameBackAt" :now="now" is-answer can-discard @discard="discard" />
+      <FormOthers :team="team ?? ''" :place="newTaskName" :names="names" :own="texts" :texts-in="textsIn" :now="now" @discarded="branchField?.focus()" />
       <fieldset :disabled="isLocked">
         <label>
           {{ placeLabel(options) }}

@@ -5,11 +5,13 @@ import type { QueueView } from "../../contract/queue.ts";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
 import CameBack from "../CameBack.vue";
+import CardOthers from "./CardOthers.vue";
 import type { Ask } from "../connection.ts";
 import { showConversationOf, showRoom, showThread } from "../conversation/chosen.ts";
 import StillPicture from "../list/StillPicture.vue";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import CardStanding from "./CardStanding.vue";
+import { useCardOthers } from "./card-others.ts";
 import CheckSection from "./CheckSection.vue";
 import type { Field } from "./draft.ts";
 import { mentioned } from "./mentions.ts";
@@ -29,7 +31,7 @@ import WaitsSection from "./WaitsSection.vue";
 import { changeBotText, removalText, textsOfBot } from "./work.ts";
 import WorkSection from "./WorkSection.vue";
 
-const { model, card, prefix, prefixes, bots, queue, isConnected, ask, epics, rooms, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly isConnected: boolean; readonly ask: Ask; readonly epics: readonly EpicView[]; readonly rooms: readonly RoomView[]; readonly botName: Names }>();
+const { team, model, card, prefix, prefixes, bots, queue, isConnected, ask, epics, rooms, botName } = defineProps<{ readonly team: string; readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly isConnected: boolean; readonly ask: Ask; readonly epics: readonly EpicView[]; readonly rooms: readonly RoomView[]; readonly botName: Names }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 
 const nameIn = computed(() => namesWith(card.removedBots ?? [], botName));
@@ -46,6 +48,9 @@ const isLocked = computed(() => card.isSending || card.isGone);
 const isCommenting = computed(() => isBeingSaved(card.commentStep) && !card.isGone);
 const commentField = useTemplateRef("commentField");
 const reasonField = useTemplateRef("reasonField");
+const titleField = useTemplateRef("titleField");
+const detailsField = useTemplateRef("detailsField");
+const doneWhenField = useTemplateRef("doneWhenField");
 const labels = computed(() => model.labels.value);
 const lines = computed(() => model.list.value?.lines ?? []);
 const up = computed(() => stepped(lines.value, lines.value, card.number, "up"));
@@ -81,6 +86,7 @@ function discardComment(): void {
 }
 
 const cameBackAt = (name: KeptField): number | null => (card.cameBack.includes(name) ? (card.writtenAt[name] ?? null) : null);
+const others = useCardOthers(team, card);
 const choicesCameBackAt = computed(() => Math.max(cameBackAt("priority") ?? 0, cameBackAt("cardKind") ?? 0));
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
 
@@ -181,25 +187,28 @@ function remove(): void {
     <p v-if="card.problem" class="problem" role="alert">{{ card.problem }}</p>
     <p v-if="card.readProblem" class="problem" role="alert">{{ card.readProblem }}</p>
   </template>
-  <WorkSection :model="model" :card="card" :prefix="prefix" :bot-name="nameIn" :bots="bots" :queue="queue" :is-connected="isConnected" :ask="ask" :prefixes="prefixes" :labels="labels" @open-card="follow" @choose-bot="botSelect?.focus()" @show-check="checkSection?.focusFirst()" />
+  <WorkSection :others="others" :model="model" :card="card" :prefix="prefix" :bot-name="nameIn" :bots="bots" :queue="queue" :is-connected="isConnected" :ask="ask" :prefixes="prefixes" :labels="labels" @open-card="follow" @choose-bot="botSelect?.focus()" @show-check="checkSection?.focusFirst()" />
   <CardStanding :pull-requests="pullRequests" :conflicts="card.conflicts ?? []" :prefix="prefix" :labels="labels" :bot-name="nameIn" @open-card="follow" />
   <form aria-label="Texts of the card" @submit.prevent="model.save()">
     <fieldset :disabled="isLocked">
       <label class="wide">
         {{ fieldNames.title }}
-        <input class="titleField" :value="card.draft.values.title" required maxlength="200" @input="model.write('title', valueIn($event))" />
+        <input ref="titleField" class="titleField" :value="card.draft.values.title" required maxlength="200" @input="model.write('title', valueIn($event))" />
       </label>
       <CameBack v-if="cameBackAt('title') !== null" :at="cameBackAt('title') ?? 0" :now="card.nowMilliseconds" />
+      <CardOthers field="title" :others="others" :now="card.nowMilliseconds" @discarded="titleField?.focus()" />
       <label class="wide">
         {{ fieldNames.details }}
-        <textarea :value="card.draft.values.details" rows="6" @input="model.write('details', valueIn($event))"></textarea>
+        <textarea ref="detailsField" :value="card.draft.values.details" rows="6" @input="model.write('details', valueIn($event))"></textarea>
       </label>
       <CameBack v-if="cameBackAt('details') !== null" :at="cameBackAt('details') ?? 0" :now="card.nowMilliseconds" />
+      <CardOthers field="details" :others="others" :now="card.nowMilliseconds" @discarded="detailsField?.focus()" />
       <label class="wide">
         {{ fieldNames.doneWhen }}
-        <textarea class="short" :value="card.draft.values.doneWhen" rows="3" @input="model.write('doneWhen', valueIn($event))"></textarea>
+        <textarea ref="doneWhenField" class="short" :value="card.draft.values.doneWhen" rows="3" @input="model.write('doneWhen', valueIn($event))"></textarea>
       </label>
       <CameBack v-if="cameBackAt('doneWhen') !== null" :at="cameBackAt('doneWhen') ?? 0" :now="card.nowMilliseconds" />
+      <CardOthers field="doneWhen" :others="others" :now="card.nowMilliseconds" @discarded="doneWhenField?.focus()" />
       <label>
         {{ fieldNames.priority }}
         <select :value="card.draft.values.priority ?? ''" @change="model.write('priority', (valueIn($event) || null) as CardPriority | null)">
@@ -214,7 +223,7 @@ function remove(): void {
           <option v-for="type in cardTypes" :key="type">{{ type }}</option>
         </select>
       </label>
-      <CameBack v-if="choicesCameBackAt" :at="choicesCameBackAt" :now="card.nowMilliseconds" />
+      <CameBack v-if="choicesCameBackAt" :at="choicesCameBackAt" :now="card.nowMilliseconds" is-choice />
     </fieldset>
     <NamedCards v-if="named.length" :key="card.number" :cards="named" @open="follow" />
     <div v-for="name in card.draft.changedUnder" :key="name" class="theirs">
@@ -303,6 +312,7 @@ function remove(): void {
         <input ref="reasonField" :value="card.reason" :disabled="isLocked" @input="model.writeReason(valueIn($event))" />
       </label>
       <CameBack v-if="cameBackAt('reason') !== null" :at="cameBackAt('reason') ?? 0" :now="card.nowMilliseconds" can-discard @discard="discardReason" />
+      <CardOthers field="reason" :others="others" :now="card.nowMilliseconds" @discarded="reasonField?.focus()" />
       <p v-if="hasUnsavedText" class="details">Save or drop your changes before you approve.</p>
       <div class="actions">
         <button type="button" :disabled="isLocked || hasUnsavedText" @click="decide('approve')">Approve</button>
@@ -327,6 +337,7 @@ function remove(): void {
       </label>
       <SavingLine :step="card.commentStep" :can-try="!isLocked && card.comment.trim() !== ''" @again="model.comment()" @to-field="commentField?.focus()" />
       <CameBack v-if="cameBackAt('comment') !== null && !isCommenting" :at="cameBackAt('comment') ?? 0" :now="card.nowMilliseconds" can-discard @discard="discardComment" />
+      <CardOthers field="comment" :others="others" :now="card.nowMilliseconds" @discarded="commentField?.focus()" />
       <div class="actions">
         <button type="submit" :disabled="isLocked">Add comment</button>
         <button type="button" :disabled="isLocked" @click="isRemoving = true">Remove card…</button>

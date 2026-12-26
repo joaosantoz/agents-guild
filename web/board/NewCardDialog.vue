@@ -2,11 +2,13 @@
 import { computed, nextTick, onMounted, useTemplateRef } from "vue";
 import { cardPriorities, cardTypes, type CardPriority, type CardType, type EpicView } from "../../contract/board.ts";
 import CameBack from "../CameBack.vue";
+import FormOthers from "../FormOthers.vue";
+import { newCardIn, newCardName } from "../kept-texts.ts";
 import { type BoardModel, emptyCard, type NewCard } from "./model.ts";
 import { fieldNames } from "./text.ts";
 import { closeAtOnce } from "../team/close-at-once.ts";
 
-const { model, bots, epics } = defineProps<{ readonly model: BoardModel; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly epics: readonly EpicView[] }>();
+const { team, model, bots, epics } = defineProps<{ readonly team: string; readonly model: BoardModel; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly epics: readonly EpicView[] }>();
 const emit = defineEmits<{ close: [] }>();
 
 const newCard = computed(() => model.newCard.value);
@@ -22,6 +24,12 @@ const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelect
 
 function write(changes: Partial<NewCard>): void {
   model.newCard.value = { ...newCard.value, ...changes };
+}
+
+const names = { title: fieldNames.title, details: fieldNames.details, doneWhen: fieldNames.doneWhen };
+function textsIn(content: unknown) {
+  const kept = newCardIn(content);
+  return kept && { texts: kept, writtenAt: kept.writtenAt };
 }
 
 function discard(): void {
@@ -44,6 +52,7 @@ onMounted(() => dialog.value?.showModal());
     <h2>New card</h2>
     <p v-if="newProblem" class="problem" role="alert">{{ newProblem }}</p>
     <CameBack v-if="cameBackAt !== null && !isCreating" :at="cameBackAt" :now="Date.now()" can-discard @discard="discard" />
+    <FormOthers :team="team" :place="newCardName(model.project.value ?? 0)" :names="names" :own="newCard" :texts-in="textsIn" :now="Date.now()" @discarded="titleField?.focus()" />
     <form @submit.prevent="send">
       <fieldset :disabled="isCreating">
         <label class="wide">

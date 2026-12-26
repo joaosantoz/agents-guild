@@ -7,6 +7,8 @@ import { createBoardModel } from "../web/board/model.ts";
 import { removedTexts } from "../web/board/removed-texts.ts";
 import type { BoardRequests } from "../web/board/requests.ts";
 import { cardName, cardTextIn, createKeptTexts, formTextIn, formTextOf, newCardIn, noteTextIn, questionTextIn, type CardText, type NewCardText, type QuestionText } from "../web/kept-texts.ts";
+import { draftOf, written as writtenIn } from "../web/board/draft.ts";
+import { partsOf, textsOfCard, withoutField } from "../web/other-texts.ts";
 import { withField, written } from "../web/questions/choices.ts";
 import { createQuestionModel } from "../web/questions/model.ts";
 import { fromBeforeText } from "../web/questions/text.ts";
@@ -19,11 +21,13 @@ function storageOf(saved: Browser): Storage {
   return new Proxy(saved, { get: (_, name: string) => methods[name as keyof typeof methods] ?? saved[name] }) as unknown as Storage;
 }
 
+let tabs = 0;
 function tab(saved: Browser, clock = { now: 1000 }) {
   const waits = new Set<() => void>();
   const texts = createKeptTexts({
     storage: () => storageOf(saved),
     now: () => clock.now,
+    tab: `tab${(tabs += 1)}`,
     after: (_, run) => {
       waits.add(run);
       return () => void waits.delete(run);
@@ -62,8 +66,67 @@ test("a tab never removes the text of another one, nor writes an older one over 
   assert.deepEqual(tab(saved).texts.read("t", "note.1"), { text: "newer", writtenAt: 5 });
 });
 
+test("two tabs with another text in the same place keep both, whichever writes last", () => {
+  for (const [first, second] of [[1, 5], [5, 1]] as const) {
+    const saved: Browser = {};
+    const [one, other] = [tab(saved), tab(saved)];
+    one.texts.keep("t", "note.1", { text: "one", writtenAt: first });
+    one.texts.flush();
+    other.texts.keep("t", "note.1", { text: "other", writtenAt: second });
+    other.texts.flush();
+    one.texts.keep("t", "note.1", { text: "one more", writtenAt: first });
+    one.texts.flush();
+    const next = tab(saved).texts;
+    const [newest, oldest] = first > second ? ["one more", "other"] : ["other", "one more"];
+    assert.equal((next.read("t", "note.1") as { readonly text: string }).text, newest);
+    assert.deepEqual(next.others("t", "note.1").map(({ content }) => (content as { readonly text: string }).text), [oldest]);
+    assert.deepEqual(next.names("t", "note."), ["note.1"]);
+  }
+});
+
+test("a text that another page took and changed isn't lost when its first tab goes on", () => {
+  const saved: Browser = {};
+  const one = tab(saved);
+  one.texts.keep("t", "note.1", { text: "one", writtenAt: 1 });
+  one.texts.flush();
+  const other = tab(saved);
+  other.texts.read("t", "note.1");
+  other.texts.keep("t", "note.1", { text: "changed", writtenAt: 2 });
+  other.texts.flush();
+  one.texts.keep("t", "note.1", { text: "one more", writtenAt: 3 });
+  one.texts.flush();
+  other.texts.keep("t", "note.1", { text: "changed again", writtenAt: 4 });
+  other.texts.flush();
+  assert.equal(Object.keys(saved).length, 2);
+  other.texts.keep("t", "note.1", null);
+  assert.deepEqual(tab(saved).texts.read("t", "note.1"), { text: "one more", writtenAt: 3 });
+});
+
+test("the same text of two tabs is one, and only the text that was seen is discarded", () => {
+  const saved: Browser = {};
+  const [one, other] = [tab(saved), tab(saved)];
+  const write = ({ texts }: ReturnType<typeof tab>, text: string, writtenAt: number) => {
+    texts.keep("t", "note.1", { text, writtenAt });
+    texts.flush();
+  };
+  write(one, "same", 1);
+  write(other, "same", 2);
+  const next = tab(saved).texts;
+  next.read("t", "note.1");
+  assert.deepEqual([next.others("t", "note.1"), Object.keys(saved).length], [[], 1]);
+  write(one, "different", 3);
+  const [seen] = next.others("t", "note.1");
+  assert.ok(seen);
+  write(one, "different again", 4);
+  next.changeOther("t", seen, null);
+  const [present] = next.others("t", "note.1");
+  assert.deepEqual(present?.content, { text: "different again", writtenAt: 4 });
+  next.changeOther("t", present ?? seen, null);
+  assert.deepEqual([next.others("t", "note.1"), Object.keys(saved).length], [[], 1]);
+});
+
 test("a browser that keeps nothing stops nothing, and a broken text is none", () => {
-  const texts = createKeptTexts({ storage: () => assert.fail("no storage"), now: () => 1, after: () => () => {} });
+  const texts = createKeptTexts({ storage: () => assert.fail("no storage"), now: () => 1, tab: "one", after: () => () => {} });
   texts.keep("t", "note.1", { text: "a", writtenAt: 1 });
   texts.flush();
   texts.dropOld("t");
@@ -323,4 +386,19 @@ test("a form without a text isn't kept, and one with other fields is none", () =
   const kept = formTextOf({ branch: "", prompt: "Paint it" }, 1);
   assert.deepEqual(formTextIn(kept, ["branch", "prompt"]), { texts: { branch: "", prompt: "Paint it" }, writtenAt: 1, wasTried: false });
   assert.deepEqual([formTextIn(kept, ["name"]), formTextIn({ texts: { prompt: 1 }, writtenAt: 1, wasTried: false }, ["prompt"]), formTextIn(null, [])], [null, null, null]);
+});
+
+test("a text of another tab leaves one field at a time, and a choice alone isn't a text", () => {
+  const before = draftOf(card());
+  const draft = writtenIn(writtenIn(before, "details", "new"), "priority", "high");
+  const whole: CardText = { draft, comment: "which blue?", reason: "", missing: " ", sentComment: null, answer: { text: "", question: null }, sentToBot: null, writtenAt: { details: 1, comment: 2 } };
+  assert.deepEqual(textsOfCard(whole), { details: "new", comment: "which blue?" });
+  const rest = withoutField(whole, "details");
+  assert.deepEqual([rest && textsOfCard(rest), rest?.draft?.values.priority], [{ comment: "which blue?" }, "high"]);
+  assert.equal(rest && withoutField(rest, "comment"), null);
+});
+
+test("the text of another tab in a form names only the fields that are different", () => {
+  const names = { title: "Title", details: "Details", doneWhen: "Done when" };
+  assert.deepEqual(partsOf(names, { title: "door", details: "blue", doneWhen: " " }, { title: "door", details: "", doneWhen: "" }), [{ name: "Details", text: "blue" }]);
 });
