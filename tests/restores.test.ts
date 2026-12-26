@@ -97,7 +97,7 @@ test("a message sent again from the list of the bot is followed to its last deli
   const { restored, queue } = await open();
   restored.send(1);
   writeIn(path, "insert into session (bot, opened_ms) values (1, 9); insert into mark (text, delivery, kind, sending_ms) values ('m6', 6, 'message', 9); update delivery set state = 'unconfirmed', session = 3, mark = 'm6', sending_ms = 9 where id = 6");
-  const sendAgain = (delivery: number) => queue.change(delivery, (saved, time) => afterEvent(saved, { kind: "sentAgain" }, time), 10);
+  const sendAgain = (delivery: number) => queue.change(delivery, (saved, time) => afterEvent(saved, { kind: "sentAgain", isKnown: false }, time), 10);
   [6, 3].forEach(sendAgain);
   const shown = () => restored.part(1, null)?.messages.map((line) => [line.delivery, line.now.state, line.cannotSendBecause, restoredText(line, now).notes]);
   const sent = ["waiting", "alreadySent", ["You sent it again."]];

@@ -138,7 +138,7 @@ test("a cancelled call has the delivery where it waited last, also when the user
   write("@bay");
   claim("m", 2);
   change(3, { kind: "sendDoubted" });
-  change(3, { kind: "sentAgain" });
+  change(3, { kind: "sentAgain", isKnown: false });
   change(4, { kind: "cancelled", by: "user" });
   assert.deepEqual(calls()[2], [[2, 4, "cancelled", "cancelled by the user"]]);
 });

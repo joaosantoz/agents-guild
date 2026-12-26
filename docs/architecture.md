@@ -465,6 +465,28 @@ A bot has at most one live terminal, because two agents in one folder would writ
 
 Devin wasn't tested as a bot, so only Claude Code, Antigravity and Droid can be one.
 
+### The folder of a bot
+
+The user can change the folder of a bot that is off, for example after moving it outside the app. Only the path in the database changes. The app moves, copies, writes and deletes nothing in the two folders or in `~/.claude`.
+
+`POST /api/team/bots/ID/folder/look` takes `folder` and `reusesFolder`, changes nothing, and gives the real path, what happens to the conversation, the cards whose Check has to be confirmed again and if there is an `AGENTS.md`. `POST /api/team/bots/ID/folder` makes the change. It also takes `from` and `conversation`, which are what the user saw. If one of them is different now, the answer is `folder_changed`. No command of a bot does this.
+
+| `conversation` | What happens when the bot is turned on |
+|---|---|
+| `goesOn` | it goes on with its conversation, which was found by its id |
+| `choose` | the file isn't in any place and the new folder has old conversations, so the user chooses [as for a new bot](#an-old-conversation-of-a-bot) |
+| `beginsNew` | the file isn't in any place and there is nothing to choose, so a new conversation begins |
+| `none` | the bot had no conversation yet |
+| `unknown` | a file or a folder can't be read now. The bot doesn't open until it can be read |
+
+- **The new folder follows the rules of a new bot,** without counting the bot itself. The transaction that saves the path reads them again, together with the state of the bot.
+- **The change is refused while something still depends on the old folder.** That is the case when the bot is on, closing or being removed, when its model is changing, when a message is being sent, and when a result or a later text of its last turn is still being read. A message that waits stays in the queue and goes to the bot in the new folder.
+- **It is also refused when the conversation is open elsewhere,** in another program or in the old terminal of a restored copy. Otherwise two programs would write in one conversation.
+- **A lost conversation stops counting.** `bot.conversations_after` keeps the last session from before the change, and only later sessions tell the conversation of the bot. The page then shows no old messages of that conversation, because they are only in its file. The cards and the messages of the queue and the rooms stay.
+- **A bot that gets the old folder isn't offered the conversations of the one that left.** The list leaves out each conversation that another bot has in the app.
+- **The tokens stay with the bot that used them.** Before the change, the app saves which files of the old folder are of this bot, also the ones that it hasn't read yet. If the user then moves one of these files by hand, what is written in it later doesn't count, because its first folder is the old one.
+- **The permissions don't change,** and a Check is [compared with the new folder](#the-check-of-a-card).
+
 ### An old conversation of a bot
 
 A bot that worked outside the app has its conversations in the folder of Claude Code. The user chooses one of them, or a new conversation, when the bot is turned on for the first time, and can choose again until the first message begins to go to the bot.
@@ -728,6 +750,7 @@ The state of the team that the page receives has the pause and, for each bot wit
 - **After a key, the queue waits 2 s before it types.** An Enter of the user begins a turn, and `hc` may still say `idle` when the queue reads it.
 - **A message in doubt says how to leave it:** cancel it and look at the box, send it again, or open a new terminal.
 - **"Send again" looks for the mark once more.** If the message had arrived, or the conversation can't be read, nothing is sent. Otherwise the old delivery ends as cancelled and one new delivery waits. The terminal stays held until the box is empty, because the old text may still be there. A message that arrived but isn't in the conversation yet can still go out twice, so only the user decides, and the request must say that the page gave this warning.
+- **A message that had arrived isn't sent whole again.** After an error of the model, only the try with the text to go on can be in doubt. "Send again" then finds the first mark in the present conversation, and the same delivery makes one more try with that text, after the box is empty. If the mark in doubt appears before that, nothing is sent. In another conversation the bot doesn't know the message, so it goes out whole. The server doesn't see a `/clear` until a message arrives after it.
 - **A message that waits for another try can be tried now or given up.** "Try now" removes only the time, so a pause or a held terminal still stops it. "Give up" ends the message as failed. A new message that only the limit of the account holds can be tried now too.
 - **A message whose cancel or give up ends a card says which card,** so the page can warn before. That is any message of a [run](#runs) that is still open, also a reminder or an answer of the user.
 - **After two failed turns in a row, "Go on" lets the messages of bots reach that bot again.** It carries the time of the failure that the page showed, so a newer failure refuses it.
