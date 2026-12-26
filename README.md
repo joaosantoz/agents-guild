@@ -363,7 +363,7 @@ An open card has a row for each pull request that isn't merged, such as `PR #51 
 
 Drag a card with a mouse or a pen to another column, or to another place in its column. An outline shows where it will land, and in a wide window the column that will receive the card has one too. There the names of the columns stay at the top while the page scrolls. `Esc`, or letting go outside of the columns, leaves it where it was. Near an edge the columns or the page scroll. With the keyboard, the arrows go from card to card and Alt with an arrow moves the card. An open card has the `Column` list and the `Move up` and `Move down` buttons. Done has no order of its own, because it shows the newest first.
 
-The filters above the columns narrow the cards by title or key, bot, priority and epic. The text filters when you stop typing, or as soon as you press Enter. The filters don't look at older cards of Done that you haven't loaded.
+The filters above the columns narrow the cards by title or key, bot, priority and epic. The text filters when you stop typing, or as soon as you press Enter. They look in the whole column of Done, and show the 20 newest cards that match, with a button for more.
 
 An epic is a name that groups cards of one project. `Epics` creates, renames and removes them, and shows how many cards of each one are done. Choose the epic of a card in the open card or in `New card`. A card is in one epic at most. Removing an epic removes no card. A bot with `manage the board` can do all this in its terminal, with `guild board`.
 

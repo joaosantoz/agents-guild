@@ -1,8 +1,10 @@
+import { everything, type Filter } from "../../contract/board-filter.ts";
 import type { BoardListAnswer, CardAnswer, CardChangeView, CardDetailsView, CardLabel, CardLineView, ChangeWaitRequest, ConfirmDoneRequest, WaitedCardView } from "../../contract/board.ts";
 import type { CheckAnswer, RemoveCheckRequest, RunCheckRequest, SaveCheckRequest, StopCheckRequest } from "../../contract/checks.ts";
 import type { AnswerRunRequest, CancelRunRequest, StartCardRequest } from "../../contract/work.ts";
 import { type CheckReading, nextCheck } from "./check-text.ts";
 import { changesOf, type Draft, draftOf, type Field, type Fields, followed, seen, taken, touched, written } from "./draft.ts";
+import { isFiltering } from "./filter.ts";
 import { type Move, movedIn } from "./moves.ts";
 import type { BoardRequests, Sent } from "./requests.ts";
 import type { CardText, NewCardText } from "../kept-texts.ts";
@@ -12,6 +14,8 @@ import { canCancel, questionOf, type Step } from "./work.ts";
 
 const doneShownFirst = 20;
 const doneShownMore = 50;
+const foundAtATime = 20;
+const longestLook = 10_000;
 const doneToWaitFor = 50;
 const noAnswer = "The server didn't answer, so the app doesn't know if it was saved. Look at the card before you try again.";
 const changedSince = "This card changed since you read it. Nothing was done. Look at it, and try again.";
@@ -94,11 +98,17 @@ function problemOf(sent: Sent<unknown>, stale: string): string {
 
 const problemWithCheck = (sent: Sent<unknown>): string => (sent.kind === "refused" && sent.code === "check_changed" ? checkChanged : problemOf(sent, changedSince));
 
+// What the filter finds in the whole column of Done, also in the cards that the list doesn't have. `matchCount` is null until the first answer.
+export type FoundInDone = { readonly isLooking: boolean; readonly matchCount: number | null; readonly problem: string };
+const nothingSought: FoundInDone = { isLooking: false, matchCount: null, problem: "" };
+const doneNotRead = "The older cards of Done can't be read now.";
+
 export type Box<Value> = { value: Value };
 
 export type BoardModel = ReturnType<typeof createBoardModel>;
 
 const alwaysLast = () => true;
+const nothingToStop = (): void => {};
 
 const longestReading = 5000;
 
@@ -143,6 +153,12 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   const kept = new Map<string, CardNotes>();
   const newCards = new Map<number, NewNotes>();
   let doneShown = doneShownFirst;
+  const foundInDone = box<FoundInDone>(nothingSought);
+  let filter = everything;
+  let foundShown = foundAtATime;
+  let foundLines: readonly CardLineView[] = [];
+  let foundRead = 0;
+  let stopLooking = nothingToStop;
   let listRead = 0;
   let newestListRead = Promise.resolve();
   let cardRead = 0;
@@ -242,7 +258,49 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     listProblem.value = sent.kind === "done" ? "" : "The board can't be read now.";
     if (sent.kind !== "done") return;
     ofServer = sent.answer;
-    list.value = withAhead(sent.answer);
+    showList();
+  }
+
+  function showList(): void {
+    if (ofServer) list.value = withAhead(withFound(ofServer));
+  }
+
+  // The list has the newest cards of Done, so the found ones that it doesn't have come after them.
+  function withFound(answer: BoardListAnswer): BoardListAnswer {
+    const known = new Set(answer.lines.map(({ number }) => number));
+    const older = foundLines.filter(({ number }) => !known.has(number));
+    return older.length ? { ...answer, lines: [...answer.lines, ...older] } : answer;
+  }
+
+  async function lookInDone(): Promise<void> {
+    const ofProject = project.value;
+    if (ofProject === null || !isFiltering(filter)) return;
+    foundRead += 1;
+    const current = foundRead;
+    stopLooking();
+    // An answer that comes after this still counts.
+    stopLooking = after(longestLook, () => (foundInDone.value = { ...foundInDone.value, isLooking: false, problem: doneNotRead }));
+    const sent = await requests.foundInDone(ofProject, filter, foundShown);
+    if (current !== foundRead) return;
+    stopLooking();
+    if (sent.kind !== "done") {
+      foundInDone.value = { ...foundInDone.value, isLooking: false, problem: doneNotRead };
+      return;
+    }
+    foundLines = sent.answer.lines;
+    foundInDone.value = { isLooking: false, matchCount: sent.answer.matchCount, problem: "" };
+    showList();
+  }
+
+  function filterDone(next: Filter): Promise<void> {
+    foundRead += 1;
+    stopLooking();
+    filter = next;
+    foundShown = foundAtATime;
+    foundLines = [];
+    foundInDone.value = isFiltering(next) ? { ...nothingSought, isLooking: true } : nothingSought;
+    showList();
+    return lookInDone();
   }
 
   // Once the server has moved the card, or anybody changed it, its version is another one.
@@ -252,6 +310,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
 
   async function refresh(): Promise<void> {
     const [ofProject, number] = [project.value, openingNumber.value];
+    void lookInDone();
     await Promise.all([readList(), ofProject !== null && number !== null ? readCard(ofProject, number) : null]);
   }
 
@@ -267,6 +326,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     project.value = next;
     list.value = null;
     ofServer = null;
+    void filterDone(everything);
     ahead = null;
     moveProblem.value = "";
     doneShown = doneShownFirst;
@@ -308,7 +368,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
       const before = ofServer;
       await refresh();
       // Without an answer nobody knows if it moved. When the board can't be read either, it shows what the server said last.
-      if (sent.kind !== "done" && project.value === ofProject && ofServer === before) list.value = before;
+      if (sent.kind !== "done" && project.value === ofProject && ofServer === before) showList();
     }
     isMoving = false;
   }
@@ -416,7 +476,18 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     open,
     close,
 
+    foundInDone,
+    filterDone,
+    lookAgainInDone: (): Promise<void> => {
+      foundInDone.value = { ...foundInDone.value, isLooking: true, problem: "" };
+      return lookInDone();
+    },
+
     showMoreDone: (): Promise<void> => {
+      if (isFiltering(filter)) {
+        foundShown += foundAtATime;
+        return lookInDone();
+      }
       doneShown += doneShownMore;
       return readList();
     },

@@ -118,6 +118,11 @@ export function teamOf(page: Page, folder: string, url: string) {
     removeRoom: (room: number) => post(`rooms/${room}/remove`),
     turnOff: (bot: number) => post(`team/bots/${bot}/stop`),
     card: (project: number, title: string, bot: number | null = null) => post(`board/${project}/cards`, { id: randomUUID(), title, details: "", doneWhen: "", priority: null, cardKind: null, bot }),
+    epic: async (project: number, name: string): Promise<number> => (await post(`board/${project}/epics`, { id: randomUUID(), name })).epic.id,
+    doneCard: async (project: number, title: string, choices: { readonly bot?: number; readonly priority?: string; readonly epic?: number } = {}): Promise<void> => {
+      const { card } = await post(`board/${project}/cards`, { id: randomUUID(), title, details: "", doneWhen: "", priority: null, cardKind: null, bot: null, epic: null, ...choices });
+      await post(`board/${project}/cards/${card.number}/move`, { version: card.version, place: "done", before: null });
+    },
     comment: (project: number, card: number, text: string) => post(`board/${project}/cards/${card}/comment`, { id: randomUUID(), text }),
     approve: (project: number, card: number, version: number) => post(`board/${project}/cards/${card}/approve`, { version }),
     writeDetails: (project: number, card: number, details: string, version = 1) => post(`board/${project}/cards/${card}/edit`, { version, details }),

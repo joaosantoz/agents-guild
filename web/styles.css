@@ -2819,6 +2819,21 @@ dialog.opened {
   margin: 0 8px 8px;
 }
 
+.board .column > :is(.looking, .problem) {
+  margin: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: start;
+}
+
+.board .column > .looking {
+  color: var(--quiet);
+}
+
+.board .column > .looking:empty {
+  margin: 0;
+}
+
 .board .column > .link {
   margin: 10px 8px 6px;
   font-size: 13px;

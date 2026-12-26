@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, useTemplateRef, watch } from "vue";
-import { type BoardListAnswer, type CardLineView, cardPlaces, cardPriorities, type EpicView } from "../../contract/board.ts";
+import { type BoardListAnswer, type CardLineView, type CardPlace, cardPlaces, cardPriorities, type EpicView } from "../../contract/board.ts";
+import { longestFilterText } from "../../contract/board-filter.ts";
 import { keepSame, keepSameList, keepSameSet } from "../same.ts";
 import ColumnCards from "./ColumnCards.vue";
 import { progress } from "./epics.ts";
@@ -42,21 +43,41 @@ const visible = computed((before?: ReadonlySet<number>) => keepSameSet(before, n
 // A column whose cards are the same isn't drawn again when a card moves between two others.
 const cardsOf = Object.fromEntries(cardPlaces.map((place) => [place, computed((before?: readonly CardLineView[]) => keepSameList(before, board.value.lines.filter((line) => line.place === place)))]));
 // A filter that changes under the hand takes the card back.
-watch(filter, cancel);
+watch(filter, (next) => {
+  cancel();
+  void model.filterDone(next);
+});
+onUnmounted(() => void model.filterDone(everything));
+const found = computed(() => model.foundInDone.value);
+// How many cards of Done aren't on the page: of the ones that match, or of all of them without a filter.
+const doneLeft = computed(() => {
+  const loaded = isFiltering(filter.value) ? shown.value : board.value.lines;
+  const all = isFiltering(filter.value) ? (found.value.matchCount ?? 0) : board.value.doneCount;
+  return Math.max(0, all - loaded.filter((line) => line.place === "done").length);
+});
+function countOf(place: CardPlace, matching: number, total: number): string {
+  if (!isFiltering(filter.value) || (place === "done" && found.value.matchCount === null)) return String(total);
+  return `${matching + (place === "done" ? doneLeft.value : 0)} of ${total}`;
+}
 const columns = computed(() =>
   cardPlaces.map((place) => {
     const all = cardsOf[place]?.value ?? [];
     const lines = all.filter((line) => visible.value.has(line.number));
     const total = place === "done" ? board.value.doneCount : all.length;
-    return { place, all, lines, count: isFiltering(filter.value) ? `${lines.length} of ${total}` : String(total) };
+    return { place, all, lines, count: countOf(place, lines.length, total) };
   }),
 );
 const epicNames = computed((before?: ReadonlyMap<number, string>) => keepSame(before, new Map(epics.map(({ id, name }) => [id, name]))));
 const chosenEpic = computed(() => epics.find(({ id }) => id === filter.value.epic));
-const doneLeft = computed(() => board.value.doneCount - board.value.lines.filter((line) => line.place === "done").length);
 
 function narrow(changes: Partial<Filter>): void {
   filter.value = { ...filter.value, ...changes };
+}
+
+// The button leaves with the problem.
+function lookAgain(): void {
+  search.value?.focus();
+  void model.lookAgainInDone();
 }
 
 function clear(): void {
@@ -127,7 +148,7 @@ function press(event: KeyboardEvent, number: number): void {
 <template>
   <div ref="area">
     <div class="filters" role="search">
-      <input ref="search" type="search" aria-label="Filter by title or key" placeholder="Title or key" @input="typed.write(valueIn($event))" @keydown.enter="typed.flush()" />
+      <input ref="search" type="search" aria-label="Filter by title or key" placeholder="Title or key" :maxlength="longestFilterText" @input="typed.write(valueIn($event))" @keydown.enter="typed.flush()" />
       <select :value="filter.bot" aria-label="Filter by bot" @change="narrow({ bot: idIn(valueIn($event)) })">
         <option value="any">Any bot</option>
         <option value="none">No bot</option>
@@ -145,13 +166,16 @@ function press(event: KeyboardEvent, number: number): void {
       <button v-if="isFiltering(filter)" type="button" class="link" @click="clear">Clear</button>
     </div>
     <p class="details sum" role="status">{{ chosenEpic ? `${chosenEpic.name}: ${progress(chosenEpic)}` : "" }}</p>
-    <p v-if="isFiltering(filter) && doneLeft > 0" class="details">The filter doesn't look at the older cards of Done that aren't loaded.</p>
     <div ref="around" class="columns">
       <section v-for="{ place, all, lines, count } in columns" :key="place" :aria-label="placeNames[place]" :data-place="place" class="column">
         <h3>{{ placeNames[place] }} <span>({{ count }})</span></h3>
-        <p v-if="!lines.length" class="empty">No cards.</p>
+        <p v-if="!lines.length && !(place === 'done' && (found.isLooking || found.problem))" class="empty">No cards.</p>
         <ColumnCards :lines="all" :visible="visible" :prefix="prefix" :bot-name="botName" :epic-names="epicNames" :limited="limited" :is-paused="isPaused" @open="(number) => emit('open', number)" @press="press" @take="take" />
         <button v-if="place === 'done' && doneLeft > 0" type="button" class="link" @click="model.showMoreDone()">Show more ({{ doneLeft }} older)</button>
+        <template v-if="place === 'done'">
+          <p class="looking" role="status">{{ found.isLooking ? "Looking in Done…" : "" }}</p>
+          <p v-if="found.problem" class="problem" role="alert">{{ found.problem }} <button type="button" class="link" @click="lookAgain">Try again</button></p>
+        </template>
       </section>
       <div ref="outline" class="outline" hidden aria-hidden="true"></div>
     </div>
