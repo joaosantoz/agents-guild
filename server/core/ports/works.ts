@@ -34,7 +34,7 @@ export type SavedWork = {
 };
 
 export interface WorkStore {
-  works(of: { readonly project: number; readonly card?: number } | "open"): readonly SavedWork[];
+  works(of: { readonly project: number; readonly cards?: readonly number[] } | "open"): readonly SavedWork[];
   oldProcesses(): readonly OldProcess[];
   // The cards in Done that have a Check now.
   doneWithCheck(project: number): readonly number[];

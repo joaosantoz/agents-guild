@@ -2,6 +2,10 @@ import type { DatabaseSync } from "node:sqlite";
 import type { BoardPageStore } from "../../core/ports/board-page.ts";
 
 export function createBoardPageStore(database: DatabaseSync): BoardPageStore {
+  const inDone = "from card where card.project = ?1 and card.place = 'done' and card.removed_ms is null";
+  const newest = database.prepare(`select card.number ${inDone} order by (select max(id) from card_change where card_change.card = card.id and card_change.field = 'place' and card_change.value = 'done') desc limit ?2`);
+  const count = database.prepare(`select count(*) as count ${inDone}`);
+
   return {
     revision: () => {
       const writes = database
@@ -11,14 +15,10 @@ export function createBoardPageStore(database: DatabaseSync): BoardPageStore {
       return `${Number(writes)}:${permissions.join(",")}`;
     },
 
-    doneNewest: (project) =>
-      database
-        .prepare(
-          `select card.number from card join card_change on card_change.card = card.id and card_change.field = 'place' and card_change.value = 'done'
-          where card.project = ? and card.place = 'done' and card.removed_ms is null group by card.id order by max(card_change.id) desc`,
-        )
-        .all(project)
-        .map((row) => Number(row["number"])),
+    doneNewest: (project, limit) => ({
+      numbers: newest.all(project, limit).map((row) => Number(row["number"])),
+      count: Number(count.get(project)?.["count"]),
+    }),
 
     removedBots: (ids) =>
       database
