@@ -177,6 +177,15 @@ test("the command says each refusal, and the words of each change", async () => 
   assert.equal(change(), null);
 });
 
+test("the description of a bot and the name of a category come from a file, and are never saved as -", async (context) => {
+  const team = await teamIn(context, undefined, undefined, undefined, undefined, true);
+  writeIn(team.path, `${sessions}; update bot set is_on = 1`);
+  team.board.setOrganizer(1, true, 1);
+  await runAs(team, "t1", ["team", "describe", "bay", "--version", "1", "-"], "reads the code\n");
+  await runAs(team, "t1", ["team", "category", "create", "-", "--version", "1"], "builders\n");
+  assert.deepEqual([rowsIn(team.path, "select description from bot where name = 'bay'"), rowsIn(team.path, "select name from category")], [[["reads the code"]], [["builders"]]]);
+});
+
 test("guild team shows the categories to every bot, and takes only whole changes", async (context) => {
   const team = await teamIn(context, undefined, undefined, undefined, undefined, true);
   writeIn(team.path, `${sessions}; update bot set is_on = 1`);

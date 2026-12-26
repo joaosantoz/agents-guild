@@ -1,5 +1,5 @@
 import { type BoardAction, type BoardAnswer, cardPlaces, cardPriorities, cardTypes, type CommandCard, type CommandCardChange, type CommandCardLine, type CommandEpic, type CommandRecordedApproval } from "../../contract/board.ts";
-import { inputRule, isFromInput } from "./input.ts";
+import { fromInput, inputRule } from "./input.ts";
 
 export const boardUsage = `Usage:
   guild board list [--column COLUMN] [--bot BOT] [--approved yes|no] [--epic "NAME"|--no-epic] [--newest]
@@ -28,14 +28,9 @@ record-approval says that the user approved the card in a message to you, or in 
 ${inputRule}
 `;
 
-type TextField = "details" | "doneWhen" | "reason" | "text";
-
-export type AskedOnBoard = { readonly action: BoardAction; readonly fieldFromInput: TextField | null };
-
 type Options = ReadonlyMap<string, string>;
 
 const flags = ["newest", "last", "no-bot", "no-priority", "no-type", "no-epic", "confirm"];
-const textOptions: Readonly<Record<string, TextField>> = { details: "details", "done-when": "doneWhen", reason: "reason" };
 const edited = ["title", "details", "done-when", "priority", "no-priority", "type", "no-type"];
 
 const known: Readonly<Record<string, readonly string[]>> = {
@@ -146,12 +141,12 @@ function changing(command: string, card: string, options: Options): BoardAction 
   return command === "approve" ? { kind: "approveCard", card, version, reason } : { kind: "unapproveCard", card, version, reason };
 }
 
-function commenting([card, text, ...others]: readonly string[]): AskedOnBoard | null {
+function commenting([card, text, ...others]: readonly string[]): BoardAction | null {
   if (card === undefined || others.length) return null;
-  return { action: { kind: "commentCard", card, text: text ?? "" }, fieldFromInput: isFromInput(text) ? "text" : null };
+  return { kind: "commentCard", card, text: text ?? fromInput };
 }
 
-export function boardActionOf([command = "", ...words]: readonly string[]): AskedOnBoard | null {
+export function boardActionOf([command = "", ...words]: readonly string[]): BoardAction | null {
   const allowed = Object.hasOwn(known, command) ? known[command] : undefined;
   if (!allowed) return null;
   if (command === "comment") return commenting(words);
@@ -159,13 +154,6 @@ export function boardActionOf([command = "", ...words]: readonly string[]): Aske
   const card = hasCard ? words[0] : "";
   const options = optionsOf(words.slice(hasCard ? 1 : 0), allowed);
   if (card === undefined || !options) return null;
-  const fromInput = Object.entries(textOptions).flatMap(([name, field]) => (options.get(name) === "-" ? [field] : []));
-  if (fromInput.length > 1) return null;
-  const action = actionWith(command, card, options);
-  return action && { action, fieldFromInput: fromInput[0] ?? null };
-}
-
-function actionWith(command: string, card: string, options: Options): BoardAction | null {
   if (command === "list") return listing(options);
   if (command === "create") return creation(options);
   if (command === "epics") return { kind: "listEpics" };

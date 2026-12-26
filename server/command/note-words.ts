@@ -1,13 +1,9 @@
 import type { CommandNote, NoteAction, NoteAnswer, NoteAuthor, RemovedCommandNote } from "../../contract/notes.ts";
-import { isFromInput } from "./input.ts";
 import { guild } from "./path.ts";
-
-// Without a number, the note is a new one.
-export type AskedNote = { readonly kind: "readNoteText"; readonly note: number | null };
 
 const idIn = (word: string | undefined): number | null => (word !== undefined && /^[1-9]\d{0,14}$/.test(word) ? Number(word) : null);
 
-export function noteActionOf([command, first, second, ...others]: readonly string[]): NoteAction | AskedNote | null {
+export function noteActionOf([command, first, second, ...others]: readonly string[]): NoteAction | null {
   if (others.length) return null;
   if (command === "list" && first === undefined) return { kind: "listNotes", after: null };
   if (command === "list" && first === "--removed") return second === undefined ? { kind: "listRemovedNotes" } : null;
@@ -16,10 +12,10 @@ export function noteActionOf([command, first, second, ...others]: readonly strin
   if (command === "edit") {
     const edited = idIn(first);
     if (edited === null || second === undefined) return null;
-    return isFromInput(second) ? { kind: "readNoteText", note: edited } : { kind: "editNote", note: edited, text: second };
+    return { kind: "editNote", note: edited, text: second };
   }
   if (first === undefined || second !== undefined) return null;
-  if (command === "add") return isFromInput(first) ? { kind: "readNoteText", note: null } : { kind: "addNote", text: first };
+  if (command === "add") return { kind: "addNote", text: first };
   const note = idIn(first);
   if (note === null) return null;
   if (command === "restore") return { kind: "restoreNote", note };
