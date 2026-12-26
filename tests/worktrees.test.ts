@@ -80,7 +80,7 @@ test("a creation runs no hook and no file watcher of the repository, and a filte
   assert.deepEqual([marks(), readFileSync(`${root}/a/one.bin`, "utf8")], [[], "content\n"]);
 });
 
-const answer = (exitCode: number) => ({ exitCode, output: "", errorOutput: " example\n" });
+const ended = (exitCode: number) => ({ exitCode, output: "", errorOutput: " example\n" });
 
 test("a creation that fails says what was left, and none begins when the hooks can't be listed", async () => {
   const worktree = { repository: { machine: null, path: "/" }, branch: "a", baseCommit: "abc", path: "/a" };
@@ -90,14 +90,14 @@ test("a creation that fails says what was left, and none begins when the hooks c
       run: async ({ command }) => {
         if (command.includes("config")) return list();
         added.push(command.includes("add"));
-        return answer(command.includes("add") ? 128 : 0);
+        return ended(command.includes("add") ? 128 : 0);
       },
     });
-  for (const list of [async () => answer(128), () => Promise.reject(new TerminalsError("example", false))]) {
+  for (const list of [async () => ended(128), () => Promise.reject(new TerminalsError("example", false))]) {
     assert.deepEqual(await withList(list).create(worktree), { kind: "failed", explanation: "Git couldn't list the hooks of the repository.", leftBranch: false, leftFolder: false });
   }
   assert.deepEqual(added, []);
-  assert.deepEqual(await withList(async () => answer(1)).create(worktree), { kind: "failed", explanation: "example", leftBranch: true, leftFolder: true });
+  assert.deepEqual(await withList(async () => ended(1)).create(worktree), { kind: "failed", explanation: "example", leftBranch: true, leftFolder: true });
 });
 
 test("a folder is taken also when it is empty, a file or a link to nothing, and the root is followed to its real path", async (context) => {
