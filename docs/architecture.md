@@ -396,7 +396,7 @@ The app sends nothing to a terminal whose box may have text that it doesn't know
 | Held because | Released by |
 | --- | --- |
 | a message is "not confirmed" | proof that it arrived, the user, or a new terminal |
-| the agent was stopped, with the Stop button or with Esc or Ctrl+C typed in our terminal. The agent may put the stopped message back in the box | the user, or a new terminal |
+| the agent was stopped, with the Stop button or with Esc or Ctrl+C typed in our terminal. The agent may put the stopped message back in the box | [a box that is seen empty](#the-box-after-a-stop), the user, or a new terminal |
 | our terminal may have typed text or an open menu | [a turn that begins with the Enter](#what-an-enter-releases), the user, or a new terminal |
 
 The user releases it with one button, "The box is empty", after looking at the terminal. The same button covers text that was typed and erased, which the app can't tell from text that is still there.
@@ -406,6 +406,29 @@ The app doesn't see text typed, or a Stop made, in Herdr or in another window. F
 For a terminal outside the team, this is only in memory. After the server starts, it doesn't know what happened to the terminals that already existed, so it asks about the box once for each one, before its first message. A terminal is new only if the server saw Herdr create it, so one that was created while its computer wasn't connected is asked about too. The clocks of the two machines aren't compared.
 
 The rules above have a cost for the user: an agent opened by hand inside a shell, as Herdr does, can be watched and typed into, but has no message box. If that agent ends, its shell stays at the same address and would run the message.
+
+### The box after a Stop
+
+A bot of the team with Claude Code can receive the next message of the user after a Stop without a click. The queue reads the screen, and sends only when all of this is true:
+
+- The session is held only as `stopped`, `hc` says `idle`, and no delivery is open in it. The turn of a message has then ended in the conversation. A turn that the app didn't send has only the status.
+- The page sent no text or other key to the terminal since the Stop.
+- The next message to go is one that the user wrote, before or after the Stop. With only messages of bots or of the app in the queue, also the text of a card or a reminder, the bot stays stopped. After the turn of the user, they go as always. The transaction of the send looks at who is next again.
+- Two readings of the screen show the empty box and no menu. The first one is at least 1 second after `idle`, and the second one at least 1 second after it. The state, the turn, the terminal and the keys are the same in both. The second one is the last thing before the send, which goes with `--if idle`.
+
+In any other case the bot asks, as before, and nothing is erased. A reading that isn't an empty box is not repeated until the terminal changes or another message arrives. A bot that isn't held by a Stop, or has nothing of the user to receive, has no reading.
+
+The release is saved in the transaction that saves `sending`, with its reason in `mark.released_box`. If `hc` then types nothing, the session is held again. If the server stops between the two, the message comes back in doubt and isn't sent again.
+
+We pressed Stop in Claude Code 2.1.358 with `hc` 0.1.23 and a made-up API, 5 times in each case, and read the box 1, 3 and 10 seconds later.
+
+| Stop during | The box after it |
+| --- | --- |
+| the wait for the first word | the whole message, or `[Pasted text #2 +39 lines]`, or `[Image #1]` and the text |
+| the answer being written, a tool, or a turn that work in the background began | empty |
+| any of them, with a draft that wasn't sent | the draft |
+
+A draft with only spaces looks empty, so its spaces go before the message. Text typed in another window between the last reading and the send isn't seen. The adapter says how an empty box looks with `hasEmptyBox`, and an agent without it asks after each Stop.
 
 ### What an Enter releases
 
@@ -473,7 +496,7 @@ A bot of the team has its own Stop, for the turn that the page shows. It presses
 | 409 `stop_not_offered` | a question is open, or the agent has no safe Stop. Nothing was pressed |
 | 503 `terminals_unavailable` | the terminal couldn't be read. Nothing was pressed |
 
-`turn_stop` keeps each Stop with the delivery of that turn and the run of its card, and is saved before the key. If it can't be saved, no key goes. When the turn ends without finishing up to 30 seconds after the Stop, that delivery is `stopped by the user`. A later end isn't explained by a Stop that the agent ignored, and an Esc typed in the terminal stays `stopped`. A turn that a work in the background began has no delivery. If a run waits for that work, the Stop ends the run too, and no reminder goes. The run of a card ends as `interrupted` by the user, so no bot starts it again alone. In the conversation, an interruption up to 30 seconds after a Stop has `stoppedByUser`, with the number of the card that stopped with it. The queue holds the session as after any [interrupted turn](#queue-of-the-team), and nothing is erased from the box.
+`turn_stop` keeps each Stop with the delivery of that turn and the run of its card, and is saved before the key. If it can't be saved, no key goes. When the turn ends without finishing up to 30 seconds after the Stop, that delivery is `stopped by the user`. A later end isn't explained by a Stop that the agent ignored, and an Esc typed in the terminal stays `stopped`. A turn that a work in the background began has no delivery. If a run waits for that work, the Stop ends the run too, and no reminder goes. The run of a card ends as `interrupted` by the user, so no bot starts it again alone. In the conversation, an interruption up to 30 seconds after a Stop has `stoppedByUser`, with the number of the card that stopped with it. The queue holds the session as after any [interrupted turn](#queue-of-the-team), and nothing is erased from the box. [The box after a Stop](#the-box-after-a-stop) says when the next message goes by itself.
 
 In the page, `web/conversation/stop.ts` decides what the line above the message field says, without the page. The button is a new one for each turn, so a click that began on a turn never ends on the next one. It appears after 1 second of a turn, in a place that is kept from the start. The focus goes to the message field when the button leaves, and an Enter that is still held doesn't send what is there. If the turn goes on 5 seconds after the answer, or if there is no answer in 15 seconds, the page says that it doesn't know if the bot stopped, and the button can be pressed again.
 
@@ -681,10 +704,10 @@ sequenceDiagram
 | `page.inputs` | how many inputs of each kind the page sent since the terminal opened, with the time of the first and of the last: `key`, `mouseButton`, `mouseMove`, `wheel`, `focus` and `reply`, which is an automatic answer of the terminal |
 | `box` | if the app knew of typed text or of a stopped message in the box when the command ended. It doesn't read the screen for it |
 
-`page` and `box` are of the moment when the command ended. The use of the page is only in memory, for the last 200 terminals that it used, so it begins again with the server. When the server starts again before the proof, `record` is null. A send to a bot that is being removed leaves no row. The page doesn't show any of this. To read it, with the time when the session opened:
+`page` and `box` are of the moment when the command ended. The use of the page is only in memory, for the last 200 terminals that it used, so it begins again with the server. When the server starts again before the proof, `record` is null. A send to a bot that is being removed leaves no row. The page doesn't show any of this. To read it, with the time when the session opened and why a box held by a Stop was released:
 
 ```sh
-sqlite3 -readonly TEAM_FOLDER/team.db "select unproved_send.delivery, delivery.state, session.opened_ms, mark.sending_ms, unproved_send.record from unproved_send join mark on mark.text = unproved_send.mark join delivery on delivery.id = unproved_send.delivery left join session on session.id = delivery.session order by unproved_send.id"
+sqlite3 -readonly TEAM_FOLDER/team.db "select unproved_send.delivery, delivery.state, session.opened_ms, mark.sending_ms, mark.released_box, unproved_send.record from unproved_send join mark on mark.text = unproved_send.mark join delivery on delivery.id = unproved_send.delivery left join session on session.id = delivery.session order by unproved_send.id"
 ```
 
 ### When the plan reaches its limit
@@ -2508,6 +2531,7 @@ erDiagram
     text quote_text "the quote of a direct message"
     text images_text "the images of a direct message"
     int has_first_message "1 if it carried the first message of a thread"
+    text released_box "why a box held by a Stop was released"
     int sending_ms
     int arrived_ms
     int refused_ms "hc typed nothing"

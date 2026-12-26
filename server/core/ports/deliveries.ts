@@ -154,7 +154,7 @@ export type Line = {
   readonly wasHeldByLimit: boolean;
 };
 
-export type Choice = { readonly claimed: Change | null; readonly holdsPairsWith: readonly number[]; readonly passes: readonly number[]; readonly startsCount: boolean };
+export type Choice = { readonly claimed: Change | null; readonly holdsPairsWith: readonly number[]; readonly passes: readonly number[]; readonly startsCount: boolean; readonly releasesBox?: true };
 
 // With a problem, nothing may be typed, and the message has to go back to the queue.
 export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string; readonly problem?: { readonly reason: "imageNotCopied"; readonly error: unknown } };

@@ -154,7 +154,7 @@ test("nothing is typed when the terminal has text, is another one, asks, works, 
     unknown: (world) => world.status(1, "unknown"),
     paused: (world) => world.team().queue.pause(1),
     off: (world) => world.team().sessions.turnOff(1, null, 1),
-    held: (world) => world.write("update session set held = 'stopped' where id = 1"),
+    held: (world) => world.write("update session set held = 'typed text' where id = 1"),
   };
   for (const [name, change] of Object.entries(cases)) {
     const world = await deliveringWorld(context, ["ant"]);
@@ -203,6 +203,7 @@ test("an agent in done that began a turn by itself still receives the message, o
 test("a stopped turn, and one without an end for 20 s, hold the session, and the next message waits for the user", async (context) => {
   for (const [entries, wait] of [[[interrupted], 3000], [[], 19_000]] as const) {
     const world = await deliveringWorld(context, ["ant"]);
+    world.terminals.screens.set("t1", "⏺ an old answer\n────────\n❯ a draft\n────────\n");
     world.fromUser("one", 1);
     world.fromUser("two", 1);
     await world.look(1);

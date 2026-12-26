@@ -84,6 +84,7 @@ async function working(context: TestContext) {
 test("Stop ends the turn of a bot, never sends its message again, and the next one goes alone after the box is empty", async (context) => {
   for (const said of [[reply("I am writing")], [{ kind: "step", title: "Run the tests" } as const]]) {
     const { world, turn, stop, keys, is, messages } = await working(context);
+    world.terminals.screens.set("t1", "⏺ an old answer\n────────\n❯ a draft\n────────\n");
     world.tell(1, ...said);
     assert.equal(await stop(1, turn()), "pressed");
     assert.deepEqual([keys, world.states()], [["t1"], ["arrived", "waiting"]]);
@@ -102,6 +103,26 @@ test("Stop ends the turn of a bot, never sends its message again, and the next o
     assert.doesNotMatch(world.terminals.sent[1]?.text ?? "", /one/);
     assert.deepEqual(world.team().inbox.troubles(world.clock.now).ended, []);
   }
+});
+
+test("with its box seen empty, the next message goes without a click, a new Stop holds it again, and an old click releases nothing", async (context) => {
+  const { world, turn, stop, is, messages } = await working(context);
+  const box = () => world.queue().view().bots.find(({ bot }) => bot === 1)?.box ?? null;
+  await stop(1, turn());
+  world.tell(1, interrupted);
+  is("idle");
+  await world.look(1);
+  await world.advance(1500);
+  const old = box() ?? assert.fail("the box isn't held");
+  await world.advance(4000);
+  assert.deepEqual([world.states(), world.held(1), box(), messages.boxOf({ address: { machine: null, terminal: "t1" }, createdAtMilliseconds: 1000 }).wasStopped], [["interrupted", "sending"], null, null, false]);
+  assert.deepEqual(world.team().inbox.troubles(world.clock.now).ended, []);
+  world.receives(1);
+  world.tell(1, interrupted);
+  is("idle");
+  await world.look(1);
+  await world.advance(3000);
+  assert.deepEqual([world.states(), world.held(1), world.queue().emptyBox(1, old), world.held(1)], [["interrupted", "interrupted"], "stopped", "changed", "stopped"]);
 });
 
 test("a turn without an end after Stop is also stopped by the user, and one that ended well isn't", async (context) => {

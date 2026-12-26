@@ -81,6 +81,8 @@ export type TeamQueue = {
   readonly releasePair: (bot: number, pair: { readonly other: number; readonly heldAtMilliseconds: number }) => boolean;
   readonly pause: () => void;
   readonly goOn: () => void;
+  // The queue saw the box empty after a Stop, and already saved it.
+  readonly boxReleased: (session: number, terminal: Session) => void;
   readonly emptyBox: (bot: number, box: Omit<HeldBox, "because">) => "emptied" | "changed";
   readonly whyWaits: (message: number) => ReadonlyMap<string, WaitReason>;
   readonly savedHeld: (session: Session) => "stopped" | "typed text" | null;
@@ -191,6 +193,11 @@ export function createTeamQueue({ sight, sessions, keyHours, queue, delivering, 
     return because && { because, address: formatAddress(address), createdAtMilliseconds, seen: [run, session.id, uses, emptied.get(session.id) ?? 0, because].join(" ") };
   }
 
+  function released(session: number, address: string, createdAtMilliseconds: number): void {
+    emptied.set(session, (emptied.get(session) ?? 0) + 1);
+    release(address, createdAtMilliseconds);
+  }
+
   const reasonsIn = (bot: SessionBot, line: Line, seen = sightNow(sight, bot, terminals())) => whyEachWaits(line, seen, now());
 
   function queueOf(id: number): readonly BotQueue[] {
@@ -297,13 +304,14 @@ export function createTeamQueue({ sight, sessions, keyHours, queue, delivering, 
       delivering.lookAtAll();
     }),
 
+    boxReleased: (session, { address, createdAtMilliseconds }) => released(session, formatAddress(address), createdAtMilliseconds),
+
     emptyBox: telling((id, { address, createdAtMilliseconds, seen }) => {
       const bot = sessions.bot(id);
       const box = bot && boxOf(bot, queue.line(id, now()));
       if (!bot?.session || !box || box.address !== address || box.createdAtMilliseconds !== createdAtMilliseconds || box.seen !== seen) return "changed";
       queue.emptyBox(bot.session.id);
-      emptied.set(bot.session.id, (emptied.get(bot.session.id) ?? 0) + 1);
-      release(address, createdAtMilliseconds);
+      released(bot.session.id, address, createdAtMilliseconds);
       delivering.look(id);
       return "emptied";
     }),

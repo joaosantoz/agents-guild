@@ -8,10 +8,11 @@ import { afterEvent, type DeliveryEvent } from "./delivery.ts";
 import { instructionsFile } from "./instructions-file.ts";
 import { type OpeningMenus, seenOn } from "./opening-menus.ts";
 import { pairLimitOf } from "./pairs.ts";
-import { chooseDelivery, nextLookOfLimit } from "./queue.ts";
+import { chooseDelivery, nextLookOfLimit, type Seen } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
 import { seenIn, type SightOptions } from "./seen.ts";
 import type { SendRecords } from "./send-records.ts";
+import { chooseAfterStop, createStoppedBoxes, provesEmptyBox } from "./stopped-box.ts";
 import type { Sessions, TeamProgram } from "./sessions.ts";
 import { isLastTurn } from "./turn.ts";
 import { hasStopped, isTurnOver, isEndOfStop } from "./turn-end.ts";
@@ -27,7 +28,7 @@ const freshFor = 1000;
 const quietAfterKeys = 2000;
 
 export type DeliveringOptions = SightOptions & {
-  readonly sessions: Pick<SessionStore, "bots" | "bot" | "isResumed" | "lastConversation">;
+  readonly sessions: Pick<SessionStore, "bots" | "bot" | "isResumed" | "lastConversation" | "saveBox">;
   readonly queue: Pick<QueueStore, "openOf" | "laterMarks" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "busy" | "giveUpLostStarts" | "line" | "claim" | "change">;
   readonly live: Pick<Sessions, "stateOf" | "followConversation">;
   readonly terminals: Pick<Terminals, "read" | "screen" | "send">;
@@ -37,6 +38,8 @@ export type DeliveringOptions = SightOptions & {
   readonly lookForRest?: (bot: number) => Promise<boolean>;
   // When the user last pressed Stop on the page while the bot worked on this delivery.
   readonly stopAskedFor?: (delivery: number) => number | null;
+  // The box of a stopped session was seen empty, and its next message is saved as going out.
+  readonly onBoxReleased: (session: number, terminal: Session) => void;
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly newMark: () => string;
@@ -72,12 +75,13 @@ function timeOfNextTry({ waiting, open, pairs }: Line, now: number): number | nu
 const isStillAtLimit = ({ turn, entries }: ReadTurn, { state }: Delivery, mark: string): boolean => state === "arrived" && turn.kind === "failed" && turn.limit !== undefined && !turn.hasGoneOn && isLastTurn(entries, mark);
 
 export function createDelivering(options: DeliveringOptions): Delivering {
-  const { sessions, queue, live, terminals, menus, folders, programs, boxOf, records, lookForRest, stopAskedFor, now, after, newMark, onError, onChange } = options;
+  const { sessions, queue, live, terminals, menus, folders, programs, boxOf, records, lookForRest, stopAskedFor, onBoxReleased, now, after, newMark, onError, onChange } = options;
   const reader = createTurnReader(now, queue.laterMarks);
   const works = new Map<number, Work>();
   const readings = new Set<(error: Error) => void>();
   const toldProblems = new Map<number, number>();
   const lastUses = new Map<number, { readonly uses: number; readonly sinceMilliseconds: number }>();
+  const stoppedBoxes = createStoppedBoxes(now);
   let lastDelivery = 0;
   let isStopped = false;
 
@@ -197,7 +201,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     }
   }
 
-  async function type({ program: { agent }, readAtMilliseconds }: Place, terminal: Terminal, { delivery, text }: Letter): Promise<void> {
+  async function type({ program: { agent }, readAtMilliseconds }: Place, terminal: Terminal, { delivery, text }: Letter, onRefused: () => void): Promise<void> {
     const mark = delivery.marks.at(-1)?.text ?? "";
     records?.began(delivery, terminal, readAtMilliseconds);
     const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, typedText([agent], text), { onlyIfIdle: terminal.status?.state === "idle", createdAtMilliseconds: terminal.session.createdAtMilliseconds })).catch((error: unknown) => {
@@ -205,6 +209,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
       throw error;
     });
     if (report.kind !== "refused") records?.ended(delivery, terminal.session, report.ending ?? { kind: "failed", error: "unknown" });
+    if (report.kind === "refused") onRefused();
     save(delivery, { kind: "sendAnswered", mark, report });
   }
 
@@ -248,6 +253,19 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     return (await lookForMenu(place, terminal)) || !(await canStillSend(place, terminal));
   }
 
+  // "empty" only when two readings, one second apart, have the same empty box and nothing changed between them.
+  async function lookAtStoppedBox({ bot, program: { agent }, wasUsed }: Place, terminal: Terminal, seen: Seen): Promise<"empty" | number | null> {
+    const next = stoppedBoxes.next(bot.id, agent, terminal, queue.line(bot.id, now()), seen, boxOf(terminal.session).uses);
+    if (next.kind === "none") return null;
+    if (next.kind === "later") return next.atMilliseconds;
+    const screen = await reading(longestCall, "hc read", () => terminals.screen(terminal.session.address)).catch(() => null);
+    if (wasUsed()) return now() + soon;
+    const isEmpty = provesEmptyBox(agent, screen);
+    if (next.kind === "first" || !isEmpty) return stoppedBoxes.saw(bot.id, next.key, isEmpty);
+    stoppedBoxes.forget(bot.id);
+    return "empty";
+  }
+
   async function send(place: Place, hasReadInstructions: boolean, instructions: string | null): Promise<number | null> {
     const { bot, terminal } = place;
     const seen = seenIn({ ...options, isAtRest: () => place.isAtRest }, bot, terminal);
@@ -258,26 +276,37 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     if (nextLook !== null) return (await lookForMenu(place, terminal)) ? menus.nextLook(bot.id, terminal.session) : now();
     if (!hasReadInstructions && canSendNew(bot, queue.openOf(bot.id))) return now();
     if (queue.giveUpLostStarts(now())) onChange?.();
+    const box = await lookAtStoppedBox(place, terminal, seen);
+    if (isStopped || sessions.bot(bot.id)?.session?.id !== seen.session) return null;
     let next: number | null = null;
+    let wasReleased = false;
     const letter = queue.claim(bot.id, (line) => {
       const canSendLater = !line.isPaused && line.isBotOn && seen.isReady && !line.session?.held && !seen.wasStopped && !seen.hasTypedText && !seen.terminal && hasStopped(seen.status);
       next = canSendLater ? earliest([timeOfNextTry(line, now()), ...nextLookOfLimit(line, seen, now())].filter((time) => time !== null)) : null;
-      return chooseDelivery(line, seen, newMark(), now());
+      const mark = newMark();
+      const afterStop = box === "empty" ? chooseAfterStop(line, seen, mark, now()) : null;
+      wasReleased = afterStop !== null;
+      return afterStop ?? chooseDelivery(line, seen, mark, now());
     }, now(), instructions);
-    if (!letter) return next;
+    if (!letter) return earliest([next, typeof box === "number" ? box : null].filter((time) => time !== null));
+    if (wasReleased) onBoxReleased(seen.session, terminal.session);
+    const holdAgain = () => {
+      if (wasReleased) sessions.saveBox(terminal.session, "stopped");
+    };
     onChange?.();
     if (letter.problem) {
       // The queue tries every few seconds, so the log has the cause once for each message.
       if (toldProblems.get(bot.id) !== letter.delivery.id) onError(bot.id, letter.problem.error);
       toldProblems.set(bot.id, letter.delivery.id);
+      holdAgain();
       save(letter.delivery, { kind: "sendAnswered", mark: letter.delivery.marks.at(-1)?.text ?? "", report: { kind: "refused", reason: letter.problem.reason } });
       return now();
     }
-    if (await isHeldByMenu(place, terminal)) {
+    if (!wasReleased && (await isHeldByMenu(place, terminal))) {
       save(letter.delivery, { kind: "sendAnswered", mark: letter.delivery.marks.at(-1)?.text ?? "", report: { kind: "refused", reason: "blocked" } });
       return menus.nextLook(bot.id, terminal.session) ?? now();
     }
-    await type(place, terminal, letter);
+    await type(place, terminal, letter, holdAgain);
     return now() + soon;
   }
 

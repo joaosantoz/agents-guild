@@ -85,7 +85,7 @@ A bot can use Droid with the same `"droid": ["droid"]` in `agents` that "New tas
 - Droid asks for a login when it has none, and asks if you trust a folder that it doesn't know. The bot then shows "Needs you" and the question. Answer in its terminal, because the app never answers for you.
 - Droid makes the id of a conversation at the first message. If the bot turns off before the app sent it one, it begins a new conversation the next time, and what you typed in the terminal stays only in the old one.
 - Before each message, the app reads the screen and types only if the message box is empty. With an open menu, a permission, a text in the box or a screen that the app doesn't know, the message waits and the page says why. A new version of Droid can change that screen. If you type in the terminal between that look and the message, both texts can go out together.
-- After a Stop, the next message waits until you say that the box is empty. The app doesn't erase what is there.
+- After a Stop, your next message goes by itself when the app sees that the message box of the agent is empty. If there is text in it, or in doubt, it waits until you say that the box is empty. The app doesn't erase what is there.
 
 You answer permissions in the terminal. The page doesn't show the tokens, the limits or the work in the background of this agent, and can't choose its model. A conversation that began outside the app can't be chosen.
 
