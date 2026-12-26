@@ -36,3 +36,8 @@ test("the way to the first turn begins where the tool is, and always has its tim
   const { turn } = toolCourse(tools.smith, 1, 38, "none", 0);
   assert.equal(turn.keyframes[0]?.transform, turn.keyframes.at(-1)?.transform);
 });
+
+test("the hammer goes back a little and strikes to the right, away from the body", () => {
+  const turns = tools.smith.steps.map(({ turn = 0 }) => turn);
+  assert.deepEqual(turns.filter((turn) => turn !== 0), [-5, 24, 20, -5, 24, 20]);
+});
