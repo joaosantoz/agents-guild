@@ -1,4 +1,5 @@
 import type { Choice } from "./questions/choices.ts";
+import { cardPriorities, cardTypes } from "../contract/board.ts";
 import type { Draft, Fields } from "./board/draft.ts";
 
 export type KeptTexts = ReturnType<typeof createKeptTexts>;
@@ -107,11 +108,15 @@ type Written = { readonly content: string; readonly id: string };
 export type CardText = {
   readonly draft: Draft | null;
   readonly comment: string;
+  readonly reason: string;
+  readonly missing: string;
   readonly sentComment: Written | null;
   readonly answer: { readonly text: string; readonly question: string | null };
   readonly sentToBot: Written | null;
   readonly writtenAt: Readonly<Record<string, number>>;
 };
+// "sent" is the last try to create it, so another try with the same texts has the same identifier.
+export type NewCardText = Fields & { readonly bot: number | null; readonly epic: number | null; readonly sent: Written | null; readonly writtenAt: number };
 export type NoteText = { readonly text: string; readonly isDecision: boolean; readonly writtenAt: number };
 export type QuestionText = { readonly at: number; readonly parts: string; readonly choices: readonly Choice[]; readonly writtenAt: number; readonly wasTried: boolean };
 
@@ -122,13 +127,21 @@ const isDraft = (value: unknown): boolean => value === null || (isObject(value) 
 const isChoice = (value: unknown): boolean => isObject(value) && Array.isArray(value["options"]) && value["options"].every(Number.isInteger) && (value["text"] === null || typeof value["text"] === "string");
 
 export const cardName = (project: number, number: number | "") => `card.${project}.${number}`;
+export const newCardName = (project: number) => `new-card.${project}`;
 export const noteName = (project: number) => `note.${project}`;
 export const questionName = (bot: number, request: string) => `question.${bot}.${request}`;
 
 // The browser can have what an older version of the page wrote.
 export function cardTextIn(value: unknown): CardText | null {
   const isCard = isObject(value) && isDraft(value["draft"]) && typeof value["comment"] === "string" && isWritten(value["sentComment"]) && isObject(value["answer"]) && typeof value["answer"]["text"] === "string" && isWritten(value["sentToBot"]) && isObject(value["writtenAt"]);
-  return isCard ? (value as CardText) : null;
+  if (!isCard) return null;
+  const { reason, missing } = value;
+  return { ...(value as CardText), reason: typeof reason === "string" ? reason : "", missing: typeof missing === "string" ? missing : "" };
+}
+export function newCardIn(value: unknown): NewCardText | null {
+  const isOneOf = (known: readonly string[], name: string): boolean => isObject(value) && (value[name] === null || known.includes(String(value[name])));
+  const isNew = isObject(value) && isOneOf(cardPriorities, "priority") && isOneOf(cardTypes, "cardKind") && [value["bot"], value["epic"]].every((id) => id === null || Number.isInteger(id)) && isWritten(value["sent"]) && typeof value["writtenAt"] === "number" && areFields(value);
+  return isNew ? (value as NewCardText) : null;
 }
 export const noteTextIn = (value: unknown): NoteText | null => (isObject(value) && typeof value["text"] === "string" && typeof value["isDecision"] === "boolean" && typeof value["writtenAt"] === "number" ? (value as NoteText) : null);
 export const questionTextIn = (value: unknown): QuestionText | null =>

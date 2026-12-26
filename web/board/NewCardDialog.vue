@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, useTemplateRef } from "vue";
 import { cardPriorities, cardTypes, type CardPriority, type CardType, type EpicView } from "../../contract/board.ts";
-import type { BoardModel, NewCard } from "./model.ts";
+import CameBack from "../CameBack.vue";
+import { type BoardModel, emptyCard, type NewCard } from "./model.ts";
 import { fieldNames } from "./text.ts";
 import { closeAtOnce } from "../team/close-at-once.ts";
 
@@ -12,6 +13,8 @@ const newCard = computed(() => model.newCard.value);
 const newProblem = computed(() => model.newProblem.value);
 const isCreating = computed(() => model.isCreating.value);
 const dialog = useTemplateRef("dialog");
+const titleField = useTemplateRef("titleField");
+const cameBackAt = computed(() => model.newCameBackAt());
 const epicSelect = useTemplateRef("epicSelect");
 const submit = useTemplateRef("submit");
 
@@ -19,6 +22,11 @@ const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelect
 
 function write(changes: Partial<NewCard>): void {
   model.newCard.value = { ...newCard.value, ...changes };
+}
+
+function discard(): void {
+  model.newCard.value = emptyCard;
+  titleField.value?.focus();
 }
 
 async function send(): Promise<void> {
@@ -35,11 +43,12 @@ onMounted(() => dialog.value?.showModal());
   <dialog ref="dialog" class="opened" aria-label="New card" @cancel.prevent="closeAtOnce(dialog)" @close="emit('close')">
     <h2>New card</h2>
     <p v-if="newProblem" class="problem" role="alert">{{ newProblem }}</p>
+    <CameBack v-if="cameBackAt !== null && !isCreating" :at="cameBackAt" :now="Date.now()" can-discard @discard="discard" />
     <form @submit.prevent="send">
       <fieldset :disabled="isCreating">
         <label class="wide">
           {{ fieldNames.title }}
-          <input :value="newCard.title" required maxlength="200" autofocus @input="write({ title: valueIn($event) })" />
+          <input ref="titleField" :value="newCard.title" required maxlength="200" autofocus @input="write({ title: valueIn($event) })" />
         </label>
         <label class="wide">
           {{ fieldNames.details }}

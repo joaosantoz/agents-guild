@@ -47,6 +47,99 @@ test("the text of a card and its comment come back after a restart", async ({ pa
   expect(Math.abs((sentence?.y ?? 0) - (field?.y ?? 0) - (field?.height ?? 0) - 4), "the sentence is near its field").toBeLessThan(3);
 });
 
+test("a new card comes back after a restart, and leaves when it is discarded or created", async ({ page, own }) => {
+  await own.team.project("Orchard", "ORC");
+  await own.team.open();
+  const form = page.getByRole("dialog", { name: "New card" });
+  const openForm = async () => {
+    await page.getByRole("navigation", { name: "Conversations" }).waitFor();
+    if (!(await page.getByRole("region", { name: "Board" }).isVisible())) await page.getByRole("button", { name: "Board", exact: true }).click();
+    await page.getByRole("button", { name: "New card" }).click();
+  };
+  await openForm();
+  await form.getByLabel("Title").fill("Paint the door");
+  await form.getByLabel("Details").fill("In two coats");
+  await form.getByLabel("Priority").selectOption("high");
+  await expect(form).not.toContainText("Not saved yet");
+  await page.waitForTimeout(1000);
+  await (await own.restart()).open();
+  await openForm();
+  await expect(form.getByLabel("Details")).toHaveValue("In two coats");
+  await expect(form.getByLabel("Priority")).toHaveValue("high");
+  await expect(form).toContainText("Not saved yet, only kept in this browser.");
+  await form.getByRole("button", { name: "Discard" }).click();
+  await expect(form.getByLabel("Title")).toBeFocused();
+  await expect(form.getByLabel("Details")).toHaveValue("");
+  await form.getByLabel("Title").fill("Paint the roof");
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await openForm();
+  await form.getByRole("button", { name: "Create card" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.locator("[data-card='1']")).toContainText("Paint the roof");
+  await page.reload();
+  await openForm();
+  await expect(form.getByLabel("Title")).toHaveValue("");
+});
+
+test("the reason of an approval comes back after a restart, and leaves when the card is approved", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  await own.team.card(project, "Paint the door");
+  await own.team.open();
+  await openCard(page);
+  const reason = card(page).getByLabel("Reason (optional)");
+  await reason.fill("The door is old");
+  await page.waitForTimeout(1000);
+  await (await own.restart()).open();
+  await openCard(page);
+  await expect(reason).toHaveValue("The door is old");
+  await expect(card(page)).toContainText("Not saved yet, only kept in this browser.");
+  await card(page).getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(card(page).getByRole("region", { name: "History" })).toContainText("The door is old");
+  await page.reload();
+  await openCard(page);
+  await expect(reason).toHaveValue("");
+});
+
+test("the reason of an approval that is discarded leaves, and its field has the focus", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  await own.team.card(project, "Paint the door");
+  await own.team.open();
+  await openCard(page);
+  const reason = card(page).getByLabel("Reason (optional)");
+  await reason.fill("The door is old");
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await openCard(page);
+  await card(page).getByRole("button", { name: "Discard" }).click();
+  await expect(reason).toHaveValue("");
+  await expect(reason).toBeFocused();
+});
+
+test("what is missing in a card comes back after a restart, open and not sent", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  const maple = await own.team.bot(project, "maple");
+  own.team.willAnswer("maple", { result: "done", text: "It is white now." });
+  await own.team.card(project, "Paint the door", maple);
+  await own.team.open();
+  await openCard(page);
+  const work = card(page).getByRole("region", { name: "Work" });
+  await work.getByRole("button", { name: "Start" }).click();
+  await work.getByRole("button", { name: "Send back…" }).click();
+  await work.getByLabel("What is missing").fill("The frame");
+  await page.waitForTimeout(1000);
+  await (await own.restart()).open();
+  await openCard(page);
+  await expect(work.getByLabel("What is missing")).toHaveValue("The frame");
+  await expect(work).toContainText("Not sent yet, only kept in this browser.");
+  await work.getByRole("button", { name: "Discard" }).click();
+  await expect(work.getByLabel("What is missing")).toBeFocused();
+  await page.waitForTimeout(700);
+  await page.reload();
+  await openCard(page);
+  await expect(work.getByRole("button", { name: "Send back…" })).toBeVisible();
+});
+
 test("a note that wasn't saved comes back after a restart", async ({ page, own }) => {
   await own.team.project("Orchard", "ORC");
   await own.team.open();
@@ -105,6 +198,7 @@ test("what was sent or discarded doesn't come back", async ({ page, own }) => {
   await expect(comment).toHaveValue("And the frame?");
   await card(page).getByRole("button", { name: "Discard" }).click();
   await expect(comment).toHaveValue("");
+  await expect(comment).toBeFocused();
   await expect(card(page)).not.toContainText("Not saved yet");
   await page.reload();
   await openCard(page);
