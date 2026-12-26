@@ -2842,13 +2842,13 @@ A class or a color of a bot that this version doesn't know is accepted, as in th
   "bots": [
     {
       "project": "Garden", "name": "maple", "category": "Builders", "description": "Plants the roses", "agent": "claude",
-      "folder": "~/garden/maple", "model": { "name": "large", "effort": "high" }, "class": "druid", "color": "green"
+      "folder": "~/garden/maple", "model": { "name": "large", "effort": "high" }, "class": "druid", "color": "green", "lead": null
     }
   ]
 }
 ```
 
-Every field is required. `category`, `model`, `class` and `color` can be null. The readers of the fields, in `core/team/file-fields.ts`, are also the ones of [the file of a team](#the-file-of-a-team), but neither format is accepted in the place of the other. There is no field for permissions, so a file with one is refused.
+Every field is required, except `lead`. `category`, `model`, `class`, `color` and `lead` can be null. `lead` is the name of another bot of the same project, in the file or not. A file without it says nothing about the lead of that bot, so the comparison leaves it out. A bot that leads itself in the file, directly or through others, makes the file refused. The readers of the fields, in `core/team/file-fields.ts`, are also the ones of [the file of a team](#the-file-of-a-team), but neither format is accepted in the place of the other. There is no field for permissions, so a file with one is refused.
 
 - **The path is relative to the configuration file that has it.** In the local file, null turns off the one of the shared file.
 - **`~/` at the beginning of a folder is the home of the user of the server.** No other shortcut or variable is known.
@@ -2879,6 +2879,8 @@ One transaction creates everything or nothing. The error says why, and `part` in
 - **The folder of a removed bot,** unless the request says that the user knows it, with `reusesFolder`.
 - **An agent that can't be in a team, or a model that it doesn't offer.**
 
+A lead that wasn't chosen and isn't here doesn't stop the creation. Its bot is created without one, and `leadsLeftOut` in the answer says which.
+
 The rules for a new bot are the ones of the page, in `adapters/sqlite/creations.ts`. A second equal request finds the names and the folders taken, and creates nothing.
 
 Each bot begins off and without permissions, and only the user opens it for the first time. Its model is saved as a change that waits, so [the model is asked](#model-of-a-bot) before that opening. After the transaction, the server writes the instructions in each folder where they don't exist. If it stops before that, the bots exist without this text, and each one receives the command when it opens.
@@ -2898,7 +2900,7 @@ A folder inside the home of the user of the server is written with `~/`. The nam
 | `notAccepted` | The reader of the format would refuse a value. `problems` says which, such as a control character in the description |
 | `projectLeftOut` | The project of the bot is in `projectsLeftOut`, because the reader would refuse its name or its prefix |
 
-Removed bots are in neither list. The server checks each project and each bot with the reader of the format, so one bad value doesn't make the whole file useless. If the file would have more than 1 MB, the answer is `setup_too_large`.
+The lead of a bot is written also when that lead is in `botsLeftOut`. Removed bots are in neither list. The server checks each project and each bot with the reader of the format, so one bad value doesn't make the whole file useless. If the file would have more than 1 MB, the answer is `setup_too_large`.
 
 ### How a team enters from a file
 

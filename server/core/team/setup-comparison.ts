@@ -25,7 +25,7 @@ export type ComparedBot =
   | { readonly state: "same" | "different"; readonly bot: number; readonly inFile: FileBot; readonly here: FileBot; readonly folder: Folder; readonly differences: readonly { readonly field: Field; readonly canUse: boolean }[] }
   | { readonly state: "conflict"; readonly bots: readonly number[]; readonly inFile: FileBot; readonly folder: Folder };
 
-const fields: readonly Field[] = ["project", "name", "category", "description", "agent", "folder", "model", "class", "color"];
+const fields: readonly Field[] = ["project", "name", "category", "description", "agent", "folder", "model", "class", "color", "lead"];
 // The app has no way to change these in a bot that exists.
 const fixed: readonly Field[] = ["project", "agent", "folder"];
 
@@ -46,6 +46,7 @@ function isSame(field: Field, inFile: FileBot, here: FileBot, folder: Folder): b
   if (field === "folder") return folder.path === here.folder;
   if (field === "model") return inFile.model?.name === here.model?.name && inFile.model?.effort === here.model?.effort;
   if (field === "category") return comparedCategoryName(inFile.category ?? "") === comparedCategoryName(here.category ?? "");
+  if (field === "lead" && inFile.lead === undefined) return true;
   return inFile[field] === here[field];
 }
 

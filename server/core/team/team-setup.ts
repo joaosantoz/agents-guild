@@ -37,16 +37,17 @@ export async function readSetupAt({ written, path }: SetupPlace, files: Pick<Set
 export function teamHere({ store, models }: Pick<TeamSetupParts, "store" | "models">): TeamHere {
   const categories = new Map(store.categories().map((each) => [each.project, each.categories]));
   const projects = store.projects().map(({ id, name, cardPrefix }) => ({ id, name, cardPrefix, categories: categories.get(id) ?? [] }));
+  const bots = projects.map((project) => ({ project, own: store.bots(project.id) }));
   return {
     projects: projects.map(({ name, cardPrefix, categories: own }) => ({ name, cardPrefix, categories: own.map((category) => category.name) })),
-    bots: projects.flatMap((project) =>
-      store.bots(project.id).map(({ id, name, description, agent, folder, look }) => {
+    bots: bots.flatMap(({ project, own }) =>
+      own.map(({ id, name, description, agent, folder, look, lead }) => {
         const state = models.state(id);
         // A choice of the user that still waits is the last one. A change that a bot asked for isn't a choice of the user.
         const waiting = state?.open?.by === null ? state.open.to : null;
         const chosen = waiting ?? state?.chosen ?? null;
         const category = project.categories.find(({ bots }) => bots.includes(id))?.name ?? null;
-        return { id, project: project.name, name, category, description, agent, folder, model: chosen && { name: chosen.model, effort: chosen.effort }, class: look.class, color: look.color };
+        return { id, project: project.name, name, category, description, agent, folder, model: chosen && { name: chosen.model, effort: chosen.effort }, class: look.class, color: look.color, lead: own.find((other) => other.id === lead.bot)?.name ?? null };
       }),
     ),
     removed: projects.flatMap((project) => store.removedBots(project.id).map(({ name, folder }) => ({ project: project.name, name, folder }))),

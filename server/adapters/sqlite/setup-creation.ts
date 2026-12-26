@@ -1,8 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 import { comparedCategoryName } from "../../core/ports/categories.ts";
-import type { ChosenBot, ChosenSetup, CreatedBot, CreatedSetup, CreationReason, RefusedPart, SetupCreationStore } from "../../core/ports/setup-creation.ts";
+import type { ChosenBot, ChosenSetup, CreatedBot, CreatedSetup, LeadLeftOut, CreationReason, RefusedPart, SetupCreationStore } from "../../core/ports/setup-creation.ts";
 import { createCategoryWrites } from "./categories.ts";
 import type { Creations } from "./creations.ts";
+import { createLeadWrites } from "./leads.ts";
 import { createOpenChanges } from "./open-changes.ts";
 import { inTransaction } from "./rows.ts";
 
@@ -21,6 +22,7 @@ class CreationRefused extends Error {
 
 export function createSetupCreationStore(database: DatabaseSync, creations: Creations, now: () => number): SetupCreationStore {
   const categories = createCategoryWrites(database);
+  const leads = createLeadWrites(database);
   const open = createOpenChanges(database, now);
   const projectOf = (name: string): number => Number(database.prepare("select id from project where name = ?").get(name)?.["id"] ?? 0);
   const versionOf = (project: number): number => categories.categories().find((each) => each.project === project)?.version ?? 0;
@@ -51,19 +53,29 @@ export function createSetupCreationStore(database: DatabaseSync, creations: Crea
     return { id: created.id, project, name, agent, folder: realFolder };
   }
 
-  function createAll({ projects, categories: chosenCategories, bots }: ChosenSetup, nowMilliseconds: number): readonly CreatedBot[] {
+  // After all the bots exist, because the lead can come later in the file.
+  function chooseLead(id: number, { project, name, lead }: ChosenBot): readonly LeadLeftOut[] {
+    if (!lead) return [];
+    const leading = database.prepare("select id from bot where project = ? and name = ? and removing_ms is null and removed_ms is null").get(projectOf(project), lead)?.["id"];
+    if (leading === undefined) return [{ project, name, lead }];
+    if (leads.chooseLead(id, 1, Number(leading)).kind !== "chosen") throw new CreationRefused({ kind: "bot", project, name }, "leadCircle");
+    return [];
+  }
+
+  function createAll({ projects, categories: chosenCategories, bots }: ChosenSetup, nowMilliseconds: number): Omit<Extract<CreatedSetup, { readonly kind: "created" }>, "kind"> {
     for (const project of projects) {
       const created = creations.createProject(project);
       if (created.kind !== "created") throw new CreationRefused({ kind: "project", name: project.name }, created.kind);
     }
     chosenCategories.forEach(({ project, name }) => createCategory(project, name));
-    return bots.map((bot) => createBot(bot, nowMilliseconds));
+    const created = bots.map((bot) => createBot(bot, nowMilliseconds));
+    return { bots: created, leadsLeftOut: bots.flatMap((bot, index) => chooseLead(created[index]?.id ?? 0, bot)) };
   }
 
   return {
     createChosen: (chosen, nowMilliseconds): CreatedSetup => {
       try {
-        return { kind: "created", bots: inTransaction(database, () => createAll(chosen, nowMilliseconds)) };
+        return { kind: "created", ...inTransaction(database, () => createAll(chosen, nowMilliseconds)) };
       } catch (error) {
         if (error instanceof CreationRefused) return { kind: "refused", part: error.part, reason: error.reason };
         throw error;
