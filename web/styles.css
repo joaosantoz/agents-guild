@@ -8785,6 +8785,164 @@ button.cap {
   }
 }
 
+/* A bot is dragged onto its new lead. */
+@media (any-pointer: fine) {
+  .chartBot {
+    cursor: grab;
+    user-select: none;
+  }
+
+  .byFinger {
+    display: none;
+  }
+}
+
+@media not all and (any-pointer: fine) {
+  .byMouse {
+    display: none;
+  }
+}
+
+.dragHint {
+  margin: 0 0 14px;
+}
+
+.chart.dragging,
+.chart.dragging .chartBot {
+  cursor: grabbing;
+}
+
+.chart.dragging .chartBot:not(.target):hover {
+  background: none;
+}
+
+.chartBot.isLeaving {
+  opacity: 0.3;
+}
+
+.chart .chartBot.target {
+  background: var(--chosen);
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+
+.chart .you.target {
+  box-shadow:
+    0 0 0 2px var(--page),
+    0 0 0 4px var(--text);
+}
+
+.chartBot.flying {
+  position: relative;
+  z-index: 3;
+}
+
+.leadHand {
+  position: fixed;
+  inset: 0 auto auto 0;
+  gap: 10px;
+  align-items: center;
+  width: max-content;
+  min-width: 150px;
+  max-width: 320px;
+  margin: 0;
+  padding: 6px 14px 6px 8px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--chosen);
+  box-shadow: 0 12px 32px -8px var(--shadow);
+  color: var(--text);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.leadHand:popover-open {
+  display: flex;
+}
+
+.leadHand > span:last-child > span {
+  display: block;
+}
+
+.leadHand .name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.leadHand :is(.with, .says) {
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+/* Over the page, so that nothing is pushed. */
+.leadMoved {
+  position: sticky;
+  bottom: 14px;
+  z-index: 4;
+  height: 0;
+}
+
+.leadMoved > p {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 28px);
+  min-height: 40px;
+  margin: 0;
+  padding: 6px 16px;
+  border-radius: 20px;
+  background: var(--chosen);
+  box-shadow: 0 6px 20px -4px var(--shadow);
+  font-size: 13px;
+  line-height: 20px;
+  translate: -50%;
+}
+
+.leadMoved > p:has(button) {
+  padding-right: 6px;
+}
+
+.leadMoved button {
+  flex: none;
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: var(--text);
+  color: var(--page);
+  font-weight: 600;
+}
+
+/* Above the line with the job. */
+.pointedJob + .leadMoved {
+  bottom: 48px;
+}
+
+.chart > .tree {
+  padding-bottom: 36px;
+}
+
+.chart > .levels {
+  padding-bottom: 56px;
+}
+
+.settling :is(ul, li, .together)::before,
+.settling li::after {
+  animation: lines-appear 0.18s 0.12s backwards;
+}
+
+@keyframes lines-appear {
+  from {
+    opacity: 0;
+  }
+}
+
 .chartBot .name {
   font-size: 14px;
   font-weight: 600;
@@ -8906,7 +9064,7 @@ button.cap {
   position: sticky;
   bottom: 0;
   height: 40px;
-  margin: 20px 0 0;
+  margin: 12px 0 0;
   background: var(--page);
   color: var(--quiet);
   font-size: 13px;

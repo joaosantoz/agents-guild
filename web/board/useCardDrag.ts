@@ -2,7 +2,8 @@ import { computed, nextTick, onDeactivated, onUnmounted, type ShallowRef, shallo
 import type { BoardListAnswer, CardLineView, CardPlace } from "../../contract/board.ts";
 import { inPlace, type Piece } from "../motion/mover.ts";
 import { mover, wayOf } from "../motion/page.ts";
-import { type Box, type ColumnBox, edgeOf, hasBegun, type Held, isIn, isSameSpot, leanOf, placeIn, type Point, roomFor, type Sample, speedOf, type Spot, spotOf, topOf } from "./drag.ts";
+import { canDrag, createEdgeScroll, followPress, scrollerOf, swallowClick } from "../motion/press.ts";
+import { type Box, type ColumnBox, edgeOf, type Held, isIn, isSameSpot, leanOf, placeIn, type Point, roomFor, type Sample, speedOf, type Spot, spotOf, topOf } from "./drag.ts";
 import { dropped, type Move } from "./moves.ts";
 
 type Options = {
@@ -46,33 +47,9 @@ const goingBack = { seconds: ofRoom, paces: { size: ofRelease, lean: ofRelease }
 const still = { right: 0, down: 0 };
 const lifted = 1.025;
 const restsAfter = 70;
-const edgeWait = 150;
-const edgeSpeed = 600;
-const longestFrame = 50;
-
-function scrollerOf(element: Element): Element {
-  for (let one = element.parentElement; one; one = one.parentElement) {
-    if (one.scrollHeight > one.clientHeight && /auto|scroll/.test(getComputedStyle(one).overflowY)) return one;
-  }
-  return document.scrollingElement ?? document.documentElement;
-}
 
 const moves = () => wayOf(true) === "moves";
 const isNear = (top: number, height: number) => top + height > -innerHeight / 2 && top < innerHeight * 1.5;
-
-function stopEvent(event: Event): void {
-  event.preventDefault();
-  event.stopPropagation();
-}
-
-// The press that ends a drag is never a click, also when Esc ended the drag before.
-function swallowClick(): void {
-  const own = new AbortController();
-  const capture = { capture: true, signal: own.signal };
-  window.addEventListener("click", stopEvent, capture);
-  for (const name of ["pointerup", "pointercancel"]) window.addEventListener(name, () => setTimeout(() => own.abort()), capture);
-  window.addEventListener("pointerdown", () => own.abort(), capture);
-}
 
 const buttonIn = (line: Element) => line.querySelector<HTMLElement>("button.card");
 const numberOf = (line: Element) => Number(buttonIn(line)?.dataset["card"]);
@@ -221,44 +198,17 @@ export function useCardDrag({ area, outline, list, shown, canBegin, send }: Opti
     clearTimeout(rest);
     rest = setTimeout(() => drag === now && lean(now, 0, ofRest), restsAfter);
     look(now);
-    edges.look(now);
+    nearEdges(now);
   }
 
-  // One loop, and only while the hand is near an edge that still scrolls.
-  const edges = (() => {
-    let side = { across: 0, along: 0 };
-    let since = 0;
-    let last = 0;
-    let isAsked = false;
-
-    function step(time: number): void {
-      isAsked = false;
-      if (!drag || !area.value || (!side.across && !side.along)) return;
-      const far = (Math.min(longestFrame, time - last) / 1000) * edgeSpeed;
-      last = time;
-      if (time - since >= edgeWait) {
-        area.value.scrollLeft += side.across * far;
-        drag.scroller.scrollTop += side.along * far;
-      }
-      ask();
-    }
-
-    function ask(): void {
-      if (isAsked) return;
-      isAsked = true;
-      requestAnimationFrame(step);
-    }
-
-    return {
-      look: ({ hand: { x, y }, area: around, page }: Drag): void => {
-        const next = { across: y >= around.top && y <= around.bottom ? edgeOf(x, around.left, around.right) : 0, along: x >= page.left && x <= page.right ? edgeOf(y, page.top, page.bottom) : 0 };
-        if (next.across !== side.across || next.along !== side.along) since = last = performance.now();
-        side = next;
-        if (next.across || next.along) ask();
-      },
-      leave: (): void => void (side = { across: 0, along: 0 }),
-    };
-  })();
+  const edges = createEdgeScroll(() => drag !== null, ({ across, along }) => {
+    if (!drag || !area.value) return;
+    area.value.scrollLeft += across;
+    drag.scroller.scrollTop += along;
+  });
+  function nearEdges({ hand: { x, y }, area: around, page }: Drag): void {
+    edges.look({ across: y >= around.top && y <= around.bottom ? edgeOf(x, around.left, around.right) : 0, along: x >= page.left && x <= page.right ? edgeOf(y, page.top, page.bottom) : 0 });
+  }
 
   // A card far from the screen gets its real height only when it comes near, one frame after the scroll.
   function scrolls(): void {
@@ -410,34 +360,9 @@ export function useCardDrag({ area, outline, list, shown, canBegin, send }: Opti
   const cancel = (): void => end(false);
 
   function take(event: PointerEvent, number: number): void {
-    if (event.pointerType === "touch" || !event.isPrimary || event.button !== 0 || event.ctrlKey || drag) return;
+    if (!canDrag(event) || drag) return;
     waiting?.abort();
-    const own = new AbortController();
-    waiting = own;
-    const from = { x: event.clientX, y: event.clientY };
-    const capture = { capture: true, signal: own.signal };
-    const isOwn = (other: PointerEvent) => other.pointerId === event.pointerId;
-    window.addEventListener("pointermove", (next) => {
-      if (!isOwn(next)) return;
-      // The button was let go where the page couldn't see it.
-      if (!(next.buttons & 1)) return cancel();
-      if (drag) return follow(drag, next);
-      if (hasBegun(from, { x: next.clientX, y: next.clientY })) begin(number, from, next);
-    }, capture);
-    window.addEventListener("pointerup", (next) => {
-      if (!isOwn(next)) return;
-      if (drag) follow(drag, next);
-      end(true, next.timeStamp);
-    }, capture);
-    window.addEventListener("pointercancel", (next) => isOwn(next) && cancel(), capture);
-    window.addEventListener("lostpointercapture", (next) => isOwn(next) && drag && cancel(), capture);
-    window.addEventListener("blur", cancel, { signal: own.signal });
-    window.addEventListener("keydown", (key) => {
-      if (!drag) return;
-      stopEvent(key);
-      if (key.key === "Escape") cancel();
-    }, capture);
-    window.addEventListener("scroll", scrolls, { ...capture, passive: true });
+    waiting = followPress(event, { isDragging: () => drag !== null, begin: (from, next) => begin(number, from, next), follow: (next) => drag && follow(drag, next), end, scrolls });
   }
 
   function leave(): void {
