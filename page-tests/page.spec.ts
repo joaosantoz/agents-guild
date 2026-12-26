@@ -203,7 +203,6 @@ test("a card moves with the keyboard and with the mouse, and stays there", async
   await column("Backlog").getByRole("button", { name: /Draw the lighthouse/ }).dragTo(column("Done").getByRole("heading"));
   await expect(column("Done").getByRole("button", { name: /Draw the lighthouse/ })).toBeVisible();
   await page.reload();
-  await page.getByRole("button", { name: "Board" }).click();
   await expect(column("To do").getByRole("button", { name: /Paint the button/ })).toBeVisible();
   await expect(column("Done").getByRole("button", { name: /Draw the lighthouse/ })).toBeVisible();
 });
@@ -753,7 +752,6 @@ test("a worktree is offered only for a repository, and the page says where the C
   await expect(check).toContainText("Work in a worktree isn't checked.");
   mkdirSync(`${team.folder}/maple/.git`);
   await page.reload();
-  await page.getByRole("button", { name: "Board" }).click();
   await page.getByRole("button", { name: /Paint the lighthouse/ }).click();
   await check.getByRole("button", { name: "Change…" }).click();
   const box = dialog.getByRole("checkbox", { name: "Also in a worktree of this repository" });

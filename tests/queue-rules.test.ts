@@ -105,3 +105,14 @@ test("a pair at the limit for a second hour is held until the user lets it go, a
   assert.equal(pairLimitOf(sent, released, now).kind, "limited");
   assert.equal(pairLimitOf(sent, released, now + hour).kind, "free");
 });
+
+const every = (count: number, from: number) => Array.from({ length: count }, (_, index) => from + index * 1000);
+
+test("after the clock went back, the messages dated later don't count, and a pair that writes too much still waits", () => {
+  const now = 100 * hour;
+  const later = every(120, now + 24 * hour);
+  const released = { heldAtMilliseconds: now - 2, releasedAtMilliseconds: now - 1 };
+  assert.deepEqual([pairLimitOf(later, released, now), pairLimitOf(later, null, now), pairLimitOf([now + 1, ...every(59, now - minute)], null, now)], [free, free, free]);
+  assert.deepEqual(pairLimitOf([...later, ...every(60, now - 30 * minute)], null, now), { kind: "limited", untilMilliseconds: now + 30 * minute });
+  assert.deepEqual(pairLimitOf([...later, ...every(119, now - hour), now], null, now), { kind: "held", sinceMilliseconds: now });
+});
