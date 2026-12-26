@@ -112,9 +112,8 @@ test("the rows keep their places while the Inbox is open, and another absence ta
   wait();
   answer.view = { ...answer.view, absence: { beganAtMilliseconds: from + 1, endedAtMilliseconds: Date.now() + 1 }, known: [piece(from, 0, 451)], bots: [], withoutWork: ids };
   answer.end = Date.now() + 1;
-  await page.clock.install({ time: Date.now() + 2 * minute });
+  // The address opens the Inbox again.
   await page.reload();
-  await openInbox(page);
   await expect(inbox(page)).toContainText("No card ended, and nobody waits for you.");
   await expect(rows(page)).toHaveCount(0);
   expect(asked.reads).toBeGreaterThan(before);
