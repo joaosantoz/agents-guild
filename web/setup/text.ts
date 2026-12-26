@@ -69,7 +69,7 @@ export const changedText = "The file changed after this page showed it. Nothing 
 export function refusalText({ code, message, part }: SetupRefusal): string {
   if (code === "setup_changed") return changedText;
   if (code === "no_answer") return "The server didn't answer. Read the file again to see what was created. The same bot is never created twice.";
-  if (code === "folder_not_found" && part?.kind === "bot") return `Nothing was created, because the folder of ${part.name} isn't there anymore.`;
+  if (code === "folder_not_found" && part?.kind === "bot") return `Nothing was created, because the folder of ${part.name} isn't there anymore, or can't be reached.`;
   const reason = message.replace(/ ?Nothing was created\.$/, "");
   return `Nothing was created. ${part ? `${part.name}: ` : ""}${reason}`;
 }
