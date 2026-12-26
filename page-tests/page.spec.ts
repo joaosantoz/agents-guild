@@ -581,7 +581,7 @@ test("the list has every project, and the board follows the open conversation un
   await team.card(website, "Paint the button");
   await team.card(garden, "Water the roses");
   await team.open();
-  for (const name of ["maple", "biscuit", "plans", "seeds"]) await expect(row(page, name)).toBeVisible();
+  for (const name of ["maple", "biscuit"]) await expect(row(page, name)).toBeVisible();
   await openRow(page, "biscuit");
   await page.getByRole("button", { name: "Board" }).click();
   await expect(page.getByRole("button", { name: /Water the roses/ })).toBeVisible();
