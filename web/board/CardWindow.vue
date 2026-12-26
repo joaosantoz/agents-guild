@@ -15,7 +15,8 @@ import { byName } from "./epics.ts";
 import { type BoardModel, type CardTexts, createBoardModel, hasWritten } from "./model.ts";
 import { focusWork, linkAt, placeOfLink } from "./open-dialog.ts";
 import { boardRequests } from "./requests.ts";
-import { changeAnchor } from "./text.ts";
+import { changeAnchor, lastCommentOf } from "./text.ts";
+import { stampText } from "../list/time.ts";
 import type { WantedCard } from "./wanted-card.ts";
 
 // The only open card of the page. Its reading of the board is its own, so the page behind stays as it is.
@@ -49,6 +50,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 
 const shown = computed(() => (isWaiting.value || unread.value ? null : present.value));
 const card = computed(() => shown.value?.model.opened.value ?? null);
+const lastComment = computed(() => lastCommentOf(card.value?.history ?? []));
 const named = computed<CardPlaceOnWay | null>(() => unread.value ?? (isWaiting.value ? going.value : null) ?? present.value?.card ?? null);
 const isOpen = computed(() => named.value !== null);
 const project = computed(() => named.value?.project ?? null);
@@ -143,6 +145,13 @@ async function show(next: Going, model: BoardModel): Promise<void> {
   if (next.comment) document.getElementById(changeAnchor("change", next.comment))?.scrollIntoView({ block: "center" });
 }
 
+// A long comment is read from its beginning.
+function toLastComment(): void {
+  const line = lastComment.value && document.getElementById(changeAnchor(lastComment.value.source, lastComment.value.id));
+  line?.scrollIntoView({ block: "start" });
+  line?.focus({ preventScroll: true });
+}
+
 function goInside(label: CardPlaceOnWay): void {
   lastChoice.choose();
   keepPlace();
@@ -218,6 +227,7 @@ onUnmounted(() => clearTimeout(timer));
     <header>
       <button v-if="before" type="button" class="back" :aria-label="`Back to ${keyOf(before)}`" :title="`Back to ${keyOf(before)}`" @click="goBack"><Icon name="back" /><span>{{ keyOf(before) }}</span></button>
       <h2 ref="title" tabindex="-1">{{ keyOf(named) }}</h2>
+      <button v-if="lastComment" type="button" class="link lastComment" @click="toLastComment">Last comment {{ stampText(lastComment.createdAtMilliseconds, Date.now()) }}</button>
       <button v-if="boardBehind !== project" type="button" class="toBoard" aria-label="Open in Board" title="Open in Board" @click="showInBoard"><Icon name="board" /><span>Open in Board</span></button>
       <button type="button" class="round" aria-label="Close" title="Close" autofocus @click="closeAtOnce(dialog)"><Icon name="close" /></button>
     </header>

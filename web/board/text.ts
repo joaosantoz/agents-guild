@@ -52,6 +52,8 @@ const actions: Readonly<Record<CardChangeView["field"], (change: CardChangeView,
   epic_removed: ({ previous }) => `removed the epic ${previous}, and this card left it`,
 };
 
+export const lastCommentOf = (history: readonly CardChangeView[]): CardChangeView | null => history.findLast(({ field }) => field === "comment") ?? null;
+
 export const changeAnchor = (source: CardChangeView["source"], id: number): string => `card-${source}-${id}`;
 
 function runText({ value, reason, author, runBot = 0 }: CardChangeView, botName: Names): string {

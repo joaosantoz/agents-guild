@@ -8,6 +8,7 @@ import CameBack from "../CameBack.vue";
 import type { Ask } from "../connection.ts";
 import { showConversationOf, showRoom, showThread } from "../conversation/chosen.ts";
 import StillPicture from "../list/StillPicture.vue";
+import FormattedText from "../formatted/FormattedText.vue";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import CheckSection from "./CheckSection.vue";
 import type { Field } from "./draft.ts";
@@ -52,6 +53,9 @@ const askedFor = computed(() => JSON.stringify(allMentioned.value));
 
 // In a line about a run, its bot. In the others, who did it. The user and the app have no picture.
 const botOf = ({ field, runBot, author }: CardChangeView): number | null => (field === "run" ? runBot : undefined) ?? (author.kind === "bot" ? author.bot : null);
+
+// What the user wrote stays as it was written, as in a conversation.
+const isOfBot = ({ author }: CardChangeView): boolean => author.kind === "bot";
 
 function follow(label: CardLabel): void {
   emit("openCard", label);
@@ -292,8 +296,10 @@ function remove(): void {
       <li v-for="change in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)" tabindex="-1">
         <StillPicture v-if="botOf(change) !== null" :bot="botOf(change) ?? 0" :size="20" />
         <p>{{ changeText(change, nameIn) }} <span class="details">{{ change.startedBy === undefined ? "" : "· " }}{{ stampText(change.createdAtMilliseconds, Date.now()) }}</span></p>
-        <p v-if="change.field === 'comment'" class="text"><MentionText :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
-        <p v-if="reasonOf(change)" class="text">{{ reasonOf(change)?.isOfBot ? "" : "Reason: " }}<MentionText :text="reasonOf(change)?.text ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
+        <FormattedText v-if="change.field === 'comment' && isOfBot(change)" :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" />
+        <p v-else-if="change.field === 'comment'" class="text"><MentionText :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
+        <div v-if="reasonOf(change) && isOfBot(change)" class="reasonOfBot">{{ reasonOf(change)?.isOfBot ? "" : "Reason: " }}<FormattedText :text="reasonOf(change)?.text ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></div>
+        <p v-else-if="reasonOf(change)" class="text">{{ reasonOf(change)?.isOfBot ? "" : "Reason: " }}<MentionText :text="reasonOf(change)?.text ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
       </li>
     </ol>
     <form aria-label="New comment" @submit.prevent="model.comment()">
