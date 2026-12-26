@@ -40,6 +40,14 @@ test("send again looks for the mark once more, and only then makes one new deliv
   assert.deepEqual([await world.queue().sendAgain(1), await world.queue().sendAgain(9)], ["notInDoubt", "notInDoubt"]);
 });
 
+test("a message in doubt isn't sent again to an archived bot, and stays in doubt", async (context) => {
+  const world = await worldWith(context);
+  await world.doubt("one");
+  world.write("update bot set is_on = 0, archived_ms = 5 where id = 1");
+  assert.equal(await world.queue().sendAgain(1), "botArchived");
+  assert.deepEqual(world.states(), ["unconfirmed"]);
+});
+
 test("a message that had arrived isn't sent again, and its turn is followed", async (context) => {
   const world = await worldWith(context);
   await world.doubt("one");

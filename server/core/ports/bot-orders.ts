@@ -22,12 +22,12 @@ export type WaitingFor = { readonly cards: number; readonly messages: number; re
 // The author is the bot of the session, and never a name that somebody gives.
 export type BotStop = { readonly session: number; readonly bot: number; readonly reason: string };
 
-export type BotStopRefusal = { readonly kind: "callerNotFound" | "mayNotStop" | "notFound" | "itself" | "beingRemoved" | "alreadyOff" | "modelChanging" };
+export type BotStopRefusal = { readonly kind: "callerNotFound" | "mayNotStop" | "notFound" | "itself" | "beingRemoved" | "botArchived" | "alreadyOff" | "modelChanging" };
 
 export type BotStart = { readonly session: number; readonly bot: number };
 
 export type BotStartRefusal =
-  | { readonly kind: "callerNotFound" | "mayNotStart" | "notFound" | "itself" | "beingRemoved" | "alreadyOn" | "neverOn" | "offByUser" }
+  | { readonly kind: "callerNotFound" | "mayNotStart" | "notFound" | "itself" | "beingRemoved" | "botArchived" | "alreadyOn" | "neverOn" | "offByUser" }
   | { readonly kind: "offByAnother"; readonly name: string }
   | { readonly kind: "offByApp"; readonly reason: AppOffReason }
   | { readonly kind: "limitOfBot" | "limitOfCaller"; readonly untilMilliseconds: number };

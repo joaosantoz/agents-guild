@@ -90,11 +90,11 @@ test("the routes give each result its answer", () => {
     return [status, (body as { error: { code: string } } | undefined)?.error.code];
   };
   assert.deepEqual([send("pin"), send("unpin"), asked], [[204, undefined], [204, undefined], [["pin", 7], ["unpin", 7]]]);
-  const refusals: readonly (readonly [Pinned, number, string])[] = [["tooManyPinned", 409, "too_many_pinned"], ["beingRemoved", 409, "being_removed"], ["notFound", 404, "bot_not_found"]];
+  const refusals: readonly (readonly [Pinned, number, string])[] = [["tooManyPinned", 409, "too_many_pinned"], ["beingRemoved", 409, "being_removed"], ["botArchived", 409, "bot_archived"], ["notFound", 404, "bot_not_found"]];
   for (const [kind, status, code] of refusals) {
     result = kind;
     assert.deepEqual(send("pin"), [status, code]);
   }
   assert.deepEqual([send("unpin"), send("pin", "x"), send("unpin", "0")], [[404, "bot_not_found"], [404, "bot_not_found"], [404, "bot_not_found"]]);
-  assert.equal(asked.length, 6);
+  assert.equal(asked.length, 7);
 });

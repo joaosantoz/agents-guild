@@ -243,7 +243,7 @@ test("the text names the author, the hour and the first words, on one line betwe
   assert.match(goOnAfterCrashText({ ...written, author: "app", text: "a" }), /from the app, /);
 });
 
-test("what the user stopped, a removed bot, one that ended alone and one to which the user wrote after are left out", async (context) => {
+test("what the user stopped, a removed bot, an archived one, one that ended alone and one to which the user wrote after are left out", async (context) => {
   const cut = await working(context, [1, 2, 3, 4, 5]);
   cut.tell(1, interrupted);
   cut.status(1, "idle");
@@ -259,6 +259,9 @@ test("what the user stopped, a removed bot, one that ended alone and one to whic
   cut.fromUser("newer", 4);
   await cut.look(4);
   assert.deepEqual(cut.cut(), [5]);
+  cut.write("update bot set is_on = 0, pinned_ms = null, archived_ms = 5 where id = 5");
+  assert.deepEqual(cut.cut(), []);
+  cut.write("update bot set archived_ms = null where id = 5");
   cut.team().inbox.repeat(Number(cut.rows("select id from delivery where bot = 5").flat()[0]), cut.clock.now);
   assert.deepEqual(cut.open(), []);
 });
@@ -542,4 +545,25 @@ test("the routes take only a list of cuts, and give what goes on", () => {
   assert.deepEqual(post("go-on", "4", { cuts: [1, 2] }), { status: 200, body: { goesOn: [2] } });
   for (const body of [null, {}, { cuts: 1 }, { cuts: ["1"] }, { cuts: [0] }, { cuts: Array.from({ length: 1001 }, () => 1) }]) assert.equal(post("go-on", "4", body).status, 400);
   assert.deepEqual([asked, post("done", "4").status, post("done", "5").status], [[[4, [1, 2]]], 204, 404]);
+});
+
+test("a crash right after the user closed another one has a list of its own", async (context) => {
+  const cut = await working(context, [1, 2]);
+  await cut.crash(1);
+  assert.equal(cut.page().close(1), "closed");
+  cut.clock.now += 10_000;
+  await cut.crash(2);
+  assert.deepEqual(cut.open().map(({ id, turns }) => [id, turns.map(({ bot }) => bot)]), [[2, [2]]]);
+});
+
+test("a click starts no card that the page didn't show, and none of a bot that is off", async (context) => {
+  const base = await started(context);
+  const cut = crashing(base, base.identityOf);
+  await cut.crash(1);
+  assert.deepEqual(cut.page().goOn(1, []), []);
+  assert.deepEqual(base.rows("select state from card_run order by id"), [["interrupted"]]);
+  cut.page();
+  base.team().sessions.turnOff(1, null, base.clock.now);
+  assert.deepEqual(cut.page().click(), []);
+  assert.deepEqual(base.rows("select state from card_run order by id"), [["interrupted"]]);
 });

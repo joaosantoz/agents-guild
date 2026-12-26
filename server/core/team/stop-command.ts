@@ -16,6 +16,7 @@ const reasonsFor = (name: string): Readonly<Record<Exclude<BotStopRefusal["kind"
   notFound: `There is no other bot ${name} in this project.`,
   itself: "A bot can't stop itself.",
   beingRemoved: `${name} is being removed.`,
+  botArchived: `${name} is archived. Only the user can bring it back.`,
   alreadyOff: `${name} is already off.`,
   modelChanging: `The model of ${name} is being changed. Try again in a minute.`,
 });

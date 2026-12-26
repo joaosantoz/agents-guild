@@ -19,7 +19,7 @@ export function createSilenceStore(database: DatabaseSync, { tellBots }: Rules):
           `select card_run.started_by, bot.name, project.card_prefix, card.number from delivery join message on message.id = delivery.message join card_run on card_run.id = message.run
             join bot on bot.id = delivery.bot join bot as starter on starter.id = card_run.started_by join card on card.id = card_run.card join project on project.id = card_run.project
           where delivery.bot = ? and delivery.state = 'arrived' and delivery.ended_ms is null and card_run.ended_ms is null and card_run.started_by <> card_run.bot
-            and starter.removed_ms is null and starter.removing_ms is null order by delivery.id desc limit 1`,
+            and starter.removed_ms is null and starter.removing_ms is null and starter.archived_ms is null order by delivery.id desc limit 1`,
         )
         .get(bot);
       return row ? { starter: Number(row["started_by"]), bot: String(row["name"]), card: `${row["card_prefix"]}-${row["number"]}` } : null;

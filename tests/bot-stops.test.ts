@@ -53,6 +53,7 @@ test("each refusal of a stop changes nothing", async (context) => {
     ["callerNotFound", ({ stopBot, write }) => (write("update bot set is_on = 0 where id = 1"), stopBot(biscuit))],
     ["callerNotFound", ({ stopBot, write }) => (write("update bot set removing_ms = 1 where id = 1"), stopBot(biscuit))],
     ["beingRemoved", ({ stopBot, write }) => (write("update bot set removing_ms = 1 where id = 2"), stopBot(biscuit))],
+    ["botArchived", ({ stopBot, write }) => (write("update bot set is_on = 0, pinned_ms = null, archived_ms = 5 where id = 2"), stopBot(biscuit))],
     ["alreadyOff", ({ stopBot, team }) => (team().sessions.turnOff(biscuit, null, 1), stopBot(biscuit))],
     ["modelChanging", ({ stopBot }) => stopBot(biscuit, { isChanging: () => true })],
   ];
@@ -320,7 +321,7 @@ test("the command asks for a reason, reads the permission first, and says each r
   assert.deepEqual(told, [{ session: 7, bot: 2, reason: "é".repeat(500) }, { session: 7, bot: 0, reason }]);
   answer = { kind: "callerNotFound" };
   assert.equal(await stop("biscuit", reason), null);
-  for (const [kind, text] of [["mayNotStop", /only the user gives/], ["beingRemoved", /is being removed/], ["alreadyOff", /is already off/], ["modelChanging", /model of biscuit is being changed/]] as const) {
+  for (const [kind, text] of [["mayNotStop", /only the user gives/], ["beingRemoved", /is being removed/], ["alreadyOff", /is already off/], ["botArchived", /is archived\. Only the user can bring it back/], ["modelChanging", /model of biscuit is being changed/]] as const) {
     answer = { kind };
     const refusal = await stop("biscuit", reason);
     assert.ok(refusal?.kind === "refused" && text.test(refusal.reason) && refusal.reason.endsWith("Nothing was stopped."), kind);

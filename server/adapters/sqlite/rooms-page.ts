@@ -1,4 +1,4 @@
-import { imagesInWords, type ShownImage } from "../../core/ports/images.ts";
+import { attachedInWords } from "../../core/ports/images.ts";
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import type { Work } from "../../core/ports/background.ts";
 import type { DeliveryState } from "../../core/ports/deliveries.ts";
@@ -49,8 +49,6 @@ const placeOfContinuation = "(select (select count(*) from later_answer as earli
 
 const lineColumns = `message.id, message.created_ms, message.author, message.author_bot, message.text, message.quoted, ${placeOfContinuation} as continuation, bot.name`;
 
-const imagesOfLine = (images?: readonly ShownImage[]) => (images ? { images } : {});
-
 export function createRoomsPageStore(database: DatabaseSync, mostLaterTexts: number): RoomsPageStore {
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
   const beginnings = new Map<number, { readonly message: number; readonly text: string }>();
@@ -60,7 +58,7 @@ export function createRoomsPageStore(database: DatabaseSync, mostLaterTexts: num
     const known = beginnings.get(room);
     if (known?.message === message) return known.text;
     const [row] = all(`select substr(ltrim(text, char(9, 10, 13, 32)), 1, ${longestLooked}) as text from message where id = ?`, message);
-    const text = inLines(String(row?.["text"] ?? "")) || imagesInWords(shownImages(database, [message]).get(message)?.length ?? 0);
+    const text = inLines(String(row?.["text"] ?? "")) || attachedInWords(shownImages(database, [message]).get(message));
     beginnings.set(room, { message, text });
     return text;
   }
@@ -84,7 +82,7 @@ export function createRoomsPageStore(database: DatabaseSync, mostLaterTexts: num
       ids,
     ).map((row) => [Number(row["first_message"]), { messages: Number(row["messages"]), lastMessage: Number(row["last_message"]), lastAtMilliseconds: Number(row["last_ms"]) }]));
     const byMessage = Map.groupBy(calls, ({ message }) => Number(message));
-    return rows.map((row) => ({ id: Number(row["id"]), atMilliseconds: Number(row["created_ms"]), author: authorOf(row), text: String(row["text"]), quote: quotes.get(Number(row["id"])) ?? null, ...imagesOfLine(images.get(Number(row["id"]))), isContinuation: row["continuation"] !== null, isLastContinuation: row["continuation"] === mostLaterTexts, calls: (byMessage.get(Number(row["id"])) ?? []).map(callOf), leftWork: (works.get(Number(row["id"])) ?? []).map(workOf), thread: threads.get(Number(row["id"])) ?? null }));
+    return rows.map((row) => ({ id: Number(row["id"]), atMilliseconds: Number(row["created_ms"]), author: authorOf(row), text: String(row["text"]), quote: quotes.get(Number(row["id"])) ?? null, ...images.get(Number(row["id"])), isContinuation: row["continuation"] !== null, isLastContinuation: row["continuation"] === mostLaterTexts, calls: (byMessage.get(Number(row["id"])) ?? []).map(callOf), leftWork: (works.get(Number(row["id"])) ?? []).map(workOf), thread: threads.get(Number(row["id"])) ?? null }));
   }
 
   function linesIn(room: number, place: RoomPlace, limit: number): readonly SavedRoomLine[] {

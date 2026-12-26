@@ -13,7 +13,7 @@ import { failedTurnsInRow, type WaitReason, whyEachWaits } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
 import { sightNow, type SightOptions, terminalOf } from "./seen.ts";
 import { boxReadingOf, withoutStop } from "./stopped-box.ts";
-import type { ShownImage } from "../ports/images.ts";
+import type { ShownFile, ShownImage } from "../ports/images.ts";
 import type { ImageRules } from "./images-text.ts";
 import { hourOf } from "./usage-limits.ts";
 
@@ -26,7 +26,7 @@ export type TeamQueueOptions = {
   readonly sight: SightOptions;
   readonly sessions: Pick<SessionStore, "bots" | "bot" | "saveBox">;
   readonly keyHours: Pick<KeyHours, "typed" | "save">;
-  readonly queue: Pick<QueueStore, "atLimit" | "busy" | "limits" | "botOf" | "canGoOn" | "line" | "listed" | "waitingOf" | "paused" | "pause" | "endPause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
+  readonly queue: Pick<QueueStore, "atLimit" | "busy" | "limits" | "botOf" | "canGoOn" | "line" | "listed" | "waitingOf" | "isArchived" | "paused" | "pause" | "endPause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
   readonly delivering: Delivering;
   readonly terminals: () => readonly Terminal[];
   readonly release: (address: string, createdAtMilliseconds: number) => void;
@@ -54,6 +54,7 @@ export type OpenDelivery = {
   readonly roomName: string | null;
   readonly text: string;
   readonly images?: readonly ShownImage[];
+  readonly files?: readonly ShownFile[];
   readonly createdAtMilliseconds: number;
   readonly state: "waiting" | "sending" | "arrived" | "unconfirmed";
   readonly waitsBecause: WaitReason | null;
@@ -61,6 +62,7 @@ export type OpenDelivery = {
   readonly tries: number;
   readonly nextTryAtMilliseconds: number | null;
   readonly waysOut: readonly ("cancel" | "newTerminal" | "sendAgain" | "tryNow" | "giveUp")[];
+  readonly duringWork?: { readonly enteredAtMilliseconds: number | null };
   readonly limit?: LimitOfDelivery;
   readonly card?: number;
   readonly reminder?: SentReminder;
@@ -69,7 +71,7 @@ export type OpenDelivery = {
 
 export type HeldBox = { readonly because: Held; readonly address: string; readonly createdAtMilliseconds: number; readonly seen: string };
 export type BotQueue = { readonly bot: number; readonly waiting: number; readonly deliveries: readonly OpenDelivery[]; readonly box: HeldBox | null; readonly stoppedByFailures: { readonly lastFailureAtMilliseconds: number } | null; readonly laterLimit?: LimitOfDelivery };
-export type SentAgain = "called" | "joinedWaitingCall" | "notMember" | "arrived" | "notInDoubt" | "unreadable";
+export type SentAgain = "called" | "joinedWaitingCall" | "notMember" | "botArchived" | "arrived" | "notInDoubt" | "unreadable";
 export type Written = ReturnType<QueueStore["saveUserMessage"]> | { readonly kind: "invalidText"; readonly problem: string };
 
 export type TeamQueue = {
@@ -141,20 +143,21 @@ function limitOf(delivery: Delivery, { limit: ofAgent }: Line, waitsBecause: Wai
 }
 
 function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Delivery) => WaitReason | null, isWorking: boolean, now: number): OpenDelivery {
-  const { delivery, message, roomName, text, images, createdAtMilliseconds, cardOfOpenRun, reminder, ofCard } = listed;
+  const { delivery, message, roomName, text, images, files, createdAtMilliseconds, cardOfOpenRun, reminder, ofCard } = listed;
   const { id, state, reason, retries } = delivery;
   const waitsBecause = whyWaits(delivery);
   const limit = limitOf(delivery, line, waitsBecause, isWorking, now);
   const waysOut = waysOutOf(delivery, line, waitsBecause);
   const canCancel = waysOut.includes("cancel") || waysOut.includes("giveUp");
   return {
-    id, message, author: authorOf(listed), roomName, text, ...(images && { images }), createdAtMilliseconds,
+    id, message, author: authorOf(listed), roomName, text, ...(images && { images }), ...(files && { files }), createdAtMilliseconds,
     state: openStateOf(state),
     waitsBecause,
     reason: reason && reason.kind !== "goesOnAfterCrash" ? [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": ") : null,
     tries: retries.tries,
     nextTryAtMilliseconds: retries.nextAtMilliseconds,
     waysOut,
+    ...(delivery.early && { duringWork: { enteredAtMilliseconds: delivery.early.enteredAtMilliseconds } }),
     ...(limit && { limit }),
     ...(canCancel && cardOfOpenRun !== null && { card: cardOfOpenRun }),
     ...(reminder && { reminder }),
@@ -286,6 +289,7 @@ export function createTeamQueue({ sight, sessions, keyHours, queue, delivering, 
     if (bot === null || !delivery) return "notInDoubt";
     const search = await delivering.searchAgain(bot, delivery).catch(() => "unreadable" as const);
     if (search === "arrived" || search === "unreadable") return search;
+    if (queue.isArchived(bot)) return "botArchived";
     const change = apply(id, { kind: "sentAgain", isKnown: search === "known" && queue.canGoOn(id) });
     return change?.triesAgain ? "called" : (change?.resent?.kind ?? "notInDoubt");
   }
@@ -301,7 +305,7 @@ export function createTeamQueue({ sight, sessions, keyHours, queue, delivering, 
 
     write: telling((message) => {
       const problem = images.problemWith(message);
-      return problem ? { kind: "invalidText", problem } : queue.saveUserMessage({ ...message, seenBy: images.seenBy, limitsOfAgents: images.limitsOfAgents }, now());
+      return problem ? { kind: "invalidText", problem } : queue.saveUserMessage({ ...message, seenBy: images.seenBy, filesSeenBy: images.filesSeenBy, limitsOfAgents: images.limitsOfAgents }, now());
     }),
 
     cancel: telling((delivery) => apply(delivery, { kind: "cancelled", by: "user" }) !== null),

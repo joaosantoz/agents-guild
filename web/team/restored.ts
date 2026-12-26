@@ -73,6 +73,7 @@ const obstacles: Readonly<Record<NonNullable<RestoredLineView["cannotSendBecause
   inLaterCopy: "You sent it again, and a later copy changed it. Look at the list of that copy.",
   inDoubt: null,
   botRemoved: "This bot was removed.",
+  botArchived: "This bot is archived.",
   roomRemoved: "This room was removed.",
   leftRoom: "The bot isn't in this room anymore.",
 };

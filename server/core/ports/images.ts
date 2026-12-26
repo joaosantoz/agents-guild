@@ -18,6 +18,10 @@ export type AttachedType = "text/plain" | "application/pdf";
 export type AttachedFile = { readonly id: string; readonly type: AttachedType; readonly name: string; readonly ending: string; readonly bytes: number };
 export type AttachedRow = AttachedFile & { readonly sha256: string; readonly isDeleted: boolean };
 
+// "position" is its place among all that the message has. The images take the other places.
+export type ShownFile = Omit<AttachedFile, "ending"> & { readonly position: number; readonly isDeleted: boolean };
+
+// The files count too.
 export const mostImages = 5;
 
 export const endingOf: Readonly<Record<ImageType, string>> = { "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp" };
@@ -30,22 +34,26 @@ export const unfinishedCopy = { ofMessage: ".part", ofStart: ".start.part" };
 
 export type ShownImage = Image & { readonly isDeleted: boolean };
 
+// Without the field when the message has none.
+export type ShownAttached = { readonly images?: readonly ShownImage[]; readonly files?: readonly ShownFile[] };
+
 // What an agent opens, when that is less than what a message can have.
 export type ImageLimits = { readonly types: readonly ImageType[]; readonly mostBytes: number };
 
 // By the name of the agent in the configuration.
 export type LimitsOfAgents = Readonly<Record<string, ImageLimits>>;
 
-// What a bot receives for an image. `notSeen`: its terminal opened without the rule to read images.
-export type SentImage = { readonly path: string } | { readonly path: null; readonly because: "deleted" | "notHere" | "notSeen" };
+// What a bot receives for an image, or for a file, which has a name. `notSeen`: its terminal opened without the rule to read images.
+export type SentImage = ({ readonly path: string } | { readonly path: null; readonly because: "deleted" | "notHere" | "notSeen" }) & { readonly name?: string };
 
 // Nothing is saved. `offAndOn`: these bots see images after the user turns them off and on. `limits`: their agent doesn't open one of the images.
 export type ImagesRefusal =
-  | { readonly kind: "imageRefused"; readonly because: "notFound" | "deleted" | "notHere" }
-  | { readonly kind: "imagesNotSeen"; readonly because: "agent" | "offAndOn"; readonly bots: readonly { readonly bot: number; readonly name: string }[] }
+  | { readonly kind: "imageRefused"; readonly because: "notFound" | "deleted" | "notHere"; readonly isFile?: true }
+  | { readonly kind: "imagesNotSeen"; readonly because: "agent" | "offAndOn"; readonly isFile?: true; readonly bots: readonly { readonly bot: number; readonly name: string }[] }
   | { readonly kind: "imagesNotSeen"; readonly because: "limits"; readonly limits: ImageLimits; readonly bots: readonly { readonly bot: number; readonly name: string }[] };
 
-export type NewImages = { readonly images?: readonly string[]; readonly seenBy?: readonly string[]; readonly limitsOfAgents?: LimitsOfAgents };
+// `images` has the files too, in the order of the message, and `files` says which ones they are. `filesSeenBy`: the agents that open a file.
+export type NewImages = { readonly images?: readonly string[]; readonly files?: readonly string[]; readonly seenBy?: readonly string[]; readonly filesSeenBy?: readonly string[]; readonly limitsOfAgents?: LimitsOfAgents };
 
 export type ImageOwner = { readonly bot: number } | { readonly room: number };
 
@@ -56,9 +64,11 @@ export type FilesSpace = { readonly files: number; readonly bytes: number; reado
 export type AttachedSpace = ImagesSpace & { readonly files: FilesSpace };
 
 // Where only one line fits, for a message without text.
-export function imagesInWords(count: number): string {
-  if (count === 0) return "";
-  return count === 1 ? "Image" : `${count} images`;
+export function attachedInWords({ images = [], files = [] }: ShownAttached = {}): string {
+  const counted = [{ count: images.length, name: "image" }, { count: files.length, name: "file" }].filter(({ count }) => count > 0);
+  const [only, other] = counted;
+  if (only && !other && only.count === 1) return only.name === "image" ? "Image" : "File";
+  return counted.map(({ count, name }) => `${count} ${name}${count === 1 ? "" : "s"}`).join(" and ");
 }
 
 export interface ImageStore {

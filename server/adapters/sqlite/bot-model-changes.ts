@@ -33,7 +33,7 @@ export function createBotModelChanges(database: DatabaseSync): Pick<ModelStore, 
   const authorOf = (session: number) =>
     one("select bot.id, bot.project from session join bot on bot.id = session.bot where session.id = ? and session.ended_ms is null and bot.is_on = 1 and bot.removing_ms is null and bot.removed_ms is null", session);
 
-  const named = (project: number, name: string) => one("select id, removing_ms from bot where project = ? and name = ? and removed_ms is null", project, name);
+  const named = (project: number, name: string) => one("select id, removing_ms, archived_ms from bot where project = ? and name = ? and removed_ms is null", project, name);
 
   // The hour when one more change fits, or null when it fits now.
   function changesAgainAt(whose: "bot" | "author", id: number, { most, inMilliseconds }: typeof changesOfBot, nowMilliseconds: number): number | null {
@@ -64,6 +64,7 @@ export function createBotModelChanges(database: DatabaseSync): Pick<ModelStore, 
     const bot = Number(other["id"]);
     if (bot === author) return { kind: "itself" };
     if (other["removing_ms"] !== null) return { kind: "beingRemoved" };
+    if (other["archived_ms"] !== null) return { kind: "botArchived" };
     const refusal = openRefusal(bot, author);
     if (refusal) return refusal;
     const last = one(lastChoice, bot);

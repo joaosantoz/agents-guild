@@ -7,6 +7,8 @@ export type RunMessage = "card" | "answer" | "reminder" | "check";
 
 // A message that the app wrote for a run of a card: the card itself, the text that asks for the result (`reminder`), or the Check that failed. The answer of the user to a question of the bot is a message as any other, without this. The number and the title are the ones of now.
 export type CardMessage = {
+  // The run that the message is of. A card that is started again has another one.
+  readonly run: number;
   readonly project: number;
   readonly number: number;
   readonly title: string;
@@ -87,6 +89,17 @@ export type LineWork =
   | { readonly kind: "afterFailedCheck"; readonly now: BotLine }
   | { readonly kind: "waitsForCards"; readonly missing: readonly number[]; readonly toConfirm: readonly number[]; readonly sinceMilliseconds?: number }
   | { readonly kind: Exclude<CardWork["kind"], BotState["kind"] | "done" | "donePassed" | "waiting" | "checking" | "afterFailedCheck" | "waitsForCards"> };
+
+export const mostRunsAsked = 50;
+
+// The user started the card again, or cancelled this start. The board shows another run then, or none.
+export type ReplacedRun = { readonly kind: "startedAgain" | "cancelled" };
+
+// `endedAtMilliseconds` is absent while the run is open.
+export type RunState = { readonly run: number; readonly work: LineWork | ReplacedRun; readonly endedAtMilliseconds?: number };
+
+// The answer to GET /api/team/bots/ID/runs?runs=1,2. A run that isn't of this bot, or that sent it nothing, isn't there.
+export type RunStatesAnswer = { readonly nowMilliseconds: number; readonly runs: readonly RunState[] };
 
 export type StartCardRequest = { readonly request: string; readonly version: number; readonly lastLine: { readonly source: CardChangeSource; readonly id: number }; readonly check: number | null; readonly missing: string | null };
 export type CancelRunRequest = { readonly run: number };

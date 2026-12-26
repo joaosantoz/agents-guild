@@ -6,7 +6,7 @@ import { afterJoinedChange } from "./early-tries.ts";
 import { cardsNamedIn, cardsPartOf } from "./cards-text.ts";
 import { commandFileOf } from "./command-file.ts";
 import { commandPartOf } from "./command-text.ts";
-import { textOfNotice, textOfOff, textOfStartEnd, textOfStop } from "./notices.ts";
+import { textOfArchived, textOfNotice, textOfOff, textOfStartEnd, textOfStop } from "./notices.ts";
 import { instructionsPartOf } from "./instructions-file.ts";
 import { mostNotes, notesPartOf } from "./notes-text.ts";
 import { imagesPartOf } from "./images-text.ts";
@@ -31,12 +31,14 @@ export const deliveryRules: TeamRules = {
   cancelledByAuthor: (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "author" }, now),
   cancelledByUser: (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "user" }, now),
   startTakenBack: (delivery, now) => afterEvent(delivery, { kind: "startTakenBack" }, now),
+  botArchived: (delivery, now) => afterEvent(delivery, { kind: "botArchived" }, now),
   botRemoved: (delivery, now) => afterEvent(delivery, { kind: "botRemoved" }, now),
   sendDoubted: (delivery, now) => afterEvent(delivery, { kind: "sendDoubted" }, now),
   waitEnded: (delivery, now) => afterEvent(delivery, { kind: "waitEnded" }, now),
   notNeeded: (delivery, now) => afterEvent(delivery, { kind: "notNeeded" }, now),
   pullRequestChanged: (delivery, now) => afterEvent(delivery, { kind: "pullRequestChanged" }, now),
   textOfNotice,
+  textOfArchived,
   textOfOff,
   textOfStop,
   textOfStartEnd: (end, folder) => textOfStartEnd(end, commandFileOf(folder)),

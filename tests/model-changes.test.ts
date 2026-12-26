@@ -580,6 +580,7 @@ test("each refusal of a start by a bot comes before the model is asked, and leav
     ["offByApp", (place) => off(place, "not opened after a limit")],
     ["neverOn", (place) => place.write("update session set terminal_created_ms = null, address = null where bot = 1; update bot set off_by = null where id = 1")],
     ["beingRemoved", (place) => place.write("update bot set removing_ms = 1 where id = 1")],
+    ["botArchived", (place) => place.write("update bot set is_on = 0, archived_ms = 1 where id = 1")],
     ["limitOfCaller", (place) => Array.from({ length: 20 }, (_, count) => place.clock.now - 7_200_000 + count).forEach((at) => place.write(`insert into bot_order (bot, author, kind, created_ms) values (1, 2, 'start', ${at})`))],
     ["limitOfBot", (place) => [1, 2, 3].forEach(() => place.write(`insert into bot_order (bot, author, kind, created_ms) values (1, 2, 'start', ${place.clock.now})`))],
   ];
@@ -589,6 +590,13 @@ test("each refusal of a start by a bot comes before the model is asked, and leav
     assert.equal((await place.current().startAsBot({ session: place.session, bot: 1 })).kind, kind);
     assert.deepEqual([place.view().change?.kind, place.asked], ["waiting", []], kind);
   }
+});
+
+test("an archived bot that the user turns on is refused before its model is asked, and its choice goes on waiting", async (context) => {
+  const place = await stoppedWithChange(context);
+  place.write("update bot set is_on = 0, archived_ms = 1 where id = 1");
+  assert.deepEqual(await place.current().turnOn(1), { kind: "botArchived" });
+  assert.deepEqual([place.view().change?.kind, place.asked], ["waiting", []]);
 });
 
 test("a start that is refused after the model was asked puts the change back to wait, with the model of before", async (context) => {

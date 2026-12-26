@@ -235,7 +235,7 @@ onUnmounted(() => clearTimeout(timer));
       <button v-if="boardBehind !== project" type="button" class="toBoard" aria-label="Open in Board" title="Open in Board" @click="showInBoard"><Icon name="board" /><span>Open in Board</span></button>
       <button type="button" class="round" aria-label="Close" title="Close" autofocus @click="closeAtOnce(dialog)"><Icon name="close" /></button>
     </header>
-    <CardDetails v-if="card && shown" ref="details" :key="nameOfCard(shown.card)" :model="shown.model" :card="card" :prefix="prefixOf(project)" :prefixes="prefixes" :bots="bots" :queue="team.queue" :is-connected="isConnected" :ask="ask" :epics="epics" :rooms="rooms" :bot-name="botName" @open-card="goInside" />
+    <CardDetails v-if="card && shown" ref="details" :key="nameOfCard(shown.card)" :team="team.id" :model="shown.model" :card="card" :prefix="prefixOf(project)" :prefixes="prefixes" :bots="bots" :queue="team.queue" :is-connected="isConnected" :ask="ask" :epics="epics" :rooms="rooms" :bot-name="botName" @open-card="goInside" />
     <div v-else-if="unread" class="unread">
       <p class="problem" role="alert">The card couldn't be read.</p>
       <button type="button" @click="go({ ...unread, isLast: () => true })">Try again</button>

@@ -18,6 +18,8 @@ const dataBox = useTemplateRef("dataBox");
 const seen = shallowRef(opened);
 let isSeen = true;
 onUnmounted(() => (isSeen = false));
+// What was saved without an answer isn't unsaved anymore.
+if (unsaved.commands.read(place)?.text.trim() === opened.check?.command) unsaved.commands.forget(place);
 const kept = unsaved.commands.read(place);
 const isOtherCheck = kept !== null && kept.seen !== (opened.check?.id ?? null);
 const savedCommand = computed(() => seen.value.check?.command ?? "");
@@ -61,7 +63,7 @@ async function save(): Promise<void> {
   if (!sent || !isSeen) return;
   if (sent.kind === "done") return closeAtOnce(dialog.value);
   const reading = model.opened.value?.check;
-  const next = afterRefusal(sent, seen.value, reading?.kind === "read" ? reading : null);
+  const next = afterRefusal(sent, seen.value, reading?.kind === "read" ? reading : null, written.trim());
   if (next.isOtherFolder) isTeamDataConfirmed.value = false;
   problem.value = next.problem;
   nowOnCard.value = next.nowOnCard ?? nowOnCard.value;
