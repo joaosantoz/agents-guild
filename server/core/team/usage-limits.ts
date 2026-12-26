@@ -38,7 +38,7 @@ function waitOfTry({ limit: own }: Delivery, { limit }: Held, awakeSince: number
   return waitUntil(end, Math.max(end === -Infinity ? end : graceAfter(end, awakeSince), spaceIn(limit, now)), now);
 }
 
-// A click leaves no reason, and a send that the terminal refused does.
+// A click leaves no reason. A send that the terminal refused and a text to go on after a crash have one.
 const wasTriedNow = ({ retries: { nextAtMilliseconds: tried }, reason }: Delivery, limit: AgentLimit | null): boolean =>
   reason === null && tried !== null && tried >= (limit?.sinceMilliseconds ?? Infinity);
 
