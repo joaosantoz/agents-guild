@@ -501,6 +501,7 @@ Press the round button beside the Inbox, or ⌘ and the comma (Ctrl and the comm
 
 - `Appearance` has the theme of this browser: `Light`, `Dark`, or `System`, which follows the computer.
 - `Messages` changes the project for everybody who opens it. Its choice, `Send during the work`, is explained in [Conversation](#conversation).
+- `Browsers` lists the [remembered browsers](#remembered-browsers), and is there only with a team.
 
 ## Configuration
 
@@ -629,7 +630,9 @@ On Linux, the app doesn't do this.
 
 With a team, the server can remember up to 20 browsers. Each one enters with a key of its own, also after a restart. The page doesn't have the button for it yet.
 
-Only a page opened with the address of the terminal can add a browser. When one is removed, its open pages stop and the address changes too. The terminal shows the new one. A [restored copy](#going-back-to-a-copy-of-the-team) of the team has no remembered browser.
+Only a page opened with the address of the terminal can add a browser. `Browsers`, in the [settings](#settings), lists the remembered ones and removes one or all. When one is removed, its open pages stop and the address changes too. The terminal shows the new one. A removed browser stays in the list, with the hours when it was added and removed.
+
+When a browser is added, the Inbox of every other one asks if it was you. The answer counts only for the browser where you give it. A [restored copy](#going-back-to-a-copy-of-the-team) of the team has no remembered browser.
 
 Two risks stay:
 

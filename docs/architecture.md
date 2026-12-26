@@ -3427,6 +3427,8 @@ The two routes of the entry are the only ones without a token. They are in a lis
 
 **Each browser has one token,** the same in all its windows and only in the memory of the server.
 
+In the page, `web/entry.ts` keeps the token of now. The connection can end before the answer of a Remove brings the new one, so the page waits for that answer before it says that it was refused. It then connects again with the new token, without loading again, and opens its terminals again.
+
 **Remove does everything in one step:** the key leaves the table, the token stops, the connections end, and the token of the address changes, because the removed browser had the old one and could add itself again. The other browsers go on. A page that came by the address receives the new token in the answer, if that page asked for the Remove. The row stays with the hours of the addition and of the removal, so a program can't add a browser and erase the trace.
 
 **Each browser answers for itself which ones it has seen.** One that was added by somebody else can't answer for the browsers of the user, and one that is added later sees the ones of before as new. A page that came by the address shares its answer with the others that did, until the restart. The list is read from the table, so it also has a row that another program wrote there.

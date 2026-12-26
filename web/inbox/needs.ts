@@ -44,7 +44,7 @@ export const steadyNeeds = (needs: readonly Need[], held: ReadonlySet<string> | 
 // The pictures of one line, when it is alone.
 export const botsOf = ({ bot, bots }: Need): readonly number[] => (bots ?? [bot]).slice(0, mostPictures);
 
-export const picturesOf = (needs: readonly Need[]): readonly Need[] => needs.filter(({ bot }, at) => needs.findIndex((other) => other.bot === bot) === at).slice(0, mostPictures);
+export const picturesOf = (needs: readonly Need[]): readonly Need[] => needs.filter(({ bot, bots }, at) => bots?.length !== 0 && needs.findIndex((other) => other.bot === bot) === at).slice(0, mostPictures);
 
 export const waitText = (count: number, hasOneHere: boolean): string => `${hasOneHere ? " more" : ""} ${count === 1 ? "waits" : "wait"} for you`;
 

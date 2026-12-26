@@ -1512,6 +1512,128 @@ dialog.settings[open] {
   grid-column: 1 / -1;
 }
 
+.settingPart .problem {
+  margin: 0;
+}
+
+.browsers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.browsers p,
+.browsersFoot p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.settingPart div > .details {
+  margin: 0 0 8px;
+}
+
+.browserName {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.browserName > span {
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+.browserTimes {
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.browserQuestion {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.browserQuestion .actions {
+  justify-content: flex-start;
+  margin-top: 8px;
+}
+
+.settingPart .browsersTitle {
+  margin: 20px 0 6px;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.browsersRemoved .browserName {
+  color: var(--quiet);
+}
+
+.browsersFoot {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.browsersChanged {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.newBrowsers {
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+
+.newBrowsers + :is(.crash, .row) {
+  border-top: 1px solid var(--line);
+}
+
+.newBrowsers p {
+  margin: 0;
+}
+
+.newBrowsers > .title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.newBrowsers ul {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.newBrowsers ul > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  min-height: 36px;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.newBrowsers .problem {
+  grid-column: 1 / -1;
+}
+
+.newBrowsers > .browserTimes {
+  margin-top: 8px;
+}
+
+:is(.browsers, .browsersFoot, .newBrowsers) button[aria-disabled="true"] {
+  opacity: 0.65;
+  cursor: default;
+}
+
 .oneOf {
   display: flex;
   gap: 2px;
@@ -1603,6 +1725,7 @@ input[type="checkbox"].switch:checked {
 
   .settingParts > div {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px;
   }
 

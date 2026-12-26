@@ -52,7 +52,7 @@ test("only a token that the server accepts opens the page, and the server isn't 
 test("the texts have the address of this page, and what is written comes back only after a restart", () => {
   assert.match(problemText("otherPage", origin), /begins with http:\/\/127\.0\.0\.1:4317\/$/);
   const titles = [[false, false], [false, true], [true, true]].map(([hadState = false, hadToken = false]) => pasteTitle({ hadState, hadToken }));
-  assert.deepEqual(titles, ["Paste the address of agents-guild", "This address is wrong or old. Paste the new one", "The server restarted. Paste the new address"]);
+  assert.deepEqual(titles, ["Paste the address of agents-guild", "This address is wrong or old. Paste the new one", "The address changed. Paste the new one"]);
   const where = `The server shows it in its terminal. It begins with ${origin}/`;
   assert.deepEqual(
     [pasteText({ hadState: false, hasText: true }, origin), pasteText({ hadState: true, hasText: false }, origin), pasteText({ hadState: true, hasText: true }, origin)],

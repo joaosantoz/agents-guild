@@ -1,14 +1,14 @@
 import type { TeamView } from "../../contract/team.ts";
 
-export type Part = "appearance" | "messages";
-export const partNames: Readonly<Record<Part, string>> = { appearance: "Appearance", messages: "Messages" };
+export type Part = "appearance" | "messages" | "browsers";
+export const partNames: Readonly<Record<Part, string>> = { appearance: "Appearance", messages: "Messages", browsers: "Browsers" };
 
 type Projects = TeamView["projects"];
 
 // An older server doesn't have this choice.
 export const withMessageChoice = (projects: Projects): Projects => projects.filter(({ sendsDuringWork }) => sendsDuringWork !== undefined);
 
-export const partsFor = (projects: Projects): readonly Part[] => (withMessageChoice(projects).length ? ["appearance", "messages"] : ["appearance"]);
+export const partsFor = (projects: Projects, hasBrowsers: boolean): readonly Part[] => ["appearance", ...(withMessageChoice(projects).length ? (["messages"] as const) : []), ...(hasBrowsers ? (["browsers"] as const) : [])];
 
 export const forWhomText = (projects: Projects): string => `For everybody who opens ${projects.length === 1 ? `the project ${projects[0]?.name}` : "each project"}.`;
 

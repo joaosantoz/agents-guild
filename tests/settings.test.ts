@@ -19,7 +19,7 @@ test("the theme follows the computer until the user chooses one, and a value tha
 test("the part of the messages needs a server that has the choice, and says whom it changes", () => {
   const orchard = { id: 1, name: "Orchard", cardPrefix: "ORC" };
   const garden = { id: 2, name: "Garden", cardPrefix: "GAR", sendsDuringWork: false };
-  assert.deepEqual([partsFor([]), partsFor([orchard]), partsFor([orchard, garden])], [["appearance"], ["appearance"], ["appearance", "messages"]]);
+  assert.deepEqual([partsFor([], false), partsFor([orchard], true), partsFor([orchard, garden], true)], [["appearance"], ["appearance", "browsers"], ["appearance", "messages", "browsers"]]);
   assert.deepEqual(withMessageChoice([orchard, garden]), [garden]);
   assert.deepEqual([forWhomText([garden]), forWhomText([garden, garden])], ["For everybody who opens the project Garden.", "For everybody who opens each project."]);
 });

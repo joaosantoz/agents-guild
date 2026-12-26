@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, useTemplateRef } from "vue";
 import type { TeamView } from "../../contract/team.ts";
 import { changeTheme, themeChoice } from "../bots/stage.ts";
+import BrowsersPart from "../browsers/BrowsersPart.vue";
+import type { BrowsersModel, BrowsersState } from "../browsers/model.ts";
 import type { Ask } from "../connection.ts";
 import Icon from "../Icon.vue";
 import { closeAtOnce } from "../team/close-at-once.ts";
@@ -9,12 +11,13 @@ import DuringWorkRow from "./DuringWorkRow.vue";
 import { forWhomText, type Part, partAfter, partNames, partsFor, withMessageChoice } from "./parts.ts";
 import { themeChoices, themeNames } from "./theme.ts";
 
-const { projects } = defineProps<{ readonly projects: TeamView["projects"]; readonly isConnected: boolean; readonly ask: Ask }>();
+const { projects, hasBrowsers } = defineProps<{ readonly projects: TeamView["projects"]; readonly hasBrowsers: boolean; readonly browsers: BrowsersState; readonly browsersModel: BrowsersModel; readonly now: number; readonly isConnected: boolean; readonly ask: Ask }>();
 const emit = defineEmits<{ close: [] }>();
 const wanted = defineModel<Part>("part", { required: true });
 
 const dialog = useTemplateRef("dialog");
-const parts = computed(() => partsFor(projects));
+const closing = useTemplateRef("closing");
+const parts = computed(() => partsFor(projects, hasBrowsers));
 const part = computed(() => (parts.value.includes(wanted.value) ? wanted.value : "appearance"));
 const ofMessages = computed(() => withMessageChoice(projects));
 
@@ -63,11 +66,15 @@ onMounted(() => {
           </div>
         </div>
       </template>
-      <template v-else>
+      <template v-else-if="part === 'messages'">
         <p class="details">{{ forWhomText(ofMessages) }}</p>
         <DuringWorkRow v-for="project in ofMessages" :key="project.id" :project="project.id" :name="project.name" :has-name="ofMessages.length > 1" :is-on="project.sendsDuringWork ?? false" :is-connected="isConnected" :ask="ask" />
       </template>
+      <template v-else>
+        <p class="details">Where the app opens without asking for the address again.</p>
+        <BrowsersPart :state="browsers" :model="browsersModel" :is-connected="isConnected" :now="now" @lost="closing?.focus()" />
+      </template>
     </div>
-    <button type="button" class="round" aria-label="Close" title="Close" @click="closeAtOnce(dialog)"><Icon name="close" /></button>
+    <button ref="closing" type="button" class="round" aria-label="Close" title="Close" @click="closeAtOnce(dialog)"><Icon name="close" /></button>
   </dialog>
 </template>

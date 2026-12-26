@@ -61,6 +61,10 @@ import { waitsInTitle } from "./page-title.ts";
 import PasteAddress from "./PasteAddress.vue";
 import { isToldOutside, pasteText, pasteTitle, refusedNotice, refusedTitle, withPasteFirst } from "./refused.ts";
 import { keepToken } from "./token.ts";
+import { createEntry } from "./entry.ts";
+import { createBrowsersModel, noBrowsers } from "./browsers/model.ts";
+import { browserRequests } from "./browsers/requests.ts";
+import { browsersNeed, newBrowsersOf } from "./browsers/text.ts";
 import { createProjectChoice } from "./projects/choice.ts";
 import { marksOf } from "./projects/marks.ts";
 import { roomRequests } from "./rooms/requests.ts";
@@ -107,10 +111,12 @@ const ConversationSection = defineAsyncComponent(() => import("./conversation/Co
 
 const mostKeptConversations = 10;
 
-const { token } = defineProps<{ readonly token: string | null }>();
+const { token: firstToken } = defineProps<{ readonly token: string | null }>();
+const token = ref(firstToken);
+const entry = createEntry(firstToken, sessionStorage, (next) => (token.value = next));
 
 const state = shallowRef<ApplicationState | null>(null);
-const connection = ref<Connection>(token === null ? "refused" : "connecting");
+const connection = ref<Connection>(firstToken === null ? "refused" : "connecting");
 const received = shallowRef<ReceivedTimes>(new Map());
 const now = ref(Date.now());
 const seen = shallowRef<SeenTurns>(new Map());
@@ -143,7 +149,7 @@ const chosenWidth = ref(storedWidth(localStorage));
 const isListOver = ref(false);
 const isVisible = ref(document.visibilityState === "visible");
 
-const ask = (path: string, body?: unknown) => askServer(path, token ?? "", body).then(withPasteFirst);
+const ask = (path: string, body?: unknown) => askServer(path, entry.token() ?? "", body).then(withPasteFirst);
 const requestsOfRooms = roomRequests(ask);
 
 const known = computed<TeamView | null>((previous) => (state.value?.team?.kind === "ready" ? state.value.team : (previous ?? null)));
@@ -169,7 +175,7 @@ const areAgentsLive = computed(() => knowsAgents(connection.value, state.value))
 const isConnected = computed(() => connection.value === "connected");
 const hasTextLeft = ref(false);
 watchEffect(() => (document.title = connection.value === "refused" ? refusedTitle : pageTitle(waitsInTitle.value)));
-const refusal = computed(() => (connection.value === "refused" ? { hadState: state.value !== null, hadToken: token !== null, hasText: hasTextLeft.value } : null));
+const refusal = computed(() => (connection.value === "refused" ? { hadState: state.value !== null, hadToken: token.value !== null, hasText: hasTextLeft.value } : null));
 const statusOfToken = (pasted: string) => serverAt(location, pasted).sessionStatus();
 const { origin } = location;
 
@@ -200,7 +206,12 @@ const inboxLines = computed<readonly Line[]>(() => {
 const linesOfBots = computed(() => Map.groupBy(inboxLines.value, ({ line }) => line.bot));
 const callsAtLimit = computed((before?: ReadonlyMap<number, string>) => keepSame(before, known.value ? limitCalls(known.value, noon.value) : new Map()));
 const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, isPaused: Boolean(known.value?.queue.pause), now: now.value, limit: known.value && limitOfBot(known.value.queue, bot.id), asked: questions.textOf(bot.id) })])));
-const waits = computed(() => waitsIn(seenInbox.value ?? null));
+const browsers = shallowRef(noBrowsers);
+const browsersModel = createBrowsersModel({ requests: browserRequests(ask), entry, onChange: (next) => (browsers.value = next) });
+const hasBrowsers = computed(() => typeof state.value?.browsers === "string");
+watch(() => state.value?.browsers, (revision) => typeof revision === "string" && void browsersModel.load());
+const newBrowsers = computed(() => (hasBrowsers.value ? newBrowsersOf(browsers.value.view, browsers.value.removedHere, noon.value) : null));
+const waits = computed(() => waitsIn(seenInbox.value ?? null) + (newBrowsers.value ? 1 : 0));
 const waitsOfBots = computed(() => new Map([...Map.groupBy((seenInbox.value?.lines ?? []).filter(asksUser), ({ bot }) => bot)].map(([bot, lines]) => [bot, lines.length])));
 // The pinned bots stand outside of their projects.
 const marksOfProject = (id: number) => marksOf(id, seenInbox.value ?? null, notPinnedOf(bots.value));
@@ -226,7 +237,7 @@ const openedBot = computed(() => (opened.value?.kind === "bot" ? (bots.value.fin
 const openedRoom = computed(() => (opened.value?.kind === "room" ? (rooms.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
 const openedThread = computed(() => (openedRoom.value && opened.value?.kind === "room" ? (opened.value.thread ?? null) : null));
 const readyTeam = computed(() => (state.value?.team?.kind === "ready" ? state.value.team : null));
-const needs = computed<readonly Need[]>(() => (readyTeam.value ? [...crashesOf(seenInbox.value ?? null).map(crashNeed), ...inboxLines.value.filter(({ line }) => asksUser(line)).map(({ line, shown }) => ({ key: shown.key, bot: line.bot, sinceMilliseconds: line.sinceMilliseconds, shown, isOff: line.kind === "off" && line.reason === "stopped by a bot" }))] : []));
+const needs = computed<readonly Need[]>(() => (readyTeam.value ? [...(newBrowsers.value ? [browsersNeed(newBrowsers.value)] : []), ...crashesOf(seenInbox.value ?? null).map(crashNeed), ...inboxLines.value.filter(({ line }) => asksUser(line)).map(({ line, shown }) => ({ key: shown.key, bot: line.bot, sinceMilliseconds: line.sinceMilliseconds, shown, isOff: line.kind === "off" && line.reason === "stopped by a bot" }))] : []));
 const openedName = computed(() => openedBot.value?.name ?? openedRoom.value?.name ?? null);
 const ownTerminal = computed(() => rowAt(openedBot.value?.address ?? null));
 // The file covers the terminal or the profile that was open, which comes back when it closes.
@@ -801,7 +812,10 @@ window.addEventListener("popstate", arrive);
 
 function changeConnection(next: Connection): void {
   connection.value = next;
-  if (next === "refused") tellRefused();
+  if (next !== "refused") return;
+  // The field of the address is in the page, behind this window.
+  areSettingsOpen.value = false;
+  tellRefused();
 }
 
 // The server says it once, and the page doesn't try again.
@@ -818,7 +832,18 @@ function tellRefused(): void {
   }
 }
 
-if (token !== null) followServer({ ...serverAt(location, token), onState: show, onConnection: changeConnection });
+const serverNow = () => serverAt(location, entry.token() ?? "");
+if (firstToken !== null)
+  followServer({
+    open: (listeners) => serverNow().open(listeners),
+    sessionStatus: async () => {
+      await entry.settled();
+      return serverNow().sessionStatus();
+    },
+    after: serverNow().after,
+    onState: show,
+    onConnection: changeConnection,
+  });
 const clock = setInterval(() => (now.value = Date.now()), 1000);
 onUnmounted(() => {
   clearInterval(clock);
@@ -895,7 +920,7 @@ onUnmounted(() => {
         <FileNote :note="fileNote" @again="fileNote && (fileNote.isOutside ? files.openOutside(fileNote.asked) : files.open(fileNote.asked))" @here="fileNote && files.open(fileNote.asked)" @hide="files.hideNote" @leave="files.forget" />
       </Teleport>
       <div v-if="state" v-show="middle.kind !== 'conversation'" class="page">
-        <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :is-connected="isConnected" :is-shown="isShown('inbox')" :inbox="state.inbox" :away="away" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" @read-night="readAway" />
+        <InboxSection :new-browsers="newBrowsers" :browsers="browsers" :browsers-model="browsersModel" v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :is-connected="isConnected" :is-shown="isShown('inbox')" :inbox="state.inbox" :away="away" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" @read-night="readAway" />
         <OthersSection v-if="usedPages.has('others')" v-show="isShown('others')" :state="state" :team="known" :rows="otherRows" :are-agents-live="areAgentsLive" :now="now" :wanted-restore="wantedRestore" :ask="ask" @open="openTerminal" />
         <RoomsSection v-if="usedPages.has('rooms') && state.team" v-show="isShown('rooms')" class="narrowPage" :rooms="rooms" :bots="bots" :project="project" :new-rooms="newRoomIds" :now="noon" @open="(room) => showRoom(room, null, true)" @create="openForm('room')" />
         <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedOnBoard" :ask="ask" @open-card="openCard" />
@@ -922,7 +947,7 @@ onUnmounted(() => {
       </aside>
     </Transition>
     <FilePane v-if="shownSide === 'file' && openedFile" :key="openedFile.id" :opened="openedFile" :bots="bots" @again="files.readAgain" @close="closeFile" />
-    <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal">
+    <TerminalGrid v-if="token !== null && isGridKept" :key="token" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal">
       <SettingsButton v-if="state && isMiddleCovered" @open="openSettings()" />
       <InboxButton v-if="state?.team && isMiddleCovered" :waits="waits" :ended="endedIn(away)" :is-open="false" @open="openInboxFromTerminals" />
     </TerminalGrid>
@@ -932,7 +957,7 @@ onUnmounted(() => {
   <LargeImage v-if="largeImage" :large="largeImage" :images="sentImages" @close="closeImage" @remove="removeImage" />
   <PictureDialog v-if="openedPicture" :key="openedPicture.id" :opened="openedPicture" :bots="bots" @close="closePicture" @turn="files.turn" />
   <CategoriesDialog v-if="openedCategories" :key="openedCategories.view.project" :view="openedCategories.view" :changes="known?.categoryChanges ?? []" :now="now" :project="projectNamed(openedCategories.view.project)?.name ?? ''" :bots="notArchived.filter((bot) => bot.project === openedCategories?.view.project)" :is-from-bot="openedCategories.isFromBot" :is-connected="isConnected" :ask="ask" @close="shownCategories = null" />
-  <SettingsWindow v-if="areSettingsOpen" v-model:part="partOfSettings" :projects="projects" :is-connected="isConnected" :ask="ask" @close="areSettingsOpen = false" />
+  <SettingsWindow v-if="areSettingsOpen && connection !== 'refused'" :has-browsers="hasBrowsers" :browsers="browsers" :browsers-model="browsersModel" :now="now" v-model:part="partOfSettings" :projects="projects" :is-connected="isConnected" :ask="ask" @close="areSettingsOpen = false" />
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
   <FolderDialog v-if="known && folderBot" :key="folderBot.id" :bot="folderBot" :team="known" :was-missing="folderChanges.asked.value?.isMissing ?? false" :is-connected="isConnected" :ask="ask" @close="folderChanges.close" @changed="folderChanged" />
   <TeamQuestion v-if="known" :team="known" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />

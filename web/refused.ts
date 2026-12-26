@@ -9,7 +9,7 @@ type Refusal = { readonly hadState: boolean; readonly hadToken: boolean; readonl
 
 // A page that never had a state was opened without the token, as an installed app is, or with a wrong one.
 export function pasteTitle({ hadState, hadToken }: Pick<Refusal, "hadState" | "hadToken">): string {
-  if (hadState) return "The server restarted. Paste the new address";
+  if (hadState) return "The address changed. Paste the new one";
   return hadToken ? "This address is wrong or old. Paste the new one" : "Paste the address of agents-guild";
 }
 

@@ -22,11 +22,14 @@ import { keyOfCrash } from "./crash-text.ts";
 import { crashesOf, cutRows, withoutCuts } from "./crashes.ts";
 import CrashLine from "./CrashLine.vue";
 import InboxLine from "./InboxLine.vue";
+import type { BrowsersModel, BrowsersState } from "../browsers/model.ts";
+import NewBrowsersLine from "../browsers/NewBrowsersLine.vue";
+import { newBrowsersKey, type NewBrowsers } from "../browsers/text.ts";
 import { createNotices, type Notice } from "./new-items.ts";
 import { inboxNotices, nothingWaits, partsOf, shownLines, unseenText, type Action, type Place } from "./lines.ts";
 import { waitsIn } from "./waits.ts";
 
-const { inbox, away, team, rooms, rows, areAgentsLive, isShown, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly away: Away; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isShown: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
+const { inbox, away, team, rooms, rows, areAgentsLive, isShown, now, ask, newBrowsers, browsersModel } = defineProps<{ readonly newBrowsers: NewBrowsers | null; readonly browsers: BrowsersState; readonly browsersModel: BrowsersModel; readonly inbox: InboxView | null; readonly away: Away; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isShown: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
 const emit = defineEmits<{ open: [place: Place]; look: []; readNight: [] }>();
 
 const questions = useQuestions();
@@ -66,7 +69,7 @@ const noon = computed(() => new Date(now).setHours(12, 0, 0, 0));
 const known = computed(() => (inbox && team.kind === "ready" ? { inbox: withoutCuts(inbox), about: { team, rooms, now: noon.value, askedBy: questions.textOf } } : null));
 const isLineOpen = computed(() => lines.value.some((line) => line.question === answering.value));
 const lines = computed(() => (known.value ? shownLines(known.value.inbox, known.value.about) : []));
-const count = computed(() => (known.value ? waitsIn(known.value.inbox) : 0));
+const count = computed(() => (known.value ? waitsIn(known.value.inbox) + (newBrowsers ? 1 : 0) : 0));
 
 const states = shallowRef<ReadonlyMap<number, CrashState>>(new Map());
 const unopened: CrashState = { isOpen: false, isSending: false, said: null, problem: null };
@@ -86,7 +89,7 @@ const crashes = computed(() => {
 const parts = computed(() => {
   const { waiting, toKnow } = partsOf(known.value?.inbox ?? { lines: [], areQuestionsKnown: true, botsWithNameOfUser: [] }, lines.value);
   // What a crash that is solved says stays for a while, and waits for nobody.
-  return [{ title: count.value ? "Waiting for you" : undefined, isWaiting: true, crashes: crashes.value, lines: waiting }, { title: "Good to know", isWaiting: false, crashes: [], lines: toKnow }];
+  return [{ title: count.value ? "Waiting for you" : undefined, isWaiting: true, browsers: newBrowsers, crashes: crashes.value, lines: waiting }, { title: "Good to know", isWaiting: false, browsers: null, crashes: [], lines: toKnow }];
 });
 const crashLines = useTemplateRef<InstanceType<typeof CrashLine>[]>("crashLines");
 const placeIn = (line: string) => lines.value.find(({ key }) => key === line)?.place ?? null;
@@ -116,6 +119,16 @@ const warning = computed(() => {
 watchEffect(() => {
   if (refused.value) refused.value = stillRefused(refused.value, openTerminals(rows, team.kind === "ready" ? team.bots : []), openOrders(team.kind === "ready" ? team.bots : []), areAgentsLive);
 });
+
+async function answerBrowsers(upTo: number): Promise<void> {
+  const linesNow = () => [...(section.value?.querySelectorAll<HTMLElement>("[data-line]") ?? [])];
+  const at = linesNow().findIndex((one) => one.dataset["line"] === newBrowsersKey);
+  if (!(await browsersModel.see(upTo))) return;
+  await nextTick();
+  if (!isShown || document.activeElement !== document.body) return;
+  const left = linesNow();
+  (left[at] ?? left.at(-1) ?? section.value)?.focus({ preventScroll: true });
+}
 
 async function send(line: string, action: Action): Promise<void> {
   const row = crashes.value.flatMap(({ rows: cut }) => cut).find(({ key }) => key === line);
@@ -184,8 +197,9 @@ onUnmounted(() => (waitsInTitle.value = 0));
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
     <QuestionBox v-if="answeringBot && !isLineOpen" :key="answeringBot.id" :bot="answeringBot" :now="now" :is-connected="isConnected" :has-terminal="terminalOf(answeringBot.address) !== null" is-alone :answered-at="0" :last-message-at="0" @open-terminal="emit('open', { kind: 'terminal', address: answeringBot.address ?? '' })" @to-field="section?.focus({ preventScroll: true })" @to-message="(text) => putInMessage(answeringBot!.id, text)" />
     <template v-for="part in parts" :key="String(part.isWaiting)">
-      <h3 v-if="part.title && (part.lines.length || part.crashes.length)" class="inboxPart">{{ part.title }}</h3>
-      <ul v-if="part.lines.length || part.crashes.length" class="list" :aria-label="part.title">
+      <h3 v-if="part.title && (part.browsers || part.lines.length || part.crashes.length)" class="inboxPart">{{ part.title }}</h3>
+      <ul v-if="part.browsers || part.lines.length || part.crashes.length" class="list" :aria-label="part.title">
+        <NewBrowsersLine v-if="part.browsers" :shown="part.browsers" :state="browsers" :model="browsersModel" :is-connected="isConnected" @answer="answerBrowsers" />
         <CrashLine v-for="{ id, crash, rows: cut } in part.crashes" :id="id" ref="crashLines" :key="keyOfCrash(id)" :line="keyOfCrash(id)" :crash="crash" :rows="cut" :state="states.get(id) ?? unopened" :refused="refused && !question ? { key: refused.key, message: refused.refusal.message } : null" :is-connected="isConnected" :is-sending="sending" :now="now" @toggle="crashModel.toggle(id)" @go-on="goOn(id)" @close="closeCrash(id)" @act="start" @open="(place) => emit('open', place)" />
         <InboxLine v-for="line in part.lines" :key="line.key" :line="line" :refusal="refused?.key === line.key && !question ? refused.refusal.message : null" :is-without-folder="refused?.key === line.key && refused.refusal.code === missingCode && line.place?.kind === 'conversation'" :is-sending="sending" :can-open="line.place !== null && canOpen(line.place)" @act="(action) => start(line.key, action)" @open="(place) => emit('open', place)" :is-answering="line.question !== undefined && line.question === answering" @answer="answerHere" @change-folder="line.place?.kind === 'conversation' && folderChanges.ask(line.place.bot, true)">
           <QuestionBox v-if="line.question !== undefined && line.question === answering && answeringBot" ref="box" :key="answeringBot.id" :bot="answeringBot" :now="now" :is-connected="isConnected" :has-terminal="terminalOf(answeringBot.address) !== null" is-alone :answered-at="0" :last-message-at="0" @open-terminal="emit('open', { kind: 'terminal', address: answeringBot.address ?? '' })" @to-field="section?.focus({ preventScroll: true })" @to-message="(text) => putInMessage(answeringBot!.id, text)" />

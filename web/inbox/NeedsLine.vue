@@ -91,7 +91,7 @@ watch(() => needs, async (after) => {
     </div>
     <div v-if="isOpen" :id="id" ref="list" class="needsList" role="group" aria-label="Who waits for you" @keydown="press">
       <button v-for="need in needs" :key="need.key" type="button" @click="choose(() => emit('open', need))">
-        <BotPicture :bot="need.bot" :size="36" :mark="markOf(need)" :face="faceOf(need)" />
+        <BotPicture v-if="need.bots?.length !== 0" :bot="need.bot" :size="36" :mark="markOf(need)" :face="faceOf(need)" />
         <span class="need">
           <span class="needTitle"><span class="whole">{{ titleOf(need) }}</span> <span class="when">{{ shortElapsed(elapsedText(now - need.sinceMilliseconds)) }}</span></span>
           <span v-if="reasonOf(need)" class="reason">{{ reasonOf(need) }}</span>
