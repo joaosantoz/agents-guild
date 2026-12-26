@@ -199,7 +199,7 @@ test("a file that grows during the reading loses nothing, and one that was repla
   const { readPage } = conversations;
   let isReplaced = false;
   conversations.readPage = async (...values) => {
-    if (!isReplaced) writeFileSync(path, ["another file", textToSend("here", { mark: "m1", from: "user" })].map((text) => `${JSON.stringify(claude.received(text))}\n`).join(""));
+    if (!isReplaced) writeFileSync(path, ["another file", textToSend("here", { mark: "m1", from: "user" })].map((text) => `${JSON.stringify({ ...claude.received(text), uuid: text })}\n`).join(""));
     isReplaced = true;
     return readPage(...values);
   };
