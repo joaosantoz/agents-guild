@@ -33,7 +33,7 @@ async function waitForPrograms(folder: string): Promise<void> {
 }
 
 async function launch(folder: string, port: number, claudeOptions: readonly string[]) {
-  writeFileSync(`${folder}/config.json`, JSON.stringify({ port, hc: `${folder}/hc`, agents: { claude: [`${folder}/claude`, ...claudeOptions] }, team: { folder: `${folder}/team`, user: "zoe" } }));
+  writeFileSync(`${folder}/config.json`, JSON.stringify({ port, hc: `${folder}/hc`, agents: { claude: [`${folder}/claude`, ...claudeOptions] }, team: { folder: `${folder}/team`, user: "zoe", setup: "team.json" } }));
   const environment = { PATH: process.env.PATH, HOME: `${folder}/home`, FAKE_HC_FOLDER: folder, PROGRAMS_FILE: `${folder}/programs` };
   const options = ["--import", new URL("fakes/children.ts", import.meta.url).href, fileURLToPath(new URL("../server/main.ts", import.meta.url)), `${folder}/config.json`];
   const child = spawn(process.execPath, options, { env: environment, stdio: ["ignore", "pipe", "pipe"] });
@@ -78,9 +78,9 @@ export function teamOf(page: Page, folder: string, url: string) {
     const text = await response.text();
     return text ? JSON.parse(text) : null;
   };
-  const offBot = async (project: number, name: string): Promise<number> => {
-    mkdirSync(`${folder}/${name}`, { recursive: true });
-    return (await post("team/bots", { project, name, agent: "claude", folder: `${folder}/${name}`, description: "", reusesFolder: false })).id;
+  const offBot = async (project: number, name: string, own = `${folder}/${name}`): Promise<number> => {
+    mkdirSync(own, { recursive: true });
+    return (await post("team/bots", { project, name, agent: "claude", folder: own, description: "", reusesFolder: false })).id;
   };
   return {
     folder,

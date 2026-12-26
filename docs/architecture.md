@@ -523,6 +523,7 @@ The user can change the folder of a bot that is off, for example after moving it
 - **The tokens stay with the bot that used them.** Before the change, the app saves which files of the old folder are of this bot, also the ones that it hasn't read yet. If the user then moves one of these files by hand, what is written in it later doesn't count, because its first folder is the old one.
 - **The other bots that lost their folders in the same place can change together.** The app takes away what is the same at the end of the old and of the new path, and what is left is the beginning that changed. When at least the name of the folder is the same, `others` in the look has each bot whose path starts with the old beginning and whose folder isn't there, in any project. Each one comes with its new path and its conversation, or with what refuses it. A bot whose folder can't be read isn't offered.
 - **All of them change, or none does.** `others` in the change has the bots that the user marked, 500 at most. One transaction checks each folder against how all the paths will be at the end, so two bots can trade folders. A refusal has the number of its bot in `bot`.
+- **The page reads again after a refusal or a lost answer,** with the same request to look. When it says that the bot already has this folder, the lost change was made.
 - **The permissions don't change,** and a Check is [compared with the new folder](#the-check-of-a-card).
 
 ### An old conversation of a bot
@@ -1202,7 +1203,7 @@ The command therefore prints a receipt, `guild-receipt-` and 32 random hexadecim
 - **The first one decides.** A bot can print the same receipt again later, in a turn that says nothing about the result.
 - **All the conversations of the bot are searched,** because after a `/clear` the receipt can be in a file that the server doesn't know yet. Only a result that waits for its receipt needs this search. It reads back from the end of each file changed since the receipt was given, and stops at a line that is more than a minute older.
 - **A message of the app that arrives before the end leaves the turn open.** The end that comes later may be of that message, in an agent that was opened again. The result then doesn't count, and the server stops waiting for it when a later turn ends.
-- A line of the conversation over 64 KB with the output of a tool isn't read, except when it has a receipt.
+- A line of the conversation over 64 KB with the output of a tool isn't read, except when it has a receipt, the start or the stop of a work in the background, or an answer to a question of the agent.
 
 [probes/receipts-with-claude-code.mjs](probes/receipts-with-claude-code.mjs) runs the reader on the real Claude Code 2.1.358 with a made-up API:
 
@@ -1316,7 +1317,7 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **A state or a reading that says the same draws no message again.** Each one brings new objects, so the page compares what the messages read from them: the entries, the queue and the name of the bot. Without this, a long conversation is drawn again about once a second.
 - **To open at a message, the page reads back until the entry of that delivery appears,** up to ten parts. A question of a bot is at the last answer before the next text that the bot received. The search covers only the last conversation, so it finds nothing from before a `/clear`.
 - **A position has a digest of the 4 KB before it.** If the file was cut or replaced, the digest is different: the server sends the last part again and says that it started again. After `/clear`, the position belongs to another conversation, and the same happens. For Devin the position has the number and the time of a message.
-- **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, and gives the whole size beside a text that was cut.
+- **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, from the newest to the oldest, and gives the whole size beside a text that was cut.
 - **The parts read back are the entries that the queue reads forward.** A test compares them for each agent, also while the conversation grows.
 
 ### Work in the background
@@ -1693,7 +1694,7 @@ The user answers `needs user` with the number of the question, which is the vers
 
 When the turn of the last message of an open run ends well and no result waits, the server sends the bot one reminder with the commands of the result. If that turn also ends without a result, after the same waits, the run becomes `needs user`, and its line in the Inbox says that the bot ended twice without one. The run is still open, so a late result counts.
 
-`core/team/reminders.ts` looks every 5 s. It waits until the bot has been stopped for 20 s, because the end of a work can begin another turn. It also waits for the work in the background that started after the last message of the run was first sent. A server left running never ends, so this wait has a limit of one hour from the end of the turn. When the server doesn't know which works are running, only the 20 s count.
+`core/team/reminders.ts` looks every 5 s. It waits until the bot has been stopped for 20 s, because the end of a work can begin another turn. It also waits for the work in the background that started after the last message of the run was first sent. A server left running never ends, so this wait has a limit of one hour from the end of the turn. The hour begins again when the computer wakes or the server starts. When the server doesn't know which works are running, only the 20 s count.
 
 - If the card left Doing or was removed during the turn, nobody is reminded or asked. The run ends as `not finished`, with the app as its author. If the user takes the card out while the reminder is still in the queue, the run is cancelled with it, as with [any message that waits](#runs).
 - An ordinary message isn't a reminder, so the end of its turn doesn't ask the user.
@@ -2882,7 +2883,7 @@ A class or a color of a bot that this version doesn't know is accepted, as in th
 
 ### The team that a file proposes
 
-`team.setup`, in the configuration, is the path of a JSON file with the projects, the categories and the bots that the user wants on each computer. It has no cards, messages or other data. `GET /api/team/setup` reads the file at each request, compares it with the team and changes nothing. [Another route](#creating-what-the-user-chose) creates what the user chose. The page doesn't ask for either of them yet.
+`team.setup`, in the configuration, is the path of a JSON file with the projects, the categories and the bots that the user wants on each computer. It has no cards, messages or other data. `GET /api/team/setup` reads the file at each request, compares it with the team and changes nothing. [Another route](#creating-what-the-user-chose) creates what the user chose. The page `Team from a file`, in `web/setup/`, asks for the first one each time it is opened, and marks the bots that are new.
 
 ```json
 {
@@ -2937,7 +2938,7 @@ Each bot begins off and without permissions, and only the user opens it for the 
 
 #### How the present team is written in this format
 
-`GET /api/team/setup/file` answers with the file in `text`, for a page to offer as a download. The page doesn't ask for it yet. The server saves nothing on the disk, because the folder of the configuration can be a repository. The route also works without `team.setup`.
+`GET /api/team/setup/file` answers with the file in `text`, which `Team from a file` offers as a download. The server saves nothing on the disk, because the folder of the configuration can be a repository. The route also works without `team.setup`.
 
 A folder inside the home of the user of the server is written with `~/`. The names, the descriptions and the other folders go as they are, so the user has to look at the file before publishing it.
 
