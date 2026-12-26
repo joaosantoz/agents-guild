@@ -755,6 +755,25 @@ A bot that wrote to another bot gets a notice of the app when its message is sto
 - When every message of a notice has left the queue, a notice that still waits is cancelled. It would cost its bot a turn for something already solved.
 - The clock doesn't count while `hc` is disconnected. After that, after a restart or after the computer sleeps, its first look tells nobody, and the queue has a minute to send what it can.
 
+### When a bot works in silence
+
+A turn can run for hours in a command that never ends, and the bot appears as working all that time. When the conversation has nothing new for 20 minutes during a turn, the Inbox gets the line `silent`. If another bot started the card of that turn, it gets one message of the app with the card and the last step that the server saw. The app stops nothing, because a long test looks the same.
+
+A clock of its own looks once a minute and compares how far [the follower of the conversations](#work-in-the-background) has read, so no file is read again.
+
+| The bot | Counts |
+| --- | --- |
+| is in a turn, and nothing new was written | yes |
+| has a command or a subagent in the background | no, and the count starts again |
+| has a question or a permission open, is at a limit, or the team is paused | no, and the count starts again |
+| has a conversation that can't be followed now | no, and the count waits |
+| is of an agent whose work in the background isn't known | never. Without its conversation, the server can't tell a silence from a long turn |
+
+- **Only the time between two looks that came on time counts.** A look more than two minutes after the one before adds nothing, so the sleep of the computer and the time without `hc` stay out. After a restart the count starts again.
+- **Each silence makes one notice.** The table `silence` has a row for each bot with one, saved together with the message, and the row leaves when something new is written or the turn ends. A restart in the middle keeps the line and sends no second message.
+- The line leaves the page as soon as the server sees the new line. The message stays in the queue of the bot that started the card, even if the silence ends before it goes out.
+- The 20 minutes are a guess.
+
 ### Keeping the computer awake
 
 On macOS, the server of a team runs `/usr/bin/caffeinate -i -t 60 -w <its own process>` while the team has something to do. `-i` stops only the sleep of a computer that nobody uses, so the screen turns off as before and closing the lid still sleeps. `team.keepsAwake` turns it off, and on another system the server starts nothing.
@@ -1261,6 +1280,7 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **What a bot sent comes from the database, not from the title of its command.** Each message to other bots is one entry, `sent`, at the time when it was saved, with the present name of each receiver and the state of its last delivery. The step of the command stays, because nothing in the file says which message it saved. Texts to a room and answers aren't entries of this kind.
 - **A position has two halves, `POSITION@N`,** one of the file and one of what the bot sent. Before a part, `N` is the time of its first entry, and the part before it brings what was sent until then. After a part, `N` is the last message that was saved, so one that was sent since then comes once, also when the file has nothing new. The server reads the file first and the database after it. What was sent before the conversation began isn't shown. A message sent while a session of the bot was open in another conversation isn't shown either. A session keeps only its last conversation, so after a `/clear` what came before it is shown in neither of the two. What was sent before an import, or while no session was open, has nothing that says its conversation. It is shown by its time, because hiding it would take history away.
 - **The page asks only for the states of what was sent and hasn't ended,** with `GET /api/team/bots/ID/sent?messages=1,2`, and up to 50 numbers in a request. It asks when the queue of a receiver changes in the state of the team, and not every 2 seconds. A message to a bot that is off can wait for days, and may have left the last part by then.
+- **The page draws only the last rows of a conversation,** 24 at the opening, and 24 more until there is one screen above the view. `web/conversation/drawn.ts` decides which ones. The rows before come when the user scrolls near them, and only then the page asks the server for an older part. The first new answer and a message opened from the search or from a quote are always drawn. A row that was drawn stays until the conversation is opened again. The search of the browser finds only what was drawn.
 - **The marks of a pasted text are taken out.** Claude Code 2.1.358 saved every text of ours with more than one line, and one of 900 characters in a single line, between `<pasted_content id="4cc9">` and `</pasted_content id="4cc9">`. Its reader removes the two lines when the number is the same and they have nothing else. If a message quotes these two lines with the number of the conversation itself, the page shows it as typed. In a message that names the mark, it also saves `<\pasted_content` in the place of `<pasted_content`. The page compares the two texts without this backslash, and shows the text that was sent.
 - **An answer to a question of the agent is one entry, `answered`,** with the words that Claude Code wrote, also when the user answered in the terminal. It says `page` when the server sent the same words up to one hour before, and `terminal` in every other case. The readers of the queue don't get this entry.
 - **The text of a room isn't checked.** The server puts it together when it sends it and doesn't keep it, so there is nothing to compare. When the mark is of a room delivery to this bot, the page gets the room and the state of the delivery, with the text exactly as the agent received it, header included. That entry has no author, because its words could be of someone who copied the header.
@@ -1926,6 +1946,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | `failed` | messages to a bot failed | the user presses "Done" or "Send again" |
 | `pair` | two bots wrote too many messages to each other | the user lets them go on |
 | `waits` | a message has been stuck for 15 minutes, and no other line of that bot gives the reason | the wait ends |
+| `silent` | a bot [works in silence](#when-a-bot-works-in-silence) for 20 minutes, with the last step that the app saw | its conversation has something new, or its turn ends |
 | `limit` | an agent reached a [limit of the account](#when-the-plan-reaches-its-limit) without an hour. One line for each agent, with the bots that wait. It asks for nothing, so it isn't counted and makes no notice | a turn of one of its bots finishes, or a new error brings the hour |
 
 The page makes the notices of the system with the `Notification` of the browser, so they need an open tab and no push service. It compares each state with the one before and looks for new calls, messages and problems of a bot, because a line that was already there can get a new one. The tabs share in `localStorage` which items were told. If two tabs show the same items at the same moment, the notices have the same tag and the browser keeps one.

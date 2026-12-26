@@ -393,9 +393,9 @@ test("the reason of a card is read once for many states, and again after a chang
   assert.deepEqual(states(), [null, 1]);
   writer.exec("rollback");
   writer.close();
-  base.saveCheck("true");
-  assert.deepEqual(states(), ["cardChanged", 2]);
   base.ask({ kind: "edit", title: "Another title" } as never);
+  assert.deepEqual(states(), ["cardChanged", 2]);
+  base.saveCheck("true");
   assert.deepEqual(states(), ["cardChanged", 3]);
   base.team().sessions.turnOff(1, null, base.clock.now);
   assert.deepEqual(states(), ["botOff", 3]);

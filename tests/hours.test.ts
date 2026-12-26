@@ -22,8 +22,23 @@ test("every page writes the hour with 24 hours and two digits", () => {
   for (const [moment, text] of [[at(0), "00:00"], [at(9, 5), "09:05"], [at(12), "12:00"], [at(15), "15:00"], [at(23, 59), "23:59"]] as const) {
     assert.deepEqual([hourText(moment), timeText(moment, now), usageHour(moment, now)], [text, text, text]);
     assert.equal(longText(moment), `May 6, 2026, ${text}`);
-    assert.match(stampText(moment), new RegExp(`2026, ${text}$`));
   }
+});
+
+test("a moment has its day when it isn't today, and its year when it isn't this one, in every language of the browser", (context) => {
+  const now = at(13);
+  const written = () => [at(8, 27), new Date(2026, 3, 3, 8, 27).getTime(), new Date(2025, 11, 25, 8, 27).getTime()].map((moment) => stampText(moment, now).replaceAll("\u00a0", " "));
+  const inEnglish = Date.prototype.toLocaleDateString;
+  assert.deepEqual(written(), ["08:27", "Apr 3, 08:27", "Dec 25, 2025, 08:27"]);
+  context.mock.method(Date.prototype, "toLocaleDateString", function (this: Date, language: string = "pt-BR", options?: Intl.DateTimeFormatOptions) {
+    return inEnglish.call(this, language, options);
+  });
+  assert.deepEqual(written(), ["08:27", "Apr 3, 08:27", "Dec 25, 2025, 08:27"]);
+});
+
+test("no page writes a date in the language of the browser", () => {
+  const files = globSync("web/**/*.{ts,vue}").filter((file) => /toLocaleDateString\(\s*(?:\)|undefined|\[)/.test(readFileSync(file, "utf8")));
+  assert.deepEqual(files, []);
 });
 
 test("the hour is the one of the reader's time zone", (context) => {
