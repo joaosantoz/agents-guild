@@ -37,8 +37,23 @@ export type SetupProject = {
   readonly categories: readonly { readonly name: string; readonly state: Exclude<SetupState, "different"> }[];
 };
 
-// "file" is the path as the configuration has it. "warning" says who else can write in the file.
+// "mark" says which file the page showed, and goes back with what the user chose. "file" is the path as the configuration has it. "warning" says who else can write in the file.
 export type TeamSetupAnswer =
   | { readonly kind: "none" }
   | { readonly kind: "refused"; readonly file: string; readonly warning: string | null; readonly problems: readonly string[]; readonly total: number }
-  | { readonly kind: "read"; readonly file: string; readonly warning: string | null; readonly projects: readonly SetupProject[]; readonly bots: readonly SetupBot[] };
+  | { readonly kind: "read"; readonly mark: string; readonly file: string; readonly warning: string | null; readonly projects: readonly SetupProject[]; readonly bots: readonly SetupBot[] };
+
+type InProject = { readonly project: string; readonly name: string };
+
+// What the user chose, with the names of the file. Only what is on this list is created, so a new bot in a new project needs both.
+export type CreateSetupRequest = {
+  // The mark that came with the file on the page.
+  readonly mark: string;
+  readonly projects: readonly string[];
+  readonly categories: readonly InProject[];
+  // "folder" is the `folder.path` that the page showed. "reusesFolder" says that the user knows that a removed bot had this folder.
+  readonly bots: readonly (InProject & { readonly folder: string; readonly reusesFolder: boolean })[];
+};
+export type CreateSetupAnswer = { readonly bots: readonly (InProject & { readonly id: number; readonly instructions: "written" | "kept" | "failed" })[] };
+// In the error of a refusal, beside its code and its message. Nothing was created.
+export type SetupRefusalDetails = { readonly part: { readonly kind: "project"; readonly name: string } | ({ readonly kind: "category" | "bot" } & InProject) };
