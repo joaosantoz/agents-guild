@@ -11,6 +11,7 @@ import BotPicture from "../list/BotPicture.vue";
 import PinRow from "../list/PinRow.vue";
 import CategoryRow from "../categories/CategoryRow.vue";
 import ImagesPart from "../images/ImagesPart.vue";
+import RemindersPart from "../reminders/RemindersPart.vue";
 import { useOldModels } from "../old/models.ts";
 import { needsChoice } from "../old/text.ts";
 import { useTeamActions } from "./actions.ts";
@@ -32,7 +33,7 @@ import { canRemove, canTurnOff, canTurnOn } from "./text.ts";
 import { createUndo } from "./undo.ts";
 import WorkList from "./WorkList.vue";
 
-const { bot, bots, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly project: string; readonly isOnlyProject: boolean; readonly categories: ProjectCategoriesView | null; readonly categoryChanges: readonly CategoryChangeView[]; readonly mark: string | null; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
+const { bot, bots, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly project: string; readonly isOnlyProject: boolean; readonly categories: ProjectCategoriesView | null; readonly categoryChanges: readonly CategoryChangeView[]; readonly mark: string | null; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isPaused: boolean; readonly now: number; readonly ask: Ask }>();
 
 const emit = defineEmits<{ choose: []; categories: [] }>();
 
@@ -102,6 +103,7 @@ async function turnOn(): Promise<void> {
       <p v-if="work.unlisted" class="details">and {{ work.unlisted }} more</p>
     </div>
   </template>
+  <RemindersPart :bot="bot" :is-stopped="row.state === 'Stopped' || row.state === 'New answer'" :is-paused="isPaused" :is-connected="isConnected" :now="now" :ask="ask" />
   <h3>Runs on</h3>
   <dl class="part facts">
     <div><dt>Agent</dt><dd>{{ bot.agent }}</dd></div>

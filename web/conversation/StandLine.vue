@@ -12,7 +12,7 @@ import { createStop, type LastStop, noteText, stoppedText } from "./stop.ts";
 import StopButton from "./StopButton.vue";
 
 const { bot, stand, ask, isConnected, lastStop } = defineProps<{ readonly bot: BotView; readonly stand: Stand; readonly mark: Mark | null; readonly face: Face; readonly again: "Choose another" | "Keep this one" | null; readonly isWhole: boolean; readonly ask: Ask; readonly isConnected: boolean; readonly hasTerminal: boolean; readonly lastStop: LastStop | null }>();
-const emit = defineEmits<{ turnOn: []; showWork: []; again: []; openTerminal: []; toField: [] }>();
+const emit = defineEmits<{ turnOn: []; showWork: []; showReminders: []; again: []; openTerminal: []; toField: [] }>();
 
 const { isSending } = useTeamActions();
 
@@ -40,7 +40,7 @@ const asked = shallowRef<{ readonly turn: string; readonly before: string | null
 const isSaid = computed(() => asked.value !== null && turn.value === null && lastStop !== null && lastStop.entry !== asked.value.before);
 // After a Stop the box can have text, and the notice about it is in the conversation. Here the bot is only stopped.
 const shown = computed(() => {
-  if (isStopping.value) return { ...stand, text: "Stopping", time: null, isWork: false };
+  if (isStopping.value) return { ...stand, text: "Stopping", time: null, isWork: false, back: null };
   return lastStop?.isLast && bot.turn.kind === "none" && stand.isProblem ? { ...stand, text: "Stopped", time: null } : stand;
 });
 
@@ -57,6 +57,7 @@ function press(pressed: string): void {
       <span class="cut" role="status"><template v-if="isSaid && !shown.isWork"><span aria-hidden="true">{{ shown.text }}</span><span class="hidden">{{ stoppedText(bot.name) }}</span></template><template v-else>{{ shown.isWork ? "" : shown.text }}</template></span>
       <button v-if="shown.isWork" type="button" class="link cut" title="Show the list in the profile" @click="emit('showWork')">{{ shown.text }}</button>
       <span v-if="shown.time" class="time">{{ shown.time }}</span>
+      <span v-if="shown.back" class="back">· <button type="button" class="link" title="Show the reminders in the profile" @click="emit('showReminders')">{{ shown.back }}</button></span>
     </p>
     <StopButton v-if="turn !== null" :key="turn" :name="bot.name" :is-shown="turn === shownTurn" :is-locked="isStopping || !isConnected" @press="press(turn)" @to-field="emit('toField')" />
     <button v-if="stand.canTurnOn" type="button" class="small" :disabled="isSending" :aria-label="`Turn on ${bot.name}`" @click="emit('turnOn')">Turn on</button>

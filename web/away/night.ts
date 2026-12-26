@@ -3,6 +3,7 @@ import type { InboxView } from "../../contract/inbox.ts";
 import type { TeamView } from "../../contract/team.ts";
 import { keyOf, type Place, type ShownLine } from "../inbox/lines.ts";
 import { asksUser } from "../inbox/waits.ts";
+import { backText } from "../reminders/text.ts";
 import { durationText, hoursOf, type Hour, listText } from "./text.ts";
 
 const minute = 60_000;
@@ -93,16 +94,21 @@ export function nightOf({ absence, bots, known, withoutWork }: AwayView, { team,
   const at = (moment: number): number => (Math.min(Math.max(moment, from), to) - from) / (to - from);
   const isIn = (moment: number): boolean => moment >= from && moment <= to;
   const names = new Map(team.bots.map(({ id, name }) => [id, name]));
+  // One that asked to be called later still has something to do.
+  const back = new Map(team.bots.map((bot) => [bot.id, backText(bot, now)]));
+  const isPaused = Boolean(team.queue.pause);
   const prefixes = new Map(team.projects.map(({ id, cardPrefix }) => [id, cardPrefix]));
   const cut = new Set((inbox?.crashes ?? []).filter(({ sinceMilliseconds }) => isIn(sinceMilliseconds)).flatMap(({ turns }) => turns.map(({ bot }) => bot)));
   const cardKey = ({ project, number }: AwayCard): string => [prefixes.get(project), number].filter(Boolean).join("-");
   const cardLine = (card: AwayCard, texts: readonly string[]) => ({ title: card.title, details: [cardKey(card), texts.join(" ")].filter(Boolean).join(" · "), when: hour(card.atMilliseconds), place: { kind: "card", project: card.project, number: card.number } }) as const;
 
-  function rowOf({ bot, pieces, ended: done, failed, stop }: AwayBot): readonly NightRow[] {
+  function rowOf({ bot, pieces, ended: done, failed, stop: lastStop }: AwayBot): readonly NightRow[] {
     const name = names.get(bot);
     if (name === undefined) return [];
     const asks = waiting.filter((one) => one.bot === bot && one.sinceMilliseconds <= to).toSorted((one, other) => one.sinceMilliseconds - other.sinceMilliseconds);
     const [first] = asks;
+    const comesBack = lastStop?.kind === "nothingToDo" ? (back.get(bot) ?? null) : null;
+    const stop = comesBack === null ? lastStop : null;
     const stopped = stop && stopTexts(stop, hour);
     const sinceText = (moment: number): string => (moment < from ? hoursOf(true)(moment) : hour(moment));
     return [{
@@ -119,6 +125,7 @@ export function nightOf({ absence, bots, known, withoutWork }: AwayView, { team,
         ...(failed.length ? [{ text: `${failed.length} failed or came back`, isStrong: false }] : []),
         ...(first ? [{ text: `waits for you since ${sinceText(first.sinceMilliseconds)}`, isStrong: true }] : []),
         ...(stopped ? [{ text: stopped.part, isStrong: true }] : []),
+        ...(comesBack === null || isPaused ? [] : [{ text: comesBack, isStrong: false }]),
         ...(cut.has(bot) ? [{ text: "cut by the crash", isStrong: false }] : []),
       ],
       lines: [

@@ -1,4 +1,5 @@
 import type { EmptyBoxRequest, ReleasePairRequest, SendAgainRequest } from "../../contract/queue.ts";
+import type { CancelReminderAnswer } from "../../contract/reminders.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { BotLookAnswer, BotLookRequest, BotOrdersAnswer, CreatedAnswer, DescribeBotRequest, KeepOffRequest, LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest, StopTurnAnswer, StopTurnRequest, UndoChangeRequest } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
@@ -31,6 +32,8 @@ export const changeBot = (ask: Ask, id: number, action: "start" | "stop" | "remo
 export const pinBot = (ask: Ask, id: number, action: "pin" | "unpin"): Promise<Sent<null>> => post(ask, `bots/${id}/${action}`, {}, nothing);
 
 export const stopTurn = (ask: Ask, id: number, turn: string): Promise<Sent<StopTurnAnswer>> => post(ask, `bots/${id}/stop-turn`, { turn } satisfies StopTurnRequest, (response) => response.json() as Promise<StopTurnAnswer>);
+
+export const cancelReminder = (ask: Ask, bot: number, reminder: number): Promise<Sent<CancelReminderAnswer>> => post(ask, `bots/${bot}/reminders/${reminder}/cancel`, {}, (response) => response.json() as Promise<CancelReminderAnswer>);
 
 const lostKeepText = "The server didn't answer. It is safe to try again.";
 

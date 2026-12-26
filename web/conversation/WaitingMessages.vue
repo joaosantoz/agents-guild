@@ -79,7 +79,7 @@ const hidden = computed(() => hiddenText(queue));
     </ul>
   </BetweenSign>
   <ul v-if="others.length" class="waitingList" :aria-label="`Messages to ${bot.name}`">
-    <WaitingOne v-for="one in others" :key="one.delivery.id" :waiting="one" :held="one.delivery.id === held ? heldTexts : null" :terminal="terminal" :box-refusal="refusalOf(boxKey)?.message ?? null" :bot="bot" :bots="bots" :found="found" :prefixes="prefixes" :labels="labels" :now="now" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" @open-card="(label) => emit('openCard', label)" @open-other="(other) => emit('openOther', other)" @open-terminal="(row) => emit('openTerminal', row)" @empty-box="emptyBox" />
+    <WaitingOne v-for="one in others" :key="one.delivery.id" :waiting="one" :held="one.delivery.id === held ? heldTexts : null" :terminal="terminal" :box-refusal="refusalOf(boxKey)?.message ?? null" :bot="bot" :bots="bots" :found="found" :prefixes="prefixes" :labels="labels" :now="now" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" @open-card="(label) => emit('openCard', label)" @open-other="(other) => emit('openOther', other)" @open-terminal="(row) => emit('openTerminal', row)" @empty-box="emptyBox" @toggle-sign="(isOne) => (isOne ? openWaits.add(one.delivery.id) : openWaits.delete(one.delivery.id))" />
   </ul>
   <p v-if="hidden" class="details atRight">{{ hidden }}</p>
 </template>

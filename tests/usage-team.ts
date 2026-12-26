@@ -6,7 +6,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { createClaudeLimits } from "../server/adapters/claude/limits.ts";
 import { createClaudeUsage } from "../server/adapters/claude/usage.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
-import type { UsageTokens } from "../server/core/ports/usage.ts";
+import type { UsageSource, UsageTokens } from "../server/core/ports/usage.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { createUsageReader } from "../server/core/team/usage-reading.ts";
 import { createUsageView } from "../server/core/team/usage.ts";
@@ -57,10 +57,10 @@ export async function place(context: TestContext) {
     return pathOf(folder, name);
   };
   const errors: (readonly [number, unknown])[] = [];
-  const start = () => {
+  const start = (others: Readonly<Record<string, UsageSource>> = {}) => {
     let changes = 0;
     const files = createClaudeUsage(home);
-    const sources = new Map([["claude", { files, readLimits: createClaudeLimits(home) }]]);
+    const sources = new Map<string, UsageSource>([["claude", { files, readLimits: createClaudeLimits(home) }], ...Object.entries(others)]);
     const waits: { readonly milliseconds: number; readonly run: () => void }[] = [];
     const reader = createUsageReader({
       store: team.usage, sources, now: () => clock.now, onChange: () => void (changes += 1), onError: (bot, error) => void errors.push([bot, error]),
@@ -71,7 +71,7 @@ export async function place(context: TestContext) {
       },
     });
     context.after(reader.stop);
-    const usage = createUsageView({ store: team.usage, reader, tells: (agent) => sources.has(agent), now: () => clock.now });
+    const usage = createUsageView({ store: team.usage, reader, sources, now: () => clock.now });
     const ends = async (run: () => unknown) => {
       const before = changes;
       await run();

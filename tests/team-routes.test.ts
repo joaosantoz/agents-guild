@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, realpathSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import type { ConversationAnswer } from "../contract/conversation.ts";
 import type { OldConversationsAnswer } from "../contract/old-conversations.ts";
@@ -25,13 +25,13 @@ function withHome(session: Session): Session {
   return { ...session, options: { ...session.options, environment: { ...session.options.environment, HOME: `${session.folder}/home` } } };
 }
 
-async function teamServer(context: TestContext, started: Session) {
+async function teamServer(context: TestContext, started: Session, others: Readonly<Record<string, string>> = {}) {
   const session = withHome(started);
   const { folder } = session;
   ["ant", "bay", "bin"].forEach((name) => mkdirSync(`${folder}/${name}`));
   writeFileSync(`${folder}/bin/claude`, `#!/bin/sh\nprintf '\\033]7501;state=idle:app=claude-code\\033\\\\'\nexec sleep 60\n`);
   chmodSync(`${folder}/bin/claude`, 0o700);
-  const server = await run(context, session, { team: { folder: `${folder}/team`, user: "zoe" }, agents: { droid: [`${folder}/droid`], "claude-small": [`${folder}/bin/claude`, "--model", "small"] } });
+  const server = await run(context, session, { team: { folder: `${folder}/team`, user: "zoe" }, agents: { droid: [`${folder}/droid`], "claude-small": [`${folder}/bin/claude`, "--model", "small"], ...Object.fromEntries(Object.entries(others).map(([name, program]) => [name, [`${folder}/bin/${program}`]])) } });
   const headers = { Authorization: `Bearer ${server.token}`, Origin: server.origin, "Content-Type": "application/json" };
   const get = async (path: string) => (await fetch(`${server.origin}${path}`, { headers })).json();
   const post = async (path: string, body: object = {}) => {
@@ -338,6 +338,24 @@ test("the server gives the tokens of a bot and the limits, and the state has a n
   const read = last.at(-1)?.usage;
   assert.deepEqual(read?.kind === "ready" && read.allTime.kind === "known" && read.allTime.team, { input: 1, cacheWritten: 2, cacheRead: 3, output: 4 });
   await until(() => states.at(-1)?.usage !== mark);
+});
+
+test("the server gives the tokens of a bot of Antigravity, and says that its limits are not told", async (context) => {
+  const { folder, post, get, bot } = await teamServer(context, fakeSession(context), { gravity: "agy" });
+  assert.ok((await post("bots", bot("ant", { agent: "gravity" }))).answer.id);
+  const conversation = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const data = `${folder}/home/.gemini/antigravity-cli`;
+  const logs = `${data}/brain/${conversation}/.system_generated/logs`;
+  mkdirSync(logs, { recursive: true });
+  writeFileSync(`${data}/history.jsonl`, `${JSON.stringify({ workspace: realpathSync(`${folder}/ant`), conversationId: conversation })}\n`);
+  writeFileSync(`${logs}/transcript_full.jsonl`, `${JSON.stringify({ type: "PLANNER_RESPONSE", status: "DONE", created_at: new Date().toISOString(), response_id: "a", model: "model-a", input_tokens: 1, cache_read_tokens: 3, output_tokens: 4 })}\n`);
+  const views: UsageView[] = [];
+  for (const limit = Date.now() + 10_000; views.at(-1)?.usage.kind !== "ready"; await new Promise((resolve) => setTimeout(resolve, 50))) {
+    assert.ok(Date.now() < limit, "the reading didn't end");
+    views.push((await get("/api/usage?project=1")) as UsageView);
+  }
+  const { usage, limits } = views.at(-1) ?? assert.fail();
+  assert.deepEqual([usage.kind === "ready" && usage.allTime.kind === "known" && usage.allTime.team, limits], [{ input: 1, cacheWritten: 0, cacheRead: 3, output: 4, writtenNotTold: true }, [{ agent: "gravity", kind: "notTold" }]]);
 });
 
 test("the page gets the old conversations of a bot and starts it with one of them", async (context) => {
