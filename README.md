@@ -147,7 +147,7 @@ What you write to a bot of the team or to a room is kept in the same way until t
 
 A bot that waits for something outside the app, such as a build, can ask to be called later. It runs `guild reminder add 30 "Look at the build"` and ends its turn, and after 30 minutes the text arrives in its conversation as a message. The message says that the bot set the reminder itself and when.
 
-- A reminder goes once, from 15 minutes to 24 hours later. Each bot can have 3 waiting, with up to 1,000 characters each.
+- A reminder goes once, from 15 minutes to 24 hours later. Each bot can have 3 waiting, with up to 1,000 characters each. One whose hour came still counts while its message waits in the queue.
 - A bot sets, sees and cancels only its own reminders, with `guild reminder list` and `guild reminder cancel NUMBER`.
 - They survive a restart of the app. If the computer sleeps or the app is closed at the hour, the reminder goes when they return, and says how late it is.
 - The message waits in the queue as any other, so a bot that is off receives it when you turn it on. Removing a bot cancels its reminders.

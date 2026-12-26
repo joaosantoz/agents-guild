@@ -8,7 +8,7 @@ type OptionalIn<Value> = Value extends readonly (infer Item)[]
     : never;
 
 // The types refuse these two lists when a name is missing.
-const optional: Readonly<Record<OptionalIn<CommandAnswer>, true>> = { conflicts: true, editedBy: true, note: true, pullRequests: true, recorded: true, reviewer: true, startedBy: true, waitingApproval: true };
+const optional: Readonly<Record<OptionalIn<CommandAnswer>, true>> = { conflicts: true, isInQueue: true, editedBy: true, note: true, pullRequests: true, recorded: true, reviewer: true, startedBy: true, waitingApproval: true };
 
 const kinds: Readonly<Record<CommandAnswer["kind"], true>> = {
   alreadyInRoom: true,

@@ -5,7 +5,7 @@ import { createReminderClock, createReminderCommand, type ReminderAnswer, textOf
 import { reminderActionOf } from "../server/command/reminder-words.ts";
 import { textOf } from "../server/command/words.ts";
 import { reminderActionOf as readAction, reminderRoute } from "../server/http/reminders.ts";
-import { deliveringWorld } from "./delivering-world.ts";
+import { complete, deliveringWorld } from "./delivering-world.ts";
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -117,6 +117,69 @@ test("the same text that already waits answers with its number, also at the limi
   assert.equal(world.rows("select * from own_reminder").length, 3);
 });
 
+async function inLongTurn(context: TestContext) {
+  const { world, ...rest } = await reminding(context);
+  world.fromUser("long work", 1);
+  await world.look(1);
+  world.receives(1);
+  await world.look(1);
+  const free = async () => {
+    world.tell(1, complete);
+    world.status(1, "idle");
+    await world.look(1);
+    await world.advance(5000);
+  };
+  const states = () => rest.queued().map((row) => (row as readonly unknown[])[2]);
+  return { ...rest, world, free, states };
+}
+
+test("a reminder in the queue still counts for the limit and the same text, and is in the list, until its message leaves the queue", async (context) => {
+  const { add, advance, free, present, queued, states } = await inLongTurn(context);
+  const list = () => present.command(1, { kind: "listReminders" });
+  add(15, "one");
+  add(16, "two");
+  await advance(16 * minute);
+  assert.equal(add(15, "three")?.kind, "reminderAdded");
+  assert.match(reasonIn(add(15, "four")), /already have 3 reminders/);
+  assert.deepEqual([add(15, "one")?.kind, queued().length], ["reminderAlreadyThere", 2]);
+  const listed = list();
+  assert.deepEqual(listed?.kind === "reminders" && listed.reminders.map(({ id, isInQueue }) => [id, isInQueue]), [[1, true], [2, true], [3, undefined]]);
+  assert.equal(add(15, "of another bot", 2)?.kind, "reminderAdded");
+  await free();
+  assert.deepEqual([states(), add(15, "one")?.kind], [["sending", "waiting"], "reminderAdded"]);
+});
+
+test("a reminder in the queue can be cancelled once by its bot or the user, and one that left it can't", async (context) => {
+  const { add, advance, free, present, states, team, terminals, world } = await inLongTurn(context);
+  ["by the bot", "by the user", "goes"].forEach((text) => add(15, text));
+  await advance(15 * minute);
+  const byBot = (reminder: number) => present.command(1, { kind: "cancelReminder", reminder });
+  const byUser = (reminder: number) => team().ownReminders.cancel(1, reminder, 5);
+  assert.deepEqual([byBot(1), byBot(1), byUser(2), byUser(2)], [{ kind: "reminderCancelled", reminder: 1 }, { kind: "reminderCancelled", reminder: 1 }, "cancelled", "alreadyCancelled"]);
+  assert.match(reasonIn(present.command(2, { kind: "cancelReminder", reminder: 3 })), /You have no reminder 3/);
+  assert.deepEqual(world.reasons().slice(1), ["cancelled by its author", "cancelled by the user", null]);
+  await free();
+  assert.deepEqual([states(), byUser(3), terminals.sent.length], [["cancelled", "cancelled", "sending"], "alreadySent", 2]);
+});
+
+test("a reminder in doubt, and a copy that the user sent again, don't hold the bot", async (context) => {
+  const { add, advance, present, team, clock, world } = await reminding(context);
+  ["one", "two", "three"].forEach((text) => add(15, text));
+  await advance(15 * minute);
+  world.write("update delivery set state = 'failed', ended_ms = 9 where id = 1");
+  world.status(1, "idle");
+  await world.look(1);
+  await advance(5000);
+  world.write("update delivery set state = 'unconfirmed' where id = 2");
+  assert.equal(team().inbox.repeat(1, clock.now).kind, "sent");
+  assert.deepEqual(world.states(), ["failed", "unconfirmed", "waiting", "waiting"]);
+  present.command(1, { kind: "cancelReminder", reminder: 3 });
+  assert.deepEqual(present.command(1, { kind: "listReminders" }), { kind: "reminders", reminders: [] });
+  assert.deepEqual(["one", "two", "three"].map((text) => add(15, text)?.kind), ["reminderAdded", "reminderAdded", "reminderAdded"]);
+  assert.match(reasonIn(present.command(1, { kind: "cancelReminder", reminder: 1 })), /already sent/);
+  assert.equal(world.states()[3], "waiting");
+});
+
 test("a bot never sees or cancels the reminder of another one, and a session that ended does nothing", async (context) => {
   const { add, present, advance, queued } = await reminding(context);
   add(15, "of ant");
@@ -204,6 +267,7 @@ test("the words of the command, and what it answers", () => {
   assert.equal(says({ kind: "reminderAdded", reminder: 1, dueAtMilliseconds: 0 }), "Reminder 1 is saved. It arrives as a message at 1970-01-01T00:00:00.000Z, so you can finish your turn.");
   assert.match(says({ kind: "reminderAlreadyThere", reminder: 1, dueAtMilliseconds: 0 }), /already waits with this text.*Nothing was saved/);
   assert.equal(says({ kind: "reminders", reminders: [{ id: 1, text: "two\nlines", setAtMilliseconds: 0, dueAtMilliseconds: 0 }] }), "1  1970-01-01T00:00:00.000Z  two lines");
+  assert.equal(says({ kind: "reminders", reminders: [{ id: 1, text: "x", setAtMilliseconds: 0, dueAtMilliseconds: 0, isInQueue: true }] }), "1  1970-01-01T00:00:00.000Z  in the queue  x");
   assert.equal(says({ kind: "reminders", reminders: [] }), "You have no reminder that waits.");
   assert.equal(says({ kind: "reminderCancelled", reminder: 1 }), "Reminder 1 is cancelled.");
 });
