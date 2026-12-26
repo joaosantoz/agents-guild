@@ -31,7 +31,8 @@ function newsOfChecks(checks: readonly Check[], before: readonly Check[], isTold
 export function lookAfter(before: PullRequestLook | null, now: PullRequestNow, canTell: boolean): { readonly look: PullRequestLook; readonly news: readonly PullRequestNews[] } {
   const known = before?.commit === now.commit ? before : null;
   const checksBefore = known?.checks ?? [];
-  const isLate = (check: Check) => stateOf(checksBefore) === "passed" && !checksBefore.some(({ key }) => key === check.key);
+  // One that had already passed when it arrived, such as the mark of a reviewer, isn't news.
+  const isLate = (check: Check) => check.state !== "passed" && stateOf(checksBefore) === "passed" && !checksBefore.some(({ key }) => key === check.key);
   const beginsAgain = now.checks.some((check) => isLate(check) || beganAgain(check, checksBefore.find(({ key }) => key === check.key)));
   const isTold = known !== null && known.isTold && !beginsAgain;
   const ofChecks = canTell ? newsOfChecks(now.checks, checksBefore, isTold) : null;

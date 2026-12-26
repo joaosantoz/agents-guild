@@ -182,6 +182,37 @@ test("a check that arrives after all passed is told at its end", async (context)
   watch.stop();
 });
 
+test("a check that arrives late and already passed says nothing", async (context) => {
+  const { github, tell, begin, messages } = await world(context);
+  tell("opened");
+  github.put(7, { runs: [passed] });
+  const { watch, looked, look } = begin();
+  watch.start();
+  await looked();
+  await look();
+  github.put(7, { runs: [passed], statuses: [{ id: 1, context: "review", state: "success" }] });
+  for (let minute = 0; minute < 3; minute += 1) await look();
+  assert.deepEqual(messages(), [passedText()]);
+  watch.stop();
+});
+
+test("the reader keeps the answers that it used last, and not all of them", async (context) => {
+  const { github, tokenFile } = await world(context);
+  const reader = createGithubReader({ tokenFile, now: () => 1, address: github.address });
+  const read = async (first: number, last = first) => {
+    const from = github.asked.length;
+    for (let number = first; number <= last; number += 1) {
+      github.put(number, { commit: String(number).padStart(40, "0") });
+      await reader.read(linkOf(number));
+    }
+    return new Set(github.asked.slice(from).map(({ status }) => status));
+  };
+  await read(1, 60);
+  assert.deepEqual(await read(1), new Set([304]));
+  await read(61, 70);
+  assert.deepEqual([await read(1), await read(2)], [new Set([304]), new Set([200])]);
+});
+
 test("a conflict is told once each time that it begins", async (context) => {
   const { github, tell, begin, messages } = await world(context);
   tell("opened");

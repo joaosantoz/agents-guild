@@ -5,7 +5,7 @@ export const addressOfGithub = "https://api.github.com";
 const limitMilliseconds = 10_000;
 const mostBytes = 8 * 1024 * 1024;
 const shortestWait = 60_000;
-const mostPages = 1000;
+const mostPages = 200;
 
 const linkForm = /^https:\/\/github\.com\/([a-z\d](?:[a-z\d-]{0,38}))\/([\w.-]{1,100})\/pull\/([1-9]\d{0,9})$/i;
 const passing: readonly unknown[] = ["success", "neutral", "skipped"];
@@ -81,7 +81,12 @@ export function createGithubReader({ tokenFile, now, address = addressOfGithub }
     const page = pages.get(path);
     const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "agents-guild", ...(page && { "If-None-Match": page.tag }) };
     const response = await fetch(`${address}${path}`, { method: "GET", headers, redirect: "manual", signal: AbortSignal.timeout(limitMilliseconds) });
-    if (response.status === 304 && page) return fieldsOf(JSON.parse(page.text));
+    if (response.status === 304 && page) {
+      // The ones in use leave last.
+      pages.delete(path);
+      pages.set(path, page);
+      return fieldsOf(JSON.parse(page.text));
+    }
     if (response.status !== 200) {
       const body = response.status === 403 ? await textOf(response) : "";
       await response.body?.cancel();

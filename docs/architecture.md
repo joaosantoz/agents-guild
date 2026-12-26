@@ -1825,7 +1825,7 @@ A fine-grained token [can't call the Checks API](https://docs.github.com/en/auth
 
 - The first failure of a commit is told at once. The later ones aren't.
 - Right after a push some checks aren't there yet. So "all passed" is told only when two looks in a row have the same checks, all passed.
-- A check that runs again on the same commit makes the old result old. Nothing is told while it runs, except another failure that is new, and one message goes at the end. The same happens with a check that arrives after all passed.
+- A check that runs again on the same commit makes the old result old. Nothing is told while it runs, except another failure that is new, and one message goes at the end. The same happens with a check that arrives after all passed, unless it had already passed when it arrived.
 - What happens while no bot of the team called the pull request `opened` is told when one says so.
 - What the bots said is read again after each answer of GitHub, so a merge or another author said meanwhile counts.
 - A conflict is told when it begins. While `mergeable` is null, GitHub is still finding it out, and the answer of before stays.
