@@ -4,6 +4,8 @@ import type { CardLabel, WaitedCardView } from "../../contract/board.ts";
 import type { QueueView } from "../../contract/queue.ts";
 import type { BotView } from "../../contract/team.ts";
 import CameBack from "../CameBack.vue";
+import type { CardOthers as Others } from "./card-others.ts";
+import CardOthers from "./CardOthers.vue";
 import type { Ask } from "../connection.ts";
 import { showConversationOf } from "../conversation/chosen.ts";
 import FormattedText from "../formatted/FormattedText.vue";
@@ -25,7 +27,7 @@ import { startedByText } from "./permissions.ts";
 import WaitedCards from "./WaitedCards.vue";
 import { canCancel, changeBotText, isCheckPending, isCheckRunning, newCommentsText, nextCommand, obstacleOf, openWork, questionOf, startNotes, statusOfCard, stepOf } from "./work.ts";
 
-const { model, card, prefix, botName, bots, queue, isConnected, ask, prefixes, labels } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly botName: Names; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly isConnected: boolean; readonly ask: Ask; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
+const { others, model, card, prefix, botName, bots, queue, isConnected, ask, prefixes, labels } = defineProps<{ readonly others: Others; readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly botName: Names; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly isConnected: boolean; readonly ask: Ask; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
 const emit = defineEmits<{ chooseBot: []; showCheck: []; openCard: [label: CardLabel] }>();
 
 const section = useTemplateRef("section");
@@ -208,6 +210,7 @@ onUpdated(() => {
         <textarea ref="missingField" :value="card.missing" :disabled="isLocked" rows="3" aria-describedby="work-missing" @input="model.writeMissing(($event.target as HTMLTextAreaElement).value)"></textarea>
       </label>
       <CameBack v-if="nextStep === 'Send back' && card.cameBack.includes('missing')" :at="card.writtenAt.missing ?? 0" :now="card.nowMilliseconds" is-answer can-discard @discard="clearMissing" />
+      <CardOthers v-if="nextStep === 'Send back'" field="missing" :others="others" :now="card.nowMilliseconds" @discarded="missingField?.focus()" />
       <p v-if="nextStep === 'Send back'" id="work-missing" class="details">{{ bot?.name }} receives this with the card and its result.</p>
       <p v-if="receives" :class="nextStep === 'Start' ? 'receives' : 'details'">{{ receives }}</p>
       <p v-if="before.warning" class="problem">{{ before.warning }}</p>
@@ -255,6 +258,7 @@ onUpdated(() => {
         <textarea id="work-answer" ref="answerField" :value="card.answer.text" :disabled="isLocked" rows="3" @input="writeAnswer" @blur="isEmptied = false" @keydown.meta.enter.prevent="sendAnswer" @keydown.ctrl.enter.prevent="sendAnswer"></textarea>
       </label>
       <CameBack v-if="card.cameBack.includes('answer')" :at="card.writtenAt.answer ?? 0" :now="card.nowMilliseconds" is-answer can-discard @discard="clearAnswer" />
+      <CardOthers field="answer" :others="others" :now="card.nowMilliseconds" @discarded="answerField?.focus()" />
       <p id="work-answer-note" class="details" role="status">{{ answerNote }}</p>
       <p v-if="question && offBot" class="details">Turn it on to send your answer.</p>
       <div class="actions">

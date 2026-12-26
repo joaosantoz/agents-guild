@@ -41,7 +41,7 @@ function draftOf(id: number) {
     <template v-else>
       <p class="empty">{{ receivedText }}</p>
       <KeepAlive>
-        <ProjectNotes :key="project" :project="project" :draft="draftOf(project)" :bots="known.bots.filter((bot) => bot.project === project)" :version="version" :is-shown="isShown" :now="now" :ask="ask" />
+        <ProjectNotes :key="project" :team="known.id" :project="project" :draft="draftOf(project)" :bots="known.bots.filter((bot) => bot.project === project)" :version="version" :is-shown="isShown" :now="now" :ask="ask" />
       </KeepAlive>
     </template>
   </section>
