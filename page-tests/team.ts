@@ -123,6 +123,17 @@ export function teamOf(page: Page, folder: string, url: string) {
       const { card } = await post(`board/${project}/cards`, { id: randomUUID(), title, details: "", doneWhen: "", priority: null, cardKind: null, bot: null, epic: null, ...choices });
       await post(`board/${project}/cards/${card.number}/move`, { version: card.version, place: "done", before: null });
     },
+    // Many cards that the user moved to Done, one after another. They are written in the database, because each one would be two requests.
+    doneCards: (project: number, titles: readonly string[]): void => {
+      const database = new DatabaseSync(`${folder}/team/team.db`);
+      database.exec("pragma busy_timeout = 5000; begin immediate");
+      const { last } = database.prepare("select max(number) as last from card where project = ?").get(project) ?? {};
+      const card = database.prepare("insert into card (project, number, title, place, position) values (?, ?, ?, 'done', ?)");
+      const change = database.prepare("insert into card_change (card, project, author, field, previous, value, created_ms) values (?, ?, 'user', 'place', 'backlog', 'done', ?)");
+      titles.forEach((title, index) => change.run(card.run(project, Number(last) + index + 1, title, index + 1).lastInsertRowid, project, Date.now() + index));
+      database.exec("commit");
+      database.close();
+    },
     comment: (project: number, card: number, text: string) => post(`board/${project}/cards/${card}/comment`, { id: randomUUID(), text }),
     approve: (project: number, card: number, version: number) => post(`board/${project}/cards/${card}/approve`, { version }),
     writeDetails: (project: number, card: number, details: string, version = 1) => post(`board/${project}/cards/${card}/edit`, { version, details }),

@@ -9,8 +9,8 @@ async function openBoard(page: Page, team: Team) {
   const project = await team.project("Orchard", "ORC");
   const maple = await team.bot(project, "maple");
   await team.doneCard(project, "Prune the pear tree", { bot: maple, priority: "urgent", epic: await team.epic(project, "Autumn") });
-  for (let number = 2; number <= inDone; number += 1) await team.doneCard(project, number <= 26 ? `Água for tree ${number}` : `Paint door ${number}`);
   await team.card(project, "Agua for the pond");
+  team.doneCards(project, Array.from({ length: inDone - 1 }, (_, index) => (index < 25 ? `Água for tree ${index}` : `Paint door ${index}`)));
   await team.open();
   await page.getByRole("button", { name: "Board", exact: true }).click();
   const column = (name: string) => page.getByRole("region", { name, exact: true });
@@ -26,7 +26,9 @@ async function holdDone(page: Page) {
   const asked = async (text: string): Promise<Route> => {
     const find = () => held.findLast((route) => new URL(route.request().url()).searchParams.get("text") === text);
     await expect.poll(() => Boolean(find())).toBe(true);
-    return find() ?? expect.fail("not asked");
+    const route = find();
+    if (!route) throw new Error("not asked");
+    return route;
   };
   return { asked };
 }
