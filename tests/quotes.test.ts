@@ -234,7 +234,7 @@ test("a message sent again after a restored copy carries the same quote", async 
 function pageOf(stores: Pick<ConversationOptions, "sessions" | "queue">, entries: readonly Entry[]) {
   const page = { entries, older: null, newer: "n", hasNewer: false, startsAgain: false };
   const conversations = { exists: async () => true, readPage: async () => page, find: assert.fail, read: assert.fail };
-  return createConversation({ ...stores, programs: new Map([["claude", { conversations }]]) })(1, null, "back");
+  return createConversation({ ...stores, questionAnswers: { wasSent: () => false }, programs: new Map([["claude", { conversations }]]) })(1, null, "back");
 }
 
 test("the page gets the author of now and the start of each quote in one reading, in a conversation and in a room", async (context) => {

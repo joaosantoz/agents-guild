@@ -1,6 +1,7 @@
 import type { TeamAgent } from "../../core/ports/agent.ts";
 import type { ChosenModel } from "../../core/ports/models.ts";
 import { isRunning, isStartedAs } from "../../core/ports/program.ts";
+import type { HookAnswers } from "../../core/ports/permissions.ts";
 import { hasOwnSettings, settingsWithHook } from "./permission.ts";
 
 const statusMark = /^[✳⠀-⣿]\s+/u;
@@ -37,9 +38,9 @@ const hasOwnText = (command: readonly string[]): boolean => command.some((word) 
 // Only reading, and only this folder. It adds to another --allowedTools of the command. --add-dir opens a question of trust, and lets the agent write there.
 const readingOf = (folder?: string | null): readonly string[] => (folder ? ["--allowedTools", `Read(/${folder}/**)`] : []);
 
-// "hook" is the line that asks the app for each permission. Claude Code reads only its last --settings, so the one of the user stays alone.
-export function createClaude(command: readonly string[], hook: string | null = null): TeamAgent {
-  const settings = hook === null || hasOwnSettings(command) ? [] : ["--settings", settingsWithHook(hook)];
+// "hook" is the line that asks the app for each permission, or only for each question. Claude Code reads only its last --settings, so the one of the user stays alone.
+export function createClaude(command: readonly string[], hook: string | null = null, answers: HookAnswers = "all"): TeamAgent {
+  const settings = hook === null || hasOwnSettings(command) ? [] : ["--settings", settingsWithHook(hook, answers)];
   const takesText = !hasOwnText(command);
   const withText = (text?: string | null): readonly string[] => (text && takesText ? ["--append-system-prompt", text] : []);
   const program = command[0] ?? "";

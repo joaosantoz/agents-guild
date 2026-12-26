@@ -20,7 +20,7 @@ export type Configuration = {
   readonly coder: { readonly url: string; readonly command: string } | null;
   readonly agents: Readonly<Record<string, readonly string[]>>;
   readonly repositories: readonly Repository[];
-  readonly team: { readonly folder: string; readonly user: string | null; readonly answersPermissions: boolean; readonly keepsAwake: boolean; readonly opensFolders?: readonly string[] } | null;
+  readonly team: { readonly folder: string; readonly user: string | null; readonly answersPermissions: boolean; readonly answersQuestions: boolean; readonly keepsAwake: boolean; readonly opensFolders?: readonly string[] } | null;
 };
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -121,10 +121,11 @@ function userOf(value: unknown): string {
 }
 
 function teamOf(value: unknown): Configuration["team"] {
-  const { folder, user, answersPermissions = false, keepsAwake = true, opensFolders } = fieldsOf(value, "team", ["folder", "user", "answersPermissions", "keepsAwake", "opensFolders"]);
+  const { folder, user, answersPermissions = false, answersQuestions = false, keepsAwake = true, opensFolders } = fieldsOf(value, "team", ["folder", "user", "answersPermissions", "answersQuestions", "keepsAwake", "opensFolders"]);
   if (typeof answersPermissions !== "boolean") throw new ConfigurationError("team.answersPermissions", "must be true or false");
+  if (typeof answersQuestions !== "boolean") throw new ConfigurationError("team.answersQuestions", "must be true or false");
   if (typeof keepsAwake !== "boolean") throw new ConfigurationError("team.keepsAwake", "must be true or false");
-  return { folder: folderOf(folder, "team.folder"), user: user === undefined ? null : userOf(user), answersPermissions, keepsAwake, ...(opensFolders !== undefined && { opensFolders: listOf(opensFolders, "team.opensFolders", folderOf) }) };
+  return { folder: folderOf(folder, "team.folder"), user: user === undefined ? null : userOf(user), answersPermissions, answersQuestions, keepsAwake, ...(opensFolders !== undefined && { opensFolders: listOf(opensFolders, "team.opensFolders", folderOf) }) };
 }
 
 export function parseConfiguration(value: unknown): Configuration {

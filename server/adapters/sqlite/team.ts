@@ -52,6 +52,8 @@ import { createUsageStore } from "./usage.ts";
 import { createSessionStore } from "./sessions.ts";
 import { cancelModelChanges, createModelStore } from "./models.ts";
 import { createStore } from "./store.ts";
+import { createQuestionAnswerStore } from "./question-answers.ts";
+import type { QuestionAnswerStore } from "../../core/ports/question-answers.ts";
 import { createTeamImport } from "./team-import.ts";
 import type { TeamImport } from "../../core/ports/team-import.ts";
 
@@ -68,6 +70,7 @@ export type OpenTeam = {
   readonly sessions: SessionStore;
   readonly background: BackgroundStore;
   readonly said: SaidStore;
+  readonly questionAnswers: QuestionAnswerStore;
   readonly queue: QueueStore;
   readonly board: BoardStore & ResultStore & CheckRunStore;
   readonly boardPage: BoardPageStore;
@@ -234,6 +237,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       sessions: createSessionStore(database, deliveries, rules),
       background: createBackgroundStore(database),
       said: createSaidStore(database),
+      questionAnswers: createQuestionAnswerStore(database),
       queue: { ...deliveries.queue, giveUpLostStarts: board.giveUpLostStarts },
       board,
       boardPage: createBoardPageStore(database),
