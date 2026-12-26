@@ -263,7 +263,7 @@ watch(draftOwners, (owners) => {
   if (!owners) return;
   const live: LiveOwners | null = JSON.parse(owners);
   dropOldDrafts(live, () => localStorage, Date.now());
-  keptTexts.dropOld(live?.team ?? null);
+  keptTexts.dropOld(live);
 });
 
 function show(next: ApplicationState): void {
