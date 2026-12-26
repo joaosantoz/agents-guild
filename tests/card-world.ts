@@ -75,10 +75,11 @@ export async function started(context: TestContext, cards = 1, { hidesOutput = f
   const outcomes = () => world.rows("select coalesce(reason, outcome) from card_result order by id").flat();
   const history = (number = 1) => world.team().board.history(key(number)).map((change) => changeText(change, names));
   const ask = (request: CardRequest, number = 1) => assert.equal(board().change({ kind: "user" }, key(number), read(number).version, request).kind, "changed");
+  const answered = (number = 1, card = number) => results().closeAnswered({ session: Number(world.rows("select id from session where bot = 1 and ended_ms is null").flat()[0]), card, run: number }).kind;
   const questions = () => world.team().inbox.questions();
   const answer = (text: string, changes: { readonly question?: number; readonly request?: string; readonly card?: number; readonly run?: number } = {}) =>
     results().answer(key(changes.card ?? 1), changes.run ?? 1, { request: changes.request ?? crypto.randomUUID(), question: changes.question ?? questions()[0]?.question ?? 0, text });
-  return { ...world, read, runs, saveCheck, identityOf, startCard, give, gives, ends, goesOn, run, state, outcomes, history, ask, questions, answer, place: (number = 1) => read(number).place };
+  return { ...world, read, runs, saveCheck, identityOf, startCard, give, gives, ends, goesOn, run, state, outcomes, history, ask, questions, answer, answered, place: (number = 1) => read(number).place };
 }
 
 export const toTodo: CardRequest = { kind: "move", place: "todo", before: null };
