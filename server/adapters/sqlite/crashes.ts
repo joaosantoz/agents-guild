@@ -84,6 +84,8 @@ export function createCrashStore(database: DatabaseSync): CrashStore {
         const ofCards = [...started].map(([cut, run]) => ({ cut, next: messageOfRun(run) }));
         const goesOn = [...direct, ...ofCards].toSorted((one, other) => one.cut - other.cut);
         goesOn.forEach(({ cut, next }, index) => next !== null && database.prepare("update delivery set continues = ?, next_ms = ?, reason = ? where id = ?").run(cut, first + index * spaceMilliseconds, reasonTexts.goesOnAfterCrash, next));
+        // The text to go on covers the message that entered the turn too.
+        goesOn.forEach(({ cut }) => database.prepare("update delivery set inbox_done_ms = ? where inbox_done_ms is null and id in (select delivery from early_try where joined = ? and outcome = 'entered')").run(nowMilliseconds, cut));
         return goesOn.map(({ cut }) => cut);
       }),
 

@@ -203,7 +203,7 @@ each("a message in the line of an agent that changed to another conversation is 
   }
 });
 
-test("a crash offers to go on only with the turn, and not with the message that entered it", async (context) => {
+test("a crash offers to go on only with the turn, and the message that entered it leaves the Inbox with it", async (context) => {
   const { fromUser, send, read, change, team, path } = await world(context);
   fromUser("second");
   await send();
@@ -212,6 +212,29 @@ test("a crash offers to go on only with the turn, and not with the message that 
   await change(1, { kind: "terminalEnded", mark: "one", turn: { kind: "open" } }, 20, at("enteredTurn", ended));
   writeIn(path, "insert into crash (seen_ms, last_ms) values (15, 15); update session set crash = 1 where id = 1");
   assert.deepEqual(team().crashes.open().flatMap(({ turns }) => turns.map(({ delivery }) => delivery)), [1]);
+  const inInbox = () => team().inbox.troubles(21).ended.map(({ delivery }) => delivery).toSorted();
+  assert.deepEqual(inInbox(), [1, 2]);
+  team().crashes.goOn(1, [1], () => "go on", 0, new Map(), 21);
+  assert.deepEqual(inInbox(), []);
+});
+
+test("a message that entered a turn ends the works that it goes on with", async (context) => {
+  const { fromUser, send, endFirst, path, rows } = await world(context);
+  fromUser("second");
+  writeIn(path, "insert into left_work (message, position, key, kind, started_ms, goes_on) values (1, 0, 'work', 'command', 1, 2)");
+  await send();
+  await endFirst(finished, at("enteredTurn"));
+  assert.deepEqual(rows("select done_ms from left_work"), [[20]]);
+});
+
+test("a room sees the bot in another turn while a try is open", async (context) => {
+  const { fromUser, send, endFirst, path, team } = await world(context);
+  fromUser("second");
+  await send();
+  await endFirst(finished, at("waitsInAgent"));
+  fromUser("third");
+  writeIn(path, "pragma foreign_keys = off; insert into room (project, name, created_ms) values (1, 'plans', 1); update delivery set room = 1 where id = 3");
+  assert.deepEqual(team().queue.line(1, 21).rooms.flatMap(({ called }) => called.map(({ isInAnotherTurn }) => isInAnotherTurn)), [true]);
 });
 
 test("a message that passes ahead of the others waits for the open try too", async (context) => {

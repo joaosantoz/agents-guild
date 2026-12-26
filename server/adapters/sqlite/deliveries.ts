@@ -253,6 +253,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     );
     if (outcome) earlyTries.end(early.mark, outcome, nowMilliseconds);
     if (state !== "waiting") endLongWait(id, nowMilliseconds);
+    if (endedAtMilliseconds !== null) laterTexts.endGoOn(id, nowMilliseconds);
   }
 
   function followEntered(joined: Delivery, nowMilliseconds: number): void {
