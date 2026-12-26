@@ -1,6 +1,7 @@
 import type { AppOffReason } from "../ports/sessions.ts";
 import { type Delivery, type DeliveryState, type Notice, reasonTexts, type StartEnd } from "../ports/deliveries.ts";
 import { inOneLine } from "../ports/one-line.ts";
+import { failuresToTell } from "./run-counts.ts";
 
 const toldStates = ["unconfirmed", "failed", "interrupted", "cancelled"] as const satisfies readonly DeliveryState[];
 const toldTry = 3;
@@ -53,9 +54,16 @@ function textOfWait(bot: string, waitsFor: string, goesOnAfter: string | null): 
   return goesOnAfter === null ? `waits for ${words} The app doesn't start the card again by itself: start it when it can go on` : `waits for ${goesOnAfter}: ${words} The app starts it again when ${goesOnAfter} is done, so you don't have to`;
 }
 
+const helpText = (failures: number): string => `\nThe card failed ${failures} times in a row. Before the next try, ask another bot for help, and change something: don't start it again as it is.`;
+
 // The text of the other bot stays on the card, which says who wrote it. Only what a card waits for comes here, in one short line that can't pass for words of the app.
-export const textOfStartEnd = ({ key, isRemoved, bot, state, reason, waitsFor, goesOnAfter }: StartEnd, team: string): string =>
-  `${key}, which you started for ${bot}, ${waitsFor === null ? (howItEnded[state] ?? state) : textOfWait(bot, waitsFor, goesOnAfter)}.${reason === null ? "" : `\nReason: ${reason}`}\n${isRemoved ? "The card was removed from the board." : `To read the card, run: ${team} board show ${key}`}`;
+export function textOfStartEnd({ key, isRemoved, bot, state, reason, waitsFor, goesOnAfter, endedRuns }: StartEnd, team: string): string {
+  const how = `${key}, which you started for ${bot}, ${waitsFor === null ? (howItEnded[state] ?? state) : textOfWait(bot, waitsFor, goesOnAfter)}.${reason === null ? "" : `\nReason: ${reason}`}`;
+  if (isRemoved) return `${how}\nThe card was removed from the board.`;
+  // A run that waits for the user hasn't ended, so the last one that ended is another.
+  const failures = state === "needs user" ? null : failuresToTell(endedRuns);
+  return `${how}${failures === null ? "" : helpText(failures)}\nTo read the card, run: ${team} board show ${key}`;
+}
 
 export function textOfNotice({ kind, reason }: Notice, message: number, to: string): string {
   if (kind === "cancelled" && reason?.kind === "sentAgain") return `Your message ${message} to ${to} had no proof that it arrived, so the user asked the app to send it again. The app does it: don't write the message again.`;

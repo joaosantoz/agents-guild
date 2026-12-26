@@ -1,5 +1,5 @@
 import type { CancelView, CardView, CardWrite, StartView } from "./board.ts";
-import type { BotStartView, EndedRun } from "./bot-starts.ts";
+import type { BotStartView } from "./bot-starts.ts";
 import type { NamedWait, WaitedCard } from "./card-waits.ts";
 import type { SavedChange } from "./deliveries.ts";
 
@@ -34,11 +34,11 @@ export const runCancelledByUser: RunEnd = { state: "cancelled", reason: runReaso
 // A run that a bot started has `start` too, without itself in the numbers.
 // `goesOn` is a run after a wait that its bot asked for, so no new start of the user lets a fixed card move.
 export type LetGoView = { readonly card: CardView; readonly bot: number; readonly goesOn: boolean; readonly waitsFor: readonly WaitedCard[]; readonly start: StartToLetGo | null };
-export type StartToLetGo = { readonly view: BotStartView; readonly startChange: number; readonly nowMilliseconds: number };
+export type StartToLetGo = { readonly view: BotStartView; readonly startChange: number };
 export type LetGo = { readonly kind: "wait" } | { readonly kind: "go"; readonly write: CardWrite } | { readonly kind: "end"; readonly end: RunEnd };
 
 // A run that ended to wait for another card, read after its end. `asBot` is there when a bot started it.
-export type GoOnView = { readonly start: StartView; readonly asBot: BotStartView | null; readonly endedRuns: readonly EndedRun[]; readonly bot: number; readonly wait: NamedWait; readonly nowMilliseconds: number };
+export type GoOnView = { readonly start: StartView; readonly asBot: BotStartView | null; readonly bot: number; readonly wait: NamedWait };
 export type GoOn = { readonly kind: "goOn"; readonly text: string; readonly check: number | null; readonly adds: boolean } | { readonly kind: "refused"; readonly end: RunEnd };
 
 export type RunRules = {

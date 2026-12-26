@@ -142,6 +142,16 @@ test("an approval that a bot recorded lets the card go on, unless it waits for t
   }
 });
 
+test("a card that failed twice before its wait goes on with the text that says to ask for help", async (context) => {
+  const its = await world(context);
+  [-2, -1].forEach((id) => its.write(`insert into card_run (id, card, project, bot, card_version, started_ms, started_by, state, ended_by, reason, ended_ms, after_change, step) select ${id}, card, project, bot, card_version, 1, ${biscuit}, 'failed', 'app', 'example', 2, 1, ${id + 1000} from card_run where id = 1`));
+  its.write(`update card_run set started_by = ${biscuit} where id = 1`);
+  assert.equal(its.team().board.setStarter(biscuit, true, 1).kind, "changed");
+  await its.waits();
+  its.ask(toDone, 2);
+  assert.match(its.sentTo(maple).at(-1) ?? "", /^You stopped this card to wait for ONE-2\.[^]*\nThis card failed 2 times in a row\. /);
+});
+
 test("a card that ends between the command and the end of the turn lets it go on at once", async (context) => {
   const { gives, ends, ask, sentTo, runs } = await world(context);
   gives("waiting", "its design", { waitsFor: 2 });
