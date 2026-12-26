@@ -265,6 +265,7 @@ sequenceDiagram
 ```
 
 - Every end of `hc events` is a loss, whatever its exit code. It ended with 0 when we killed the core of `hc`.
+- `hc events` sends a heartbeat every 15 s, says `hc schema` of version 0.1.23. The server looks every 15 s if anything arrived, and ends the process after three looks in a row without a line, so the silence lasts 30 to 45 s. Then it starts it again, as after any end. A computer that sleeps counts as one look.
 - The browser always receives the whole state, so a page that reconnects has nothing to catch up on. The team is a part of this state. If its database can't be read, only the team is marked as unavailable, and the rest still arrives.
 - `hc events` says nothing when the connection to another computer falls. It goes on with its heartbeats, and only sends `missed` when the connection returns. `hc machine ls` shows `unreachable` in the meantime, so the server asks it.
 - `hc ls` leaves out the terminals of a computer that isn't connected. Its agents stay on our list as "unreachable", and a missing line never means that an agent finished. An agent that a new snapshot leaves out goes away only if `hc machine ls`, asked right after, says that its computer is connected. If the computer leaves the list of machines, its agents are "unreachable" too.
@@ -469,6 +470,8 @@ A bot of the team has its own Stop, for the turn that the page shows. It presses
 | 503 `terminals_unavailable` | the terminal couldn't be read. Nothing was pressed |
 
 `turn_stop` keeps each Stop with the delivery of that turn and the run of its card, and is saved before the key. If it can't be saved, no key goes. When the turn ends without finishing up to 30 seconds after the Stop, that delivery is `stopped by the user`. A later end isn't explained by a Stop that the agent ignored, and an Esc typed in the terminal stays `stopped`. A turn that a work in the background began has no delivery. If a run waits for that work, the Stop ends the run too, and no reminder goes. The run of a card ends as `interrupted` by the user, so no bot starts it again alone. In the conversation, an interruption up to 30 seconds after a Stop has `stoppedByUser`, with the number of the card that stopped with it. The queue holds the session as after any [interrupted turn](#queue-of-the-team), and nothing is erased from the box.
+
+In the page, `web/conversation/stop.ts` decides what the line above the message field says, without the page. The button is a new one for each turn, so a click that began on a turn never ends on the next one. It appears after 1 second of a turn, in a place that is kept from the start. The focus goes to the message field when the button leaves, and an Enter that is still held doesn't send what is there. If the turn goes on 5 seconds after the answer, or if there is no answer in 15 seconds, the page says that it doesn't know if the bot stopped, and the button can be pressed again.
 
 ### When the agent is working
 
@@ -1434,7 +1437,7 @@ No message had more than one copy in the conversation. "Unconfirmed" had none, a
 
 After a crash, `hc` 0.1.23 says `stopped_by_restart` for each terminal that was live, and `exited` for a program that had ended alone before it. So a session is lost when `hc` says that it died or stopped. A program that ended alone, a terminal that somebody closed and one that `hc` doesn't know aren't a crash, and stay with "Send again". The sessions lost up to a minute after each other share one row in `crash`.
 
-`crashes`, in the Inbox, has the turns that each crash cut. The page sends the ones that it showed to `POST /api/team/inbox/crashes/ID/go-on`, and only the page can ask for it.
+`crashes`, in the Inbox, has the turns that each crash cut, with the title of the card, or the author and the first 120 letters of the message. The page sends the ones that it showed to `POST /api/team/inbox/crashes/ID/go-on`, and only the page can ask for it.
 
 - **Each cut goes on once.** One transaction reads the list again, takes the cuts that can go on and marks each one. A second click or another page finds them taken. The line stays while there are others, until the user closes it with `crashes/ID/done`.
 - **A bot that is off stays in the list and isn't continued.** The user can turn it on and ask again.
@@ -2244,6 +2247,7 @@ erDiagram
     text class "chosen by the user, null without a choice"
     text color "chosen by the user, null without a choice"
     int look_version "changes with the class or the color"
+    int pinned_ms "null when the user didn't pin it"
   }
   SESSION {
     int id PK
@@ -2702,6 +2706,8 @@ erDiagram
 The database refuses these errors itself: a message without an author, a message that goes from one project to another, two open turns in one session, and a delivery in a session of another bot. A new bot with the name of a removed one gets another id, so it inherits no message. The folder of a removed bot is refused for a new one, unless the user chooses to reuse it.
 
 The class and the color of a bot only help the user to recognize it. The user chooses them when the bot is created or with `POST /api/team/bots/ID/look`, and a bot with the permission [chooses them too](#a-bot-that-organizes-the-team). Only `guild team` names them to a bot, and no message does. Both lists are in `contract/team.ts`, and the server refuses a name outside them. The database checks only the length, so a new class needs no migration. A saved name that this version doesn't know stays in the database, and the page receives null, the same as without a choice. Each request has the version of the look that the page showed. If it is an old one, the server refuses with `look_changed`, so a request that arrives late never replaces a newer choice.
+
+The user pins up to three bots of each project at the top of the list, with `POST /api/team/bots/ID/pin` and `.../unpin`. The state of a pinned bot has `pinnedAtMilliseconds`, and the page puts them in this order. The limit is read in the transaction that writes, so two tabs never pin a fourth: the second one gets `too_many_pinned`. The same request twice changes nothing. A bot that is removed loses its pin. No command of `guild` pins a bot or names the pinned ones.
 
 A category groups the bots of a project in the list, and does nothing else. It gives no permission, no message or room names it to a bot, and only `guild team` shows it. A bot with the permission [organizes them](#a-bot-that-organizes-the-team). The other requests are only of the page: `POST /api/team/projects/ID/categories` creates one, `.../categories/order` puts them in order, `POST /api/team/categories/ID/rename` and `.../remove` change one, and `POST /api/team/bots/ID/category` chooses the one of a bot, or none. A bot has at most one, always of its own project, and the database refuses another. Removing a category keeps its bots, without one. Two names of a project are the same if they differ only in capitals or in the spaces at the ends.
 
@@ -3172,7 +3178,7 @@ Where only one line fits, as in the list, a message with images and no text says
 | Failure | What the user sees | What the app does |
 | --- | --- | --- |
 | Connection to another computer frozen | the old state, until `hc` notices. The options of its SSH allow four checks of 15 s without an answer | a message sent then becomes "not confirmed" and holds the terminal |
-| `hc events` ends | last state, "reconnecting" | starts it again |
+| `hc events` ends, or is silent for 45 s | last state, "reconnecting" | starts it again |
 | Another computer not connected | its agents as "unreachable" | no tasks and no messages for them |
 | `coder` fails or points to another URL | notice with `coder login <url>` | the list of agents goes on |
 | Turning a workspace on or off fails, or takes more than 10 minutes | the reason and the command to run, on the workspace | doesn't try again by itself |

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { isValidName, normalName } from "../../core/ports/names.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
-import { type Bot, type NewBot, type NewProject, type Store } from "../../core/ports/store.ts";
+import { type Bot, mostPinned, type NewBot, type NewProject, type Store } from "../../core/ports/store.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { leaveCards } from "./board.ts";
 import { createCategories } from "./categories.ts";
@@ -27,6 +27,7 @@ const botOf = (row: Readonly<Record<string, unknown>>): Bot => ({
   description: String(row["description"]),
   descriptionVersion: Number(row["description_version"]),
   look: { version: Number(row["look_version"]), class: nameIn(row["class"]), color: nameIn(row["color"]) },
+  pinnedAtMilliseconds: typeof row["pinned_ms"] === "number" ? row["pinned_ms"] : null,
   isOn: row["is_on"] === 1,
   createdAtMilliseconds: Number(row["created_ms"]),
 });
@@ -73,6 +74,21 @@ export function createStore(database: DatabaseSync, creations: Creations, copies
         return { kind: "chosen", version: version + 1 };
       }),
 
+    pinBot: (id, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const bot = database.prepare("select project, pinned_ms, removing_ms from bot where id = ? and removed_ms is null").get(id);
+        if (!bot) return "notFound";
+        if (bot["removing_ms"] !== null) return "beingRemoved";
+        if (bot["pinned_ms"] !== null) return "pinned";
+        const others = database.prepare("select count(*) as count, max(pinned_ms) as last from bot where project = ? and pinned_ms is not null and removed_ms is null").get(Number(bot["project"]));
+        if (Number(others?.["count"]) >= mostPinned) return "tooManyPinned";
+        // After the last one, also when the clock went back.
+        database.prepare("update bot set pinned_ms = ? where id = ?").run(Math.max(nowMilliseconds, Number(others?.["last"] ?? 0) + 1), id);
+        return "pinned";
+      }),
+
+    unpinBot: (id) => (database.prepare("update bot set pinned_ms = null where id = ? and removed_ms is null").run(id).changes ? "unpinned" : "notFound"),
+
     folderOf: (bot) => {
       const row = database.prepare("select folder from bot where id = ?").get(bot);
       return row ? String(row["folder"]) : null;
@@ -99,7 +115,7 @@ export function createStore(database: DatabaseSync, creations: Creations, copies
         leaveCards(database, id, nowMilliseconds);
         deliveries.userCalls.close("bot", id, nowMilliseconds);
         database.prepare("delete from member where bot = ?").run(id);
-        database.prepare("update bot set removed_ms = ?, is_on = 0 where id = ?").run(nowMilliseconds, id);
+        database.prepare("update bot set removed_ms = ?, is_on = 0, pinned_ms = null where id = ?").run(nowMilliseconds, id);
         return "removed";
       }),
 

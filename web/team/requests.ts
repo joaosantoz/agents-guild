@@ -1,6 +1,6 @@
 import type { EmptyBoxRequest, ReleasePairRequest, SendAgainRequest } from "../../contract/queue.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
-import type { BotLookAnswer, BotLookRequest, BotOrdersAnswer, CreatedAnswer, DescribeBotRequest, KeepOffRequest, LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest, UndoChangeRequest } from "../../contract/team.ts";
+import type { BotLookAnswer, BotLookRequest, BotOrdersAnswer, CreatedAnswer, DescribeBotRequest, KeepOffRequest, LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest, StopTurnAnswer, StopTurnRequest, UndoChangeRequest } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 
 export type Refusal = { readonly code: string; readonly message: string; readonly address: string | null; readonly order?: number; readonly isOfKeepOff?: true };
@@ -27,6 +27,8 @@ export const createProject = (ask: Ask, project: NewProjectRequest): Promise<Sen
 export const createBot = (ask: Ask, bot: NewBotRequest): Promise<Sent<NewBotAnswer>> => post(ask, "bots", bot, (response) => response.json() as Promise<NewBotAnswer>);
 
 export const changeBot = (ask: Ask, id: number, action: "start" | "stop" | "remove"): Promise<Sent<null>> => post(ask, `bots/${id}/${action}`, {}, nothing);
+
+export const stopTurn = (ask: Ask, id: number, turn: string): Promise<Sent<StopTurnAnswer>> => post(ask, `bots/${id}/stop-turn`, { turn } satisfies StopTurnRequest, (response) => response.json() as Promise<StopTurnAnswer>);
 
 const lostKeepText = "The server didn't answer. It is safe to try again.";
 

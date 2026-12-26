@@ -42,6 +42,6 @@ export type InboxView = {
   readonly lines: readonly InboxLineView[];
   readonly areQuestionsKnown: boolean;
   readonly botsWithNameOfUser: readonly number[];
-  // The turns that a crash cut and that one request continues. `stays` says why one can't go on now. Absent without any. Their bots also have their own lines.
-  readonly crashes?: readonly { readonly crash: number; readonly sinceMilliseconds: number; readonly turns: readonly { readonly bot: number; readonly delivery: number; readonly card: number | null; readonly stays: CutTurnStays | null }[] }[];
+  // The turns that a crash cut and that one request continues. `stays` says why one can't go on now. One with a card has its title, and another one has the author and the first words of the message that was cut. `bot` is the name of the bot that wrote it. Absent without any. Their bots also have their own lines.
+  readonly crashes?: readonly { readonly crash: number; readonly sinceMilliseconds: number; readonly turns: readonly { readonly bot: number; readonly delivery: number; readonly card: number | null; readonly title: string | null; readonly message: { readonly author: "user" | "bot" | "app"; readonly bot: string | null; readonly firstWords: string } | null; readonly stays: CutTurnStays | null }[] }[];
 };
