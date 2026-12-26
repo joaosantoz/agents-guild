@@ -287,8 +287,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       : all(sentQueries.sinceTime, bot, since.atMilliseconds, before);
     if (!messages.length) return [];
     const receivers = receiversOf(messages.map(({ id }) => Number(id)));
-    const sessions = all("select opened_ms, ended_ms, conversation from session where bot = ? and conversation is not null", bot);
-    // A session of an import has no conversation, so what the bot sent before the import has nothing against it.
+    const sessions = all("select opened_ms, ended_ms, conversation from session where bot = ? and ended_ms is not opened_ms and (ended_ms is null or ended_ms >= ?)", bot, Number(messages[0]?.["created_ms"]));
+    // The session of an import ends when it opens and has no conversation, so it says nothing about what the bot sent.
     function isOfAnother(at: number): boolean {
       const open = sessions.filter((session) => Number(session["opened_ms"]) <= at && (session["ended_ms"] === null || at <= Number(session["ended_ms"])));
       return open.length > 0 && !open.some((session) => session["conversation"] === conversation);

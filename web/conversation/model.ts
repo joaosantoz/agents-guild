@@ -165,7 +165,6 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
     show: (bot: number | null): Promise<void> => {
       if (conversation.value?.bot === bot) return Promise.resolve();
       shown += 1;
-      sentMark = null;
       newerReading = null;
       olderReading = null;
       conversation.value = bot === null ? null : empty(bot);
