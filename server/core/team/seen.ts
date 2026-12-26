@@ -35,6 +35,12 @@ export function seenIn({ team, live, programs, boxOf, isAtRest, rooms, awakeSinc
   };
 }
 
+// A question in the middle of a turn is still that turn.
+export function isInTurn({ isAtRest }: Pick<SightOptions, "isAtRest">, bot: SessionBot, terminals: readonly Terminal[]): boolean {
+  const status = terminalOf(bot, terminals)?.status?.state;
+  return status === "blocked" || (status === "working" && !(bot.session && isAtRest?.(bot.id, bot.session.id)));
+}
+
 const nothingSeen = { hasTypedText: false, terminal: null, status: null } as const;
 
 export function terminalOf({ session }: SessionBot, terminals: readonly Terminal[]): Terminal | null {
