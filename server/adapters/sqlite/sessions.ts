@@ -123,9 +123,9 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
     return { kind: "stopped" };
   }
 
-  // The page asks this often, so it is prepared once. A send that was refused before it was typed loses its session.
-  const usedSession = database.prepare(`select 1 from session where bot = ? and conversation is not null and ${isAfterLoss} and exists (select 1 from delivery where delivery.session = session.id) limit 1`);
-  const wasUsed = (bot: number): boolean => usedSession.get(bot) !== undefined;
+  // The page asks this often, so it is prepared once, at the first question. A send that was refused before it was typed loses its session.
+  let usedSession: ReturnType<DatabaseSync["prepare"]> | null = null;
+  const wasUsed = (bot: number): boolean => (usedSession ??= database.prepare(`select 1 from session where bot = ? and conversation is not null and ${isAfterLoss} and exists (select 1 from delivery where delivery.session = session.id) limit 1`)).get(bot) !== undefined;
 
   const begin: SessionStore["begin"] = (bot, conversation, nowMilliseconds, instructions, isChosen = false, { command, isNew, readsImages = false } = { command: null, isNew: false }) => {
     const changes = change("update bot set is_on = 1, off_reason = null, off_by = null where id = ? and removed_ms is null and removing_ms is null", bot);
