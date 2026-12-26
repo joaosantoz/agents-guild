@@ -320,6 +320,7 @@ test("a tool goes on when the bot passes from thinking to working, goes back fro
   });
   await expect.poll(movement).toEqual([]);
   expect(await turned()).toBe(0);
+});
 
 test("a bot that is stopped or off has its eyes closed at once, also in the middle of a blink, and open when it works", async ({ page, team }) => {
   const { maple, pebble } = await twoBots(team);
