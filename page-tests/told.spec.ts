@@ -56,7 +56,7 @@ test.describe("when the command of the configuration has its own system text", (
     await expect(page.getByText("maple may not know how to write to the other bots. Its profile says what to do.")).toBeVisible();
     await expect(page.getByText("maple was created.")).toHaveCount(0);
     await profile.getByRole("button", { name: "It may not know how to write to the other bots" }).click();
-    await expect(profile.getByText("The command of claude in the configuration has its own option")).toBeVisible();
+    await expect(profile.getByText("The app can't give this text to claude")).toBeVisible();
     const text = await profile.getByText(/^You are maple, a bot of a team\./).textContent();
     const copy = profile.getByRole("button", { name: "Copy", exact: true });
     await copy.click();

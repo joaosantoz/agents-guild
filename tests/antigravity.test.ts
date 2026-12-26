@@ -116,14 +116,15 @@ const boxWith = (text: string, ...below: readonly string[]) => ["  made-up answe
 
 test("only the empty box, with known lines below it, can receive a message", () => {
   const running = "  ● [01:11:09] sleep 5 running";
-  const empty = [boxWith("> ", "? for shortcuts   "), boxWith(">", "esc to cancel"), boxWith(">", running, line, "? for shortcuts"), boxWith(">")];
-  const others = ["", boxWith("> draft", "? for shortcuts"), boxWith(">\n  second line", "? for shortcuts"), boxWith(">", "  press esc again to rewind", "? for shortcuts"), `${line}\n> Gemini 4 Neon\n  Gemini 4 Carbon\nenter Select  esc Go Back`, "> Yes, I trust this folder\n  No, exit", ">"];
+  const empty = [boxWith("> ", "? for shortcuts   "), boxWith(">", "esc to cancel"), boxWith(">", `  ? for shortcuts${" ".repeat(40)}Gemini 4 Neon · high`), boxWith(">", running, line, "? for shortcuts"), boxWith(">")];
+  const others = ["", boxWith(">", "? for shortcuts and more"), boxWith("> draft", "? for shortcuts"), boxWith(">\n  second line", "? for shortcuts"), boxWith(">", "  press esc again to rewind", "? for shortcuts"), `${line}\n> Gemini 4 Neon\n  Gemini 4 Carbon\nenter Select  esc Go Back`, "> Yes, I trust this folder\n  No, exit", ">"];
   assert.deepEqual([empty.map(hasEmptyBox), others.map(hasEmptyBox)], [empty.map(() => true), others.map(() => false)]);
 });
 
 test("a new conversation opens without an id, and an old one with the id that Antigravity made", () => {
   const agent = createAntigravity(["agy", "--mode", "auto"]);
   assert.deepEqual([agent.beginCommand("ours"), agent.resumeCommand(first)], [["agy", "--mode", "auto"], ["agy", "--mode", "auto", "--conversation", first]]);
+  assert.deepEqual(createAntigravity(["agy"]).beginCommand("ours"), ["agy", "--print-timeout=0s"]);
 });
 
 test("the receipt of the command of the team is in the output of a tool", async (context) => {

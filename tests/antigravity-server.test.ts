@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import test, { type TestContext } from "node:test";
@@ -24,14 +25,14 @@ const program = realAntigravity();
 const skip = (process.platform !== "darwin" && "it needs the sandbox of macOS") || (hc === null && "hc isn't installed") || (program === null && "Antigravity isn't installed");
 const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-async function eventually<Value>(what: string, look: () => Value | null | undefined | false): Promise<Value> {
+async function eventually<Value>(what: string | (() => string), look: () => Value | null | undefined | false): Promise<Value> {
   const limit = Date.now() + 20_000;
   while (Date.now() < limit) {
     const value = look();
     if (value) return value;
     await pause(50);
   }
-  throw new Error(`waited too long for ${what}`);
+  throw new Error(`waited too long for ${typeof what === "string" ? what : what()}`);
 }
 
 // The account and the keychain of the user can't be read, and only this computer answers.
@@ -53,7 +54,7 @@ async function mapleAndBiscuit(context: TestContext) {
   const data = `${folder}/home/.gemini/antigravity-cli`;
   const bots = ["maple", "biscuit"].map((name) => `${folder}/${name}`);
   [...bots, `${folder}/bin`, `${data}/cache`].forEach((path) => mkdirSync(path, { recursive: true }));
-  writeFileSync(`${data}/settings.json`, JSON.stringify({ modelProvider: "gemini", enableTelemetry: false, trustedWorkspaces: bots, permissions: { allow: [`command(${teamCommand})`] } }));
+  writeFileSync(`${data}/settings.json`, JSON.stringify({ modelProvider: "gemini", enableTelemetry: false, trustedWorkspaces: bots }));
   writeFileSync(`${data}/cache/onboarding.json`, JSON.stringify({ consumerOnboardingComplete: true, enterpriseOnboardingComplete: false, onboardingComplete: true }));
   writeFileSync(`${folder}/limits.sb`, limits);
   const agy = `${folder}/bin/agy`;
@@ -74,13 +75,14 @@ async function mapleAndBiscuit(context: TestContext) {
       const state = server.states.at(-1)?.team;
       return (state?.kind === "ready" && state.bots.find((one) => one.id === id)) || null;
     };
-    const isReady = (id: number) => eventually(`the bot ${id} to be ready, and not ${JSON.stringify(bot(id)?.state)}, and the server wrote: ${server.log()}`, () => bot(id)?.state.kind === "ready");
-    const write = (text: string, to = 1) => post("messages", { request: `request-${text.replaceAll(/\W/g, "-")}`, project: 1, to: [to], text });
+    const isReady = (id: number) => eventually(() => `the bot ${id} to be ready, and not ${JSON.stringify(bot(id)?.state)}, and the server wrote: ${server.log()}`, () => bot(id)?.state.kind === "ready");
+    const write = (text: string, to = 1) => post("messages", { request: randomUUID(), project: 1, to: [to], text });
     const conversation = async (id = 1) => ((await (await fetch(`${server.origin}/api/team/bots/${id}/conversation`, { headers })).json()) as ConversationAnswer).entries;
     return { ...server, post, bot, isReady, write, conversation };
   };
+  const screenOf = (address: string) => String((JSON.parse(session.run("read", "--json", "--lines", "0", "--", address)) as { readonly text?: string }).text);
   const states = () => rowsIn(`${team}/team.db`, "select state from delivery order by id").flat();
-  const reach = (...wanted: readonly string[]) => eventually(`the deliveries ${wanted.join(", ")}, and not ${states().join(", ")}`, () => states().join() === wanted.join());
+  const reach = (...wanted: readonly string[]) => eventually(() => `the deliveries ${wanted.join(", ")}, and not ${states().join(", ")}, with this screen:\n${screenOf("t1")}`, () => states().join() === wanted.join());
   const first = await start();
   await first.post("projects", { name: "one", cardPrefix: "ONE" });
   for (const [index, name] of ["maple", "biscuit"].entries()) {
@@ -121,8 +123,12 @@ test("real Antigravity: a message arrives once when the server is killed in the 
 });
 
 test("real Antigravity: a bot writes to another one with the command of the team", { skip, timeout: 90_000 }, async (context) => {
-  const { first, reach } = await mapleAndBiscuit(context);
+  const { first, reach, keys } = await mapleAndBiscuit(context);
   await first.write("write to biscuit");
+  // Antigravity asks before it runs the command, and the user answers in the terminal.
+  await eventually("the question", () => first.bot(1)?.state.kind === "asking");
+  await pause(500);
+  keys(first.bot(1), "enter");
   await reach("finished", "finished");
   assert.deepEqual(textsOf(await first.conversation(2), "message"), ["hello from maple"]);
 });
