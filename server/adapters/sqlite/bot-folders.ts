@@ -6,23 +6,26 @@ import { laterTextsBeingRead } from "./later-texts.ts";
 import { waitingResults } from "./results.ts";
 import { inTransaction } from "./rows.ts";
 
+// Why something of the bot can't change now, although it is off or being turned off.
+// With `asking`, a model that was chosen for the next start stops nothing.
+export function busyBecause(database: DatabaseSync, bot: number, from: "waiting" | "asking" = "waiting") {
+  const one = (sql: string) => database.prepare(sql).get(bot);
+  const saved = one("select is_on, removing_ms from bot where id = ? and removed_ms is null");
+  if (!saved) return "notFound";
+  if (saved["removing_ms"] !== null) return "beingRemoved";
+  if (one(`select 1 from model_change where bot = ? and ended_ms is null${from === "asking" ? " and state <> 'waiting'" : ""}`)) return "modelChanging";
+  if (saved["is_on"] === 1) return "botIsOn";
+  if (one("select 1 from session where bot = ? and ended_ms is null")) return "stillClosing";
+  if (one("select 1 from delivery where bot = ? and state = 'sending'")) return "messageBeingSent";
+  const isRead = [...waitingResults(database), ...laterTextsBeingRead(database)].some((wait) => wait.bot === bot);
+  return isRead ? "turnBeingRead" : null;
+}
+
 export function createBotFolderStore(database: DatabaseSync, teamFolder: string): BotFolderStore {
   const one = (sql: string, bot: number) => database.prepare(sql).get(bot);
 
-  function busyBecause(bot: number): FolderRefusal["kind"] | null {
-    const saved = one("select is_on, removing_ms from bot where id = ? and removed_ms is null", bot);
-    if (!saved) return "notFound";
-    if (saved["removing_ms"] !== null) return "beingRemoved";
-    if (one("select 1 from model_change where bot = ? and ended_ms is null", bot)) return "modelChanging";
-    if (saved["is_on"] === 1) return "botIsOn";
-    if (one("select 1 from session where bot = ? and ended_ms is null", bot)) return "stillClosing";
-    if (one("select 1 from delivery where bot = ? and state = 'sending'", bot)) return "messageBeingSent";
-    const isRead = [...waitingResults(database), ...laterTextsBeingRead(database)].some((wait) => wait.bot === bot);
-    return isRead ? "turnBeingRead" : null;
-  }
-
   function look({ bot, folder, reusesFolder }: FolderAsked, together: readonly Moving[] = []): ReturnType<BotFolderStore["look"]> {
-    const busy = busyBecause(bot);
+    const busy = busyBecause(database, bot);
     if (busy) return { kind: busy };
     const found = folderFor(database, teamFolder, { folder, reusesFolder, bot, together });
     if (found.kind !== "possible") return found;

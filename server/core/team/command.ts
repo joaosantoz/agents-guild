@@ -109,6 +109,7 @@ export function createTeamCommand({ store, board, notes, rooms, results, starts,
     if (saved.kind === "sessionEnded") return notABot;
     if (saved.kind === "itself") return refused("A bot can't write to itself. Nothing was saved.");
     if (saved.kind === "botNotFound") return refused(`There is no bot ${saved.name} in this project. Nothing was saved.`);
+    if (saved.kind === "botArchived") return refused(`${saved.name} is archived, so it receives no messages. Only the user can bring it back. Nothing was saved.`);
     const answer = { ...saved, deliveries: withReasons(saved.message, saved.deliveries) };
     queue?.changed();
     return answer;

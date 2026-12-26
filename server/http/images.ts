@@ -1,4 +1,5 @@
-import { type DeleteImageRequest, type ImageRefusal, type ImagesNotSeen, type ImagesSpace, type ImageType, longestImageBytes, mostImages, type SavedImage } from "../../contract/images.ts";
+import { type DeleteImageRequest, type ImageRefusal, type ImagesNotSeen, type ImageType, longestImageBytes, mostImages, type SavedImage } from "../../contract/images.ts";
+import type { AttachedFileRefusal, AttachedSpace, FilesNotSeen } from "../../contract/attached-files.ts";
 import type { ImageDeleted, ImageOpened, Images, ImageSaved } from "../core/team/images.ts";
 import type { Written } from "../core/team/team-queue.ts";
 import { failure, failures } from "./answers.ts";
@@ -6,7 +7,7 @@ import { servedPicture } from "./files.ts";
 import type { Answer, Route } from "./routes.ts";
 
 const refusal = (status: number, code: ImageRefusal, message: string) => failure(status, code, message);
-const imageId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+export const imageId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 const invalidId = refusal(400, "invalid_image_id", "This isn't the identifier of an image.");
 const tooLarge = refusal(413, "image_too_large", "An image can have up to 10 MB.");
@@ -38,7 +39,7 @@ const afterDeletion: Readonly<Record<ImageDeleted["kind"], Answer>> = {
 };
 
 // Null when the field isn't right, so that a mistake in it never deletes the image of a message.
-function deletionIn(body: unknown): DeleteImageRequest | null {
+export function deletionIn(body: unknown): DeleteImageRequest | null {
   const { onlyUnsent = false }: { readonly onlyUnsent?: unknown } = typeof body === "object" && body !== null ? body : {};
   return typeof onlyUnsent === "boolean" ? { onlyUnsent } : null;
 }
@@ -49,18 +50,41 @@ export function imagesIn(value: unknown = []): readonly string[] | null {
   return isList && value.every((id): id is string => typeof id === "string" && imageId.test(id)) ? value : null;
 }
 
+// The images and the files in the order of the message. The files say their places, and the images take the others. Null when a field isn't right.
+export function attachedIn(givenImages: unknown, givenFiles: unknown = []): { readonly images: readonly string[]; readonly files: readonly string[] } | null {
+  const images = imagesIn(givenImages);
+  if (!images || !Array.isArray(givenFiles) || givenFiles.length > mostImages) return null;
+  const places = new Map<unknown, unknown>(givenFiles.map((file: unknown) => (typeof file === "object" && file !== null && "id" in file && "position" in file ? [file.position, file.id] : [null, null])));
+  const files = imagesIn([...places.values()]);
+  const count = images.length + givenFiles.length;
+  const isPlaced = [...places.keys()].every((position) => Number.isInteger(position) && Number(position) >= 1 && Number(position) <= count);
+  if (!files || places.size !== givenFiles.length || !isPlaced || files.some((id) => images.includes(id))) return null;
+  const left = [...images];
+  return { images: Array.from({ length: count }, (_, index) => String(places.get(index + 1) ?? left.shift())), files };
+}
+
 const unusable = {
   notFound: refusal(404, "image_not_found", "One of these images wasn't saved. Nothing was sent."),
   deleted: refusal(410, "image_deleted", "One of these images was deleted. Nothing was sent."),
   notHere: refusal(404, "image_not_here", "One of these images isn't on this computer. Nothing was sent."),
 };
 
+const unusableFile = {
+  notFound: failure(404, "attached_file_not_found" satisfies AttachedFileRefusal, "One of these files wasn't saved. Nothing was sent."),
+  deleted: failure(410, "attached_file_deleted" satisfies AttachedFileRefusal, "One of these files was deleted. Nothing was sent."),
+  notHere: failure(404, "attached_file_not_here" satisfies AttachedFileRefusal, "One of these files isn't on this computer. Nothing was sent."),
+};
+
 const typesText = (types: readonly ImageType[]): string => types.map((type) => type.slice("image/".length).toUpperCase()).join(", ").replace(/, ([^,]+)$/, " and $1");
 
 export function imagesRefused(refused: Extract<Written, { readonly kind: "imageRefused" | "imagesNotSeen" }>): Answer {
-  if (refused.kind === "imageRefused") return unusable[refused.because];
+  if (refused.kind === "imageRefused") return (refused.isFile ? unusableFile : unusable)[refused.because];
   const { because, bots } = refused;
   const names = bots.map(({ name }) => name).join(", ");
+  if (refused.because !== "limits" && refused.isFile) {
+    const message = `${refused.because === "agent" ? "Can't open the files of a message" : "Open the files of a message after you turn them off and on"}: ${names}. Nothing was sent.`;
+    return { status: 409, body: { error: { code: "files_not_seen", message, because: refused.because, bots } satisfies FilesNotSeen & { readonly code: AttachedFileRefusal; readonly message: string } } };
+  }
   const messages = { agent: `Can't see images: ${names}.`, offAndOn: `See images after you turn them off and on: ${names}.`, limits: `Can't open one of these images: ${names}.` };
   const limits = refused.because === "limits" ? ` The agent opens only ${typesText(refused.limits.types)} of up to ${Math.floor(refused.limits.mostBytes / (1024 * 1024))} MB.` : "";
   const message = `${messages[because]}${limits} Nothing was sent.`;
@@ -74,7 +98,7 @@ const spaceRoute = (images: Pick<Images, "spaceOf">, pattern: string, ownerOf: (
   pattern,
   answer: ({ parameters }) => {
     const id = numberIn(parameters["id"]);
-    return id ? { status: 200, body: images.spaceOf(ownerOf(id)) satisfies ImagesSpace } : failures.notFound;
+    return id ? { status: 200, body: images.spaceOf(ownerOf(id)) satisfies AttachedSpace } : failures.notFound;
   },
 });
 

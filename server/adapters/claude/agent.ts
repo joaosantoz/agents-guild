@@ -62,6 +62,7 @@ export function createClaude(command: readonly string[], hook: string | null = n
     startCommand: (prompt) => [...command, prompt],
     takesText,
     readsImages: true,
+    readsFiles: true,
     beginCommand: (conversation, choice, text, images) => [...command, ...settings, ...withText(text), "--session-id", conversation, ...readingOf(images), ...optionsFor(choice)],
     resumeCommand: (conversation, choice, text, images) => [...command, ...settings, ...withText(text), "--resume", conversation, ...readingOf(images), ...optionsFor(choice)],
     isLimitQuestion,

@@ -14,7 +14,7 @@ export type RestoredMessage = {
   readonly outcome: "cancelled" | "inDoubt";
   readonly author: Author["kind"];
   readonly authorName: string | null;
-  readonly bot: { readonly id: number; readonly name: string; readonly isRemoved: boolean };
+  readonly bot: { readonly id: number; readonly name: string; readonly isRemoved: boolean; readonly isArchived: boolean };
   readonly room: { readonly name: string; readonly isRemoved: boolean; readonly hasBot: boolean } | null;
   readonly text: string;
   readonly createdAtMilliseconds: number;
@@ -25,7 +25,7 @@ export type RestoredMessage = {
 
 export type OldTeam = { readonly id: string; readonly restoredAtMilliseconds: number };
 
-export type SentRestored = { readonly kind: "sent"; readonly delivery: number } | { readonly kind: "notFound" | "botRemoved" | "notInRoom" | "anotherCallOpen" | "calledAgain" };
+export type SentRestored = { readonly kind: "sent"; readonly delivery: number } | { readonly kind: "notFound" | "botRemoved" | "botArchived" | "notInRoom" | "anotherCallOpen" | "calledAgain" };
 
 export interface RestoreStore {
   restores(): readonly SavedRestore[];

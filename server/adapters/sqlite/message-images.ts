@@ -2,14 +2,18 @@ import { createHash } from "node:crypto";
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
-import { endingOf, type ImageRow, type ImagesRefusal, type LimitsOfAgents, type SentImage, type ShownImage, unfinishedCopy } from "../../core/ports/images.ts";
-import { imageOf } from "./images.ts";
+import { type AttachedRow, endingOf, type ImageRow, type ImagesRefusal, type LimitsOfAgents, type NewImages, type SentImage, type ShownAttached, type ShownFile, unfinishedCopy } from "../../core/ports/images.ts";
+import { fileOf, imageOf, isFile } from "./images.ts";
 
 type Row = Record<string, SQLOutputValue>;
 
 export type MessageImages = {
   readonly of: (message: number) => readonly string[];
-  readonly refusalOf: (images: readonly string[]) => ImagesRefusal | null;
+  readonly refusalOf: (images: readonly string[], files: readonly string[]) => ImagesRefusal | null;
+  // The ones of these bots whose agent doesn't open a file. In a room, one of them is enough to refuse it.
+  readonly filesRefusalOf: (bots: readonly number[], given: Pick<NewImages, "files" | "filesSeenBy">) => ImagesRefusal | null;
+  // For a message that the bot already knows, so its copies stay as the bot left them.
+  readonly withoutPaths: (message: number) => readonly SentImage[];
   // The ones of these bots that are open without the rule to read images.
   readonly waitingForRule: (bots: readonly number[], seenBy: readonly string[]) => readonly { readonly bot: number; readonly name: string }[];
   readonly blind: (bots: readonly number[], seenBy: readonly string[]) => readonly { readonly bot: number; readonly name: string }[];
@@ -20,12 +24,19 @@ export type MessageImages = {
   readonly place: (message: number, bot: number, session: number) => readonly SentImage[];
 };
 
-const query = "select message_image.message, image.* from message_image join image on image.id = message_image.image where message_image.message in (select value from json_each(?)) order by message_image.message, message_image.position";
+const query = "select message_image.message, message_image.position, image.* from message_image join image on image.id = message_image.image where message_image.message in (select value from json_each(?)) order by message_image.message, message_image.position";
 
-export function shownImages(database: DatabaseSync, messages: readonly number[]): ReadonlyMap<number, readonly ShownImage[]> {
+export function shownImages(database: DatabaseSync, messages: readonly number[]): ReadonlyMap<number, ShownAttached> {
   if (!messages.length) return new Map();
   const rows = Map.groupBy(database.prepare(query).all(JSON.stringify(messages)), ({ message }) => Number(message));
-  return new Map([...rows].map(([message, images]) => [message, images.map(imageOf).map(({ sha256: _sha256, ...shown }) => shown)]));
+  return new Map([...rows].map(([message, all]) => {
+    const images = all.filter((row) => !isFile(row)).map(imageOf).map(({ sha256: _sha256, ...shown }) => shown);
+    const files = all.filter(isFile).map((row): ShownFile => {
+      const { sha256: _sha256, ending: _ending, ...shown } = fileOf(row);
+      return { ...shown, position: Number(row["position"]) };
+    });
+    return [message, { ...(images.length && { images }), ...(files.length && { files }) }];
+  }));
 }
 
 export class ImageNotCopied extends Error {}
@@ -47,7 +58,7 @@ export function copyTo(from: string, to: string): void {
 }
 
 // The bot can have changed its copy. An earlier version gave it a second name of the saved file, which isn't a copy.
-function isOwnCopy(path: string, { bytes, sha256 }: ImageRow): boolean {
+function isOwnCopy(path: string, { bytes, sha256 }: ImageRow | AttachedRow): boolean {
   const file = lstatSync(path, { throwIfNoEntry: false });
   if (!file?.isFile() || file.nlink > 1 || file.size !== bytes) return false;
   try {
@@ -58,12 +69,15 @@ function isOwnCopy(path: string, { bytes, sha256 }: ImageRow): boolean {
   }
 }
 
+const rowOf = (row: Row) => (isFile(row) ? fileOf(row) : imageOf(row));
+const nameIn = (image: ImageRow | AttachedRow) => ("name" in image ? { name: image.name } : {});
+
 export function createMessageImages(database: DatabaseSync, folder: string): MessageImages {
   const saved = join(folder, "saved");
 
-  function placeFile(image: ImageRow, bot: number): string | null {
+  function placeFile(image: ImageRow | AttachedRow, bot: number): string | null {
     const own = join(folder, "bots", String(bot));
-    const path = join(own, `${image.id}${endingOf[image.type]}`);
+    const path = join(own, `${image.id}${"name" in image ? `.${image.ending}` : endingOf[image.type]}`);
     try {
       if (isOwnCopy(path, image)) return path;
       if (!existsSync(join(saved, image.id))) return null;
@@ -77,11 +91,12 @@ export function createMessageImages(database: DatabaseSync, folder: string): Mes
     }
   }
 
-  function sentOf(image: ImageRow, bot: number, readsImages: boolean): SentImage {
-    if (image.isDeleted) return { path: null, because: "deleted" };
-    if (!readsImages) return { path: null, because: "notSeen" };
+  function sentOf(image: ImageRow | AttachedRow, bot: number, readsImages: boolean): SentImage {
+    const name = nameIn(image);
+    if (image.isDeleted) return { path: null, because: "deleted", ...name };
+    if (!readsImages) return { path: null, because: "notSeen", ...name };
     const path = placeFile(image, bot);
-    return path === null ? { path, because: "notHere" } : { path };
+    return path === null ? { path, because: "notHere", ...name } : { path, ...name };
   }
 
   const botsWhere = (condition: string, bots: readonly number[], seenBy: readonly string[]) =>
@@ -94,19 +109,25 @@ export function createMessageImages(database: DatabaseSync, folder: string): Mes
 
   return {
     of,
-    refusalOf: (images) => {
+    refusalOf: (images, files) => {
       for (const id of images) {
+        const ofFile = files.includes(id) ? ({ isFile: true } as const) : {};
         const row = database.prepare("select * from image where id = ?").get(id);
-        if (!row) return { kind: "imageRefused", because: "notFound" };
-        if (imageOf(row).isDeleted) return { kind: "imageRefused", because: "deleted" };
-        if (!existsSync(join(saved, id))) return { kind: "imageRefused", because: "notHere" };
+        if (!row || isFile(row) !== files.includes(id)) return { kind: "imageRefused", because: "notFound", ...ofFile };
+        if (rowOf(row).isDeleted) return { kind: "imageRefused", because: "deleted", ...ofFile };
+        if (!existsSync(join(saved, id))) return { kind: "imageRefused", because: "notHere", ...ofFile };
       }
       return null;
     },
+    filesRefusalOf: (bots, { files = [], filesSeenBy = [] }) => {
+      const without = files.length ? botsWhere("bot.agent not in (select value from json_each(?2))", bots, filesSeenBy) : [];
+      return without.length ? { kind: "imagesNotSeen", because: "agent", isFile: true, bots: without } : null;
+    },
+    withoutPaths: (message) => database.prepare(query).all(JSON.stringify([message])).map((row) => ({ path: null, because: "notSeen", ...nameIn(rowOf(row)) })),
     waitingForRule: (bots, seenBy) => botsWhere("bot.agent in (select value from json_each(?2)) and exists (select 1 from session where session.bot = bot.id and session.ended_ms is null and session.reads_images = 0)", bots, seenBy),
     blind: (bots, seenBy) => botsWhere("bot.agent not in (select value from json_each(?2))", bots, seenBy),
     beyondLimits: (bots, images, limitsOfAgents) => {
-      const given = images.flatMap((id) => database.prepare("select * from image where id = ?").all(id).map(imageOf));
+      const given = images.flatMap((id) => database.prepare("select * from image where id = ? and name is null").all(id).map(imageOf));
       for (const [agent, limits] of Object.entries(limitsOfAgents)) {
         const isOpened = given.every(({ type, bytes }) => limits.types.includes(type) && bytes <= limits.mostBytes);
         const reached = isOpened ? [] : botsWhere("bot.agent in (select value from json_each(?2))", bots, [agent]);
@@ -119,7 +140,7 @@ export function createMessageImages(database: DatabaseSync, folder: string): Mes
       const rows = database.prepare(query).all(JSON.stringify([message]));
       if (!rows.length) return [];
       const readsImages = database.prepare("select reads_images from session where id = ?").get(session)?.["reads_images"] === 1;
-      return rows.map((row) => sentOf(imageOf(row), bot, readsImages));
+      return rows.map((row) => sentOf(rowOf(row), bot, readsImages));
     },
   };
 }

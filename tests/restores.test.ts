@@ -139,6 +139,8 @@ test("what is in doubt, a message that the copy didn't cancel and a removed bot 
     writeIn(path, `update bot set removing_ms = null; update bot set ${column} = 9 where id = 1`);
     assert.deepEqual([restored.send(1), restored.part(1, null)?.messages[1]?.cannotSendBecause], ["botRemoved", "botRemoved"]);
   }
+  writeIn(path, "update bot set removed_ms = null, is_on = 0, archived_ms = 9 where id = 1");
+  assert.deepEqual([restored.send(1), restored.part(1, null)?.messages[1]?.cannotSendBecause], ["botArchived", "botArchived"]);
   assert.deepEqual(rowsIn(path, "select count(*) from delivery"), [[5]]);
 });
 
@@ -283,6 +285,7 @@ test("each message of a restored copy says its state and what the user can do", 
   assert.deepEqual(notes({}), []);
   assert.equal(plain(restoredText({ ...line, author: "bot", authorName: "bay", room: "plans" }, now).title), "bay to ant in plans · 14:00");
   assert.deepEqual(notes({ cannotSendBecause: "botRemoved" }), ["This bot was removed."]);
+  assert.deepEqual(notes({ cannotSendBecause: "botArchived" }), ["This bot is archived."]);
   assert.deepEqual(notes({ cannotSendBecause: "leftRoom" }), ["The bot isn't in this room anymore."]);
   assert.deepEqual(notes({ outcome: "inDoubt", cannotSendBecause: "inDoubt", now: { state: "unconfirmed", reason: null } }), ["It is in the list of the bot, where you can send it again or cancel it."]);
   assert.deepEqual(notes({ isSentAgain: true, cannotSendBecause: "alreadySent", now: { state: "waiting", reason: null } }), ["You sent it again."]);

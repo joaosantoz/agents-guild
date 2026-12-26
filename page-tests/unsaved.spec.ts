@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { expect, openRow, test, type Team } from "./team.ts";
 
 const back = /^Not saved yet\. You wrote it at\s\d\d:\d\d\. Discard$/;
@@ -125,4 +125,44 @@ test("a Check that changed while the window was closed is shown before the save"
   await expect(dialog.getByLabel("Command now on the card")).toContainText("npm run lint");
   await dialog.getByRole("button", { name: "Save Check" }).click();
   await expect(dialog).toBeHidden();
+});
+
+// The server does it, and its answer never arrives.
+const lose = async (route: Route) => {
+  await route.fetch();
+  await route.abort();
+};
+
+test("a description and a command that were saved without an answer have nothing to say", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  await team.card(project, "Paint the button", await team.bot(project, "maple"));
+  await team.open();
+  const { edit, dialog, text, line } = await editOf(page);
+  await edit.click();
+  await text.fill("Paints the pages");
+  await page.route("**/describe", lose, { times: 1 });
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Profile of maple" })).toContainText("Paints the pages");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await edit.click();
+  await expect(text).toHaveValue("Paints the pages");
+  await expect(dialog).not.toContainText("isn't saved yet");
+  await expect(line).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  const check = await checkOf(page);
+  await check.open.click();
+  await check.command.fill("npm test");
+  await page.route("**/check/save", lose, { times: 1 });
+  await check.dialog.getByRole("button", { name: "Save Check" }).click();
+  await expect(check.dialog.getByRole("alert")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(check.dialog).toBeHidden();
+  await expect(page.getByRole("region", { name: "Check", exact: true })).toContainText("npm test");
+  await check.open.click();
+  await expect(check.command).toHaveValue("npm test");
+  await expect(check.dialog).not.toContainText("Now on the card");
+  await expect(check.line).toHaveCount(0);
 });

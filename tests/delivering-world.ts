@@ -30,7 +30,7 @@ import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 import { createImageRules } from "../server/core/team/images-text.ts";
 import { FakeTerminals } from "./team-world.ts";
 
-type Sent = { readonly to: string; readonly text: string; readonly onlyIfIdle: boolean };
+type Sent = { readonly to: string; readonly text: string; readonly onlyIfIdle: boolean; readonly onlyIfWorking?: true };
 type State = ReportedStatus["state"];
 type Told = Entry extends infer One ? (One extends Entry ? Omit<One, "id" | "atMilliseconds"> : never) : never;
 
@@ -64,8 +64,8 @@ class TypingTerminals extends FakeTerminals {
     return this.screens.get(formatAddress(address)) ?? emptyBox;
   }
 
-  async send(address: Address, text: string, { onlyIfIdle }: { readonly onlyIfIdle: boolean }): Promise<SendReport> {
-    const sent = { to: formatAddress(address), text, onlyIfIdle };
+  async send(address: Address, text: string, { onlyIfIdle, onlyIfWorking = false }: { readonly onlyIfIdle: boolean; readonly onlyIfWorking?: boolean }): Promise<SendReport> {
+    const sent = { to: formatAddress(address), text, onlyIfIdle, ...(onlyIfWorking && { onlyIfWorking }) };
     this.sent = [...this.sent, sent];
     return this.onSend(sent);
   }
@@ -83,6 +83,8 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const typed = new Set<string>();
   const uses = new Map<string, number>();
   const boxes: { of: DeliveringOptions["boxOf"]; release: (address: string, createdAtMilliseconds: number) => void; hold: (session: Session) => void } = { hold: (session) => opened().sessions.saveBox(session, "stopped"), release: () => undefined, of: ({ address }) => ({ wasStopped: false, hasTypedText: typed.has(formatAddress(address)), uses: uses.get(formatAddress(address)) ?? 0 }) };
+  // What the agent has in its line, by mark. `elsewhere` has the messages that went to another conversation, and `asks` the bots with a question that only the app knows.
+  const early = { line: new Set<string>(), elsewhere: new Map<string, "enteredTurn" | "beganTurn">(), asks: new Set<number>(), looks: 0, fails: false, isDeleted: false };
   const broken = { conversations: false };
   const during = { read: (): unknown => null, search: (): unknown => null };
   const files: { digestOf: (folder: string) => string | null | Promise<string | null> } = { digestOf: () => null };
@@ -131,12 +133,22 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     assert.equal(last, opened().sessions.lastConversation(bot), "the search names the last conversation of the bot");
   };
   const conversations: Conversations = {
-    exists: async () => true,
+    exists: async () => !early.isDeleted,
+    earlyPlaceOf: async (place, conversation, mark, position) => {
+      early.looks += 1;
+      if (early.fails || early.isDeleted) throw new Error("the conversation can't be read");
+      const other = early.elsewhere.get(mark);
+      if (conversation === "elsewhere") return other ? { kind: other, atMilliseconds: clock.now } : { kind: "notKnown" };
+      const entry = talk(place).slice(Number(position ?? 0)).find((one) => one.kind === "received" && marksIn(one.text).includes(mark));
+      if (entry?.kind === "received") return { kind: entry.enteredTurn ? "enteredTurn" : "beganTurn", atMilliseconds: entry.atMilliseconds };
+      return early.line.has(mark) ? { kind: "waitsInAgent", atMilliseconds: clock.now } : { kind: "notKnown" };
+    },
     readPage: () => assert.fail(),
     positionOf: () => assert.fail(),
     find: async (place, mark, _since, last) => {
       requireReadable();
       requireLast(place, last);
+      if (early.elsewhere.has(mark)) return { conversation: "elsewhere", position: "0", arrivedAtMilliseconds: clock.now };
       const entries = talk(place);
       const index = entries.findIndex((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
       return index === -1 ? null : { conversation: `talk of ${place}`, position: String(index), arrivedAtMilliseconds: entries[index]?.atMilliseconds ?? 0 };
@@ -195,6 +207,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     delivering = createDelivering({
       ...sight, live, sessions, queue, terminals, menus, folders,
       records: createSendRecords({ store: team.sendRecords, pageUse: () => ({ visits: [], resizedAtMilliseconds: [], inputs: { wheel: { count: 1, firstAtMilliseconds: 7, lastAtMilliseconds: 7 } } }), boxOf: sight.boxOf, now: () => clock.now, onError: (error) => void recordErrors.push(error) }),
+      asksUser: (bot) => early.asks.has(bot),
       lookForRest: (bot) => resting.look(bot),
       stopAskedFor: team.turnStops.lastOf,
       box: { released: (session, terminal) => (actions ?? assert.fail()).boxReleased(session, terminal), held: (terminal) => boxes.hold(terminal) },
@@ -271,7 +284,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const status = (bot: number, state: State) => terminals.change(terminalOf(bot), { status: { state, program: "claude", blockedKind: null, message: null }, statusChangedAtMilliseconds: clock.now });
 
   return {
-    placeOf, menus, shown, after, awake, clock, resting, ended, terminals, conversations, errors, recordErrors, typed, uses, boxes, broken, during, files, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
+    placeOf, menus, shown, after, awake, clock, resting, ended, terminals, conversations, errors, recordErrors, typed, uses, boxes, early, broken, during, files, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
     askRooms: async () => {
       roomLoop?.ask();
       await settle();

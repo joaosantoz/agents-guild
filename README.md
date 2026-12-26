@@ -182,7 +182,7 @@ The profile of a bot shows the size of the `AGENTS.md` and `MEMORY.md` in its fo
 
 Each bot is a small figure with a class, such as Mage or Smith, and one of twelve colors. Both only help you to recognize it, and change nothing in what the bot does. A new bot is an Apprentice in the color of its number. To choose others, press `Change class and color` in its profile or in the form of a new bot. The choice is saved by itself. A bot with the permission `Organize the team` can change it with `guild team look`.
 
-The figure also shows what the bot does. It looks up while it thinks, looks from side to side while it works, and has half-closed eyes when it is stopped. A bot that needs you has wide eyes, one with a problem leans to a side, and one with an answer that you haven't seen smiles. The words and the marks beside the figure say the same. Without a connection to the server, or when the bot is off, the figure is pale.
+The figure also shows what the bot does. It looks up while it thinks, looks from side to side while it works, and has its eyes closed when it is stopped or off. A bot that needs you has wide eyes, one with a problem leans to a side, and one with an answer that you haven't seen smiles. The words and the marks beside the figure say the same. Without a connection to the server, or when the bot is off, the figure is pale.
 
 Figures move in the list, above the conversation, above the message field and in the profile. In a room, only the bot that is answering moves. All of them stand still while the cursor is in a terminal, and always if your system asks for less movement.
 
@@ -391,7 +391,7 @@ A change that a bot makes appears without a reload. A field that you are editing
 
 To approve a card you have to see the text that you are approving. Save or drop your own changes first. If the title, details or "done when" change while the card is open, press `I read it` before you approve.
 
-The texts, the comment, the answer, the reason of an approval and what is missing, when you type them and don't save, stay in this browser, so they are there after a reload or a restart of the server. They leave when you save, send or discard them. If the card changed meanwhile, it shows both texts before you save. If it was removed, the board shows your text above the columns, to copy or discard. A new card that you didn't create yet stays in the same way, one for each project. The windows that edit a bot and the Check of a card keep their text only until a reload: Esc closes them and keeps it, and `Cancel` throws it away.
+The texts, the comment, the answer, the reason of an approval and what is missing, when you type them and don't save, stay in this browser, so they are there after a reload or a restart of the server. They leave when you save, send or discard them. If the card changed meanwhile, it shows both texts before you save. If it was removed, the board shows your text above the columns, to copy or discard. A new card that you didn't create yet stays in the same way, one for each project. If two tabs kept a different text for the same place, the newest one comes back, and a line below it shows the other one, to copy or discard. The windows that edit a bot and the Check of a card keep their text only until a reload: Esc closes them and keeps it, and `Cancel` throws it away.
 
 ### Approving a card in a message
 

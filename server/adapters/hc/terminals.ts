@@ -115,13 +115,13 @@ function failedWith(error: unknown): SendEnding {
   return kind === "timeout" ? { kind: "timeLimit" } : { kind: "failed", error: kind };
 }
 
-async function send(options: HcOptions, address: Address, text: string, onlyIfIdle: boolean): Promise<SendReport> {
-  const condition = onlyIfIdle ? ["--if=idle"] : [];
+async function send(options: HcOptions, address: Address, text: string, condition: "idle" | "working" | null): Promise<SendReport> {
   try {
-    const answer = await runHc(options, ["send", "--json", ...condition, "--", formatAddress(address), text], sendTimeout);
+    const answer = await runHc(options, ["send", "--json", ...(condition ? [`--if=${condition}`] : []), "--", formatAddress(address), text], sendTimeout);
     return { kind: fieldsOf(answer).started === true ? "started" : "unconfirmed", ending: answeredWith(answer) };
   } catch (error) {
     const reason = error instanceof HcError ? refusals.get(error.kind) : undefined;
+    if (reason === "notIdle" && condition === "working") return { kind: "refused", reason: "notWorking" };
     return reason ? { kind: "refused", reason } : { kind: "unconfirmed", ending: failedWith(error) };
   }
 }
@@ -158,7 +158,10 @@ export function createTerminals(options: HcOptions): Terminals {
     },
     run: (command) => run(options, command),
     stopReading: () => reading.abort(),
-    send: (address, text, { onlyIfIdle }) => send(options, address, text, onlyIfIdle),
+    send: (address, text, { onlyIfIdle, onlyIfWorking = false }) => {
+      const ifIdle = onlyIfIdle ? "idle" : null;
+      return send(options, address, text, onlyIfWorking ? "working" : ifIdle);
+    },
     interrupt: async (address) => {
       await runHc(options, ["interrupt", "--json", "--timeout=1", "--", formatAddress(address)], interruptTimeout);
     },

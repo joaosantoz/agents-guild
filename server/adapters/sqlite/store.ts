@@ -3,6 +3,7 @@ import { isValidName, normalName } from "../../core/ports/names.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import { type Bot, mostPinned, type NewBot, type NewProject, type Store } from "../../core/ports/store.ts";
 import type { Deliveries } from "./deliveries.ts";
+import { createArchives } from "./archives.ts";
 import { leaveCards } from "./board.ts";
 import { createCategories } from "./categories.ts";
 import type { Creations } from "./creations.ts";
@@ -29,20 +30,23 @@ const botOf = (row: Readonly<Record<string, unknown>>): Bot => ({
   description: String(row["description"]),
   descriptionVersion: Number(row["description_version"]),
   look: { version: Number(row["look_version"]), class: nameIn(row["class"]), color: nameIn(row["color"]) },
-  lead: { version: Number(row["lead_version"]), bot: row["lead"] === null ? null : Number(row["lead"]), removed: nameIn(row["removed_lead"]) },
+  lead: { version: Number(row["lead_version"]), bot: row["lead"] === null || row["is_lead_archived"] === 1 ? null : Number(row["lead"]), removed: nameIn(row["removed_lead"]) },
   pinnedAtMilliseconds: typeof row["pinned_ms"] === "number" ? row["pinned_ms"] : null,
   isOn: row["is_on"] === 1,
+  archivedAtMilliseconds: typeof row["archived_ms"] === "number" ? row["archived_ms"] : null,
   createdAtMilliseconds: Number(row["created_ms"]),
 });
 
-const removedLeadOf = (bot: "bot" | "other") => `(select name from bot as gone where gone.id = ${bot}.lead_removed) as removed_lead`;
+const removedLeadOf = (bot: "bot" | "other") => `(select name from bot as gone where gone.id = ${bot}.lead_removed) as removed_lead, exists (select 1 from bot as leading where leading.id = ${bot}.lead and leading.archived_ms is not null) as is_lead_archived`;
 
 export function createStore(database: DatabaseSync, creations: Creations, copies: Pick<Store, "copyDaily" | "lastGoodCopy">, deliveries: Deliveries, rules: TeamRules, takeStartsBack: (bot: number, nowMilliseconds: number) => void, now: () => number): Store {
   const exists = (sql: string, ...values: readonly (string | number)[]) => database.prepare(sql).get(...values) !== undefined;
   const isNameTaken = (project: number, name: string, except: number) => exists("select 1 from bot where project = ? and name = ? and id <> ? and removed_ms is null", project, name, except);
 
   return {
-    projects: () => database.prepare("select id, name, card_prefix from project order by id").all().map((row) => ({ id: Number(row["id"]), name: String(row["name"]), cardPrefix: String(row["card_prefix"]) })),
+    projects: () => database.prepare("select id, name, card_prefix, sends_during_work from project order by id").all().map((row) => ({ id: Number(row["id"]), name: String(row["name"]), cardPrefix: String(row["card_prefix"]), sendsDuringWork: row["sends_during_work"] === 1 })),
+
+    setSendsDuringWork: (project, isOn) => (database.prepare("update project set sends_during_work = ? where id = ?").run(isOn ? 1 : 0, project).changes ? "changed" : "notFound"),
 
     createProject: (project: NewProject) => inTransaction(database, () => creations.createProject(project)),
 
@@ -81,9 +85,10 @@ export function createStore(database: DatabaseSync, creations: Creations, copies
 
     pinBot: (id, nowMilliseconds) =>
       inTransaction(database, () => {
-        const bot = database.prepare("select project, pinned_ms, removing_ms from bot where id = ? and removed_ms is null").get(id);
+        const bot = database.prepare("select project, pinned_ms, removing_ms, archived_ms from bot where id = ? and removed_ms is null").get(id);
         if (!bot) return "notFound";
         if (bot["removing_ms"] !== null) return "beingRemoved";
+        if (bot["archived_ms"] !== null) return "botArchived";
         if (bot["pinned_ms"] !== null) return "pinned";
         const others = database.prepare("select count(*) as count, max(pinned_ms) as last from bot where project = ? and pinned_ms is not null and removed_ms is null").get(Number(bot["project"]));
         if (Number(others?.["count"]) >= mostPinned) return "tooManyPinned";
@@ -126,6 +131,7 @@ export function createStore(database: DatabaseSync, creations: Creations, copies
         return "removed";
       }),
 
+    ...createArchives(database, deliveries, rules),
     ...createCategories(database, now),
     ...createTeamChanges(database, now),
     ...createLeads(database, now),

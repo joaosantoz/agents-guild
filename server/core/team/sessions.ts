@@ -42,7 +42,7 @@ export type SessionsOptions = {
   readonly newConversation: () => string;
 };
 
-export type TurnedOn = { readonly kind: "turnedOn" | "alreadyOn" | "notFound" | "beingRemoved" | "stillClosing" | "agentNotConfigured" } | Obstacle | ChoiceRefusal;
+export type TurnedOn = { readonly kind: "turnedOn" | "alreadyOn" | "notFound" | "beingRemoved" | "botArchived" | "stillClosing" | "agentNotConfigured" } | Obstacle | ChoiceRefusal;
 
 // "isClosed" is false when the bot is off and its terminal is still open: the app goes on closing it.
 export type StoppedAsBot = { readonly kind: "stopped"; readonly isClosed: boolean } | BotStopRefusal;
@@ -366,6 +366,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     const bot = sessions.bot(id);
     if (!bot) return { kind: "notFound" };
     if (bot.removingSinceMilliseconds !== null) return { kind: "beingRemoved" };
+    if (bot.archivedAtMilliseconds !== null) return { kind: "botArchived" };
     if (bot.isOn) return { kind: choice ? "conversationNotOffered" : "alreadyOn" };
     if (bot.session) return { kind: "stillClosing" };
     const program = programs.get(bot.agent);

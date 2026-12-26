@@ -39,6 +39,7 @@ export function createStartCommand(store: Pick<BoardStore, "placeOf">, { start }
       if (refusal.kind === "checkChanged") return `The Check of this card isn't the one that you gave with --check. ${readAgain}`;
       if (refusal.kind === "botNotFound") return "The bot of this card isn't in the project.";
       if (refusal.kind === "botBeingRemoved") return `The bot ${nameOf(refusal.bot)} is being removed.`;
+      if (refusal.kind === "botArchived") return `The bot ${nameOf(refusal.bot)} is archived. Only the user can bring it back.`;
       return reasons[refusal.kind];
     }
 
