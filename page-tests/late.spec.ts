@@ -1,5 +1,5 @@
 import type { Page, Route } from "@playwright/test";
-import { conversationOf, expect, inbox, openInbox, openRow, row, test, type Team, writeTo } from "./team.ts";
+import { conversationOf, expect, inbox, openInbox, openRoom, openRow, type Team, test, writeTo } from "./team.ts";
 
 // After two frames the page has drawn what arrived, and a field that was hidden lost the focus.
 const drawn = (page: Page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -105,7 +105,7 @@ test("a room that is created late leaves the text and the conversation of a bot"
   await created.asked();
   await openRow(page, "pebble");
   await writesToPebble(page, team, created.arrives);
-  await openRow(page, "plans");
+  await openRoom(page, "plans");
   await expect(page.getByRole("textbox", { name: "Message to the room" })).toHaveValue("");
 });
 
@@ -177,13 +177,13 @@ test("a room that is removed while a form is written leaves the form open", asyn
   await team.room(project, "plans", []);
   const gone = await team.room(project, "sketches", []);
   await team.open();
-  await openRow(page, "sketches");
+  await openRoom(page, "sketches");
   await page.getByRole("button", { name: "New", exact: true }).click();
   await page.getByRole("menuitem", { name: "New room" }).click();
   const name = page.getByRole("textbox", { name: "Name" });
   await name.pressSequentially("draw");
   await team.removeRoom(gone);
-  await expect(row(page, "sketches")).toHaveCount(0);
+  await expect(page.locator(".rooms").getByText("sketches")).toHaveCount(0);
   await drawn(page);
   await page.keyboard.type("ings");
   await expect(name).toHaveValue("drawings");
@@ -196,7 +196,7 @@ test("Enter right after the last letter sends the text to the room, once, also w
   const plans = await team.room(project, "plans", [maple]);
   team.willAnswer("maple", "It looks good.");
   await team.open();
-  await openRow(page, "plans");
+  await openRoom(page, "plans");
   const field = page.getByRole("textbox", { name: "Message to the room" });
   const calls = await hold(page, /\/api\/rooms\/\d+\/calls/, "POST");
   await field.pressSequentially("@maple look at it");
@@ -213,7 +213,7 @@ test("a text of a room that changes after Enter isn't sent, and the page says it
   const project = await team.project("website", "WEB");
   const plans = await team.room(project, "plans", [await team.bot(project, "maple")]);
   await team.open();
-  await openRow(page, "plans");
+  await openRoom(page, "plans");
   const field = page.getByRole("textbox", { name: "Message to the room" });
   const calls = await hold(page, /\/api\/rooms\/\d+\/calls/, "POST");
   await field.pressSequentially("look");

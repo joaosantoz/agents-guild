@@ -139,7 +139,7 @@ What you write to a bot of the team or to a room is kept in the same way until t
 
 ## List of bots and rooms
 
-In a server with a team, the list at the left has the rooms and the bots of every [project](#projects). Press one to open its conversation. The second line of a bot says what it does now, the question that it asks you, its problem or its last message, and at the right is for how long or since when. A room shows its last message. The order never changes by itself.
+In a server with a team, the list at the left has the bots of every [project](#projects). Press one to open its conversation. The second line of a bot says what it does now, the question that it asks you, its problem or its last message, and at the right is for how long or since when. The order never changes by itself.
 
 | Mark on the picture | Meaning |
 | --- | --- |
@@ -149,7 +149,7 @@ In a server with a team, the list at the left has the rooms and the bots of ever
 
 An answer counts as seen when its conversation shows it, in any browser. A room counts as seen in this browser when you open it.
 
-Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Notes`, `Usage` and the button that pauses all messages. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded.
+Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The second one, `Rooms`, says how many rooms have a message that you haven't seen, and opens the page with the [rooms](#rooms). The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Notes`, `Usage` and the button that pauses all messages. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded.
 
 The arrows, Home and End go through the list, and Enter opens the row. The button at the top left makes the list narrow, with only the pictures. A narrow window does this by itself. Drag the edge of the list to change its width, from 220 to 400 pixels, or down to only the pictures. A double click on the edge gives the usual width. With the focus on the edge, the arrows change the width, `Home` leaves only the pictures and `End` gives the largest one. The browser keeps the width.
 
@@ -200,7 +200,7 @@ If you chose the wrong one, press `Choose another` above the field. It is there 
 
 With two or more projects, each one has a heading in the list, which you can fold. A folded heading says how many rows it has, how many lines of the Inbox wait for you there, and if something is new.
 
-`Board`, `Notes` and `Usage` show one project at a time, the one of the open conversation. To see another one, press the name of the project above the page. New bots and rooms are created in that same project.
+`Rooms`, `Board`, `Notes` and `Usage` show one project at a time, the one of the open conversation. To see another one, press the name of the project above the page. New bots and rooms are created in that same project.
 
 Back and Forward of the browser go through the places that you opened: a conversation, a room, a thread, `Inbox`, `Other terminals`, `Board`, `Notes` and `Usage`. With a card or a form open, Back closes it and stays where you are. A profile, a terminal and the search are not places.
 
@@ -262,7 +262,7 @@ Claude Code can end its answer and leave a command or a subagent running. While 
 
 ## Rooms
 
-A room belongs to a [project](#projects) and has some of its bots. Write to it and read what they answer. In its profile you can rename it and change its bots, and removing it asks you to confirm.
+The page `Rooms` has the rooms of a project, each one with its last message, and the button `New room`. A room belongs to a [project](#projects) and has some of its bots. Write to it and read what they answer. In its profile you can rename it and change its bots, and removing it asks you to confirm.
 
 Before you send, the page says which bots will answer. Each one spends a turn. If you send before that, the message goes as soon as the page knows who will answer. If you change the text in the meantime, nothing is sent and the page says so. Above the message field are the bots that answer, in their order. If one of them needs you or can't go on, its text is there too. `and 2 more` opens the list with all of them, including which is next and which was passed over, with the reason.
 

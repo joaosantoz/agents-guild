@@ -51,6 +51,7 @@ import { marksOf } from "./projects/marks.ts";
 import { roomRequests } from "./rooms/requests.ts";
 import RoomForm from "./rooms/RoomForm.vue";
 import RoomProfile from "./rooms/RoomProfile.vue";
+import RoomsSection from "./rooms/RoomsSection.vue";
 import { isNew, seeShown } from "./rooms/seen.ts";
 import { searchRequests } from "./search/requests.ts";
 import SearchDialog from "./search/SearchDialog.vue";
@@ -158,10 +159,7 @@ const callsAtLimit = computed((before?: ReadonlyMap<number, string>) => keepSame
 const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, now: now.value, limit: known.value && limitOfBot(known.value.queue, bot.id), asked: questions.textOf(bot.id) })])));
 const waits = computed(() => state.value?.inbox?.lines.filter(asksUser).length ?? 0);
 const waitsOfBots = computed(() => new Map([...Map.groupBy((state.value?.inbox?.lines ?? []).filter(asksUser), ({ bot }) => bot)].map(([bot, lines]) => [bot, lines.length])));
-const marksOfProject = (id: number) => {
-  const marks = marksOf(id, state.value?.inbox ?? null, bots.value, newRooms.value);
-  return { ...marks, hasNew: marks.hasNew || bots.value.some((bot) => bot.project === id && bot.unseenAnswer !== null) };
-};
+const marksOfProject = (id: number) => marksOf(id, state.value?.inbox ?? null, bots.value);
 
 const teamActions = provideTeamActions({ ask, team: () => known.value, rows: () => rows.value, areAgentsLive: () => areAgentsLive.value });
 
@@ -400,10 +398,9 @@ function roomCreated(form: { readonly form: FormKind; readonly project: number |
   if (isLastChoice) showRoom(created, null, true);
 }
 
-function openFromList({ kind, id }: { readonly kind: "bot" | "room"; readonly id: number }): void {
+function openFromList(bot: number): void {
   isListOver.value = false;
-  if (kind === "bot") showConversationOf(id);
-  else showRoom(id);
+  showConversationOf(bot);
 }
 
 function openSearch(): void {
@@ -727,7 +724,7 @@ onUnmounted(() => {
         <button type="button" class="seek" :disabled="!projects.length" aria-label="Search" :title="shortcutText(onApple)" @click="openSearch"><Icon name="search" /><span>Search</span><kbd>{{ shortcutName(onApple) }}</kbd></button>
         <MenuButton v-if="state" button-class="round" label="New" :items="newForms" :chosen="null" @choose="(chosen) => openNew(chosen as FormKind | 'category')"><Icon name="plus" /></MenuButton>
       </div>
-      <BotList v-if="state" :projects="projects" :categories="categories" :waits-of="waitsOfBots" :rooms="rooms" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :new-rooms="newRoomIds" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :waits="waits" :now="noon" :others="attentionText(otherRows)" :is-closed="isSmall" :has-team="state.team !== null" @open="openFromList" @page="openPage" />
+      <BotList v-if="state" :projects="projects" :categories="categories" :waits-of="waitsOfBots" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :new-rooms="newRooms.length" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :waits="waits" :others="attentionText(otherRows)" :is-closed="isSmall" :has-team="state.team !== null" @open="openFromList" @page="openPage" />
       <div v-else class="rows bonesOfRows">
         <p class="hidden" role="status">{{ connection === "connecting" ? "Reading the bots…" : "" }}</p>
         <template v-if="connection !== 'refused'"><span v-for="row in 5" :key="row" /></template>
@@ -749,7 +746,7 @@ onUnmounted(() => {
           <button v-if="middle.kind === 'conversation' && openedName !== null" ref="pill" type="button" class="cap" :aria-expanded="shownSide === 'profile'" :aria-label="`${openedThread === null ? '' : 'Thread · '}${openedName}, profile`" @click="toggleProfile">
             <BotPicture v-if="openedBot" :bot="openedBot.id" :size="26" :face="rowOfBots.get(openedBot.id)?.face ?? 'awake'" is-live /><RoomPicture v-else-if="openedRoom" :members="openedRoom.members" :size="28" /><span class="cut">{{ openedThread === null ? "" : "Thread · " }}{{ openedName }}</span>
           </button>
-          <MenuButton v-else-if="shownPage && pagesOfProject.includes(shownPage) && projects.length > 1" button-class="cap" :items="projects.map(({ id, name }) => ({ id, text: name }))" :chosen="project" @choose="(id) => enter(Number(id))"><Icon :name="shownPage as 'board' | 'notes' | 'usage'" /><span class="cut">{{ pageNames[shownPage] }} · {{ projectNamed(project)?.name }}</span><Icon name="down" /></MenuButton>
+          <MenuButton v-else-if="shownPage && pagesOfProject.includes(shownPage) && projects.length > 1" button-class="cap" :items="projects.map(({ id, name }) => ({ id, text: name }))" :chosen="project" @choose="(id) => enter(Number(id))"><Icon :name="shownPage as 'rooms' | 'board' | 'notes' | 'usage'" /><span class="cut">{{ pageNames[shownPage] }} · {{ projectNamed(project)?.name }}</span><Icon name="down" /></MenuButton>
           <p v-else-if="shownPage" class="cap"><Icon :name="shownPage === 'others' ? 'terminal' : shownPage" /><span class="cut">{{ pageNames[shownPage] }}</span></p>
           <p v-else-if="middle.kind === 'form'" class="cap"><Icon name="plus" /><span class="cut">{{ formTitle(middle.form) }}</span></p>
           <NeedsLine v-if="!isShown('inbox')" :needs="elsewhere" :has-one-here="elsewhere.length < steady.length" :now="now" :is-apple="onApple" @open="openNeed" @inbox="lookAtInbox" @lost="pill?.focus()" />
@@ -778,6 +775,7 @@ onUnmounted(() => {
       <div v-if="state" v-show="middle.kind !== 'conversation'" class="page">
         <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :is-connected="isConnected" :is-shown="isShown('inbox')" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" />
         <OthersSection v-if="usedPages.has('others')" v-show="isShown('others')" :state="state" :team="known" :rows="otherRows" :are-agents-live="areAgentsLive" :now="now" :wanted-restore="wantedRestore" :ask="ask" @open="openTerminal" />
+        <RoomsSection v-if="usedPages.has('rooms') && state.team" v-show="isShown('rooms')" class="narrowPage" :rooms="rooms" :bots="bots" :project="project" :new-rooms="newRoomIds" :now="noon" @open="(room) => showRoom(room, null, true)" @create="openForm('room')" />
         <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedOnBoard" :ask="ask" @open-card="openCard" />
         <NotesSection v-if="usedPages.has('notes') && state.team" v-show="isShown('notes')" class="narrowPage" :team="state.team" :project="project" :mark="state.notes" :is-shown="isShown('notes')" :now="now" :ask="ask" />
         <UsageSection v-if="usedPages.has('usage') && state.team" v-show="isShown('usage')" class="narrowPage" :project="project" :mark="state.usage" :is-shown="isShown('usage')" :ask="ask" />

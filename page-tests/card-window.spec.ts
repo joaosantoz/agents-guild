@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import type { Locator, Page, Route } from "@playwright/test";
-import { conversationOf, expect, inbox, messagesOf, openInbox, openRow, test, type Team, writeTo } from "./team.ts";
+import { conversationOf, expect, inbox, messagesOf, openInbox, openRoom, type Team, test, writeTo } from "./team.ts";
 
 const lines = (from: number) => Array.from({ length: 40 }, (_, index) => `Line ${from + index} of the plan.`).join("\n\n");
 const plan = `${lines(1)}\n\nFirst WEB-1, and WEB-9 later.\n\n${lines(41)}`;
@@ -246,7 +246,7 @@ test("a card opens over a room, is changed there, and shows what another one cha
   const room = await team.room(project, "plans", [maple]);
   await team.writeInRoom(room, "Look at WEB-1 first.", []);
   await team.open();
-  await page.getByRole("navigation", { name: "Conversations" }).getByRole("button", { name: /^plans/ }).click();
+  await openRoom(page, "plans");
   const link = linkIn(messagesOf(page, "plans"), 1);
   await link.press("Enter");
   const card = cardOf(page, 1);
@@ -296,7 +296,7 @@ test("a card opens over a thread, the Inbox and an opened file, and closing it l
   await opensAndCloses(linkIn(conversation, 2), 2);
   await expect(file).toBeVisible();
 
-  await openRow(page, "plans");
+  await openRoom(page, "plans");
   await page.getByRole("button", { name: "Reply to You in a thread" }).press("Enter");
   await page.getByRole("textbox", { name: "Message to the thread" }).fill("for the thread");
   await opensAndCloses(linkIn(page.getByLabel("Messages of a thread in plans", { exact: true }), 1), 1);
