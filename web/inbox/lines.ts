@@ -5,7 +5,7 @@ import type { RoomView } from "../../contract/rooms.ts";
 import type { BotDoing, BotView, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import type { Target } from "../conversation/target.ts";
-import { boxText, cancelText, emptyText, heldDelivery, heldText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
+import { boxNotice, cancelText, heldDelivery, heldText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
 import { cancelDelivery, changeBot, closeOldTerminal, goOnAfterFailures, keepOff, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
 import { cardEndText, goingOn } from "../limits/text.ts";
 import { atText, momentText } from "../list/time.ts";
@@ -46,12 +46,14 @@ export type ShownLine = {
   readonly placeText: string;
   // The bot whose question the Inbox can show whole in this line.
   readonly question?: number;
+  // What to do is long, so it takes the whole width, with the buttons below it.
+  readonly isWide?: boolean;
 };
 
 export type Known = { readonly team: TeamView; readonly rooms: readonly RoomView[]; readonly now: number; readonly askedBy?: (bot: number) => string | null };
 type Line<Kind extends InboxLineView["kind"]> = Extract<InboxLineView, { readonly kind: Kind }>;
 type Ended = Line<"failed">["failures"][number];
-type Shown = Pick<ShownLine, "state" | "tone" | "text" | "notes" | "items" | "actions" | "place" | "placeText" | "question">;
+type Shown = Pick<ShownLine, "state" | "tone" | "text" | "notes" | "items" | "actions" | "place" | "placeText" | "question" | "isWide">;
 
 const twiceText = "The bot may have done part of the work already. If you send the message again, it may do that part twice.";
 const plain = { text: null, notes: [], items: [], actions: [], place: null, placeText: "" } as const;
@@ -213,7 +215,7 @@ function showOldTerminal({ address, createdAtMilliseconds }: Line<"oldTerminal">
 
 function boxNotes(box: HeldBox | null, hasMessage: boolean, name: string): readonly string[] {
   if (!box) return [];
-  return hasMessage ? Object.values(heldText(box.because, name)) : [`${boxText(box.because)} ${emptyText(box.address)}`];
+  return Object.values(hasMessage ? heldText(box.because, name) : boxNotice(box.because, name));
 }
 
 function showStopped({ inDoubt, interrupted, box, waiting }: Line<"stopped">, bot: BotView, known: Known): Shown {
@@ -224,6 +226,7 @@ function showStopped({ inDoubt, interrupted, box, waiting }: Line<"stopped">, bo
   return {
     ...plain,
     text: held?.text || null,
+    isWide: box !== null,
     state: inDoubt.length ? "Not confirmed" : "Stopped",
     tone: "error",
     items,

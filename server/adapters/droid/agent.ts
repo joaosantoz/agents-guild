@@ -1,4 +1,5 @@
 import type { Agent, StartQuestion, TeamAgent } from "../../core/ports/agent.ts";
+import type { ChosenModel } from "../../core/ports/models.ts";
 import { isRunning, isStartedAs } from "../../core/ports/program.ts";
 
 const titlePrefix = "⛬ ";
@@ -59,7 +60,8 @@ export function createDroid(command: readonly string[]): Agent {
   };
 }
 
-export function createDroidBot(command: readonly string[]): TeamAgent {
+// "modelOptions" gives a new conversation its model. An open one keeps the model that it has.
+export function createDroidBot(command: readonly string[], modelOptions: (choice: ChosenModel) => readonly string[] = () => []): TeamAgent {
   const takesText = !hasOwnText(command);
   // hc reads a command of one word as a line of the shell, so the app refuses to open it. An empty text adds nothing.
   const withText = (text: string | null): readonly string[] => (takesText ? [...command, `${textOption}=${text ?? ""}`] : command);
@@ -72,7 +74,7 @@ export function createDroidBot(command: readonly string[]): TeamAgent {
     imageLimits: { types: ["image/png", "image/jpeg", "image/gif"], mostBytes: 5 * 1024 * 1024 },
     looksBeforeEachMessage: true,
     // Droid makes the id. The app learns it from the mark of the first message.
-    beginCommand: (_conversation, _choice, text = null) => withText(text),
+    beginCommand: (_conversation, choice, text = null) => [...withText(text), ...(choice ? modelOptions(choice) : [])],
     resumeCommand: (conversation, _choice, text = null) => [...withText(text), "--resume", conversation],
     hasOpenMenu: (screen) => !hasEmptyBox(screen),
     startQuestion,

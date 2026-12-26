@@ -44,6 +44,7 @@ const settleOnce = async () => {
 };
 
 export const emptyBox = "⏺ an old answer\n────────\n❯\n────────\n  ? for shortcuts\n";
+export const boxWithText = emptyBox.replace("❯", "❯ a draft");
 
 class TypingTerminals extends FakeTerminals {
   sent: readonly Sent[] = [];
@@ -81,7 +82,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const recordErrors: unknown[] = [];
   const typed = new Set<string>();
   const uses = new Map<string, number>();
-  const boxes: { of: DeliveringOptions["boxOf"]; release: (address: string, createdAtMilliseconds: number) => void } = { release: () => undefined, of: ({ address }) => ({ wasStopped: false, hasTypedText: typed.has(formatAddress(address)), uses: uses.get(formatAddress(address)) ?? 0 }) };
+  const boxes: { of: DeliveringOptions["boxOf"]; release: (address: string, createdAtMilliseconds: number) => void; hold: (session: Session) => void } = { hold: (session) => opened().sessions.saveBox(session, "stopped"), release: () => undefined, of: ({ address }) => ({ wasStopped: false, hasTypedText: typed.has(formatAddress(address)), uses: uses.get(formatAddress(address)) ?? 0 }) };
   const broken = { conversations: false };
   const during = { read: (): unknown => null, search: (): unknown => null };
   const files: { digestOf: (folder: string) => string | null | Promise<string | null> } = { digestOf: () => null };
@@ -196,6 +197,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       records: createSendRecords({ store: team.sendRecords, pageUse: () => ({ visits: [], resizedAtMilliseconds: [], inputs: { wheel: { count: 1, firstAtMilliseconds: 7, lastAtMilliseconds: 7 } } }), boxOf: sight.boxOf, now: () => clock.now, onError: (error) => void recordErrors.push(error) }),
       lookForRest: (bot) => resting.look(bot),
       stopAskedFor: team.turnStops.lastOf,
+      box: { released: (session, terminal) => (actions ?? assert.fail()).boxReleased(session, terminal), held: (terminal) => boxes.hold(terminal) },
       now: () => clock.now,
       after,
       newMark: () => `m${(marks += 1)}`,

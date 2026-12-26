@@ -419,6 +419,40 @@ h3 {
   }
 }
 
+/* The title and the state share the first line, and the rest takes the whole width. */
+.row.isWide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 16px;
+}
+
+.row.isWide > :is(.what, .state) {
+  display: contents;
+}
+
+.row.isWide > * > *,
+.row.isWide > * {
+  grid-column: 1 / -1;
+}
+
+.row.isWide > .what > .title {
+  grid-column: 1;
+}
+
+.row.isWide > .state > .situation {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.row.isWide > .state > .actions {
+  justify-content: flex-start;
+  margin-top: 10px;
+}
+
+.row.isWide > .queue {
+  margin-top: 12px;
+}
+
 .row + .row {
   border-top: 1px solid var(--line);
 }
@@ -3584,6 +3618,12 @@ button.listRow.last {
   font-variant-numeric: tabular-nums;
 }
 
+.endedCards {
+  flex: none;
+  color: var(--quiet);
+  font-size: 12px;
+}
+
 .newRooms {
   flex: none;
   font-size: 12px;
@@ -5066,6 +5106,12 @@ button.cap {
 
 .needs button {
   margin-top: 10px;
+}
+
+.needs > .details + .actions,
+.needs > .problem + .actions {
+  gap: 6px;
+  margin-top: 0;
 }
 
 .stoppedBy p {
@@ -7696,4 +7742,188 @@ button.cap {
 .setupBar button[aria-disabled="true"] {
   opacity: 0.45;
   cursor: default;
+}
+
+.night {
+  overflow-wrap: anywhere;
+}
+
+.night ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nightHours {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin: 6px 0 2px 144px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+
+.nightRow,
+.nightLine {
+  display: grid;
+  box-sizing: border-box;
+  width: calc(100% + 24px);
+  margin: 0 -12px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  color: var(--text);
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+
+.nightRow {
+  grid-template-columns: 28px 92px minmax(0, 1fr);
+  gap: 0 12px;
+  align-items: center;
+}
+
+@media (hover: hover) {
+  .nightRow:hover,
+  button.nightLine:hover {
+    background: var(--hover);
+  }
+}
+
+.nightRow .name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nightRow .said {
+  grid-column: 3;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.nightRow .said strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.nightBar {
+  position: relative;
+  height: 14px;
+}
+
+.nightBar::before {
+  position: absolute;
+  inset: 6.5px 0;
+  background: var(--line);
+  content: "";
+}
+
+.nightBar .gap {
+  position: absolute;
+  top: 6px;
+  box-sizing: border-box;
+  height: 2px;
+  border-top: 2px dotted var(--quiet);
+  background: var(--page);
+}
+
+.nightBar .piece {
+  position: absolute;
+  top: 3px;
+  min-width: 4px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--bot);
+}
+
+.nightMark {
+  position: absolute;
+  top: -1px;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 50%;
+  background: var(--page);
+  box-shadow: inset 0 0 0 1.5px var(--text);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+.nightMark.isDot {
+  top: 4px;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--page);
+}
+
+.night .nightLines {
+  margin: 0 0 10px 40px;
+}
+
+.nightLines li + li {
+  border-top: 1px solid var(--line);
+}
+
+.nightLine {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 0 12px;
+  min-height: 44px;
+  padding: 10px 12px;
+}
+
+.nightLine .title {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.nightLine .details {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 18px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.nightLine .when {
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.idleBots {
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+@media (max-width: 560px) {
+  .nightHours,
+  .night .nightLines {
+    margin-left: 0;
+  }
+
+  .nightRow {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+
+  .nightBar,
+  .nightRow .said {
+    grid-column: 1 / -1;
+  }
+
+  .nightBar {
+    margin: 4px 0;
+  }
 }

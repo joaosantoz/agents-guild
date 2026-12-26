@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch, watchEffect } from "vue";
 import type { ShownQuote } from "../contract/quotes.ts";
 import type { RoomView } from "../contract/rooms.ts";
 import type { SearchResult } from "../contract/search.ts";
@@ -18,14 +18,16 @@ import { existsIn, firstOf, openedAgain, savedOpened, saveOpened } from "./conve
 import type { SavedText } from "./conversation/open.ts";
 import type { Target } from "./conversation/target.ts";
 import { keptTexts } from "./kept-page.ts";
-import { dropOldDrafts, type LiveOwners } from "./drafts.ts";
+import { dropOldDrafts, hasDraft, type LiveOwners } from "./drafts.ts";
 import FileNote from "./files/FileNote.vue";
 import { provideFiles } from "./files/provided.ts";
 import { provideImages } from "./images/provided.ts";
 import Icon from "./Icon.vue";
 import { crashNeed, crashesOf, withoutCuts } from "./inbox/crashes.ts";
+import { endedIn } from "./away/model.ts";
+import { useAway } from "./away/page.ts";
 import InboxSection from "./inbox/InboxSection.vue";
-import { keyOf, type Place, shownLines } from "./inbox/lines.ts";
+import { keyOf, pageTitle, type Place, shownLines } from "./inbox/lines.ts";
 import { destinationOf, isIn, isNextKey, type LastOpened, type Need, nextOf, steadyNeeds } from "./inbox/needs.ts";
 import NeedsLine from "./inbox/NeedsLine.vue";
 import SpokenItems from "./inbox/SpokenItems.vue";
@@ -48,6 +50,8 @@ import { type ListSize, longestIn, saveWidth, storedWidth } from "./list/width.t
 import { formChoices, type FormKind, formTitle, inBar, type Middle, ofProject as pagesOfProject, type PageKind, pageNames } from "./list/places.ts";
 import RoomPicture from "./list/RoomPicture.vue";
 import { knowsAgents, noticesOf } from "./notices.ts";
+import { waitsInTitle } from "./page-title.ts";
+import { isToldOutside, refusedNotice, refusedTitle } from "./refused.ts";
 import { createProjectChoice } from "./projects/choice.ts";
 import { marksOf } from "./projects/marks.ts";
 import { roomRequests } from "./rooms/requests.ts";
@@ -148,11 +152,14 @@ const otherRows = computed(() => {
 });
 const areAgentsLive = computed(() => knowsAgents(connection.value, state.value));
 const isConnected = computed(() => connection.value === "connected");
+const hasTextLeft = ref(false);
+watchEffect(() => (document.title = connection.value === "refused" ? refusedTitle : pageTitle(waitsInTitle.value)));
 const notices = computed(() => [
-  ...noticesOf(connection.value, state.value),
+  ...noticesOf(connection.value, state.value, hasTextLeft.value),
   ...(state.value?.team?.kind === "unavailable" ? [`The app can't read the team now. ${known.value ? "The page shows the last known state." : "The rest of the page still works."}`] : []),
 ]);
 
+const { away, refresh: readAway } = useAway(ask, () => known.value?.id ?? null);
 const questions = provideQuestions(ask, () => known.value?.id ?? null, () => bots.value);
 // A bot that a crash cut is in the line of the crash, and nowhere else.
 const seenInbox = computed(() => state.value?.inbox && withoutCuts(state.value.inbox));
@@ -216,6 +223,7 @@ const listSize = computed<ListSize>(() => ({ isSmall: isSmall.value, width: Math
 const hasEdge = computed(() => !closesByItself(width.value, shownSide.value));
 const shownPage = computed(() => (middle.value.kind === "conversation" || middle.value.kind === "form" ? null : middle.value.kind));
 const isShown = (page: PageKind) => middle.value.kind === page;
+watch(() => isShown("inbox"), (isHere) => isHere && readAway());
 const projectNamed = (id: number | null) => projects.value.find((one) => one.id === id);
 const suggestedOf = (id: number) => {
   const own = projectNamed(id);
@@ -749,7 +757,22 @@ document.addEventListener("visibilitychange", look);
 window.addEventListener("resize", measure);
 window.addEventListener("popstate", arrive);
 
-if (token !== null) followServer({ ...serverAt(location, token), onState: show, onConnection: (next) => (connection.value = next) });
+function changeConnection(next: Connection): void {
+  if (next === "refused") tellRefused();
+  connection.value = next;
+}
+
+// The server says it once, and the page doesn't try again.
+function tellRefused(): void {
+  const own = known.value?.id;
+  keptTexts.flush();
+  hasTextLeft.value = own !== undefined && (keptTexts.names(own, "").length > 0 || hasDraft(own, () => localStorage));
+  if (!isToldOutside({ isHidden: document.visibilityState === "hidden", hadState: state.value !== null, isAllowed: "Notification" in window && Notification.permission === "granted" })) return;
+  const { title, body, tag } = refusedNotice;
+  new Notification(title, { body, tag }).addEventListener("click", () => window.focus());
+}
+
+if (token !== null) followServer({ ...serverAt(location, token), onState: show, onConnection: changeConnection });
 const clock = setInterval(() => (now.value = Date.now()), 1000);
 onUnmounted(() => {
   clearInterval(clock);
@@ -772,7 +795,7 @@ onUnmounted(() => {
         <button type="button" class="seek" :disabled="!projects.length" aria-label="Search" :title="shortcutText(onApple)" @click="openSearch"><Icon name="search" /><span>Search</span><kbd>{{ shortcutName(onApple) }}</kbd></button>
         <MenuButton v-if="state" button-class="round" label="New" :items="newForms" :chosen="null" @choose="(chosen) => openNew(chosen as FormKind | 'category')"><Icon name="plus" /></MenuButton>
       </div>
-      <BotList v-if="state" :projects="projects" :categories="categories" :waits-of="waitsOfBots" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :new-rooms="newRooms.length" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :waits="waits" :others="attentionText(otherRows)" :is-closed="isSmall" :has-team="state.team !== null" :ask="ask" @open="openFromList" @page="openPage" />
+      <BotList v-if="state" :projects="projects" :categories="categories" :waits-of="waitsOfBots" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :new-rooms="newRooms.length" :ended="endedIn(away)" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :waits="waits" :others="attentionText(otherRows)" :is-closed="isSmall" :has-team="state.team !== null" :ask="ask" @open="openFromList" @page="openPage" />
       <div v-else class="rows bonesOfRows">
         <p class="hidden" role="status">{{ connection === "connecting" ? "Reading the bots…" : "" }}</p>
         <template v-if="connection !== 'refused'"><span v-for="row in 5" :key="row" /></template>
@@ -821,7 +844,7 @@ onUnmounted(() => {
       </div>
       <FileNote v-if="fileNote" :note="fileNote" @again="fileNote && files.open(fileNote.asked)" @hide="files.hideNote" @leave="files.forget" />
       <div v-if="state" v-show="middle.kind !== 'conversation'" class="page">
-        <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :is-connected="isConnected" :is-shown="isShown('inbox')" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" />
+        <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :is-connected="isConnected" :is-shown="isShown('inbox')" :inbox="state.inbox" :away="away" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" @read-night="readAway" />
         <OthersSection v-if="usedPages.has('others')" v-show="isShown('others')" :state="state" :team="known" :rows="otherRows" :are-agents-live="areAgentsLive" :now="now" :wanted-restore="wantedRestore" :ask="ask" @open="openTerminal" />
         <RoomsSection v-if="usedPages.has('rooms') && state.team" v-show="isShown('rooms')" class="narrowPage" :rooms="rooms" :bots="bots" :project="project" :new-rooms="newRoomIds" :now="noon" @open="(room) => showRoom(room, null, true)" @create="openForm('room')" />
         <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedOnBoard" :ask="ask" @open-card="openCard" />

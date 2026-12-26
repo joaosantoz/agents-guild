@@ -28,6 +28,8 @@ export interface TeamAgent extends Agent {
   readonly imageLimits?: ImageLimits;
   // True when the screen can lose a message at any time, not only after the conversation opened again. Then nothing is typed while "hasOpenMenu" is true.
   readonly looksBeforeEachMessage?: boolean;
+  // Says if this screen, with the agent idle after a Stop, proves that its message box has nothing. Without it, the user says so after each Stop.
+  hasEmptyBox?(screen: string): boolean;
   // True when one key ends the turn and leaves the agent open, so the page offers Stop.
   readonly stopsTurnSafely?: boolean;
   // "text" goes to the agent beside its instructions, and isn't a message.

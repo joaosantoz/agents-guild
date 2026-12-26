@@ -154,7 +154,7 @@ test("a message in doubt has the ways out of the queue, and the held box can be 
   const line = show({ ...base, kind: "stopped", inDoubt: [6], interrupted: [], box, waiting: 2 }, knownWith({ queue: { pause: null, bots: [queue] } }));
   assert.deepEqual([line.state, line.items.map(({ key }) => key), line.place], ["Not confirmed", ["doubt 6"], { kind: "terminal", address: "t1" }]);
   assert.equal(line.notes[0], "2 messages wait for this bot.");
-  assert.match(line.notes[1] ?? "", /erase any text in its message box/);
+  assert.deepEqual([line.notes[1], line.isWide], ["The message box of maple may still have the stopped message.", true]);
   assert.deepEqual(await press(line.items[0]?.actions ?? [], "Send again…"), { path: "/api/team/deliveries/6/send-again", body: { mayArriveTwice: true }, warning: "The bot may have received this message already. If it did, it receives it twice." });
   assert.equal((await press(line.items[0]?.actions ?? [], "Cancel…")).path, "/api/team/deliveries/6/cancel");
   assert.deepEqual(await press(line.actions, "The box is empty"), { path: "/api/team/bots/1/box-is-empty", body: { address: "t1", createdAtMilliseconds: 3, seen: "x" }, warning: null });
@@ -166,7 +166,7 @@ test("the message that the box holds is in the Inbox with what to do and its but
   const line = show({ ...base, kind: "stopped", inDoubt: [], interrupted: [], box, waiting: 1 }, knownWith({ queue: { pause: null, bots: [queue] } }));
   assert.equal(line.text, "look at this");
   assert.equal(line.notes[1], "Not sent yet. Look at the terminal of maple first.");
-  assert.ok(!line.notes.some((note) => note.includes("Before you press this")), "it is said once");
+  assert.ok(!line.notes.some((note) => note.startsWith("The message box of")), "it is said once");
   assert.deepEqual([line.placeText, line.actions.map(({ text }) => text)], ["Open terminal", ["The box is empty", "Cancel…"]]);
   assert.deepEqual(await press(line.actions, "Cancel…"), { path: "/api/team/deliveries/8/cancel", body: {}, warning: "The bot won't receive it." });
 });

@@ -4,7 +4,7 @@ import test from "node:test";
 import type { OpenDelivery, QueueView, WaitReason } from "../contract/queue.ts";
 import { keptDraft } from "../web/drafts.ts";
 import { createLetter, type Letter, letterText } from "../web/team/letter.ts";
-import { boxText, cancelText, deliveryText, emptyText, giveUpText, goOnText, heldDelivery, heldPairOf, heldText, hiddenText, pauseButtonOf, pauseText, sendAgainText, timeText, waitText } from "../web/team/queue-text.ts";
+import { boxNotice, cancelText, deliveryText, giveUpText, goOnText, heldDelivery, heldPairOf, heldText, hiddenText, pauseButtonOf, pauseText, sendAgainText, timeText, waitText } from "../web/team/queue-text.ts";
 import { cancelDelivery, changePause, changeTry, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning } from "../web/team/requests.ts";
 import { memory } from "./memory-storage.ts";
 import { run } from "./running.ts";
@@ -44,7 +44,7 @@ reasons.forEach(([reason, text]) => test(`a message that waits says why: ${reaso
 test("a reason that the page doesn't know has a general sentence", () => {
   const unknown = [{ kind: "new" }, { kind: "terminal", because: "new" }] as unknown as readonly WaitReason[];
   unknown.forEach((reason) => assert.match(waitText(reason, now), /doesn't know/));
-  assert.match(boxText("new" as "stopped"), /may have text/);
+  assert.match(boxNotice("new" as "stopped", "pebble").first, /may still have text/);
   assert.match(String(deliveryText({ ...waiting, waitsBecause: unknown[0] ?? null }, now).notes), /doesn't know/);
 });
 
@@ -98,10 +98,9 @@ test("the pause says why, since when, and how many messages go out", () => {
 });
 
 test("the held box says what may be in it, and what to do first", () => {
-  assert.match(boxText("stopped"), /stopped message/);
-  assert.match(boxText("typed text"), /typed text or an open menu/);
-  assert.match(boxText("unconfirmed message"), /wasn't confirmed/);
-  assert.match(emptyText("t2"), /terminal t2: erase any text in its message box, and close any open menu/);
+  assert.deepEqual(boxNotice("stopped", "pebble"), { first: "The message box of pebble may still have the stopped message.", next: 'Look at its terminal, erase what is there and close any open menu. Then press "The box is empty".' });
+  assert.equal(boxNotice("typed text", "pebble").first, "The message box of pebble may still have text.");
+  assert.equal(boxNotice("unconfirmed message", "pebble").first, "The message box of pebble may still have the message that wasn't confirmed.");
 });
 
 test("the message that the box holds says what to look at, and what goes after the button", () => {

@@ -28,8 +28,13 @@ export type SavedMessageAnswer = {
   readonly target: { readonly delivery: number; readonly what: "message" | "answer" } | null;
 };
 
+// "messages" are of conversations and rooms. "cards" are cards and their comments. Without a choice, the search also has the names of bots and rooms.
+export type SearchChoice = "messages" | "cards";
+
+// `text` and `only` are the ones of the request, and `only` is absent when it had none.
 export type SearchAnswer = {
   readonly text: string;
+  readonly only?: SearchChoice;
   readonly results: readonly SearchResult[];
   readonly hasMore: boolean;
   readonly isComplete: boolean;

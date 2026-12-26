@@ -7,6 +7,7 @@ import { runStartTakenBack } from "../../core/ports/runs.ts";
 import type { AppOffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import type { LaterTextStore } from "../../core/ports/later-texts.ts";
+import { createLaterLimits } from "./later-limits.ts";
 import { createLaterTextStore, saveLeftWorks } from "./later-texts.ts";
 import { createPullRequestLookStore } from "./pull-request-looks.ts";
 import type { PullRequestLookStore } from "../../core/ports/pull-request-looks.ts";
@@ -288,10 +289,13 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     });
   }
 
+  const laterLimits = createLaterLimits(database, (id) => deliveriesWhere("delivery.id = ?", id)[0]);
+
   const laterTexts = createLaterTextStore(database, {
     rooms, userCalls, rules: rules.later, tellBots, saveDirectAnswer,
     refused: usageLimits.refused,
     limitOf: usageLimits.of,
+    refusedLater: laterLimits.refused,
     askToGoOn: (bot, text, nowMilliseconds) => sendAsApp(projectOf(bot), bot, text, nowMilliseconds).delivery,
     cancelGoOn: (delivery, nowMilliseconds) => void changeAll("delivery.id = ?", delivery, rules.notNeeded, nowMilliseconds),
   });
@@ -451,13 +455,23 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     return { delivery, message: Number(row?.["id"]), text };
   }
 
-  function claim(bot: number, { claimed, holdsPairsWith, passes, startsCount }: Choice, line: Line, instructions: string | null, nowMilliseconds: number): Letter | null {
+  const letBoxGo = (session: number) => write("update session set held = null where id = ?", session);
+
+  function settleStops(session: number): void {
+    write("update delivery set inbox_done_ms = ended_ms where session = ? and state = 'interrupted' and reason in (?, ?) and inbox_done_ms is null", session, ...stopTexts);
+  }
+
+  function claim(bot: number, { claimed, holdsPairsWith, passes, startsCount, releasesBox }: Choice, line: Line, instructions: string | null, nowMilliseconds: number): Letter | null {
     holdsPairsWith.forEach((other) => write("insert into pair_hold (first_bot, second_bot, held_ms) values (?, ?, ?)", ...pairOf(bot, other), nowMilliseconds));
     if (startsCount) write("update team set counting_since_ms = ? where counting_since_ms is null", nowMilliseconds);
     passes.forEach((delivery) => rooms.pass(delivery, nowMilliseconds));
     const before = [line.open, ...line.waiting].find((delivery) => delivery?.id === claimed?.delivery.id);
     if (!claimed || !before) return null;
     save(before, claimed, nowMilliseconds);
+    if (releasesBox) {
+      letBoxGo(Number(claimed.delivery.session));
+      write("update mark set released_box = 'seen empty after a stop' where text = ?", claimed.delivery.marks.at(-1)?.text ?? "");
+    }
     // After a pause or a sleep, the times of many bots are over together. So each one that goes on moves the others.
     write("update delivery set next_ms = max(coalesce(next_ms, 0), ?1) where continues is not null and state = 'waiting' and exists (select 1 from delivery as sent where sent.id = ?2 and sent.continues is not null)", nowMilliseconds + rules.goOnSpaceMilliseconds, before.id);
     if (before.limit || line.wasHeldByLimit) usageLimits.woke(bot, nowMilliseconds);
@@ -564,7 +578,9 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           rooms.undeliverableOf(bot).forEach(({ delivery, because }) => changeAll("delivery.id = ?", delivery, rules.rooms.closed(because), nowMilliseconds));
           laterTexts.cancelOfOldConversation(bot, nowMilliseconds);
           const line = lineOf(bot, nowMilliseconds);
-          return claim(bot, choose(line), line, instructions, nowMilliseconds);
+          const letter = claim(bot, choose(line), line, instructions, nowMilliseconds);
+          if (letter) laterLimits.received(bot);
+          return letter;
         }),
 
       change: (delivery, decide, nowMilliseconds) => inTransaction(database, () => changeAll("delivery.id = ?", delivery, decide, nowMilliseconds)[0] ?? null),
@@ -573,18 +589,31 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
       limits: usageLimits.all,
 
-      atLimit: () =>
-        all("select id, bot, exists (select 1 from session where session.id = delivery.session and held is not null) or exists (select 1 from delivery as other where other.bot = delivery.bot and other.id <> delivery.id and other.ended_ms is null and other.state <> 'waiting') as is_held from delivery where ended_ms is null and state = 'arrived' and limit_of is not null and next_ms is not null order by bot").flatMap((row) =>
+      atLimit: () => [
+        ...all("select id, bot, exists (select 1 from session where session.id = delivery.session and held is not null) or exists (select 1 from delivery as other where other.bot = delivery.bot and other.id <> delivery.id and other.ended_ms is null and other.state <> 'waiting') as is_held from delivery where ended_ms is null and state = 'arrived' and limit_of is not null and next_ms is not null order by bot").flatMap((row) =>
           deliveriesWhere("delivery.id = ?", Number(row["id"])).map((delivery) => ({ bot: Number(row["bot"]), delivery, isHeld: row["is_held"] === 1 })),
         ),
+        ...laterLimits.all(),
+      ],
+
+      changeLater: (bot, decide) =>
+        inTransaction(database, () => {
+          const later = laterLimits.of(bot);
+          const delivery = later && decide(later.delivery);
+          if (delivery) laterLimits.save(bot, delivery);
+        }),
 
       askToClose: (bot, choose, nowMilliseconds) =>
         inTransaction(database, () => {
           if (isChangingModel(bot)) return false;
           const [open, other] = openOf(bot);
-          const change = open && !other ? choose(lineOf(bot, nowMilliseconds)) : null;
-          if (!open || change?.delivery.id !== open.id) return false;
-          save(open, change, nowMilliseconds);
+          const later = open ? null : laterLimits.of(bot);
+          if (other || later?.isHeld) return false;
+          const line = lineOf(bot, nowMilliseconds);
+          const change = choose(later ? { ...line, open: later.delivery } : line);
+          if (!change || change.delivery.id !== (open ?? later?.delivery)?.id) return false;
+          if (open) save(open, change, nowMilliseconds);
+          if (later) laterLimits.save(bot, change.delivery);
           usageLimits.woke(bot, nowMilliseconds);
           return true;
         }),
@@ -669,9 +698,10 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       goOn: (bot, lastFailureAtMilliseconds) => write("update bot set went_on_ms = max(coalesce(went_on_ms, 0), ?) where id = ?", lastFailureAtMilliseconds, bot),
       emptyBox: (session) =>
         inTransaction(database, () => {
-          write("update session set held = null where id = ?", session);
-          write("update delivery set inbox_done_ms = ended_ms where session = ? and state = 'interrupted' and reason in (?, ?) and inbox_done_ms is null", session, ...stopTexts);
+          letBoxGo(session);
+          settleStops(session);
         }),
+      settleStops,
       releasePair: (bot, other, heldAtMilliseconds, nowMilliseconds) => Number(database.prepare("update pair_hold set released_ms = ? where first_bot = ? and second_bot = ? and held_ms = ? and released_ms is null").run(nowMilliseconds, ...pairOf(bot, other), heldAtMilliseconds).changes) > 0,
     },
   };

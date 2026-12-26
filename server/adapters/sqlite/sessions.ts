@@ -236,7 +236,13 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
     saveKeys: ({ address, createdAtMilliseconds }, nowMilliseconds) => void change("update session set used_ms = ? where address = ? and terminal_created_ms = ? and ended_ms is null", nowMilliseconds, formatAddress(address), createdAtMilliseconds),
 
     closedAtLimit: (bot) => {
-      const row = one("select limit_closes, (select count(*) from session where session.bot = delivery.bot and session.id > delivery.limit_closes) as opened from delivery where bot = ? and ended_ms is null and limit_closing = 'closing' and session = limit_closes", bot);
+      const row = one(
+        `select limit_closes, (select count(*) from session where session.bot = ?1 and session.id > limit_closes) as opened from (
+          select limit_closes from delivery where bot = ?1 and ended_ms is null and limit_closing = 'closing' and session = limit_closes
+          union all select limit_closes from later_limit where bot = ?1 and limit_closing = 'closing' and session = limit_closes
+        ) order by limit_closes desc limit 1`,
+        bot,
+      );
       return row ? { session: Number(row["limit_closes"]), openedAfter: Number(row["opened"]) } : null;
     },
 

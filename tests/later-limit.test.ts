@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { complete, deliveringWorld, failed, limited } from "./delivering-world.ts";
+import { createCrashes } from "../server/core/team/crashes.ts";
+import { createRuns } from "../server/core/team/run-start.ts";
+import { afterEvent } from "../server/core/team/delivery.ts";
 import { graceAfterStart } from "../server/core/team/room-loop.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { userRules } from "../server/core/team/user-calls.ts";
@@ -321,4 +324,138 @@ test("the queue never sends the message to go on in another conversation", async
   world.team().queue.endPause(world.clock.now);
   await world.look(1);
   assert.deepEqual([world.sent(), world.goOns(), world.open()], [1, ["cancelled"], []]);
+});
+
+// The turn that goes on after the limit is cut by a crash, and the bot opens again in the same conversation.
+async function cutAfterLimit(context: TestContext, ask: "asks" | "asksInRoom" = "asksInRoom") {
+  const world = await team(context);
+  await world[ask]("a");
+  await world.reaches(inThreeParts(world), "a");
+  await world.advance(4 * part);
+  world.receives(1);
+  await world.look(1);
+  const crash = async () => {
+    const session = Number(world.rows("select id from session where bot = 1 and ended_ms is null").flat()[0]);
+    world.terminals.finish(world.terminalOf(1), { reason: "serverDied", exitCode: null });
+    world.team().sessions.end(session, world.clock.now, null, true);
+    world.clock.now += 1000;
+    world.openBot(1);
+    await world.look(1);
+  };
+  await crash();
+  const page = () => createCrashes({
+    store: world.team().crashes, runs: createRuns(world.team().board, () => world.clock.now, () => null, "/t/bin/guild"), boardRevision: () => world.team().boardPage.revision(), onChange: () => undefined, now: () => world.clock.now,
+  });
+  const click = () => page().open().flatMap(({ id, turns }) => page().goOn(id, turns.map(({ delivery }) => delivery)));
+  const cutTexts = () => world.terminals.sent.filter(({ text }) => text.includes("Your turn on one message was cut")).length;
+  return { ...world, crash, page, click, cutTexts };
+}
+
+test("after a crash cuts the turn that goes on, the text enters the room once, with its call, also after two clicks, a restart and another crash", async (context) => {
+  for (const again of ["", "restart", "crash"]) {
+    const world = await cutAfterLimit(context);
+    assert.deepEqual([world.click(), world.click(), world.open()], [[2], [], ["a"]]);
+    await world.look(1);
+    if (again === "restart") {
+      // The message in doubt is proved after the restart.
+      world.receives(1);
+      await world.restart();
+    }
+    if (again === "crash") {
+      world.receives(1);
+      await world.look(1);
+      await world.crash();
+      assert.deepEqual([world.open(), world.click().length, world.open()], [[], 1, ["a"]]);
+      await world.look(1);
+    }
+    await world.advance(30_000);
+    if (again === "restart") {
+      world.tell(1, reply("Passed, @bay look"), complete);
+      world.status(1, "done");
+      await world.look(1);
+      await world.advance(3000);
+    } else await world.answers("Passed, @bay look");
+    await world.advance(part);
+    assert.deepEqual([world.inRoom(), world.texts(), world.open(), world.errors], [["Started", "Passed, @bay look"], ["Started", "Passed, @bay look"], [], []], again);
+    assert.deepEqual(world.rows("select count(*) from delivery where bot = 2"), [[1]], again);
+  }
+});
+
+test("the text to go on after a crash isn't cancelled while it waits", async (context) => {
+  for (const restarts of [false, true]) {
+    const world = await cutAfterLimit(context);
+    world.team().queue.pause(world.clock.now);
+    assert.deepEqual(world.click(), [2]);
+    await world.look(1);
+    await world.advance(part);
+    if (restarts) await world.restart();
+    await world.advance(part);
+    assert.deepEqual([world.states().at(-1), world.open(), world.cutTexts()], ["waiting", ["a"], 0]);
+    assert.deepEqual(world.team().queue.atLimit(), [], "the limit is over");
+    world.team().queue.endPause(world.clock.now);
+    await world.look(1);
+    await world.advance(30_000);
+    assert.equal(world.cutTexts(), 1);
+    await world.answers("Passed");
+    assert.deepEqual([world.inRoom(), world.open()], [["Started", "Passed"], []]);
+  }
+});
+
+test("without a click, or after the user closes the line, the room gets nothing and no work waits", async (context) => {
+  for (const closes of [false, true]) {
+    const world = await cutAfterLimit(context);
+    if (closes) assert.equal(world.page().close(1), "closed");
+    await world.advance(9 * part);
+    assert.deepEqual([closes && world.click(), world.inRoom(), world.open(), world.cutTexts()], [closes && [], ["Started"], [], 0]);
+  }
+});
+
+test("in a direct message, the answer after a crash is an ordinary one", async (context) => {
+  const world = await cutAfterLimit(context, "asks");
+  assert.deepEqual(world.click(), [2]);
+  await world.look(1);
+  await world.advance(30_000);
+  await world.answers("Passed");
+  await world.advance(part);
+  assert.deepEqual([world.texts(), world.open(), world.cutTexts(), world.errors], [["I will tell you", "Passed"], [], 1, []]);
+});
+
+test("the text to go on after a crash, sent again by the user, still goes out and enters the room", async (context) => {
+  const world = await cutAfterLimit(context);
+  world.click();
+  await world.look(1);
+  await world.advance(30_000);
+  const [doubted] = world.rows("select id from delivery where state = 'unconfirmed'").flat();
+  world.team().queue.pause(world.clock.now);
+  world.team().queue.change(Number(doubted), (saved, time) => afterEvent(saved, { kind: "sentAgain", isKnown: false }, time), world.clock.now);
+  await world.advance(part);
+  assert.deepEqual([world.states().at(-1), world.open()], ["waiting", ["a"]]);
+  world.write("update session set held = null where bot = 1");
+  world.team().queue.endPause(world.clock.now);
+  await world.look(1);
+  await world.advance(5000);
+  assert.equal(world.cutTexts(), 2);
+  await world.answers("Passed");
+  assert.deepEqual([world.inRoom(), world.open()], [["Started", "Passed"], []]);
+});
+
+test("in another conversation, the text to go on after a crash still goes out, and its answer doesn't enter the room", async (context) => {
+  const world = await cutAfterLimit(context);
+  world.team().queue.pause(world.clock.now);
+  world.click();
+  world.write("update session set conversation = 'new' where bot = 1 and ended_ms is null");
+  world.team().queue.endPause(world.clock.now);
+  await world.look(1);
+  await world.advance(5000);
+  assert.deepEqual([world.cutTexts(), world.open(), world.states().includes("cancelled"), world.inRoom()], [1, [], false, ["Started"]]);
+});
+
+test("the text to go on after a crash doesn't hold the folder of a bot that is off", async (context) => {
+  const world = await cutAfterLimit(context);
+  world.team().queue.pause(world.clock.now);
+  world.click();
+  world.write(`update bot set is_on = 0 where id = 1; update session set ended_ms = ${world.clock.now} where bot = 1 and ended_ms is null`);
+  await world.advance(part);
+  assert.deepEqual([world.states().at(-1), world.open()], ["waiting", ["a"]]);
+  assert.notEqual(world.team().botFolders.look({ bot: 1, folder: world.placeOf(1), reusesFolder: false }).kind, "turnBeingRead");
 });

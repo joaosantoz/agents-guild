@@ -31,6 +31,8 @@ export type SearchName = {
   readonly atMilliseconds: number;
 };
 
+export type SearchChoice = "messages" | "cards";
+
 export type SearchProblem = "damaged" | "otherTeam" | "noSpace" | "noPermission" | "notAFile" | "other";
 
 export class SearchError extends Error {
@@ -48,7 +50,8 @@ export interface SearchStore {
   names(project: number): readonly SearchName[];
   message(project: number, bot: number, message: number): SavedMessage | null;
   update(milliseconds: number): boolean;
-  find(project: number, words: readonly string[], most: number): readonly FoundText[];
+  // Up to "most" of each kind of text. Without a choice, all of them.
+  find(project: number, words: readonly string[], most: number, only: SearchChoice | null): readonly FoundText[];
   // A prefix finds the card in any project, because each one belongs to one project. Capitals don't matter. Without it, the card is of this project.
   card(project: number, prefix: string | null, number: number): FoundCard | null;
   remake(): void;
