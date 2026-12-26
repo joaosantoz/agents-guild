@@ -6,7 +6,7 @@ type Size = { readonly columns: number; readonly rows: number };
 const takesMouse = "\u001B[?1003h\u001B[?1006h";
 
 // A program of the test in the place of the one of the terminal. It keeps what the page types for it.
-async function openTerminal(page: Page, team: Team) {
+async function openTerminal(page: Page, team: Team, beside = false) {
   const typed: string[] = [];
   let size: Size = { columns: 0, rows: 0 };
   let socket: WebSocketRoute | null = null;
@@ -20,6 +20,7 @@ async function openTerminal(page: Page, team: Team) {
     });
     route.send(Buffer.from(takesMouse));
   });
+  const cedar = beside ? await team.bot(await team.project("garden", "GAR"), "cedar") : null;
   const project = await team.project("website", "WEB");
   const maple = await team.bot(project, "maple");
   await team.open();
@@ -28,7 +29,7 @@ async function openTerminal(page: Page, team: Team) {
   const screen = page.locator(".terminals .xterm-screen");
   await expect(screen).toBeVisible();
   await expect.poll(() => size.columns).toBeGreaterThan(20);
-  return { maple, screen, typed, size: () => size, write: (text: string) => socket?.send(Buffer.from(text)) };
+  return { cedar, maple, screen, typed, size: () => size, write: (text: string) => socket?.send(Buffer.from(text)) };
 }
 
 async function placeOf(screen: Locator, { columns, rows }: Size, row: number, column: number) {
@@ -138,4 +139,29 @@ test("what the terminal writes takes the line away, and the next movement reads 
   await page.mouse.move(place.x + 1, place.y);
   await expect(marks(page)).toHaveCount(0);
   await page.keyboard.up("Control");
+});
+
+test("when the bot of an open terminal is turned off, a whole path is asked from the bot that has its folder, in any project", async ({ page, team }) => {
+  const terminal = await openTerminal(page, team, true);
+  const asked: string[] = [];
+  await page.route("**/open-file", async (route) => {
+    asked.push(new URL(route.request().url()).pathname);
+    await route.fulfill({ json: { path: "/x" } });
+  });
+  await team.turnOff(terminal.maple);
+  await expect(page.getByRole("button", { name: "Turn on" }).first()).toBeVisible();
+  terminal.write(`\u001B[2J\u001B[H${team.folder}/maple/page.html\r\n${team.folder}/cedar/page.html\r\ndocs/page.html`);
+  await expect(lines(terminal.screen).first()).toContainText("/");
+  await page.keyboard.down("Control");
+  const lengths = ["maple", "cedar"].map((name) => `${team.folder}/${name}/page.html`.length);
+  const { columns } = terminal.size();
+  const second = Math.ceil((lengths[0] ?? 0) / columns);
+  const third = second + Math.ceil((lengths[1] ?? 0) / columns);
+  for (const row of [0, second, third]) {
+    const { x, y } = await placeOf(terminal.screen, terminal.size(), row, 5);
+    await page.mouse.click(x, y);
+    await page.waitForTimeout(100);
+  }
+  await page.keyboard.up("Control");
+  await expect.poll(() => asked).toEqual([`/api/team/bots/${terminal.maple}/open-file`, `/api/team/bots/${terminal.cedar}/open-file`]);
 });

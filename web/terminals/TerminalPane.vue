@@ -13,6 +13,7 @@ import MessageBox from "../messages/MessageBox.vue";
 import { terminalAt, type Target } from "./browser.ts";
 import { readableKeys } from "./keys.ts";
 import { followTerminal, type Link, type LinkStatus } from "./link.ts";
+import { ownerOf } from "./folder-owner.ts";
 import type { NamedCells } from "./named-cell.ts";
 import type { NextTerminal, OpenTerminal } from "./open.ts";
 import { followPointer } from "./pointed.ts";
@@ -42,8 +43,9 @@ let focus = () => {};
 
 defineExpose({ isOf: ({ address, createdAtMilliseconds }: Target) => target.address === address && target.createdAtMilliseconds === createdAtMilliseconds, focus: () => focus() });
 
-// A path that isn't whole begins in the folder of the bot of this terminal. A whole one is the same from any bot.
-const writerOf = (path: string): BotView | undefined => bots.find(({ address }) => address === target.address) ?? (path.startsWith("/") ? bots[0] : undefined);
+// A path that isn't whole begins in the folder of the bot of this terminal. Without that bot, a whole one is asked from the bot that has it,
+// because the server looks only in the folders of one project. The folders of the configuration are the same from any bot.
+const writerOf = (path: string): BotView | undefined => bots.find(({ address }) => address === target.address) ?? (path.startsWith("/") ? (ownerOf(path, bots) ?? bots[0]) : undefined);
 
 const isMarked = ({ named }: NamedCells): boolean => named.kind === "address" || (opensOutside(named.file.path) && writerOf(named.file.path) !== undefined);
 

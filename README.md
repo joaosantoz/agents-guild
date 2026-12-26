@@ -315,7 +315,7 @@ In a conversation or a room, a path that a bot wrote, such as `docs/report.md` o
 
 Hold Command, or Ctrl outside a Mac, and click a path to open the file outside the app, in the program that your system uses for it. The path gets a thicker line while you hold the key over it, and with the focus on a path, Command+Enter does the same. It also works for a path or a web address written as plain text: in your own messages, in a comment of a card and in an opened file. In a room, a path in your own message doesn't open, because it belongs to the folder of no bot. An opened HTML file has the button `Open as a page`, which shows it in your browser.
 
-It works in an open terminal too, also when the path or the address is broken in two lines. The program of the terminal, which can use the mouse, doesn't receive a click made with the key held. In a terminal that belongs to no bot, only a web address or a whole path opens.
+It works in an open terminal too, also when the path or the address is broken in two lines. The program of the terminal, which can use the mouse, doesn't receive a click made with the key held. In a terminal that belongs to no bot, only a web address opens, or a whole path in the folder of a bot of any project or in one of `team.opensFolders`.
 
 Only kinds of file that show something open this way: HTML, SVG, PNG, JPEG, GIF, WebP, PDF, `.txt`, `.md`, `.csv`, `.json` and `.log`. For another kind, or a file that isn't what its name says, a box below the path says why it wasn't opened. The file opens on the computer where the server runs.
 

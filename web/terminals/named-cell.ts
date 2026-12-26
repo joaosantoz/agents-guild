@@ -24,6 +24,14 @@ function isFull(row: Row, columns: number): boolean {
   return last !== undefined && last >= columns - 1 - mostMargin;
 }
 
+// An emoji can have many letters in the same cell.
+function cellAfter({ at }: Row, index: number): number {
+  const column = at[index] ?? 0;
+  let place = index + 1;
+  while (at[place] === column) place += 1;
+  return at[place] ?? column + 1;
+}
+
 function findAt({ rowAt, columns }: Lines, cell: Cell, joinsFull: boolean): NamedCells | null {
   const goesOn = (row: number): boolean => {
     const [one, next] = [rowAt(row), rowAt(row + 1)];
@@ -44,7 +52,7 @@ function findAt({ rowAt, columns }: Lines, cell: Cell, joinsFull: boolean): Name
     const to = isJoinedToNext ? endOf(row) : row.text.length;
     for (let index = from; index < to; index += 1) {
       const column = row.at[index] ?? 0;
-      const next = row.at.find((other, place) => place > index && other > column) ?? column + 1;
+      const next = cellAfter(row, index);
       if (number === cell.row && cell.column >= column && cell.column < next && wanted < 0) wanted = letters.length;
       letters.push({ row: number, column });
     }
