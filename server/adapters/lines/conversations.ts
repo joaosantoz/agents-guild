@@ -1,13 +1,12 @@
-import { readdir, stat } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { stat } from "node:fs/promises";
 import { type Conversations, type Entry, type Found, marksIn, type Reading } from "../../core/ports/conversations.ts";
 import { type Fields, parsed } from "./fields.ts";
 import { findFirstLine, findLastLine, type Line, readFirstLine, readLines, type Useless } from "./file.ts";
 import { createPages, timeIn } from "./page.ts";
-import { createPlaces, ending, type Placing, unlessMissing } from "./places.ts";
+import { type ConversationFile, createPlaces, type Places, type Placing, unlessMissing } from "./places.ts";
 import { inTurn } from "./turns.ts";
 
-export type Format = Placing & {
+export type Format = {
   readonly uselessWhenLong: readonly Useless[];
   readonly isSubagent: (firstLine: Fields) => boolean;
   readonly entriesOf: (line: Fields, atMilliseconds: number) => readonly Entry[];
@@ -29,25 +28,24 @@ function positionOf(text: string | null): Position {
   return { offset: Number(offset), time: Number(time) };
 }
 
-async function newestFirst(place: string, sinceMilliseconds: number) {
-  const names = await unlessMissing(readdir(place), []);
-  const files = await Promise.all(names.filter((name) => name.endsWith(ending)).map(async (name) => ({ path: join(place, name), changed: (await stat(join(place, name))).mtimeMs })));
-  return files.filter(({ changed }) => changed >= Math.floor(sinceMilliseconds / 1000) * 1000).toSorted((one, other) => other.changed - one.changed);
+async function newestFirst(files: readonly ConversationFile[], sinceMilliseconds: number) {
+  const dated = await Promise.all(files.map(async (file) => ({ ...file, changed: (await stat(file.path)).mtimeMs })));
+  return dated.filter(({ changed }) => changed >= Math.floor(sinceMilliseconds / 1000) * 1000).toSorted((one, other) => other.changed - one.changed);
 }
 
-function foundAt(path: string, { text, start }: Line): Found {
+function foundAt(conversation: string, { text, start }: Line): Found {
   const arrivedAtMilliseconds = timeOf(parsed(text), 0);
-  return { conversation: basename(path, ending), position: `${start}:${arrivedAtMilliseconds}`, arrivedAtMilliseconds };
+  return { conversation, position: `${start}:${arrivedAtMilliseconds}`, arrivedAtMilliseconds };
 }
 
-export function createConversations({ root, folderName, uselessWhenLong, isSubagent, entriesOf, worksOf = () => [], receiptsOf }: Format): Conversations {
-  const { placeOf, fileOf } = createPlaces({ root, folderName });
+export const createConversations = ({ root, folderName, ...format }: Placing & Format): Conversations => conversationsIn(createPlaces({ root, folderName }), format);
 
+export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, isSubagent, entriesOf, worksOf = () => [], receiptsOf }: Format): Conversations {
   const search = async (folder: string, mark: string, sinceMilliseconds: number) => {
     const isProof = (text: string) => entriesOf(parsed(text), 0).some((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
-    for (const { path } of await newestFirst(await placeOf(folder), sinceMilliseconds)) {
+    for (const { conversation, path } of await newestFirst(await filesOf(folder), sinceMilliseconds)) {
       const line = await findLastLine(path, mark, isProof);
-      if (line && !isSubagent(parsed((await readFirstLine(path)) ?? ""))) return foundAt(path, line);
+      if (line && !isSubagent(parsed((await readFirstLine(path)) ?? ""))) return foundAt(conversation, line);
     }
     return null;
   };
@@ -57,9 +55,9 @@ export function createConversations({ root, folderName, uselessWhenLong, isSubag
     const isProof = (text: string) => receiptsIn(parsed(text), 0).some((entry) => entry.kind === "receipt" && entry.receipt === receipt);
     const isTooOld = (text: string) => (timeIn(parsed(text)) ?? Infinity) < givenAtMilliseconds - disorderMilliseconds;
     const found: Found[] = [];
-    for (const { path } of await newestFirst(await placeOf(folder), givenAtMilliseconds)) {
+    for (const { conversation, path } of await newestFirst(await filesOf(folder), givenAtMilliseconds)) {
       const line = await findFirstLine(path, receipt, isProof, isTooOld);
-      if (line) found.push(foundAt(path, line));
+      if (line) found.push(foundAt(conversation, line));
     }
     return found.toSorted((one, other) => one.arrivedAtMilliseconds - other.arrivedAtMilliseconds)[0] ?? null;
   };
