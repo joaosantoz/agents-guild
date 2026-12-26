@@ -1465,6 +1465,42 @@ dialog.opened {
     outline-offset: 2px;
   }
 
+  :scope.window > header h2:has(+ .lastComment) {
+    flex: none;
+  }
+
+  :scope.window > header .lastComment {
+    margin-right: auto;
+    font-size: 13px;
+    text-align: left;
+  }
+
+  /* The keys and the buttons take the whole first line. */
+  @media (max-width: 400px) {
+    :scope.window:has(> header > .lastComment) {
+      scroll-padding-top: 92px;
+    }
+
+    :scope.window > header:has(> .lastComment) {
+      flex-wrap: wrap;
+    }
+
+    :scope.window > header h2:has(+ .lastComment) {
+      flex: 1;
+    }
+
+    :scope.window > header .lastComment {
+      order: 1;
+      width: 100%;
+    }
+  }
+
+  @media (hover: none) {
+    :scope.window > header .lastComment {
+      min-height: 44px;
+    }
+  }
+
   :scope.window > header :is(.back, .toBoard) {
     display: inline-flex;
     flex: none;
@@ -1754,7 +1790,7 @@ dialog.opened {
     margin: 10px 0 18px;
   }
 
-  .history li {
+  .history > li {
     position: relative;
     margin: 0;
     padding: 0 0 12px 30px;
@@ -1762,24 +1798,31 @@ dialog.opened {
     line-height: 20px;
   }
 
-  .history li p {
+  .history > li > p {
     margin: 0;
   }
 
-  .history li > .picture {
+  .history > li > .picture {
     position: absolute;
     top: 0;
     left: 0;
   }
 
-  .history li .details {
+  .history > li > p > .details {
     margin-left: 4px;
     font-size: 12px;
   }
 
-  .history li .text {
+  .history > li > :is(.text, .formatted, .reasonOfBot) {
     margin-top: 2px;
     font-size: 14px;
+  }
+
+  /* The first line of the reason goes on after its name. */
+  .reasonOfBot > .text,
+  .reasonOfBot > .formatted,
+  .reasonOfBot > .formatted > p:first-child {
+    display: inline;
   }
 
   .epics li {
@@ -2113,7 +2156,7 @@ dialog.opened {
   align-items: center;
 }
 
-.history li + li {
+.history > li + li {
   margin-top: 10px;
 }
 
