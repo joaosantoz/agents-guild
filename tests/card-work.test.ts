@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { LastWords } from "../contract/work.ts";
+import { alreadyAnsweredText } from "../web/board/already-answered.ts";
 import type { CardAnswer, CardChangeView, CardDetailsView } from "../contract/board.ts";
 import type { BotView } from "../contract/team.ts";
 import type { CheckAnswer, CheckView } from "../contract/checks.ts";
@@ -264,6 +265,27 @@ test("an answer goes to the question on the screen, and one for an earlier quest
   server.next = done({ card: null });
   await model.answerRun();
   assert.deepEqual([sent.at(-1), view().answer.text], [{ action: "answer", body: { request: "id1", run: 3, question: 6, text: "White" } }, ""]);
+});
+
+test("what the user answered in the conversation goes on with one identifier for each question, and the text of the field stays", async () => {
+  const { model, sent, server, arrives, shown: view } = await opened({ ...asks, question: 71 });
+  model.writeAnswer("White");
+  server.next = { kind: "noAnswer" };
+  await model.alreadyAnswered();
+  assert.deepEqual([view().problem, view().answer.text], ["The server didn't answer. It is safe to try again.", "White"]);
+  server.next = { kind: "refused", code: "question_closed", message: "x" };
+  await model.alreadyAnswered();
+  assert.deepEqual([view().problem, view().answer.text], ["", "White"]);
+  assert.deepEqual(sent[0], { action: "answer", body: { request: "id1", run: 3, question: 71, text: alreadyAnsweredText } });
+  assert.deepEqual(sent[1], sent[0]);
+  await arrives({ work: { ...asks, question: 72 } });
+  server.next = done({ card: null });
+  await model.alreadyAnswered();
+  assert.deepEqual([view().problem, view().answer.text], ["", "White"]);
+  assert.deepEqual(sent[2], { action: "answer", body: { request: "id2", run: 3, question: 72, text: alreadyAnsweredText } });
+  await arrives({ work: { ...asks, question: 73, hasNewerResult: true } });
+  await model.alreadyAnswered();
+  assert.equal(sent.length, 3);
 });
 
 const checkRun = { check: 5, command: "npm test", folder: "/work/ant", isWorktree: false, startedAtMilliseconds: 0, endedAtMilliseconds: 48_000, mayBeOpen: false, output: "1 test failed", ending: { kind: "exitCode", code: 1 } } as const;
