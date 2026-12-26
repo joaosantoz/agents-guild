@@ -20,7 +20,7 @@ export function openedAgain(before: Opened | null, next: ChosenBot | ChosenRoom)
   return { ...next, opening: (before?.opening ?? 0) + (isSame(before, next) ? 0 : 1) };
 }
 
-// A thread isn't saved: after a reload its room opens.
+// For a tab without a place in its address. A thread isn't saved, so its room opens.
 export function saveOpened(team: string, { kind, id }: Named, storage: Pick<Storage, "setItem">): void {
   storage.setItem(keyOf(team), `${kind} ${id}`);
 }
