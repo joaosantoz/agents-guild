@@ -15,7 +15,7 @@ const hour = (milliseconds: number) => new Date(milliseconds).toISOString();
 
 export function reminderText(answer: ReminderAnswer): string {
   if (answer.kind === "reminderCancelled") return `Reminder ${answer.reminder} is cancelled.`;
-  if (answer.kind === "reminders") return answer.reminders.map(({ id, dueAtMilliseconds, text }) => `${id}  ${hour(dueAtMilliseconds)}  ${text.replaceAll(/\s+/g, " ")}`).join("\n") || "You have no reminder that waits.";
+  if (answer.kind === "reminders") return answer.reminders.map(({ id, dueAtMilliseconds, text, isInQueue }) => `${id}  ${hour(dueAtMilliseconds)}${isInQueue ? "  in the queue" : ""}  ${text.replaceAll(/\s+/g, " ")}`).join("\n") || "You have no reminder that waits.";
   const due = hour(answer.dueAtMilliseconds);
   return answer.kind === "reminderAdded" ? `Reminder ${answer.reminder} is saved. It arrives as a message at ${due}, so you can finish your turn.` : `Reminder ${answer.reminder} already waits with this text, for ${due}. Nothing was saved.`;
 }
