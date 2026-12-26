@@ -103,6 +103,7 @@ test("a message counts in a room only for a bot that was there, with the last me
   const inRoom = (room: number, text: string, author = "'user', null") => insert(`insert into message (project, author, author_bot, text, created_ms, room, request) values (1, ${author}, '${text}', ${later()}, ${room}, ${author.startsWith("'user'") ? `'${crypto.randomUUID()}'` : "null"})`);
   assert.equal(record(1, inRoom(2, "ONE-1 yes")).kind, "messageNotFound");
   const asked = inRoom(1, "Is ONE-1 good?", "'bot', 2");
+  inRoom(1, "Let me see");
   const words = inRoom(1, "yes");
   writeIn(path, `update member set joined_after = ${words} where room = 1 and bot = 1`);
   assert.equal(record(1, words).kind, "messageNotFound");
