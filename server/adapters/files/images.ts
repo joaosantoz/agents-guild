@@ -3,12 +3,12 @@ import { constants } from "node:fs";
 import { lstat, open, readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Files } from "../../core/ports/files.ts";
-import { endingOf, type ImageFiles, type ImageOfBot } from "../../core/ports/images.ts";
+import { endingOf, fileEndings, type ImageFiles, type ImageOfBot } from "../../core/ports/images.ts";
 import { isShared, isUnfinished, separate, unfinishedNamesOf } from "./own-copy.ts";
 
 const unfinishedEnding = ".part";
 const imageId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const endings = Object.values(endingOf);
+const endings = [...Object.values(endingOf), ...fileEndings.map((ending) => `.${ending}`)];
 
 function idIn(name: string): string | null {
   const ending = endings.find((one) => name.endsWith(one));
@@ -50,9 +50,9 @@ export function createImageFiles({ folder, ofBots, files, longest }: ImageFilesO
   }
 
   async function removeFromBots(id: string): Promise<void> {
-    const names = endings.map((ending) => `${id}${ending}`).flatMap((name) => [name, ...unfinishedNamesOf(name)]);
+    const names = new Set(endings.map((ending) => `${id}${ending}`).flatMap((name) => [name, ...unfinishedNamesOf(name)]));
     for (const bot of await foldersOfBots()) {
-      for (const name of names) await rm(join(bot, name), { recursive: true, force: true });
+      for (const name of (await readdir(bot)).filter((one) => names.has(one.toLowerCase()))) await rm(join(bot, name), { recursive: true, force: true });
     }
   }
 

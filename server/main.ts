@@ -116,6 +116,7 @@ import { commandFileOf, inShell, permissionHookOf } from "./core/team/command-fi
 import { CommandSocketError, openCommandSocket, socketPathOf } from "./http/command.ts";
 import { conversationRoute, sentStatesRoute } from "./http/conversation.ts";
 import { fileRoute, openFileRoute } from "./http/files.ts";
+import { attachedFileRoutes } from "./http/attached-files.ts";
 import { imageRoutes } from "./http/images.ts";
 import { messageRoutes } from "./http/messages.ts";
 import { readPage, type Page } from "./http/page.ts";
@@ -646,7 +647,7 @@ async function start(path: string, development: Development | null): Promise<voi
 
       ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs }), createConversationAround({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp })), openFileRoute(createOpenOutside({ store: team.store, files, opener: fileOpenerOf(process.platform, process.env), openFolders: read.openFolders, foldersOfApp, now: Date.now }))] : []),
 
-      ...(images ? imageRoutes(images) : []),
+      ...(images ? [...imageRoutes(images), ...attachedFileRoutes(images)] : []),
 
       ...(search ? searchRoutes(search) : []),
 
