@@ -3076,7 +3076,6 @@ button.listRow.last {
   position: absolute;
   inset: -2.5%;
   transform-origin: 50% 88.7%;
-  transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .figure > canvas {
@@ -3088,7 +3087,11 @@ button.listRow.last {
 
 .figure > .hat {
   transform-origin: 50% 35.1%;
-  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gaze {
+  position: absolute;
+  inset: 0;
 }
 
 .eyes {
@@ -3098,11 +3101,6 @@ button.listRow.last {
   height: 95.24%;
   overflow: visible;
   transform-origin: var(--eyes-x) var(--eyes-y);
-  transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.is-works .eyes {
-  transition-duration: 280ms;
 }
 
 .eyes path {
@@ -3143,10 +3141,6 @@ button.listRow.last {
 .picture:is(.is-off, .is-unknown) > .figure,
 .picture.hasFailed:is(.is-off, .is-unknown) > .plain {
   opacity: 0.5;
-}
-
-.picture:not(.isMoving) :is(.figure, .hat, .eyes) {
-  transition: none;
 }
 
 .picture.ofRoom .picture {

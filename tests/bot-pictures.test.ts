@@ -5,7 +5,7 @@ import { botClasses, botColors, type BotLook, type BotLookRequest } from "../con
 import { createLookChoices, lookOf } from "../web/bots/choice.ts";
 import { shades } from "../web/bots/colors.ts";
 import { drawings } from "../web/bots/drawings.ts";
-import { createMotions, type Pose, stillPose } from "../web/bots/motion.ts";
+import { type Course, courseAfter, createMotions, stillPose, type Step } from "../web/bots/motion.ts";
 import { paint, squaresInFile } from "../web/bots/paint.ts";
 import type { Sent } from "../web/team/requests.ts";
 
@@ -33,7 +33,7 @@ function clock() {
     now = end;
     await new Promise(setImmediate);
   };
-  return { after, pass, waiting: () => works.length };
+  return { after, pass, now: () => now, waiting: () => works.length };
 }
 
 test("every class of the contract has its two files, and no file is without a class", () => {
@@ -140,26 +140,56 @@ test("a choice that wasn't saved goes back, is offered again, and a newer one ta
 
 function motions() {
   const time = clock();
-  return { ...time, follow: createMotions({ after: time.after }) };
+  return { ...time, follow: createMotions({ after: time.after, now: time.now }) };
 }
 function follower() {
-  const poses: Pose[] = [];
-  let jumps = 0;
-  return { poses, jumps: () => jumps, pose: (pose: Pose) => void poses.push(pose), jump: () => void (jumps += 1) };
+  const taken: { readonly course: Course; readonly now: number }[] = [];
+  let [jumps, rests] = [0, 0];
+  return { taken, jumps: () => jumps, rests: () => rests, take: (course: Course, now: number) => void taken.push({ course, now }), rest: () => void (rests += 1), jump: () => void (jumps += 1) };
 }
 
-test("the pictures of one bot move together, and another bot is at another point", async () => {
+// The step that a picture shows at a moment, and how long it has been in it.
+function stepAt({ course, now }: { readonly course: Course; readonly now: number }, at: number): { readonly step: Pick<Step, "x" | "y">; readonly endsAt: number } {
+  let endsAt = now;
+  for (const { x, y, milliseconds } of [...course.start, ...course.turn, ...course.turn]) {
+    endsAt += milliseconds;
+    if (at < endsAt) return { step: { x, y }, endsAt: Math.round(endsAt) };
+  }
+  return assert.fail("no step");
+}
+
+test("the pictures of one bot move together, also the one that arrives later, and another bot is at another point", async () => {
   const { follow, pass } = motions();
   const [row, pill, other] = [follower(), follower(), follower()];
   follow(1, "works", row);
   await pass(700);
   follow(1, "works", pill);
-  assert.deepEqual([pill.poses[0]?.x, pill.poses[0]?.y], [row.poses.at(-1)?.x, row.poses.at(-1)?.y]);
   follow(2, "works", other);
-  await pass(3000);
-  assert.deepEqual(pill.poses.slice(1), row.poses.slice(-pill.poses.length + 1));
-  assert.notDeepEqual(other.poses.at(-1), row.poses.at(-1));
-  assert.ok(row.poses.some(({ blinks }) => blinks));
+  const [ofRow, ofPill, ofOther] = [row, pill, other].map(({ taken }) => taken[0] ?? assert.fail());
+  const times = Array.from({ length: 60 }, (_, index) => 710 + index * 97);
+  assert.deepEqual(times.map((at) => stepAt(ofPill ?? assert.fail(), at)), times.map((at) => stepAt(ofRow ?? assert.fail(), at)));
+  assert.notDeepEqual(times.map((at) => stepAt(ofOther ?? assert.fail(), at)), times.map((at) => stepAt(ofRow ?? assert.fail(), at)));
+  assert.equal(row.taken.length, 1, "the page gives the sequence once");
+});
+
+test("a bot begins at its own step, with a part of its time, and a picture that arrives in the middle doesn't blink", () => {
+  const turn: readonly Step[] = [100, 200, 300].map((milliseconds, x) => ({ x, y: 0, milliseconds, blinks: true }));
+  const first = (bot: number, passed: number) => courseAfter(turn, bot, passed).start[0];
+  assert.deepEqual(first(1, 0), { x: 1, y: 0, milliseconds: 74, blinks: true });
+  assert.deepEqual(first(1, 70), { x: 1, y: 0, milliseconds: 4, blinks: false });
+  assert.deepEqual(first(1, 74), { x: 2, y: 0, milliseconds: 300, blinks: true });
+  assert.deepEqual(first(1, 74 + 600 * 9 + 350), { x: 0, y: 0, milliseconds: 50, blinks: false });
+  assert.deepEqual(courseAfter(turn, 1, 0).start.slice(1), [turn[2], ...turn]);
+});
+
+test("a face that leaves and comes back begins again", async () => {
+  const { follow, pass } = motions();
+  const [one, again] = [follower(), follower()];
+  const leave = follow(1, "thinks", one);
+  await pass(500);
+  leave();
+  follow(1, "thinks", again);
+  assert.deepEqual(again.taken[0]?.course, one.taken[0]?.course);
 });
 
 test("who asks jumps every five seconds, and nothing runs for a still face or after the last picture leaves", async () => {
@@ -170,11 +200,15 @@ test("who asks jumps every five seconds, and nothing runs for a still face or af
   assert.equal(asks.jumps(), 3);
   leave();
   assert.equal(waiting(), 0);
-  for (const face of ["stopped", "problem", "done", "off", "unknown", "awake"] as const) follow(1, face, follower());
+  for (const face of ["stopped", "problem", "done", "off", "unknown", "awake"] as const) {
+    const picture = follower();
+    follow(1, face, picture);
+    assert.deepEqual([picture.rests(), picture.taken.length], [1, 0]);
+  }
   assert.equal(waiting(), 0);
 });
 
 test("without movement, who thinks still looks up and who works still looks to a side", () => {
   assert.ok(stillPose("thinks").y < 0 && stillPose("works").y > 0 && stillPose("works").x !== 0);
-  assert.deepEqual(stillPose("stopped"), { x: 0, y: 0, blinks: false });
+  assert.deepEqual(stillPose("stopped"), { x: 0, y: 0 });
 });

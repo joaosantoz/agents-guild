@@ -79,6 +79,12 @@ function sentOf(row: Row): Sent {
 // A turn that waits for a limit is still the one of the bot when its terminal ended.
 const openIn = (open: readonly Delivery[], session: number | null): Delivery | null => open.find((delivery) => delivery.session === session) ?? open.find(isWaitingAtLimit) ?? null;
 
+export const sentQueries = {
+  // The plus sign keeps the other index away: what came after a message is always little.
+  afterMessage: "select id, text, created_ms from message where id > ? and +author_bot = ? and created_ms < ? and room is null order by id",
+  sinceTime: "select id, text, created_ms from message where author_bot = ? and created_ms >= ? and created_ms < ? and room is null order by id",
+} as const;
+
 export function createDeliveries(database: DatabaseSync, rules: TeamRules, folder: string): Deliveries {
   const quotes = createQuotes(database, rules);
   const rooms = createRoomQueue(database, rules.rooms, quotes);
@@ -259,26 +265,32 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     });
   }
 
-  function sentBy(bot: number, { since, beforeMilliseconds }: SentStretch): readonly SentByBot[] {
-    const before = beforeMilliseconds ?? Number.MAX_SAFE_INTEGER;
-    // The plus sign keeps the other index away: what came after a message is always little.
-    const messages = "message" in since
-      ? all("select id, text, created_ms from message where id > ? and +author_bot = ? and created_ms < ? and room is null order by id", since.message, bot, before)
-      : all("select id, text, created_ms from message where author_bot = ? and created_ms >= ? and created_ms < ? and room is null order by id", bot, since.atMilliseconds, before);
-    if (!messages.length) return [];
-    // An answer to a message is saved as a message too, and has no delivery.
+  function receiversOf(messages: readonly number[]): ReadonlyMap<number, SentByBot["to"]> {
     const deliveries = Map.groupBy(
       all(
         "select delivery.id as delivery, delivery.message, delivery.bot, delivery.state, delivery.reason, delivery.reason_detail, delivery.limit_of, delivery.ended_ms, bot.name from delivery join bot on bot.id = delivery.bot where delivery.message in (select value from json_each(?)) and delivery.room is null order by delivery.id",
-        JSON.stringify(messages.map(({ id }) => id)),
+        JSON.stringify(messages),
       ),
       (row) => Number(row["message"]),
     );
-    return messages.flatMap((row) => {
+    return new Map([...deliveries].map(([message, rows]) => {
       // One that was sent again keeps its place, with its last delivery.
-      const last = new Map(deliveries.get(Number(row["id"]))?.map((receiver) => [Number(receiver["bot"]), receiver]));
-      const to = [...last].map(([receiver, delivery]) => ({ bot: receiver, name: String(delivery["name"]), ...stateOf(delivery), reason: [delivery["reason"], delivery["reason_detail"]].map(textOrNull).filter(Boolean).join(": ") || null }));
-      return to.length ? [{ message: Number(row["id"]), text: String(row["text"]), atMilliseconds: Number(row["created_ms"]), to }] : [];
+      const last = new Map(rows.map((row) => [Number(row["bot"]), row]));
+      return [message, [...last].map(([bot, row]) => ({ bot, name: String(row["name"]), ...stateOf(row), reason: [row["reason"], row["reason_detail"]].map(textOrNull).filter(Boolean).join(": ") || null }))];
+    }));
+  }
+
+  function sentBy(bot: number, { since, beforeMilliseconds }: SentStretch): readonly SentByBot[] {
+    const before = beforeMilliseconds ?? Number.MAX_SAFE_INTEGER;
+    const messages = "message" in since
+      ? all(sentQueries.afterMessage, since.message, bot, before)
+      : all(sentQueries.sinceTime, bot, since.atMilliseconds, before);
+    if (!messages.length) return [];
+    const receivers = receiversOf(messages.map(({ id }) => Number(id)));
+    // An answer to a message is saved as a message too, and has no delivery.
+    return messages.flatMap((row) => {
+      const to = receivers.get(Number(row["id"]));
+      return to ? [{ message: Number(row["id"]), text: String(row["text"]), atMilliseconds: Number(row["created_ms"]), to }] : [];
     });
   }
 
@@ -437,6 +449,11 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
         ).map(sentOf),
 
       sentBy,
+
+      sentStates: (bot, messages) => {
+        const own = all("select id from message where id in (select value from json_each(?)) and author_bot = ? and room is null order by id", JSON.stringify(messages), bot).map(({ id }) => Number(id));
+        return [...receiversOf(own)].map(([message, to]) => ({ message, to }));
+      },
 
       lastMessage: () => Number(one("select coalesce(max(id), 0) as last from message")?.["last"]),
 

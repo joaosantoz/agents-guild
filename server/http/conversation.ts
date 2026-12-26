@@ -1,4 +1,4 @@
-import type { ConversationAnswer } from "../../contract/conversation.ts";
+import { type ConversationAnswer, mostSentAsked, type SentStatesAnswer } from "../../contract/conversation.ts";
 import type { ReadConversation } from "../core/team/conversation.ts";
 import { failure } from "./answers.ts";
 import type { Route } from "./routes.ts";
@@ -21,6 +21,21 @@ export function conversationRoute(read: ReadConversation): Route {
       const part = await read(Number(id), before ?? after, after === null ? "back" : "on").catch(() => null);
       if (!part) return unreadable;
       return typeof part === "string" ? refusals[part] : { status: 200, body: part satisfies ConversationAnswer };
+    },
+  };
+}
+
+const wrongMessages = failure(400, "wrong_messages", `Ask for 1 to ${mostSentAsked} numbers of messages, with a comma between them.`);
+
+export function sentStatesRoute(sentStates: (bot: number, messages: readonly number[]) => SentStatesAnswer["sent"]): Route {
+  return {
+    method: "GET",
+    pattern: "/api/team/bots/:id/sent",
+    answer: async ({ parameters: { id = "" }, query }) => {
+      const asked = (query.get("messages") ?? "").split(",");
+      if (!/^[1-9]\d{0,14}$/.test(id)) return refusals.notFound;
+      if (asked.length > mostSentAsked || !asked.every((number) => /^[1-9]\d{0,14}$/.test(number))) return wrongMessages;
+      return { status: 200, body: { sent: sentStates(Number(id), asked.map(Number)) } satisfies SentStatesAnswer };
     },
   };
 }
