@@ -139,6 +139,20 @@ const account = (untilMilliseconds: number | null) => ({ of: "account", model: n
     assert.ok(await conversations.find(folder, "one", since));
   });
 
+  for (const wrong of ["0001-01-01T00:00:00Z", "1969-12-31T23:59:59.999Z", "soon"]) {
+    test(`${kind.name}: the reading and the search go on after a line with the time ${wrong}`, async (context) => {
+      const { write, pathOf, conversations, folder } = filesOf(context, kind);
+      write("one", [...kind.reply("before"), kind.received(header("one"), wrong)]);
+      const found = await conversations.find(folder, "one", since);
+      const again = await conversations.read(folder, "one", found?.position ?? assert.fail());
+      assert.deepEqual([short(again.entries), again.entries[0]?.atMilliseconds], [[`received ${header("one")}`], 0]);
+      const { entries, position } = await conversations.read(folder, "one", null);
+      assert.equal(entries.at(-1)?.atMilliseconds, since + 5000, "the time of the line before");
+      appendFileSync(pathOf("one"), `${JSON.stringify(kind.received("later"))}\n`);
+      assert.deepEqual(short((await conversations.read(folder, "one", position)).entries), ["received later"]);
+    });
+  }
+
   test(`${kind.name}: lines that can't be understood are left out, and nothing is written`, async (context) => {
     const { write, pathOf, conversations, folder } = filesOf(context, kind);
     write("one", [{ type: "new" }, kind.received(header("one"))]);
