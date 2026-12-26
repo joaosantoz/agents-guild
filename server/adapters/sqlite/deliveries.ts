@@ -309,8 +309,9 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
   function endRunOf(delivery: Delivery, nowMilliseconds: number): void {
     const end = rules.runs.endAfter({ delivery });
-    const run = end && numberOrNull(one("select message.run from delivery join message on message.id = delivery.message where delivery.id = ?", delivery.id)?.["run"]);
-    if (end && run !== null) endRun(run, end, nowMilliseconds);
+    if (!end) return;
+    all("select message.run from delivery join message on message.id = delivery.message where delivery.id = ?1 and message.run is not null union select id from card_run where answered_in = ?1 and state = 'open'", delivery.id)
+      .forEach(({ run }) => endRun(Number(run), end, nowMilliseconds));
   }
 
   function tellStarters(nowMilliseconds: number): void {

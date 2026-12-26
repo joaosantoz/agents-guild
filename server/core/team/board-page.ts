@@ -38,6 +38,7 @@ export function announced(store: BoardStore & ResultStore, onChange: () => void)
     startRun: (...given) => telling(store.startRun(...given)),
     cancelRun: (...given) => telling(store.cancelRun(...given)),
     giveResult: (...given) => telling(store.giveResult(...given)),
+    closeAnswered: (...given) => telling(store.closeAnswered(...given)),
     answerRun: (...given) => telling(store.answerRun(...given)),
     startRunAsBot: (...given) => telling(store.startRunAsBot(...given)),
     setStarter: (...given) => telling(store.setStarter(...given)),
@@ -101,7 +102,7 @@ export function createBoardPage({ store, team, works, waits, viewOf, isInTurn = 
     works.works("open").map((saved) => {
       const work = workNow(saved);
       const state = work.kind === "afterFailedCheck" ? work.now : work;
-      return `${work.run} ${work.kind} ${state.kind}${state.kind === "inBackground" ? JSON.stringify(state.works) : ""}${"comesBackAtMilliseconds" in state ? ` ${state.comesBackAtMilliseconds}` : ""}`;
+      return `${work.run} ${work.kind} ${state.kind}${state.kind === "inBackground" ? JSON.stringify(state.works) : ""}${"comesBackAtMilliseconds" in state ? ` ${state.comesBackAtMilliseconds}` : ""}${"written" in state && state.written ? ` ${state.written.message} ${state.written.state}` : ""}`;
     });
 
   // In the order of the numbers. A card that isn't in Done anymore is left out.

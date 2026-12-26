@@ -1,6 +1,6 @@
 import type { HeldBox } from "./queue.ts";
 import type { BotDoing } from "./team.ts";
-import type { CardMessage, EndedWaitReason } from "./work.ts";
+import type { CardMessage, EndedWaitReason, WrittenAfter } from "./work.ts";
 
 export type RepeatMessageRequest = { readonly mayRepeatWork: true };
 
@@ -13,7 +13,7 @@ type LineOfBot = { readonly bot: number; readonly sinceMilliseconds: number };
 
 export type InboxLineView =
   | (LineOfBot & { readonly kind: "asks"; readonly call: number; readonly calls: number; readonly paragraph: string; readonly place: { readonly kind: "chat"; readonly delivery: number } | { readonly kind: "room"; readonly room: number; readonly thread?: number; readonly delivery: number | null; readonly message: number } | { readonly kind: "card"; readonly number: number } })
-  | (LineOfBot & { readonly kind: "needsUser"; readonly number: number; readonly run: number; readonly question: number; readonly text: string | null })
+  | (LineOfBot & { readonly kind: "needsUser"; readonly number: number; readonly run: number; readonly question: number; readonly text: string | null; readonly written?: WrittenAfter })
   | (LineOfBot & { readonly kind: "checkFailed" | "checkNeedsUser"; readonly card: { readonly number: number; readonly title: string } })
   // `cards` are the ones that need the user: removed, or taken to Done by a bot.
   | (LineOfBot & { readonly kind: "waitedCardRemoved" | "confirmDone"; readonly card: { readonly number: number; readonly title: string }; readonly cards: readonly number[] })
