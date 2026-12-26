@@ -298,6 +298,71 @@ test("a state read again changes only the messages that weren't finished", async
   assert.deepEqual(shown().entries, [reply("a"), { ...message, state: "finished" }]);
 });
 
+const withState = (state: "arrived" | "interrupted") => answered({ ...message, state });
+
+// A message that arrived, and then left the last part in a long turn.
+async function withLeftMessage() {
+  const seen = world();
+  const { model, calls, last, shown } = seen;
+  const polled = async (...reads: readonly Read[]) => {
+    const before = calls.length;
+    void model.poll();
+    await settle();
+    for (const read of reads) await last().answer(structuredClone(read));
+    assert.equal(calls.length - before, reads.length);
+    return calls.slice(before).map(({ position }) => position);
+  };
+  void model.show(1);
+  await last().answer(withState("arrived"));
+  const stateNow = () => shown().entries.flatMap((entry) => (entry.kind === "message" ? [entry.state] : []));
+  return { ...seen, polled, stateNow };
+}
+
+test("a message that left the last part gets its end from an older part, only when the queue of the bot changes", async () => {
+  const { queues, polled, stateNow } = await withLeftMessage();
+  // Its parts are read once when it leaves, and then only what is new.
+  await polled(part(["d"]), part(["d"]), withState("arrived"), part([]));
+  assert.deepEqual(await polled(part([])), [{ after: "c/n1" }]);
+  queues.text = "ended";
+  const positions = await polled(part(["e"], { older: "c/2" }), part(["d"], { older: "c/1" }), withState("interrupted"), part([]));
+  assert.deepEqual(positions.slice(0, 3), [null, { before: "c/2" }, { before: "c/1" }]);
+  assert.deepEqual(stateNow(), ["interrupted"]);
+  queues.text = "another";
+  await polled(part([]));
+});
+
+test("a failed read of an older part is tried again, and a message that no part has is looked for once", async () => {
+  const { queues, polled, stateNow } = await withLeftMessage();
+  await polled(part(["d"]), part(["d"]), { kind: "noAnswer" }, part([]));
+  await polled(part(["d"]), withState("arrived"), part([]));
+  queues.text = "changed";
+  await polled(part(["d"]), part(["c"], { older: null }), part([]));
+  queues.text = "again";
+  await polled(part([]));
+  assert.deepEqual(stateNow(), ["arrived"]);
+});
+
+test("a change of the queue during the look for an older part is seen in the next one, and another bot stops it", async () => {
+  const { model, last, queues, polled, stateNow } = await withLeftMessage();
+  void model.poll();
+  await last().answer(part(["d"]));
+  await last().answer(part(["d"]));
+  queues.text = "ended";
+  await last().answer(withState("arrived"));
+  await last().answer(part([]));
+  await polled(withState("interrupted"), part([]));
+  assert.deepEqual(stateNow(), ["interrupted"]);
+  const other = await withLeftMessage();
+  void other.model.poll();
+  await other.last().answer(part(["d"]));
+  const late = other.last();
+  void other.model.show(2);
+  await other.last().answer(part(["z"]));
+  const before = other.calls.length;
+  await late.answer(withState("interrupted"));
+  assert.deepEqual([other.ids(), other.calls.length - before], [["z"], 0]);
+});
+
 test("a late state of one bot never shows under another, and nothing more is read for it", async () => {
   const { model, calls, last, shown } = world();
   void model.show(1);
