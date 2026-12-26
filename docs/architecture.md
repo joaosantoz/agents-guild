@@ -1275,12 +1275,21 @@ A wait ends without a text in these cases:
 
 | Case | When the wait ends |
 | --- | --- |
-| The later turn failed, was interrupted or has no text | when the turn ends |
+| The later turn failed for a reason that isn't a limit, was interrupted or has no text | when the turn ends |
 | The bot read the notice in the turn of a message, or with the end of work of another answer | when that turn ends |
 | The work ended and began no turn | after the bot has been stopped for 20 s. During another turn the notice can still be in line, so that time doesn't count |
 | The session ended | after one last reading, which still posts a complete text |
 | A new conversation, after a `/clear` | when the server knows it |
 | A copy was restored | when the copy opens |
+
+**A later turn that stops at a limit keeps its wait.** The server saves the limit in `agent_limit`, so the other bots of the account wait too. If the agent goes on by itself, its text enters as any later text. If it doesn't, 3 minutes after the hour, or after the error when it has no hour, the server puts one message in the queue that asks the bot to go on. The number of the message is in `left_work`, saved in the same transaction, so a restart makes no second one.
+
+- **The answer to that message is the later text.** It enters the room once, as a quote of the first answer. In a direct message, or when the turn told the works of two answers, it is an ordinary answer outside the rooms.
+- **Turns that the limit stopped one after the other get one message.**
+- **While that message waits, the agent can still go on by itself.** Then its text enters, and the message is cancelled in the same transaction.
+- **A decision of the user ends the wait, and cancels a message that still waits:** a Stop after the limit, a bot that was turned off, or another conversation. So does another message that reached the conversation first.
+- **No message is made while the bot has another one open or a run of a card without a result.** The reminder of the run, or that other message, makes the bot go on.
+- **When the message ends without an answer,** because it failed or was cancelled, the wait ends without a text.
 
 The later text of a direct message is saved in the same way, as a message with its own number. The user can quote it, and its question goes to the Inbox. It has no limit of 10, because it is posted nowhere: the Conversation already shows it. If a bot sent the direct message, the text doesn't go back to that bot, just as the first answer doesn't, so that two bots can't answer each other without end. The instructions that a new bot receives tell it to send the result with the command. The answer to a run of a card has no wait, because the result of a run comes by its own command.
 
