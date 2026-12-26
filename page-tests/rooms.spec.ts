@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { RoomCallView, RoomMessageView, RoomTurnView } from "../contract/rooms.ts";
-import { expect, messagesOf, openRow, test, type Team } from "./team.ts";
+import { expect, messagesOf, openRoom, type Team, test } from "./team.ts";
 
 type State = { readonly rooms: readonly object[]; readonly team: { readonly bots: readonly { readonly id: number }[] } };
 type Turn = RoomTurnView extends infer One ? (One extends RoomTurnView ? Omit<One, "message"> : never) : never;
@@ -53,7 +53,7 @@ const field = (page: Page) => page.getByRole("textbox", { name: "Message to the 
 test("the queue says who answers and who needs the user, and the list has all of them", async ({ page, team }) => {
   const { bots: [maple = 0, pebble = 0, walnut = 0, clover = 0], show } = await withRoom(page, team, ["maple", "pebble", "walnut", "clover"]);
   await team.open();
-  await openRow(page, "Harvest");
+  await openRoom(page, "Harvest");
   const before = await field(page).boundingBox();
   show({ turns: [answering(maple), waits(pebble, maple), waits(walnut, pebble), passed(clover, "questionOpen")] });
   await expect(queueOf(page)).toContainText("maple is answering.");
@@ -96,7 +96,7 @@ test("what is read stays in its place when the calls of a message above it take 
   const { bots: [maple = 0, pebble = 0], show } = await withRoom(page, team, ["maple", "pebble"]);
   show({ messages: said([callOf(maple, "maple"), callOf(pebble, "pebble")]) });
   await team.open();
-  await openRow(page, "Harvest");
+  await openRoom(page, "Harvest");
   const read = messagesOf(page, "Harvest").getByRole("article").filter({ has: page.getByText("Message 20", { exact: true }) });
   await expect(read).toBeAttached();
   await messagesOf(page, "Harvest").evaluate((area) => area.scrollTo(0, 0));
@@ -112,7 +112,7 @@ test("what is read stays in its place when the calls of a message above it take 
 test("the message of a bot has its still picture, drawn in one canvas", async ({ page, team }) => {
   const { bots: [maple = 0], show } = await withRoom(page, team, ["maple"]);
   await team.open();
-  await openRow(page, "Harvest");
+  await openRoom(page, "Harvest");
   show({ messages: [messageOf(1, { author: { kind: "bot", bot: maple, name: "maple" } })] });
   await expect(messagesOf(page, "Harvest").locator("article .picture canvas")).toHaveCount(1);
 });

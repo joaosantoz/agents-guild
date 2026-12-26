@@ -2,7 +2,7 @@ import type { Page, Route } from "@playwright/test";
 import type { LimitOfDelivery, OpenDelivery, QueueView } from "../contract/queue.ts";
 import type { UnseenAnswer } from "../contract/team.ts";
 import type { AgentView } from "../contract/state.ts";
-import { conversationOf, expect, inbox, messagesOf, openInbox, openRow, row, test, type Team } from "./team.ts";
+import { conversationOf, expect, inbox, messagesOf, openInbox, openRoom, openRow, row, type Team, test } from "./team.ts";
 
 const nothing = (): void => {};
 const accept = (route: Route): Promise<void> => route.fulfill({ status: 200, body: "" });
@@ -201,7 +201,7 @@ test("the call of a room says the limit also when the bot has an answer that nob
   await team.room(1, "Harvest", [bot]);
   const call = { bot, name: "maple", kind: "call", delivery: 7, state: "arrived", reason: null, detail: null };
   await page.route(/\/api\/rooms\/\d+\/messages/, (route) => route.fulfill({ json: { messages: [{ id: 1, atMilliseconds: Date.now(), author: { kind: "user", name: null }, text: "Move the photos", quote: null, isContinuation: false, isLastContinuation: false, calls: [call], leftWork: [], thread: null }], hasMore: false } }));
-  await openRow(page, "Harvest");
+  await openRoom(page, "Harvest");
   await expect(messagesOf(page, "Harvest")).toContainText("maple waits for the limit until 23:58.");
   show({ unseenAnswer: { atMilliseconds: Date.now(), entry: "1" } });
   await expect(row(page, "maple")).not.toContainText("Waits until");

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { RoomMessageView, RoomView } from "../contract/rooms.ts";
-import { countDrawings, expect, messagesOf, openInbox, openRow, test, type Team } from "./team.ts";
+import { countDrawings, expect, messagesOf, openInbox, openRoom, openRow, type Team, test } from "./team.ts";
 
 const nothing = (): void => {};
 const noLines = (): readonly object[] => [];
@@ -20,7 +20,7 @@ test("a thread opens in the place of the room, keeps its own text, and goes back
   const project = await team.project("website", "WEB");
   await team.room(project, "Harvest", [await team.bot(project, "maple")]);
   await team.open();
-  await openRow(page, "Harvest");
+  await openRoom(page, "Harvest");
   await say(page, roomField(page), "Which photos stay?");
   await roomField(page).fill("for the room");
   await page.getByRole("button", { name: "Reply to You in a thread" }).focus();
@@ -110,7 +110,7 @@ test("the line of a thread says what is new and who does what, and its place in 
   const { maple, show } = await withThreads(page, team);
   show({ messages: [withThread(1, 21), withThread(2, 22), messageOf(3)], answers: [messageOf(20), byMaple(maple, 21, { text: "Which lake?" })] });
   await team.open();
-  await openRow(page, "Harvest");
+  await openRoom(page, "Harvest");
   await expect(lineOf(page, 1)).toContainText("2 replies, the last at");
   await expect(lineOf(page, 1)).toContainText("new");
   await expect(lineOf(page, 3)).toHaveCount(0);
@@ -137,7 +137,7 @@ test("a long first message is cut until the user asks for all of it", async ({ p
   const calls = [{ bot: maple, name: "maple", kind: "call", delivery: 1, state: "finished", reason: null, detail: null }] as const;
   show({ messages: [messageOf(1, { text, calls }), messageOf(2)], answers: Array.from({ length: 12 }, (_, at) => messageOf(at + 20)) });
   await team.open();
-  await openRow(page, "Harvest");
+  await openRoom(page, "Harvest");
   await page.getByRole("button", { name: "Reply to You in a thread" }).first().click();
   const whole = page.getByRole("button", { name: "Show all" });
   const height = async () => (await threadOf(page).getByRole("article").first().boundingBox())?.height ?? 0;
@@ -156,7 +156,7 @@ test("the focus stays on the link of the thread when its first reply arrives aft
   const { show } = await withThreads(page, team);
   show({ messages: [messageOf(1), messageOf(2)] });
   await team.open();
-  await openRow(page, "Harvest");
+  await openRoom(page, "Harvest");
   await page.getByRole("button", { name: "Reply to You in a thread" }).first().click();
   await expect(threadOf(page)).toContainText("Message 1");
   await back(page).click();
@@ -188,14 +188,14 @@ test("a change that says nothing of the messages draws none of them again", asyn
   const drawings = await countDrawings(page, at);
   show({ messages: [{ ...withThread(1, 21), atMilliseconds: at }, messageOf(2)] });
   await team.open();
-  await openRow(page, "Harvest");
+  await openRoom(page, "Harvest");
   await expect(lineOf(page, 1)).toContainText("2 replies, the last at");
   // Going and coming back reads what was seen, which didn't change.
   await openRow(page, "maple");
   await expect(messagesOf(page, "Harvest")).toBeHidden();
   const before = await drawings();
   expect(before).toBeGreaterThan(0);
-  await openRow(page, "Harvest");
+  await openRoom(page, "Harvest");
   await expect(lineOf(page, 1)).toBeVisible();
   const asks = (room: number, thread: number) => ({ kind: "asks", bot: maple, call: 1, calls: 1, paragraph: "Which lake?", place: { kind: "room", room, thread, delivery: null, message: 21 }, sinceMilliseconds: at });
   show({ lines: (room) => [asks(room + 1, 1)] });

@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { deflateSync, crc32 } from "node:zlib";
 import type { Locator, Page, Route } from "@playwright/test";
-import { conversationOf, expect, messagesOf, openRow, test, type Team, writeTo } from "./team.ts";
+import { conversationOf, expect, messagesOf, openRoom, openRow, type Team, test, writeTo } from "./team.ts";
 
 type Files = Readonly<Record<string, string | Uint8Array>>;
 
@@ -73,7 +73,7 @@ test("in a room, the file is in the folder of the bot that wrote the message", a
   team.willAnswer("maple", "Look at `notes.txt`");
   team.willAnswer("pebble", "Look at `notes.txt` too");
   await team.open();
-  await openRow(page, "plans");
+  await openRoom(page, "plans");
   await team.writeInRoom(plans, "@maple @pebble and docs/mine.md", bots);
   const messages = messagesOf(page, "plans");
   // What the user wrote has no path.
@@ -134,7 +134,7 @@ test("a file of another bot opens from a room, and at 420 px its whole path isn'
   const plans = await team.room(project, "plans", bots);
   team.willAnswer("maple", `In \`${plan}\``);
   await team.open();
-  await openRow(page, "plans");
+  await openRoom(page, "plans");
   await team.writeInRoom(plans, "@maple where?", bots.slice(0, 1));
   await path(page, plan).click();
   await expect(textOf(page, plan)).toHaveAccessibleDescription("From the folder of pebble");
@@ -400,7 +400,7 @@ test("a room shows the pictures of the folder of each bot", async ({ page, team 
   team.willAnswer("maple", "In docs/a.png");
   team.willAnswer("pebble", "In docs/a.png too");
   await team.open();
-  await openRow(page, "plans");
+  await openRoom(page, "plans");
   await team.writeInRoom(plans, "@maple @pebble and docs/a.png", bots);
   await expect(small(messagesOf(page, "plans"), "docs/a.png")).toHaveCount(2);
   const widths = await page.locator(".smallPicture").evaluateAll((all) => all.map((one) => (one as HTMLElement).offsetWidth));
