@@ -132,7 +132,9 @@ textarea {
   font-weight: 400;
 }
 
+/* Safari ignores the smallest height of a list, but not its height. */
 select {
+  height: 36px;
   padding-right: 8px;
 }
 
@@ -1978,6 +1980,61 @@ dialog.opened {
   border-radius: 16px;
 }
 
+/* It is below its field, in a form of any kind. */
+.cameBack {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  color: var(--quiet);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.window fieldset > .cameBack {
+  margin-top: -10px;
+}
+
+.cameBack .link {
+  font-size: inherit;
+}
+
+/* The buttons of the board are over its first line. */
+.board > .unsentText {
+  margin: 0 0 12px;
+}
+
+.board > .unsentText:first-of-type {
+  margin-top: 46px;
+}
+
+.unsentText {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin: 10px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.unsentText p {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.unsentText .text {
+  white-space: pre-wrap;
+}
+
+.unsentText > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
 .history li + li {
   margin-top: 10px;
 }
@@ -2520,7 +2577,8 @@ dialog.opened {
   margin: 0 -10px 0 auto;
 }
 
-.notes .line .actions button {
+.notes .line .actions button,
+.noteChanges .changeTitle button {
   min-height: 28px;
   padding: 0 10px;
   border-radius: 14px;
@@ -2530,7 +2588,8 @@ dialog.opened {
 }
 
 @media (hover: hover) {
-  .notes .line .actions button:hover {
+  .notes .line .actions button:hover,
+  .noteChanges .changeTitle button:hover {
     background: var(--hover);
     color: var(--text);
   }
@@ -3407,6 +3466,33 @@ button.listRow.last {
   font-variant-numeric: tabular-nums;
 }
 
+.newRooms {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Only the pictures: the number is in the tip, and to a screen reader. */
+.isSmall .newRooms {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.rooms ul {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rooms > .details {
+  margin-top: 12px;
+}
+
 .listRow.isBold .name {
   font-weight: 600;
 }
@@ -3698,13 +3784,13 @@ button.listRow.last {
   scrollbar-width: none;
 }
 
-.isSmall .listRow {
+.isSmall .rows .listRow {
   justify-content: center;
   height: 52px;
   padding: 0;
 }
 
-.isSmall .listRow.short {
+.isSmall .rows .listRow.short {
   height: 44px;
   padding: 0;
 }
@@ -6672,6 +6758,23 @@ button.cap {
   position: absolute;
   top: 0;
   left: 0;
+}
+
+.changeTitle {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.noteChanges .changeTitle button {
+  flex: none;
+  margin: -4px -10px -4px 0;
+}
+
+.changeTitle [aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .noteChanges .label {

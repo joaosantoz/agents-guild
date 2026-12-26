@@ -4,7 +4,10 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAntigravity } from "./adapters/antigravity/agent.ts";
+import { createAntigravityBackground } from "./adapters/antigravity/background.ts";
 import { createAntigravityConversations } from "./adapters/antigravity/conversations.ts";
+import { createAntigravityModels } from "./adapters/antigravity/models.ts";
+import { createAntigravityPlaces } from "./adapters/antigravity/places.ts";
 import { createClaude } from "./adapters/claude/agent.ts";
 import { createClaudeBackground } from "./adapters/claude/background.ts";
 import { createClaudeModels } from "./adapters/claude/models.ts";
@@ -45,8 +48,10 @@ import { createTeamCommand } from "./core/team/command.ts";
 import { createModelChanges, type ModelChanges } from "./core/team/model-changes.ts";
 import { createMessages } from "./core/messages/messages.ts";
 import { deliveryRules } from "./core/team/queue.ts";
-import { isSameTerminal, workingSessions } from "./core/team/rules.ts";
+import { isSameTerminal, stoppedSessions, workingSessions } from "./core/team/rules.ts";
 import { createSaid } from "./core/team/said.ts";
+import { createReminderClock, createReminderCommand, type ReminderClock } from "./core/team/own-reminders.ts";
+import { reminderRoute } from "./http/reminders.ts";
 import { createKeyHours, type KeyHours } from "./core/team/key-hours.ts";
 import { followLimitQuestions, type LimitQuestions } from "./core/team/limit-questions.ts";
 import { createLinks } from "./core/terminals/links.ts";
@@ -173,7 +178,7 @@ type TeamParts = {
   readonly keepUsage: (bot: number) => Promise<void>;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly hours: Hours; readonly silences: Silences; readonly botFolders: BotFolders; readonly workingTurns: WorkingTurns; readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly keyHours: Pick<KeyHours, "save">; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
+type RunningTeam = { readonly ownReminders: ReminderClock; readonly hours: Hours; readonly silences: Silences; readonly botFolders: BotFolders; readonly workingTurns: WorkingTurns; readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly keyHours: Pick<KeyHours, "save">; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const antigravityKinds = ["antigravity", "agy"];
@@ -264,8 +269,10 @@ function programsOf(configured: readonly ConfiguredAgent[], teamFolder: string |
   const background = createClaudeBackground(homedir(), places);
   const rest = createClaudeRest(homedir(), places);
   const claude = (command: readonly string[]) => ({ agent: createClaude(command, hook, answers), conversations, oldConversations, background, rest, models: createClaudeModels(command, process.env) });
-  const antigravityConversations = createAntigravityConversations(homedir());
-  const antigravity = (command: readonly string[]) => ({ agent: createAntigravity(command), conversations: antigravityConversations });
+  const antigravityPlaces = createAntigravityPlaces(homedir());
+  const antigravityConversations = createAntigravityConversations(homedir(), antigravityPlaces);
+  const antigravityBackground = createAntigravityBackground(antigravityPlaces);
+  const antigravity = (command: readonly string[]) => ({ agent: createAntigravity(command), conversations: antigravityConversations, background: antigravityBackground, models: createAntigravityModels(command, process.env) });
   const droidConversations = createDroidConversations(homedir());
   const droid = (command: readonly string[]) => {
     const models = teamFolder === null ? null : createDroidModels(command, process.env, homedir());
@@ -289,7 +296,7 @@ function usageSourcesOf(configured: readonly ConfiguredAgent[]): Parameters<type
 function createTeam({ folder, setup, team, teamCommand, permissionReaders, answers, checkRunner, checkWorktrees, terminals, agents, programs, menus, live, messages, pageUse, isConnected, onChange: tellPage, onImagesDeleted, keepUsage }: TeamParts): RunningTeam {
   const folders = createFolders();
   const said = createSaid({ store: team.said, sentWith: team.queue.sentWith, imagesOf: team.queue.imagesOf });
-  const background = followBackground({ store: team.background, programs, said, working: () => workingSessions(live(), team.id), now: Date.now, after, onChange: tellPage, onRest: (bot) => {
+  const background = followBackground({ store: team.background, programs, said, working: () => workingSessions(live(), team.id), stoppedSince: (session) => stoppedSessions(live(), team.id).get(session) ?? null, now: Date.now, after, onChange: tellPage, onRest: (bot) => {
     delivering.look(bot);
     onChange();
   }, onError: (bot, error) => writeLog(`The work in the background of the bot ${bot} isn't known: ${problemOf(error)}`) });
@@ -313,7 +320,10 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     tellPage();
     rooms.ask();
   };
-  const wake = createWake({ now: Date.now, after, onWake: () => delivering.lookAtAll(), onError: (error) => writeLog(`The queue wasn't looked at after the computer woke, and tries again: ${problemOf(error)}`) });
+  const wake = createWake({ now: Date.now, after, onWake: () => {
+    ownReminders.look();
+    delivering.lookAtAll();
+  }, onError: (error) => writeLog(`The queue wasn't looked at after the computer woke, and tries again: ${problemOf(error)}`) });
   const sight = { team: team.id, live: sessions, programs, boxOf: messages.boxOf, isAtRest: background.isAtRest, rooms: rooms.sight, awakeSince: wake.since };
   const delivering: Delivering = createDelivering({
     ...sight,
@@ -334,6 +344,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
   });
   const keyHours = createKeyHours({ save: team.sessions.saveKeys, onError: (error) => writeLog(`The hour of the last key in a terminal wasn't saved, and the next keys try again: ${codeOf(error) ?? "unknown error"}`) });
   const queue = createTeamQueue({ images, keyHours, sight, sessions: team.sessions, queue: team.queue, delivering, terminals: live, release: messages.release, onChange, now: Date.now, newRun: () => randomBytes(4).toString("hex"), after });
+  const ownReminders = createReminderClock({ store: team.ownReminders, now: Date.now, after, onSent: queue.changed, onError: (error) => writeLog(`The reminders of the bots weren't looked at, and the server tries again: ${problemOf(error)}`) });
   const models = createModelChanges({ models: team.models, sessions: team.sessions, live: sessions, programs, background, terminals, listed: live, boxOf: messages.boxOf, now: Date.now, after, onChange, onSettled: delivering.look, onError: (bot, error) => writeLog(`The change of model of the bot ${bot} tries again: ${problemOf(error)}`) });
   const checkRuns = createCheckRuns({ store: team.board, runner: checkRunner, team: teamCommand, worktrees: checkWorktrees, now: Date.now, after, onChange: () => queue.changed(), onError: (error) => writeLog(`A Check of a card had a problem: ${problemOf(error)}`) });
   const limitQuestions = followLimitQuestions({ sight, queue: team.queue, sessions: team.sessions, live: sessions, background, terminals, listed: live, isConnected, lastKeyOf: keyHours.lastOf, now: Date.now, after, onChange, onSettled: delivering.look, onError: (bot, error) => writeLog(`The question about a limit of the bot ${bot} wasn't looked at: ${problemOf(error)}`) });
@@ -373,12 +384,13 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     },
     onError: (error) => writeLog(`The hours of the bots weren't saved: ${problemOf(error)}`),
   });
-  const liveTeam = createLiveTeam({ background, images, turnStops, said, models, permissions, questions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, now: Date.now, after });
+  const liveTeam = createLiveTeam({ background, images, turnStops, reminders: team.ownReminders, said, models, permissions, questions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, now: Date.now, after });
   const silences = followSilences({
     store: team.silences, team: () => ({ bots: liveTeam.bots(), queue: queue.view() }), progressOf: background.progressOf, isConnected, now: Date.now, after, onTold: queue.changed, onChange: tellPage,
     onError: (error) => writeLog(`The bots that work in silence weren't looked at: ${problemOf(error)}`),
   });
   return {
+    ownReminders,
     hours,
     silences,
     workingTurns,
@@ -395,7 +407,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     models,
     enterProof: createEnterProof({ sessions: team.sessions, background, now: Date.now, after }),
     live: liveTeam, delivering, queue, keyHours,
-    laterTexts: followLaterTexts({ store: team.laterTexts, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The later texts of the bot ${bot} weren't read: ${problemOf(error)}`) }),
+    laterTexts: followLaterTexts({ store: team.laterTexts, awakeSince: wake.since, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The later texts of the bot ${bot} weren't read: ${problemOf(error)}`) }),
     results: followResults({ store: team.board, team: teamCommand, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: () => {
       queue.changed();
       checkRuns.look();
@@ -525,6 +537,10 @@ async function start(path: string, development: Development | null): Promise<voi
   const usageReader = team && createUsageReader({ store: team.usage, sources: usageSources, now: Date.now, after, onChange: source.changed, onError: (bot, error) => writeLog(`The tokens of ${bot ? `the bot ${bot}` : "the team"} couldn't be read: ${problemOf(error)}`) });
   const usage = team && usageReader && createUsageView({ store: team.usage, reader: usageReader, tells: (agent) => usageSources.has(agent), now: Date.now });
   const search = team && createSearch({ store: team.search, now: Date.now, after, tell: ({ problem }) => writeLog(`The search stopped, and the rest goes on: ${problem}`) });
+  const remindersChanged = runningTeam && (() => {
+    runningTeam.ownReminders.look();
+    source.changed();
+  });
   const commandSocket =
     configuration.team &&
     team &&
@@ -536,7 +552,7 @@ async function start(path: string, development: Development | null): Promise<voi
     (await openCommandSocket({
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
-      command: createTeamCommand({ models: runningTeam?.models ?? null, wait: (milliseconds) => new Promise((resolve) => void after(milliseconds, resolve)), team: teamCommand, store: team.store, board, notes, rooms, starts: createBotStarts(board, Date.now, checkRunner.identityOf, teamCommand), looks: knownLooks, usage: createUsageCommand({ usage, store: team.usage, now: Date.now }), worktrees: checkWorktrees, results: createResults({ store: board, team: teamCommand, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { live: runningTeam.live, queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
+      command: createTeamCommand({ reminders: remindersChanged && createReminderCommand({ store: team.ownReminders, now: Date.now, onChange: remindersChanged, team: teamCommand }), models: runningTeam?.models ?? null, wait: (milliseconds) => new Promise((resolve) => void after(milliseconds, resolve)), team: teamCommand, store: team.store, board, notes, rooms, starts: createBotStarts(board, Date.now, checkRunner.identityOf, teamCommand), looks: knownLooks, usage: createUsageCommand({ usage, store: team.usage, now: Date.now }), worktrees: checkWorktrees, results: createResults({ store: board, team: teamCommand, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { live: runningTeam.live, queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
       peers: createPeers(),
       callerOf: createCallers({ sessions: team.sessions, terminals }),
       permissions: runningTeam ? runningTeam.permissions : null,
@@ -565,6 +581,12 @@ async function start(path: string, development: Development | null): Promise<voi
       ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models), ...permissionRoutes(runningTeam.permissions), ...questionRoutes(runningTeam.questions)] : []),
 
       ...(runningTeam ? botFolderRoutes(runningTeam.botFolders) : []),
+
+      ...(team && remindersChanged ? [reminderRoute((bot, reminder) => {
+        const cancelled = team.ownReminders.cancel(bot, reminder, Date.now());
+        remindersChanged();
+        return cancelled;
+      })] : []),
 
       ...(team ? [botMemoryRoute(files, () => team.store.projects().flatMap(({ id }) => team.store.bots(id)))] : []),
 
@@ -633,6 +655,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam.checkRuns.look();
     runningTeam.reminders.start();
     runningTeam.wake.start();
+    runningTeam.ownReminders.look();
     runningTeam.limitQuestions.start();
     startQuestionsFollower?.start();
     runningTeam.delivering.lookAtAll();
@@ -659,6 +682,7 @@ async function start(path: string, development: Development | null): Promise<voi
     awake?.stop();
     longWaits?.stop();
     runningTeam?.hours.stop();
+    runningTeam?.ownReminders.stop();
     runningTeam?.silences.stop();
     conflictWatch?.stop();
     search?.stop();

@@ -16,7 +16,7 @@ const asked = { request: randomUUID(), model: "claude-opus-5-6", effort: "high",
 const unused = () => assert.fail("not used");
 
 function routes(changes: Partial<ModelChanges> = {}) {
-  const all = modelRoutes({ viewOf: unused, optionsOf: unused, change: unused, changeAsBot: unused, modelsFor: unused, undo: unused, cancel: unused, hide: unused, turnOn: unused, turnOff: unused, startAsBot: unused, stopAsBot: unused, remove: unused, start: unused, stop: unused, ...changes });
+  const all = modelRoutes({ viewOf: unused, readOptions: async () => ({ kind: "read" }), readOptionsFor: unused, optionsOf: unused, change: unused, changeAsBot: unused, modelsFor: unused, undo: unused, cancel: unused, hide: unused, turnOn: unused, turnOff: unused, startAsBot: unused, stopAsBot: unused, remove: unused, start: unused, stop: unused, ...changes });
   return async (method: "GET" | "POST", path: string, body: unknown = null) => {
     for (const route of all) {
       const parameters = route.method === method ? parametersOf(route.pattern, path) : null;
@@ -45,19 +45,11 @@ test("the choice arrives whole, and each refusal has its own code", async () => 
   }, undo: () => answers.change });
   assert.deepEqual(await send("POST", "/api/team/bots/3/model", { ...asked, background: { kind: "stop", keys: ["a"] } }), { status: 202, body: { change: 7 } });
   assert.deepEqual(calls, [[3, { request: asked.request, to: { model: asked.model, effort: asked.effort }, accepts: { kind: "stop", keys: ["a"] } }]]);
-  const codes = { botNotFound: "404 bot_not_found", changeNotFound: "404 change_not_found", modelChanging: "409 model_changing", botCantChange: "409 bot_cant_change", changeReplaced: "409 change_replaced", worksChanged: "409 works_changed", optionNotFound: "400 option_not_found", modelsNotRead: "409 models_not_read", alreadyUses: "409 already_uses", requestReused: "409 request_reused", wouldStopWork: "409 would_stop_work" } as const;
+  const codes = { botNotFound: "404 bot_not_found", changeNotFound: "404 change_not_found", modelChanging: "409 model_changing", botCantChange: "409 bot_cant_change", changeReplaced: "409 change_replaced", worksChanged: "409 works_changed", optionNotFound: "400 option_not_found", alreadyUses: "409 already_uses", requestReused: "409 request_reused", wouldStopWork: "409 would_stop_work" } as const;
   for (const [kind, code] of Object.entries(codes)) {
     answers.change = { kind } as Asked;
     assert.deepEqual([codeOf(await send("POST", "/api/team/bots/3/model", asked)), codeOf(await send("POST", "/api/team/model-changes/3/undo", { request: asked.request }))], [code, code]);
   }
-});
-
-test("the list of models arrives, or the answer says that the agent didn't give it", async () => {
-  const answers = [{ kind: "options", options: [], present: null }, { kind: "modelsNotKnown" }, { kind: "botCantChange" }] as const;
-  const send = routes({ optionsOf: async (id) => answers[id - 1] ?? { kind: "botNotFound" } });
-  const sent = await Promise.all([1, 2, 3, 4].map((id) => send("GET", `/api/team/bots/${id}/models`)));
-  assert.deepEqual(sent[0], { status: 200, body: { options: [], present: null } });
-  assert.deepEqual(sent.slice(1).map(codeOf), ["503 models_not_known", "409 bot_cant_change", "404 bot_not_found"]);
 });
 
 test("cancel and close say what happened", async () => {
@@ -80,4 +72,11 @@ test("without its permission a bot has no way to change a model: not by its comm
     for (const kind of ["model", "changeModel", "undoModel", "cancelModel"]) assert.equal(await post(commandPath, { action: { kind, bot: 1, ...asked } }), 400);
   }
   assert.deepEqual(rowsIn(team.path, "select (select count(*) from model_change), (select count(*) from bot where model is not null)"), [[0, 0]]);
+});
+
+test("a list that the agent didn't give is said with its reason, and no change begins", async () => {
+  const send = routes({ readOptions: async () => ({ kind: "notRead", words: "Please log in" }) });
+  const answers = [await send("GET", "/api/team/bots/3/models"), await send("POST", "/api/team/bots/3/model", asked)];
+  assert.deepEqual(answers.map(codeOf), ["503 models_not_read", "503 models_not_read"]);
+  assert.match(JSON.stringify(answers[0]?.body), /Please log in/);
 });

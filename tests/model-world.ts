@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { TestContext } from "node:test";
 import { claudeModels } from "../server/adapters/claude/models.ts";
-import type { AcceptedWorks, ChosenModel, Models, QuestionAnswer } from "../server/core/ports/models.ts";
+import type { AcceptedWorks, ChosenModel, ModelOption, Models, OptionsRead, QuestionAnswer } from "../server/core/ports/models.ts";
 import type { ReportedStatus } from "../server/core/ports/terminals.ts";
 import type { BackgroundView } from "../server/core/team/background.ts";
 import { createModelChanges, type ModelChanges } from "../server/core/team/model-changes.ts";
@@ -29,6 +29,7 @@ export async function modelWorld(context: TestContext, given: Models | null = nu
   const settled: number[] = [];
   const errors: unknown[] = [];
   const listing = { isEmpty: false };
+  const list: { options: readonly ModelOption[] | null; readOptions?: () => Promise<OptionsRead> } = { options: claudeModels };
   const answers: { of: (choice: ChosenModel) => Promise<QuestionAnswer> } = { of: async () => ({ kind: "accepted" }) };
   // Opening a terminal reads real files, so a fixed number of rounds isn't enough on a slow computer.
   const works = new Set<Promise<unknown>>();
@@ -54,7 +55,9 @@ export async function modelWorld(context: TestContext, given: Models | null = nu
     live = opened.sessions;
     changes = createModelChanges({
       models: opened.team.models, sessions: opened.team.sessions, live: { ...opened.sessions, look: followed(opened.sessions.look), turnOn: followed(opened.sessions.turnOn), closeOfChange: followed(opened.sessions.closeOfChange) }, terminals, listed: () => (listing.isEmpty ? [] : terminals.live()), boxOf: () => ({ ...box }), now: () => clock.now,
-      programs: new Map([["claude", { agent: { name: "claude" } as never, conversations: {} as never, models: given ?? { options: claudeModels, ask: async (choice) => {
+      programs: new Map([["claude", { agent: { name: "claude" } as never, conversations: {} as never, models: given ?? { get options() {
+        return list.options;
+      }, readOptions: async () => (await list.readOptions?.()) ?? { kind: "read" }, ask: async (choice) => {
         asked.push(choice);
         return answers.of(choice);
       } } }]]),
@@ -103,7 +106,7 @@ export async function modelWorld(context: TestContext, given: Models | null = nu
     await pass();
   };
   await start();
-  return { ...place, settle, listing, box, seen, asked, settled, errors, answers, start, restart, current, live: () => live ?? assert.fail(), team: () => team ?? assert.fail(), addressOf, status, pass, uses, ask, view, turnOn, ready };
+  return { ...place, settle, listing, list, box, seen, asked, settled, errors, answers, start, restart, current, live: () => live ?? assert.fail(), team: () => team ?? assert.fail(), addressOf, status, pass, uses, ask, view, turnOn, ready };
 }
 
 export async function working(context: TestContext, used: ChosenModel = opus) {

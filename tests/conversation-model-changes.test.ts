@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test, { type TestContext } from "node:test";
 import type { ChosenModel, ConversationChange, ModelAndEffort, ModelOption, Models } from "../server/core/ports/models.ts";
-import { createModelCommand } from "../server/core/team/model-command.ts";
 import { modelWorld, opus, sonnet } from "./model-world.ts";
 
 const options: readonly ModelOption[] = [opus, sonnet].map(({ model }) => ({ model, efforts: ["low", "high"], defaultEffort: "high" }));
@@ -10,19 +9,16 @@ const small: ModelAndEffort = { model: "small", effort: "none" };
 const done = (from: ModelAndEffort | null = opus): ConversationChange => ({ kind: "changed", from });
 
 // An agent that keeps the model in the conversation, as Droid does.
-async function place(context: TestContext, isRead = true) {
-  const state = { list: options as readonly ModelOption[] | null, known: isRead ? options : null, reads: 0, change: async (): Promise<ConversationChange> => done() };
+async function place(context: TestContext) {
+  let reads = 0;
+  const state = { change: async (): Promise<ConversationChange> => done() };
   const changed: { readonly folder: string; readonly conversation: string; readonly to: ChosenModel; readonly live: number }[] = [];
   const terminals = { live: (): readonly unknown[] => [] };
   const models: Models = {
-    get options() {
-      return state.known;
-    },
-    read: async () => {
-      state.reads += 1;
-      await Promise.resolve();
-      state.known = state.list ?? state.known;
-      return state.list;
+    options,
+    readOptions: async () => {
+      reads += 1;
+      return { kind: "read" };
     },
     ask: async () => ({ kind: "accepted" }),
     changeIn: async (folder, conversation, to) => {
@@ -35,7 +31,7 @@ async function place(context: TestContext, isRead = true) {
   await world.turnOn();
   world.files.add(`${world.folder}/ant conversation-1`);
   const choice = () => world.rows("select model, effort from bot where id = 1")[0];
-  return { ...world, state, changed, choice };
+  return { ...world, state, changed, choice, reads: () => reads };
 }
 
 test("the model changes in the conversation after the terminal ended and before the next one opens", async (context) => {
@@ -152,40 +148,12 @@ test("the change waits while the app doesn't know the work in the background, un
   assert.deepEqual(world.current().undo(2, randomUUID()), { kind: "wouldStopWork" });
 });
 
-test("the list is read only when somebody asks for it, and never by the page or the timer", async (context) => {
-  const world = await place(context, false);
+test("the page and the timer never read the list", async (context) => {
+  const world = await place(context);
   world.view();
   await world.restart();
   await world.pass(60_000);
   world.view();
-  assert.equal(world.state.reads, 0);
-  assert.deepEqual(await world.current().optionsOf(1), { kind: "options", options, present: null });
-  world.state.list = null;
-  assert.deepEqual([await world.current().optionsOf(1), world.state.reads], [{ kind: "modelsNotKnown" }, 2]);
-  world.state.known = null;
-  assert.equal(world.view().before, null);
-});
-
-test("a change before the list is read says so and reads it, for the next try", async (context) => {
-  const world = await place(context, false);
-  assert.deepEqual([world.ask(sonnet), world.state.reads], [{ kind: "modelsNotRead" }, 1]);
-  await world.settle();
-  assert.equal(world.ask({ model: "small", effort: "none" }).kind, "optionNotFound");
-  assert.equal(world.ask(sonnet).kind, "saved");
-});
-
-test("a bot that asks before the list is read is told to try again", async (context) => {
-  const world = await place(context, false);
-  world.write("insert into permission (bot, name, given_ms) values (1, 'change models', 1)");
-  const session = Number((world.rows("select id from session where ended_ms is null")[0] as readonly unknown[])[0]);
-  const command = createModelCommand({ models: world.current(), team: "guild" });
-  const seen = command(session, { kind: "showModels", bot: "bay" });
-  assert.ok(seen?.kind === "models" && seen.text.includes("run this again in 10 seconds"));
-  await world.settle();
-  world.state.known = null;
-  const refused = command(session, { kind: "changeModel", bot: "bay", ...sonnet, reason: "because", replacesUser: false });
-  assert.deepEqual([refused?.kind === "refused" && refused.reason, world.state.reads], ["The app is reading the list of models of bay. Try again in 10 seconds. Nothing was changed.", 2]);
-  await world.settle();
-  const after = command(session, { kind: "showModels", bot: "bay" });
-  assert.ok(after?.kind === "models" && after.text.includes("  claude-sonnet-5-6: low, high"));
+  assert.equal(world.reads(), 0);
+  assert.deepEqual([await world.current().readOptions(1), world.reads()], [{ kind: "read" }, 1]);
 });

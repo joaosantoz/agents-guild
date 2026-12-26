@@ -13,7 +13,7 @@ export type ModelAnswer =
   | { readonly kind: "modelAsked"; readonly bot: string; readonly model: string; readonly effort: string; readonly isOn: boolean }
   | { readonly kind: "refused"; readonly reason: string };
 
-export type ModelCommandParts = { readonly models: Pick<ModelChanges, "changeAsBot" | "modelsFor">; readonly team: string };
+export type ModelCommandParts = { readonly models: Pick<ModelChanges, "changeAsBot" | "modelsFor" | "readOptionsFor">; readonly team: string };
 
 type Refusal = Exclude<AskedAsBot, { readonly kind: "saved" | "callerNotFound" }>;
 type Fixed = Exclude<Refusal["kind"], "anotherWaits" | "undoneByUser" | "limitOfBot" | "limitOfAuthor" | "optionNotFound">;
@@ -32,7 +32,6 @@ const fixed = (name: string): Readonly<Record<Fixed, string>> => ({
   userWaits: `The user chose a model for ${name}, and that change still waits. No bot can replace it.`,
   chosenByUser: `The user chose the model that ${name} uses. To replace that choice, add --replaces-user and say why in the reason, which the user reads.`,
   botCantChange: `The model of ${name} can't change now, because the bot is opening or closing, or the app can't see its terminal. Try again in a minute.`,
-  modelsNotRead: `The app is reading the list of models of ${name}. Try again in 10 seconds.`,
   notSupported: `The app can't change the model of ${name}, because its agent has no list of models.`,
   alreadyUses: `${name} already uses this model and this effort.`,
 });
@@ -56,6 +55,7 @@ const waits: Readonly<Record<TurnWait | "start", string>> = {
   messageInDoubt: "because a message to the bot is in doubt",
   textInBox: "because there may be text in the message box of the bot",
   turn: "for the end of the turn",
+  turnOrBackground: "for the agent to stop, because the app can't tell its turn from a work in the background, such as a server",
   notKnownIfWorking: "because the app doesn't know if the bot is working",
   background: "for the end of the work in the background",
   backgroundNotKnown: "because the app doesn't know if there is work in the background",
@@ -81,19 +81,22 @@ function stateText(change: ChangeView): string {
 
 // The reason of a change is only for the user. The bot that is changed can run this command too.
 function modelsText(name: string, { options, model: { now, chosen, heldUntilMilliseconds }, change }: Extract<ModelsForBot, { readonly kind: "models" }>): string {
-  if (!options?.length && options !== null) return `The app can't change the model of ${name}, because its agent has no list of models.`;
+  if (!options.length) return `The app can't change the model of ${name}, because its agent has no list of models.`;
   return [
     now.kind === "notKnown" ? `The app doesn't know yet which model ${name} uses.` : `${name} ${now.kind === "answered" ? "uses" : "will use"} ${pairText(now)}.`,
     ...(chosen ? [`The choice in the app is another one: ${pairText(chosen)}.`] : []),
     ...(change ? [`Last change, asked by ${change.by?.name ?? "the user"}: to ${pairText(change.to)}. It ${stateText(change)}`] : []),
     ...(heldUntilMilliseconds === null ? [] : [`The user undid the last change, so no bot can change this model until ${hourOf(heldUntilMilliseconds)}.`]),
-    ...(options === null ? ["The app is reading the list of models. To see it, run this again in 10 seconds."] : ["Models, with their efforts:", listText(options)]),
+    "Models, with their efforts:",
+    listText(options),
   ].join("\n");
 }
 
 export function createModelCommand({ models, team }: ModelCommandParts) {
-  return (session: number, action: ModelAction): ModelAnswer | null => {
+  return async (session: number, action: ModelAction): Promise<ModelAnswer | null> => {
     const name = normalName(action.bot);
+    const read = await models.readOptionsFor(session, name);
+    if (read.kind === "notRead") return { kind: "refused", reason: `The agent of ${name} didn't give its list of models. Nothing was changed.${read.words === null ? "" : ` The agent said: ${read.words}`}` };
     if (action.kind === "showModels") {
       const found = models.modelsFor(session, name);
       if (found.kind === "callerNotFound") return null;

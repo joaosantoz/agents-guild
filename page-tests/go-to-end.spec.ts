@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { ConversationEntry } from "../contract/conversation.ts";
-import { conversationOf, expect, messagesOf, openRow, settle, test, type Team } from "./team.ts";
+import { conversationOf, expect, messagesOf, openRoom, openRow, settle, test, type Team } from "./team.ts";
 
 const long = (place: number) => `Answer ${place}. ${"The seeds are in the shed. ".repeat(30)}`;
 const reply = (place: number): ConversationEntry => ({ kind: "reply", id: `r${place}`, atMilliseconds: Date.now() - 600_000 + place * 1000, text: long(place), cutFrom: null, message: place });
@@ -24,7 +24,7 @@ async function room(page: Page, team: Team): Promise<Place & { readonly harvest:
   const harvest = await team.room(project, "Harvest", [await team.offBot(project, "maple")]);
   for (let place = 0; place < 12; place += 1) await team.writeInRoom(harvest, long(place), []);
   await team.open();
-  await openRow(page, "Harvest");
+  await openRoom(page, "Harvest");
   return { harvest, area: messagesOf(page, "Harvest"), field: "Message to the room", arrives: () => team.writeInRoom(harvest, long(12), []) };
 }
 

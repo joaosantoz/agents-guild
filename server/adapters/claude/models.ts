@@ -1,6 +1,6 @@
 import type { ModelOption, Models, QuestionAnswer } from "../../core/ports/models.ts";
 import { fieldsOf, parsed } from "../lines/fields.ts";
-import { inEmptyFolder, longestQuestion, outputOf, wordsIn } from "../lines/one-answer.ts";
+import { longestQuestion, outputOf, wordsIn } from "../lines/question.ts";
 
 const refusals = [400, 403, 404];
 const efforts = ["low", "medium", "high", "xhigh", "max"];
@@ -25,10 +25,9 @@ export function answerIn(output: string, model: string): QuestionAnswer {
 export function createClaudeModels(command: readonly string[], environment: NodeJS.ProcessEnv, timeLimit = longestQuestion): Models {
   return {
     options: claudeModels,
-    ask: ({ model }) =>
-      inEmptyFolder(async (folder) => {
-        const output = await outputOf([...command, ...question(model)], folder, environment, timeLimit);
-        return output === null ? { kind: "failed", reason: "noAnswer", words: null } : answerIn(output, model);
-      }),
+    ask: async ({ model }) => {
+      const output = await outputOf([...command, ...question(model)], environment, timeLimit);
+      return output === null ? { kind: "failed", reason: "noAnswer", words: null } : answerIn(output, model);
+    },
   };
 }

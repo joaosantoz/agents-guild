@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { formatted } from "./formatted.ts";
 import { known } from "./known.ts";
 import { measure } from "./measure.ts";
-import { conversationOf, expect, inbox, messagesOf, openRow, test, type Team, writeTo } from "./team.ts";
+import { conversationOf, expect, inbox, messagesOf, openRoom, openRow, roomsPage, type Team, test, writeTo } from "./team.ts";
 
 const widths = [420, 1024, 1440];
 const themes = ["light", "dark"] as const;
@@ -50,8 +50,12 @@ const screens: Readonly<Record<string, (page: Page, team: Team) => Promise<void>
     await at.getByLabel("maple", { exact: true }).selectOption("Pages");
     await expect(at.getByText("· 1 bot")).toBeVisible();
   },
+  "Page of the rooms": async (at) => {
+    await at.getByRole("button", { name: /^Rooms/ }).click();
+    await expect(roomsPage(at).getByRole("button", { name: /^plans/ })).toBeVisible();
+  },
   Rooms: async (at) => {
-    await openRow(at, "plans");
+    await openRoom(at, "plans");
     await expect(messagesOf(at, "plans").getByRole("button", { name: "WEB-1", exact: true })).toBeVisible();
   },
   "Board with an open card": async (at) => {

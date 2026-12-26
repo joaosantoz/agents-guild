@@ -53,7 +53,7 @@ export function createUsageLimits(database: DatabaseSync): UsageLimits {
 
     wasHeld: (bot, limit) => {
       const end = limit?.overAtMilliseconds ?? limit?.untilMilliseconds ?? null;
-      return end !== null && one("select 1 from delivery join message on message.id = delivery.message where delivery.bot = ? and delivery.state = 'waiting' and message.created_ms < ?", bot, end) !== undefined;
+      return end !== null && one("select 1 from delivery join message on message.id = delivery.message where delivery.bot = ? and delivery.state = 'waiting' and (message.created_ms < ? or exists (select 1 from left_work where goes_on = delivery.id))", bot, end) !== undefined;
     },
 
     // A refusal without an hour says nothing about the hour that another one gave.

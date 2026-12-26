@@ -43,7 +43,7 @@ if (process.argv[2] === "exec") {
     }
     return behavior === "dies" && configId === "model" ? process.exit(1) : { result: { configOptions: configOptions() } };
   };
-  const answers = { initialize: () => ({ result: {} }), "session/new": () => (behavior === "no list" ? { result: { models: {} } } : { result: { models } }), "session/load": () => (behavior === "no conversation" ? refuse("Unknown session") : { result: { configOptions: configOptions() } }), "session/set_config_option": change };
+  const answers = { initialize: () => ({ result: {} }), "session/new": () => (behavior === "no login" ? refuse("Please log in") : behavior === "no list" ? { result: { models: {} } } : { result: { models } }), "session/load": () => (behavior === "no conversation" ? refuse("Unknown session") : { result: { configOptions: configOptions() } }), "session/set_config_option": change };
   if (behavior === "stays open") {
     writeFileSync(folder + "/process", String(process.pid));
     setInterval(() => {}, 1000);
@@ -87,27 +87,28 @@ test("the list comes from the program with the efforts, is kept for 10 minutes, 
   const { models, clock, log, folder, sessions } = place(context);
   const droid = models();
   assert.equal(droid.options, null);
-  assert.deepEqual(await Promise.all([droid.read?.(), droid.read?.()]), [list, list]);
+  assert.deepEqual(await Promise.all([droid.readOptions?.(), droid.readOptions?.()]), [{ kind: "read" }, { kind: "read" }]);
   assert.deepEqual(droid.options, list);
   const starts = () => log().filter(({ words }) => words).length;
   clock.now = 599_999;
-  await droid.read?.();
+  await droid.readOptions?.();
   assert.equal(starts(), 1);
   clock.now = 600_000;
-  await droid.read?.();
+  await droid.readOptions?.();
   assert.equal(starts(), 2);
   const { words, folder: ran } = log()[0];
   assert.deepEqual([words, ran === folder, existsSync(ran), sessions()], [["acp"], false, false, ["-another"]]);
 });
 
-test("a list that doesn't arrive is null, and the one of before stays", async (context) => {
+test("a list that doesn't arrive says why, and the one of before stays", async (context) => {
   const { models, clock, behaves } = place(context);
   const droid = models(short);
-  await droid.read?.();
+  await droid.readOptions?.();
   clock.now = 600_000;
-  for (const behavior of ["no list", "late"]) {
+  for (const [behavior, words] of [["no list", null], ["late", "Droid ended, or didn't answer in 1.5 seconds."], ["no login", "Please log in"]] as const) {
     behaves(behavior);
-    assert.equal(await droid.read?.(), null);
+    const answer = await droid.readOptions?.();
+    assert.deepEqual(answer?.kind === "notRead" && answer.words, words);
     assert.deepEqual(droid.options, list);
   }
 });
@@ -199,8 +200,8 @@ test("with settings of its own in the configuration, the model can't be chosen",
 
 test("a Droid that doesn't exist, or a server without a free descriptor, is a failure", async (context) => {
   const droid = createDroidModels([join(temporaryFolder(context), "none")], process.env, "/none") ?? assert.fail();
-  const answers = async (models: typeof droid) => [await models.read?.(), await models.changeIn?.("/", "one", opus), await models.ask(opus)];
-  const expected = [null, { kind: "failed", reason: "noAnswer", words: null }, { kind: "failed", reason: "agentError", words: null }];
+  const answers = async (models: typeof droid) => [(await models.readOptions?.())?.kind, await models.changeIn?.("/", "one", opus), await models.ask(opus)];
+  const expected = ["notRead", { kind: "failed", reason: "noAnswer", words: null }, { kind: "failed", reason: "agentError", words: null }];
   assert.deepEqual(await answers(droid), expected);
   assert.deepEqual(answerWithoutDescriptors('import { withProtocol } from "SERVER/adapters/droid/protocol.ts";', 'answer = [await withProtocol({ program: "/bin/cat", folder: "/", environment: {}, timeLimit: 5000 }, async () => "used")];'), [null]);
 });

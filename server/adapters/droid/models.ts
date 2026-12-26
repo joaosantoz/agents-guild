@@ -2,9 +2,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import type { ChosenModel, ConversationChange, ModelAndEffort, ModelOption, Models, QuestionAnswer } from "../../core/ports/models.ts";
+import type { ChosenModel, ConversationChange, ModelAndEffort, ModelOption, Models, OptionsRead, QuestionAnswer } from "../../core/ports/models.ts";
 import { type Fields, fieldsOf, parsed, textOf } from "../lines/fields.ts";
-import { inEmptyFolder, longestQuestion, outputOf, wordsIn } from "../lines/one-answer.ts";
+import { inEmptyFolder, longestQuestion, run, wordsIn } from "../lines/question.ts";
 import { type Reply, type Request, withProtocol } from "./protocol.ts";
 
 const listIsGoodFor = 10 * 60_000;
@@ -82,21 +82,22 @@ export function createDroidModels(command: readonly string[], environment: NodeJ
   if (hasOwnSettings(command)) return null;
   const program = command[0] ?? "";
   let known: { readonly options: readonly ModelOption[]; readonly atMilliseconds: number } | null = null;
-  let reading: Promise<readonly ModelOption[] | null> | null = null;
+  let reading: Promise<OptionsRead> | null = null;
 
   // Droid keeps each question as a conversation, in a folder with the name of the temporary one, so nothing else is in it. The list leaves that folder empty.
   const inOwnFolder = <Value>(use: (folder: string) => Promise<Value>): Promise<Value> =>
     inEmptyFolder((folder) => use(folder).finally(() => rm(join(home, ".factory", "sessions", folder.replaceAll("/", "-")), { recursive: true, force: true })));
 
-  async function readList(): Promise<readonly ModelOption[] | null> {
-    const options = await inOwnFolder((folder) =>
+  async function readList(): Promise<OptionsRead> {
+    const read = await inOwnFolder((folder) =>
       withProtocol({ program, folder, environment, timeLimit: limits.list }, async (request) => {
         const session = await request("session/new", { cwd: folder, mcpServers: [] });
-        return session.kind === "result" ? optionsIn(session.result) : null;
+        return session.kind === "result" ? { options: optionsIn(session.result), words: null } : { options: null, words: wordsIn(session.words) };
       }),
     );
-    if (options) known = { options, atMilliseconds: now() };
-    return options;
+    if (!read?.options) return { kind: "notRead", words: read ? read.words : `Droid ended, or didn't answer in ${limits.list / 1000} seconds.` };
+    known = { options: read.options, atMilliseconds: now() };
+    return { kind: "read" };
   }
 
   async function changeIn(folder: string, conversation: string, to: ChosenModel): Promise<ConversationChange> {
@@ -125,8 +126,8 @@ export function createDroidModels(command: readonly string[], environment: NodeJ
     get options() {
       return known?.options ?? null;
     },
-    read: () => {
-      if (known && now() - known.atMilliseconds < listIsGoodFor) return Promise.resolve(known.options);
+    readOptions: async () => {
+      if (known && now() - known.atMilliseconds < listIsGoodFor) return { kind: "read" };
       reading ??= readList().finally(() => {
         reading = null;
       });
@@ -134,7 +135,7 @@ export function createDroidModels(command: readonly string[], environment: NodeJ
     },
     ask: ({ model }) =>
       inOwnFolder(async (folder) => {
-        const output = await outputOf([program, ...question(model)], folder, environment, limits.question);
+        const output = await run([program, ...question(model)], folder, environment, limits.question);
         return output === null ? { kind: "failed", reason: "noAnswer", words: null } : answerIn(output, model, known?.options ?? []);
       }),
     changeIn,

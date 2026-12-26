@@ -5,7 +5,7 @@ import type { BackgroundView } from "./background.ts";
 import type { BotState } from "./rules.ts";
 import { hasStopped } from "./turn-end.ts";
 
-export type TurnWait = "question" | "permission" | "messageInDoubt" | "textInBox" | "turn" | "notKnownIfWorking" | "background" | "backgroundNotKnown";
+export type TurnWait = "question" | "permission" | "messageInDoubt" | "textInBox" | "turn" | "turnOrBackground" | "notKnownIfWorking" | "background" | "backgroundNotKnown";
 
 export type SeenBot = {
   readonly state: BotState["kind"];
@@ -17,17 +17,21 @@ export type SeenBot = {
 
 const starting: readonly BotState["kind"][] = ["waiting", "opening", "starting"];
 
+const isToldByStop = (background: BackgroundView): boolean => background.kind === "notKnown" && background.whenStopped === true;
+
 // In this order the page shows only one reason at a time.
-export function waitForTurn(before: BeforeClosing, { state, status, isAtRest, hasText }: SeenBot): TurnWait | null {
+export function waitForTurn(before: BeforeClosing, { state, status, isAtRest, hasText, background }: SeenBot): TurnWait | null {
   if (status?.state === "blocked") return status.blockedKind === "permission" ? "permission" : "question";
   if (before.isInDoubt) return "messageInDoubt";
   if (before.held !== null || hasText) return "textInBox";
-  if (before.hasOpenDelivery || (status?.state === "working" && !isAtRest)) return "turn";
+  if (before.hasOpenDelivery || (status?.state === "working" && !isAtRest)) return isToldByStop(background) ? "turnOrBackground" : "turn";
   if (starting.includes(state) || !(isAtRest || hasStopped(status?.state ?? null))) return "notKnownIfWorking";
   return null;
 }
 
 export function waitForWorks(accepts: AcceptedWorks, background: BackgroundView): TurnWait | null {
+  // It is known in a moment, when the agent stops, so nothing is closed before that.
+  if (isToldByStop(background)) return "backgroundNotKnown";
   if (background.kind === "notKnown") return accepts.kind === "stopNotKnown" ? null : "backgroundNotKnown";
   if (accepts.kind === "stop") return worksOutside(background.keys, accepts.keys) ? "background" : null;
   return background.total > 0 ? "background" : null;
@@ -55,15 +59,15 @@ export function optionOf(options: readonly ModelOption[], pair: ModelAndEffort |
 }
 
 // Only a model of the list comes back: the app can't know if an older one had a larger window.
-// While the list isn't read, the one that the agent said counts, and the agent refuses it if it is gone.
+// A list that wasn't asked for yet refuses nothing: the agent is asked about the model before the change.
 export function beforeOf(options: readonly ModelOption[] | null, { lastDone }: ModelState): (ChosenModel & { readonly change: number }) | null {
   const from = lastDone?.from ?? null;
-  const said = from && from.effort !== null ? { model: from.model, effort: from.effort } : null;
-  const choice = options === null ? said : optionOf(options, from);
+  const unread = from && from.effort !== null ? { model: from.model, effort: from.effort } : null;
+  const choice = options ? optionOf(options, from) : unread;
   return lastDone && choice && { ...choice, change: lastDone.id };
 }
 
-export type ChangeRefusal = "botNotFound" | "worksChanged" | "modelChanging" | "botCantChange" | "optionNotFound" | "modelsNotRead" | "alreadyUses" | "requestReused" | "wouldStopWork" | "changeReplaced" | "changeNotFound";
+export type ChangeRefusal = "botNotFound" | "worksChanged" | "modelChanging" | "botCantChange" | "optionNotFound" | "alreadyUses" | "requestReused" | "wouldStopWork" | "changeReplaced" | "changeNotFound";
 
 export function refusalOfWorks(accepts: AcceptedWorks, background: BackgroundView): "worksChanged" | null {
   if (accepts.kind === "wait" || background.kind === "notKnown") return null;

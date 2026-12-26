@@ -7,7 +7,7 @@ import { comparedText, mostNotesOfBot } from "../server/core/team/notes.ts";
 import { announcedNotes, createNotesPage } from "../server/core/team/notes-page.ts";
 import { createChangeList, createNoteList, type NoteList, type PartList } from "../web/notes/list.ts";
 import { noteRequests } from "../web/notes/requests.ts";
-import { changeTitle, authorsKey, decisionText, noteTitle, savedText } from "../web/notes/text.ts";
+import { alreadyText, changeTitle, authorsKey, decisionText, noteTitle, removalsToUndo, savedText } from "../web/notes/text.ts";
 import { sessions, teamIn } from "./command-team.ts";
 import { run } from "./running.ts";
 import { fakeSession, until } from "./sessions.ts";
@@ -283,4 +283,22 @@ test("the changes come in parts, the newest first, and each one says who did it"
   assert.deepEqual([lists.at(-1)?.items.map(({ id }) => id), lists.at(-1)?.left], [[9, 8, 7], 0]);
   const biscuit = { kind: "bot", name: "biscuit", isRemoved: true } as const;
   assert.deepEqual([changeTitle(change(9)), changeTitle({ ...change(8), kind: "removed", by: { ...biscuit, isRemoved: false } }), changeTitle({ ...change(7), kind: "restored", by: biscuit })], ["You edited note 4", "biscuit removed note 4", "biscuit (removed) brought back note 4"]);
+});
+
+const line = (id: number, number: number, kind: NoteChangeView["kind"]): NoteChangeView => ({ ...change(id), note: number, kind, after: null });
+
+test("only the newest removal of a note that is out of the list can be undone", () => {
+  assert.deepEqual([...removalsToUndo([line(7, 1, "removed"), line(6, 2, "restored"), line(5, 1, "restored"), line(4, 2, "removed"), line(3, 1, "removed"), line(2, 3, "edited"), line(1, 4, "removed")])].toSorted(), [1, 7]);
+  assert.equal(alreadyText(5), "Note 5 already says this, so nothing was changed.");
+});
+
+test("a note is brought back by its number, and a refusal keeps the text of the server", async () => {
+  const asked: unknown[] = [];
+  const answers = [Response.json({ kind: "restored", note: 3 }), Response.json({ error: { code: "note_not_found", message: "This note doesn't exist." } }, { status: 404 })];
+  const { restore } = noteRequests(async (path, body) => {
+    asked.push([path, body]);
+    return answers.shift() ?? assert.fail();
+  }, 1);
+  assert.deepEqual([await restore(3), await restore(3)], [{ kind: "done", answer: { kind: "restored", note: 3 } }, { kind: "refused", message: "This note doesn't exist." }]);
+  assert.deepEqual(asked, [["/api/notes/1/3/restore", {}], ["/api/notes/1/3/restore", {}]]);
 });
