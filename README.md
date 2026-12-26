@@ -161,6 +161,8 @@ Press the name above a conversation to open the profile. It has the job of the b
 
 `Terminal` opens the terminal of the bot beside the conversation. It stays there when you open another bot. With `2` or `4` terminals at once, they take the place of the conversation until you go back to `1`.
 
+The profile of a bot shows the size of the `AGENTS.md` and `MEMORY.md` in its folder, which its agent reads whole in each conversation. From 25 KB for the two together, the line says `Large`.
+
 ## Class and color of a bot
 
 Each bot is a small figure with a class, such as Mage or Smith, and one of twelve colors. Both only help you to recognize it, and change nothing in what the bot does. A new bot is an Apprentice in the color of its number. To choose others, press `Change class and color` in its profile or in the form of a new bot. The choice is saved by itself. A bot with the permission `Organize the team` can change it with `guild team look`.

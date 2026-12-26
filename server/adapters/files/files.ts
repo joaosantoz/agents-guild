@@ -1,6 +1,6 @@
 import { constants } from "node:fs";
 import { type FileHandle, lstat, open, readlink, realpath } from "node:fs/promises";
-import type { FileProblem, Files, ReadFile } from "../../core/ports/files.ts";
+import type { FileProblem, Files, FileSizes, ReadFile, SizedFile } from "../../core/ports/files.ts";
 import { isInside } from "../../core/ports/folders.ts";
 
 const codeOf = (error: unknown) => (error instanceof Error && "code" in error ? error.code : null);
@@ -45,7 +45,7 @@ async function bytesOf(file: FileHandle, longestOf: (start: Uint8Array) => numbe
   throw new Problem("tooLarge");
 }
 
-async function readIn(folder: string, path: string, longestOf: (start: Uint8Array) => number, onChecked: () => void, refusalOf: (realPath: string) => string | null): Promise<{ readonly path: string; readonly bytes: Uint8Array }> {
+async function openIn<Value>(folder: string, path: string, onChecked: () => void, refusalOf: (realPath: string) => string | null, use: (file: FileHandle, size: number) => Promise<Value>): Promise<{ readonly path: string; readonly value: Value }> {
   if ((await orProblem(realpath(folder), missingOr("folderGone"))) !== folder) throw new Problem("folderGone");
   const real = await orProblem(realpath(path), missingOr("notFound"));
   if (!isInside(real, folder)) throw new Problem("notInFolder");
@@ -60,10 +60,15 @@ async function readIn(folder: string, path: string, longestOf: (start: Uint8Arra
     if (opened.dev !== seen.dev || opened.ino !== seen.ino) throw new Problem("changed");
     // Linux has no O_NOFOLLOW_ANY, but it tells the real path of what is already open.
     if (!isMac && (await readlink(`/proc/self/fd/${file.fd}`)) !== real) throw new Problem("changed");
-    return { path: real, bytes: await bytesOf(file, longestOf) };
+    return { path: real, value: await use(file, Number(opened.size)) };
   } finally {
     await file.close();
   }
+}
+
+async function readIn(folder: string, path: string, longestOf: (start: Uint8Array) => number, onChecked: () => void, refusalOf: (realPath: string) => string | null): Promise<{ readonly path: string; readonly bytes: Uint8Array }> {
+  const { path: real, value } = await openIn(folder, path, onChecked, refusalOf, (file) => bytesOf(file, longestOf));
+  return { path: real, bytes: value };
 }
 
 export type FilesOptions = {
@@ -73,7 +78,7 @@ export type FilesOptions = {
   readonly read?: typeof readIn;
 };
 
-export function createFiles({ waitAtMost = longestWait, onChecked = () => undefined, read = readIn }: FilesOptions = {}): Files {
+export function createFiles({ waitAtMost = longestWait, onChecked = () => undefined, read = readIn }: FilesOptions = {}): Files & FileSizes {
   const waiting = new Set<() => void>();
   let readings = 0;
 
@@ -85,26 +90,28 @@ export function createFiles({ waitAtMost = longestWait, onChecked = () => undefi
     });
   }
 
+  // Waits for one of the places, and gives up after the longest wait.
+  function queued<Refusal extends string, Done>(work: () => Promise<Done>): Promise<Done | { readonly kind: FileProblem | Refusal }> {
+    const { promise, resolve } = Promise.withResolvers<Done | { readonly kind: FileProblem | Refusal }>();
+    const start = () => {
+      readings += 1;
+      void work()
+        .then(resolve, (error: unknown) => resolve({ kind: error instanceof Problem ? (error as Problem<FileProblem | Refusal>).kind : "unreadable" }))
+        .finally(() => {
+          // A reading of a slow disk can't be cancelled, so it keeps its place until it ends.
+          readings -= 1;
+          begin();
+        });
+    };
+    const timer = setTimeout(() => resolve({ kind: waiting.delete(start) ? "busy" : "unreadable" }), waitAtMost);
+    waiting.add(start);
+    begin();
+    return promise.finally(() => clearTimeout(timer));
+  }
+
   return {
-    read: <Refusal extends string = never>(folder: string, path: string, longestOf: (start: Uint8Array) => number, refusalOf: (realPath: string) => Refusal | null = () => null) => {
-      const { promise, resolve } = Promise.withResolvers<ReadFile<Refusal>>();
-      const start = () => {
-        readings += 1;
-        void read(folder, path, longestOf, onChecked, refusalOf)
-          .then(
-            (file) => resolve({ kind: "read", ...file }),
-            (error: unknown) => resolve({ kind: error instanceof Problem ? (error as Problem<FileProblem | Refusal>).kind : "unreadable" }),
-          )
-          .finally(() => {
-            // A reading of a slow disk can't be cancelled, so it keeps its place until it ends.
-            readings -= 1;
-            begin();
-          });
-      };
-      const timer = setTimeout(() => resolve({ kind: waiting.delete(start) ? "busy" : "unreadable" }), waitAtMost);
-      waiting.add(start);
-      begin();
-      return promise.finally(() => clearTimeout(timer));
-    },
+    read: <Refusal extends string = never>(folder: string, path: string, longestOf: (start: Uint8Array) => number, refusalOf: (realPath: string) => Refusal | null = () => null) =>
+      queued<Refusal, ReadFile<Refusal>>(async () => ({ kind: "read", ...(await read(folder, path, longestOf, onChecked, refusalOf)) })),
+    size: (folder, path) => queued<never, SizedFile>(async () => ({ kind: "sized", bytes: (await openIn(folder, path, onChecked, () => null, async (_file, size) => size)).value })),
   };
 }
