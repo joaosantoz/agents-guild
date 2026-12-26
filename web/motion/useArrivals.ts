@@ -17,7 +17,8 @@ type Options = {
 // The page reads the conversation every two seconds, so this is how long what it missed can take.
 const settling = 2500;
 const scrolling = 200;
-const news = ".said, .entry.between, .waitingOne, .asks";
+// A message that joins a sign changes only its text.
+const news = ".said, .sign, .waitingOne:not(.ofSign > *), .asks";
 const openPermission = "section.permission";
 const keysOf = (all: readonly Item[]) => all.map(({ key }) => key);
 const isQuestion = (one: HTMLElement): boolean => one.matches(".asks");

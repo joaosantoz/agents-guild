@@ -3,7 +3,7 @@ import type { ShownImage } from "../../contract/images.ts";
 import type { ShownQuote } from "../../contract/quotes.ts";
 import { cancelledWait } from "../limits/text.ts";
 import { dayText } from "../list/time.ts";
-import { type Between, cutText, receivedOf, sentOf, stateNames } from "./between.ts";
+import { type Between, cutText, markOf, receivedOf, sentOf, stateNames } from "./between.ts";
 import type { Conversation } from "./model.ts";
 
 export type Said = { readonly kind: "said"; readonly id: string; readonly by: "user" | "self" | "other"; readonly from: string; readonly state: string | null; readonly note: string | null; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isFromBot: boolean; readonly message: number | null; readonly quote: ShownQuote | null; readonly images: readonly ShownImage[] };
@@ -42,7 +42,7 @@ function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sen
   const { state, note } = cancelledAt === undefined ? { state: "state" in entry ? stateNames[entry.state] : null, note: null } : cancelledWait(cancelledAt, botName, now);
   if (entry.kind === "message" && entry.author.kind === "bot") {
     const { delivery, author, message, quote, text } = entry;
-    return receivedOf({ id, atMilliseconds, text, cut, states: [state, note].filter((one) => one !== null), message, quote, delivery, author });
+    return receivedOf({ id, atMilliseconds, text, cut, states: [state, note].filter((one) => one !== null), marks: [markOf(entry)], message, quote, delivery, author });
   }
   return { ...common, note, by: byOf(entry), from: fromOf(entry, botName), state, text: entry.text, cut, isFromBot: entry.kind === "reply", message: "message" in entry ? entry.message : null, quote: entry.kind === "message" ? entry.quote : null, images: entry.kind === "message" ? (entry.images ?? []) : [] };
 }

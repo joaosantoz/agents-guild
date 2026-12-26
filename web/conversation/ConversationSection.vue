@@ -23,6 +23,7 @@ import { focusChoice, useOldModels } from "../old/models.ts";
 import OldChoice from "../old/OldChoice.vue";
 import { needsChoice, worksText } from "../old/text.ts";
 import { useActive } from "../projects/active.ts";
+import { holdReading } from "../reading.ts";
 import { replyInConversation } from "../reply.ts";
 import { keepSame } from "../same.ts";
 import type { SuggestedProject } from "../suggestions/model.ts";
@@ -141,10 +142,14 @@ watch(
     const move = moveAfter(previous, next, isAtEnd());
     const element = area.value;
     const fromTheEnd = element ? element.scrollHeight - element.scrollTop : 0;
+    const moved = element && !isAtEnd() ? holdReading(element) : () => 0;
     await nextTick();
     if (move === "end") toEnd();
     else if (move === "keepLine" && element) element.scrollTop = element.scrollHeight - fromTheEnd;
-    else if (move === "offer") hasNewBelow.value = true;
+    else if (element) {
+      element.scrollTop += moved();
+      if (move === "offer") hasNewBelow.value = true;
+    }
     if (next?.isLoaded && !previous?.isLoaded && !chosen.target) toFirstNew();
   },
 );

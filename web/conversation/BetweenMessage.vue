@@ -12,17 +12,18 @@ import { hourText, stampText } from "../list/time.ts";
 import QuotedMessage from "../QuotedMessage.vue";
 import { type Between, hasMoreThanWords, namesText, type Other } from "./between.ts";
 
-// `bots` are the ones that still exist. The conversation of a removed one doesn't open.
-const { entry, bot, bots, isFound, canReply, prefixes, labels } = defineProps<{ readonly entry: Between; readonly bot: number; readonly bots: ReadonlySet<number>; readonly isFound: boolean; readonly canReply: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
+// `bots` are the ones that still exist. The conversation of a removed one doesn't open. One that is alone in its sign is
+// always whole, and it stays whole when another message joins it.
+const { entry, bot, bots, isAlone, isFound, canReply, prefixes, labels } = defineProps<{ readonly entry: Between; readonly bot: number; readonly bots: ReadonlySet<number>; readonly isAlone: boolean; readonly isFound: boolean; readonly canReply: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: ShownQuote]; openOther: [other: Other]; reply: [] }>();
 
 const root = useTemplateRef("root");
 const short = useTemplateRef("short");
-const isOpen = ref(false);
+const isOpen = ref(isAlone);
 const isCut = ref(false);
 const line = computed(() => oneLine(entry.text));
 const hasMore = computed(() => isCut.value || entry.cut !== null || hasMoreThanWords(entry.text) || mentioned([entry.text], prefixes).some((key) => labels.has(key)));
-const isWhole = computed(() => isOpen.value && hasMore.value);
+const isWhole = computed(() => isAlone || (isOpen.value && hasMore.value));
 const names = computed(() => namesText(entry.others.map(({ name }) => name)));
 const between = (index: number): string => {
   if (index === 0) return "";
@@ -72,7 +73,7 @@ async function toggle(): Promise<void> {
       <p v-if="entry.cut" class="cutText">{{ entry.cut }}</p>
     </template>
     <p v-else ref="short" class="betweenShort">{{ line }}</p>
-    <button v-if="hasMore" type="button" class="link betweenMore" :aria-expanded="isWhole" @click="toggle">{{ isWhole ? "Show less" : "Show all" }}</button>
+    <button v-if="hasMore && !isAlone" type="button" class="link betweenMore" :aria-expanded="isWhole" @click="toggle">{{ isWhole ? "Show less" : "Show all" }}</button>
     <ul v-if="entry.states.length" class="betweenStates">
       <li v-for="state in entry.states" :key="state">{{ state }}</li>
     </ul>

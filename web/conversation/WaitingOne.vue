@@ -1,0 +1,53 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import type { CardLabel } from "../../contract/board.ts";
+import type { BotView } from "../../contract/team.ts";
+import type { Ask } from "../connection.ts";
+import MessageImages from "../images/MessageImages.vue";
+import LimitActions from "../limits/LimitActions.vue";
+import { holdOf, limitedMessage } from "../limits/text.ts";
+import { useTeamActions } from "../team/actions.ts";
+import { deliveryText, heldPairOf } from "../team/queue-text.ts";
+import { changeTry, releasePair } from "../team/requests.ts";
+import { type Other, waitingOf } from "./between.ts";
+import BetweenMessage from "./BetweenMessage.vue";
+import type { Waiting } from "./waiting.ts";
+
+const { waiting, isAlone = false, found, bot, now, isPaused, ask } = defineProps<{ readonly waiting: Waiting; readonly isAlone?: boolean; readonly found: number | null; readonly bots: ReadonlySet<number>; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel>; readonly bot: BotView; readonly now: number; readonly isConnected: boolean; readonly isPaused: boolean; readonly ask: Ask }>();
+const emit = defineEmits<{ openCard: [label: CardLabel]; openOther: [other: Other] }>();
+
+const { isSending, send: sendTo, show } = useTeamActions();
+const send = (request: Parameters<typeof sendTo>[1]) => sendTo(`queue ${bot.id}`, request);
+const delivery = computed(() => waiting.delivery);
+const between = computed(() => waitingOf(waiting.delivery, waiting.text));
+const limited = computed(() => limitedMessage(waiting.delivery, bot.name, now, holdOf(isPaused, bot)));
+const shown = computed(() => deliveryText(waiting.delivery, now));
+const pair = computed(() => heldPairOf(waiting.delivery));
+</script>
+
+<template>
+  <li class="waitingOne" :class="{ isBetween: between, found: !between && delivery.id === found, hasArrived: waiting.hasArrived || (limited && delivery.state !== 'waiting') }">
+    <BetweenMessage v-if="between" :entry="between" :bot="bot.id" :bots="bots" :is-alone="isAlone" :is-found="delivery.id === found" :can-reply="false" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-other="(other) => emit('openOther', other)" />
+    <template v-else>
+      <MessageImages v-if="delivery.images?.length" :images="delivery.images" :at-milliseconds="delivery.createdAtMilliseconds" :whose="delivery.roomName === null ? bot.name : null" />
+      <p v-if="waiting.text || !delivery.images?.length" class="bubble text">{{ waiting.text }}</p>
+    </template>
+    <template v-if="limited">
+      <div class="details" role="status">
+        <p><strong>{{ limited.state }}</strong></p>
+        <p v-if="limited.note">{{ limited.note }}</p>
+      </div>
+      <LimitActions is-small :delivery="delivery" :bot="bot" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" />
+    </template>
+    <template v-else-if="!waiting.hasArrived">
+      <p class="details"><template v-if="!between && (delivery.author.kind !== 'user' || delivery.roomName !== null)">{{ shown.author }} · </template><span :class="shown.tone">{{ shown.state }}</span><template v-for="note in shown.notes" :key="note">. {{ note.replace(/\.$/, "") }}</template>.</p>
+      <div class="actions">
+        <button v-if="pair" type="button" class="small" :disabled="isSending" :aria-label="`Release ${bot.name} and the author of the message ${delivery.message}`" @click="send(() => releasePair(ask, bot.id, pair!))">Release</button>
+        <button v-if="delivery.waysOut.includes('tryNow')" type="button" class="small" :disabled="isSending" :aria-label="`Try the message ${delivery.message} to ${bot.name} now`" @click="send(() => changeTry(ask, delivery.id, 'try-now'))">Try now</button>
+        <button v-if="delivery.waysOut.includes('giveUp')" type="button" class="small" :aria-label="`Give up the message ${delivery.message} to ${bot.name}`" @click="show({ kind: 'giveUp', bot, delivery })">Give up…</button>
+        <button v-if="delivery.waysOut.includes('sendAgain')" type="button" class="small" :aria-label="`Send the message ${delivery.message} to ${bot.name} again`" @click="show({ kind: 'sendAgain', bot, delivery })">Send again…</button>
+        <button v-if="delivery.waysOut.includes('cancel')" type="button" class="small" :aria-label="`Cancel the message ${delivery.message} to ${bot.name}`" @click="show({ kind: 'cancel', bot, delivery })">Cancel…</button>
+      </div>
+    </template>
+  </li>
+</template>
