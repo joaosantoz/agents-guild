@@ -5125,6 +5125,18 @@ button.cap {
   position: relative;
   height: 72px;
   margin: 0;
+  border-radius: 12px;
+  background: var(--chosen);
+}
+
+/* Over the image, so a white one has an edge too. */
+.imagesToSend li::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  content: "";
+  pointer-events: none;
 }
 
 .imagesToSend :is(img, .noImage) {
@@ -5138,7 +5150,6 @@ button.cap {
 
 .imagesToSend .noImage {
   width: 72px;
-  background: var(--chosen);
 }
 
 .imagesToSend .isSaving :is(img, .noImage) {
@@ -5184,6 +5195,12 @@ button.cap {
 
 .write .addImages[aria-disabled="true"] {
   opacity: 0.6;
+}
+
+@media (prefers-color-scheme: dark) {
+  .write .addImages[aria-disabled="true"] {
+    opacity: 0.65;
+  }
 }
 
 .write .send {
