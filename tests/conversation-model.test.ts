@@ -184,6 +184,24 @@ test("the state of a message that isn't finished is read again, and nothing is a
   assert.deepEqual([calls.length - before, last().position], [1, { after: "c/n1" }]);
 });
 
+test("a reading that says the same keeps the entries of before, also while a message isn't finished", async () => {
+  const { model, last, shown, opened } = world();
+  await opened();
+  const settled = shown().entries;
+  void model.poll();
+  await last().answer(part([], { newer: "c/n2" }));
+  assert.equal(shown().entries, settled);
+  assert.equal(shown().newer, "c/n2");
+  void model.show(2);
+  const arrived: Read = { kind: "done", answer: { entries: [{ ...message, state: "arrived" }], older: null, newer: "c/n1", hasNewer: false, startsAgain: false } };
+  await last().answer(structuredClone(arrived));
+  const open = shown().entries;
+  void model.poll();
+  await last().answer(structuredClone(arrived));
+  await last().answer(part([]));
+  assert.equal(shown().entries, open);
+});
+
 test("another bot or a replaced file goes to the end, only in the answer that brought it", async () => {
   const { model, last, shown, opened } = world();
   await opened();
