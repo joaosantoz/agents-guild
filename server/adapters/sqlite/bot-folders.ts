@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { BotFolderStore, FolderAsked, FolderChange, FolderRefusal, Moving } from "../../core/ports/bot-folders.ts";
 import { checkOf } from "./card-checks.ts";
 import { folderFor } from "./creations.ts";
-import { waitingLaterTexts } from "./later-texts.ts";
+import { laterTextsBeingRead } from "./later-texts.ts";
 import { waitingResults } from "./results.ts";
 import { inTransaction } from "./rows.ts";
 
@@ -17,7 +17,7 @@ export function createBotFolderStore(database: DatabaseSync, teamFolder: string)
     if (saved["is_on"] === 1) return "botIsOn";
     if (one("select 1 from session where bot = ? and ended_ms is null", bot)) return "stillClosing";
     if (one("select 1 from delivery where bot = ? and state = 'sending'", bot)) return "messageBeingSent";
-    const isRead = [...waitingResults(database), ...waitingLaterTexts(database)].some((wait) => wait.bot === bot);
+    const isRead = [...waitingResults(database), ...laterTextsBeingRead(database)].some((wait) => wait.bot === bot);
     return isRead ? "turnBeingRead" : null;
   }
 
