@@ -245,7 +245,9 @@ Press `Notify me of new items` to get a notice of the system when something new 
 
 In a server with a team, the conversation of a bot shows what was said in the last one it had, also when the bot is off. It opens at the end. Scroll up and the older parts load, and the line you are reading stays where it is.
 
-New text appears within a few seconds. If you are reading above the end, the page doesn't move and shows a `New text below` button.
+While a bot with Claude Code works, `Stop` is above the message field. One click stops the turn that the page shows, and the conversation says `You stopped maple.` If the bot was working on a card, the card stops too, and only you start it again. What is in the message box of its terminal stays there, so the next message can wait until you say that the box is empty. With a permission or a question open there is no `Stop`: answer it first.
+
+New text appears within a few seconds. If you are reading above the end, the page doesn't move and shows a `New text below` button. When the end is more than one screen away, a round button with an arrow goes there.
 
 A message can wait because the message box of the terminal may still have text, such as after a message that isn't confirmed and that you sent again. The first message that waits for this says what to do, in the conversation and in the Inbox: look at the terminal, erase what is there and press `The box is empty`.
 
@@ -399,7 +401,7 @@ Only you can make a decision. Check `This is a decision` when you write the note
 
 You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. On the page a note can't be edited: remove it and write another.
 
-A bot edits and removes its own notes, and with the permission `Organize the team` any note that isn't a decision. It can also bring back a note that it removed, and with that permission one that another bot removed. The other bots see who edited a note of another author.
+A bot edits and removes its own notes, and with the permission `Organize the team` any note that isn't a decision. It can also bring back a note that it removed, and with that permission one that another bot removed. The other bots see who edited a note of another author. `What changed`, below the notes, shows who edited, removed or brought back each note, when, and the text from before.
 
 A bot receives the notes of its project with its next message, and again when they change. The part with the notes has up to 4,000 characters: decisions go in first, then the newest notes, and it says how many were left out. The notes wait for the message after that when they don't fit beside a long one. A bot can read all of them with `guild note list`.
 

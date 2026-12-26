@@ -5678,6 +5678,38 @@ button.cap {
   translate: -50%;
 }
 
+.goToEnd {
+  transition:
+    opacity 120ms ease-out,
+    display 120ms allow-discrete;
+}
+
+.goToEnd[hidden] {
+  display: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@starting-style {
+  .goToEnd {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goToEnd {
+    transition: none;
+  }
+}
+
+@media (hover: none) {
+  .goToEnd::after {
+    position: absolute;
+    inset: -4px;
+    content: "";
+  }
+}
+
 .stand {
   display: flex;
   gap: 12px;
@@ -5728,6 +5760,45 @@ button.cap {
   flex: none;
   color: var(--quiet);
   font-variant-numeric: tabular-nums;
+}
+
+/* The place of the button is there from the start of the turn, so nothing moves when it appears. */
+.stopTurn.isKept {
+  visibility: hidden;
+}
+
+.stopNote .link {
+  font-size: inherit;
+}
+
+.stopTurn[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.stopNote p {
+  margin: 0 0 8px;
+  padding: 0 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: none) {
+  .stopTurn {
+    position: relative;
+  }
+
+  .stopTurn::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+  }
+}
+
+@container main (max-width: 319px) {
+  .stand:has(.stopTurn) .time {
+    display: none;
+  }
 }
 
 .isLost :is(.stand, .roomQueue) {
@@ -6278,6 +6349,40 @@ button.cap {
 
 .boardPermissions > p {
   padding: 11px 14px;
+}
+
+.noteChanges summary {
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.noteChanges ol {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.noteChanges li {
+  position: relative;
+  padding: 0 0 12px 30px;
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.noteChanges li > .picture {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.noteChanges .label {
+  color: var(--quiet);
+}
+
+.noteChanges li .text {
+  margin-top: 2px;
+  font-size: 14px;
 }
 
 .changeLine,

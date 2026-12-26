@@ -265,6 +265,7 @@ sequenceDiagram
 ```
 
 - Every end of `hc events` is a loss, whatever its exit code. It ended with 0 when we killed the core of `hc`.
+- `hc events` sends a heartbeat every 15 s, says `hc schema` of version 0.1.23. The server looks every 15 s if anything arrived, and ends the process after three looks in a row without a line, so the silence lasts 30 to 45 s. Then it starts it again, as after any end. A computer that sleeps counts as one look.
 - The browser always receives the whole state, so a page that reconnects has nothing to catch up on. The team is a part of this state. If its database can't be read, only the team is marked as unavailable, and the rest still arrives.
 - `hc events` says nothing when the connection to another computer falls. It goes on with its heartbeats, and only sends `missed` when the connection returns. `hc machine ls` shows `unreachable` in the meantime, so the server asks it.
 - `hc ls` leaves out the terminals of a computer that isn't connected. Its agents stay on our list as "unreachable", and a missing line never means that an agent finished. An agent that a new snapshot leaves out goes away only if `hc machine ls`, asked right after, says that its computer is connected. If the computer leaves the list of machines, its agents are "unreachable" too.
@@ -469,6 +470,8 @@ A bot of the team has its own Stop, for the turn that the page shows. It presses
 | 503 `terminals_unavailable` | the terminal couldn't be read. Nothing was pressed |
 
 `turn_stop` keeps each Stop with the delivery of that turn and the run of its card, and is saved before the key. If it can't be saved, no key goes. When the turn ends without finishing up to 30 seconds after the Stop, that delivery is `stopped by the user`. A later end isn't explained by a Stop that the agent ignored, and an Esc typed in the terminal stays `stopped`. A turn that a work in the background began has no delivery. If a run waits for that work, the Stop ends the run too, and no reminder goes. The run of a card ends as `interrupted` by the user, so no bot starts it again alone. In the conversation, an interruption up to 30 seconds after a Stop has `stoppedByUser`, with the number of the card that stopped with it. The queue holds the session as after any [interrupted turn](#queue-of-the-team), and nothing is erased from the box.
+
+In the page, `web/conversation/stop.ts` decides what the line above the message field says, without the page. The button is a new one for each turn, so a click that began on a turn never ends on the next one. It appears after 1 second of a turn, in a place that is kept from the start. The focus goes to the message field when the button leaves, and an Enter that is still held doesn't send what is there. If the turn goes on 5 seconds after the answer, or if there is no answer in 15 seconds, the page says that it doesn't know if the bot stopped, and the button can be pressed again.
 
 ### When the agent is working
 
@@ -1434,7 +1437,7 @@ No message had more than one copy in the conversation. "Unconfirmed" had none, a
 
 After a crash, `hc` 0.1.23 says `stopped_by_restart` for each terminal that was live, and `exited` for a program that had ended alone before it. So a session is lost when `hc` says that it died or stopped. A program that ended alone, a terminal that somebody closed and one that `hc` doesn't know aren't a crash, and stay with "Send again". The sessions lost up to a minute after each other share one row in `crash`.
 
-`crashes`, in the Inbox, has the turns that each crash cut. The page sends the ones that it showed to `POST /api/team/inbox/crashes/ID/go-on`, and only the page can ask for it.
+`crashes`, in the Inbox, has the turns that each crash cut, with the title of the card, or the author and the first 120 letters of the message. The page sends the ones that it showed to `POST /api/team/inbox/crashes/ID/go-on`, and only the page can ask for it.
 
 - **Each cut goes on once.** One transaction reads the list again, takes the cuts that can go on and marks each one. A second click or another page finds them taken. The line stays while there are others, until the user closes it with `crashes/ID/done`.
 - **A bot that is off stays in the list and isn't continued.** The user can turn it on and ask again.
@@ -1735,9 +1738,28 @@ The question that removes a bot lists its cards with an open run, at most five. 
 
 ### The order of the history
 
-The history of a card has lines of seven tables: `card_change`, `card_epic_change`, `card_check`, `card_wait_change`, `done_confirmation`, and the runs and the Checks that ended. The clock can go back, so the order doesn't use it. A line of any table but `card_change` keeps the number of the last `card_change` of its card in `after_change`, and in `step` its place among the lines that came after that same change. Both are read in the transaction that writes the line.
+The history of a card has lines of eight tables: `card_change`, `card_epic_change`, `card_check`, `card_wait_change`, `done_confirmation`, `pull_request_action`, and the runs and the Checks that ended. The clock can go back, so the order doesn't use it. A line of any table but `card_change` keeps the number of the last `card_change` of its card in `after_change`, and in `step` its place among the lines that came after that same change. Both are read in the transaction that writes the line.
 
 The lines about epics that are older than `step` have 0 in it, and stay in the order of their numbers. Lines of different tables can have the same number, so the page tells them apart by the table and the number.
+
+### The pull requests of a card
+
+Several bots can use the same account in the place where the pull requests are, so that place doesn't say which bot opened, reviewed or merged one. A bot says it on the card, with `guild card pr CARD opened|returned|approved|merged LINK`. The bot is the one of the terminal, never a name in the command, and any bot of the project can do it, because the reviewer is usually another one.
+
+**The app believes the bot.** It doesn't open the link or check what happened there. Whoever opens the link sees the truth.
+
+- Each action is a row of `pull_request_action`, which gives its line in the history. It doesn't move the card, start a bot, send a message or change the version of the card.
+- The link begins with `https://`, has at most 300 characters and can't have a user or a password. Only the address of the pull request is saved, without what comes after its number, so the link to its files is the same pull request.
+- The same action again, by the same bot and with the same reason and reviewer, makes no line when it was the last one of that pull request.
+- After `merged`, only `opened` is accepted. It takes back a merge that was told by mistake.
+
+The card also has the pull requests that aren't merged, with the last action of each one and what it waits for. This list is made from the history, and nothing else is saved:
+
+| Last action | It waits for |
+|---|---|
+| `opened` | the review of the bot in `--reviewer`. Without one, the reviewer of before, or nobody by name |
+| `returned` | the correction of the bot that opened it |
+| `approved` | the merge |
 
 ### How a bot uses the board
 
@@ -2095,7 +2117,7 @@ The page has routes of its own under `/api/notes`, and the server takes every re
 - **The user brings back any removed note,** also a decision, with `POST /api/notes/PROJECT/NOTE/restore`. The limit of notes of its author doesn't count. The answer is `restored`, also when the note was already active. If another active note has the same text, nothing changes, and the answer is `alreadyThere` with its number.
 - **Every request can be repeated after a lost answer.** To save an equal text answers with the note that exists. To remove a note that the user already removed, or to decide one that is already a decision, changes nothing.
 - `GET /api/notes/PROJECT` gives 50 notes in the order of the command and how many are left. `after` gives the ones that come next. A note has `editedBy` when its last edit isn't of its author.
-- `GET /api/notes/PROJECT/changes` gives the last 50 rows of `note_change`, the newest first, and how many are left. `before` gives the ones that come next.
+- `GET /api/notes/PROJECT/changes` gives the last 50 rows of `note_change`, the newest first, and how many are left. `before` gives the ones that come next. The page asks for them only while `What changed` is open.
 
 The state of the page has no text of a note. It carries a mark, made of the last number of `note`, how many notes are active and the last number of `note_change`. When the mark changes, the page reads the parts that it shows again, one after the other, because a new note moves the limits of each part.
 
@@ -3151,7 +3173,7 @@ Where only one line fits, as in the list, a message with images and no text says
 | Failure | What the user sees | What the app does |
 | --- | --- | --- |
 | Connection to another computer frozen | the old state, until `hc` notices. The options of its SSH allow four checks of 15 s without an answer | a message sent then becomes "not confirmed" and holds the terminal |
-| `hc events` ends | last state, "reconnecting" | starts it again |
+| `hc events` ends, or is silent for 45 s | last state, "reconnecting" | starts it again |
 | Another computer not connected | its agents as "unreachable" | no tasks and no messages for them |
 | `coder` fails or points to another URL | notice with `coder login <url>` | the list of agents goes on |
 | Turning a workspace on or off fails, or takes more than 10 minutes | the reason and the command to run, on the workspace | doesn't try again by itself |

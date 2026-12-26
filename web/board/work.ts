@@ -115,6 +115,7 @@ export function statusOf(work: BotWork, waitsBecause: WaitReason | null, now: nu
     case "failed":
       return { ...plain, ...text.failed, time: timeText(work.endedAtMilliseconds, now), said: work.reason || null };
     case "interrupted":
+      if (work.wasStoppedByUser) return { ...plain, text: "Stopped by you", tone: "stopped", time: timeText(work.endedAtMilliseconds, now) };
       return { ...plain, ...text.interrupted, time: timeText(work.endedAtMilliseconds, now), said: (!work.wasBotRemoved && work.reason) || null };
     case "cancelledByCopy":
       return { ...plain, text: "Cancelled by a restored copy", tone: "stopped", time: timeText(work.endedAtMilliseconds, now) };

@@ -6,7 +6,7 @@ import type { ShownQuote } from "../contract/quotes.ts";
 import { createConversationModel, lastMessageAtOf, mostPartsBack, type Position, type Read } from "../web/conversation/model.ts";
 import { queuesIn } from "../web/conversation/queues.ts";
 import { conversationRequests, sentRequests } from "../web/conversation/requests.ts";
-import { moveAfter } from "../web/conversation/scroll.ts";
+import { goesToStart, moveAfter } from "../web/conversation/scroll.ts";
 import { entryOf } from "../web/conversation/target.ts";
 import { emptyText, shownOf } from "../web/conversation/text.ts";
 import { replyingTo } from "../web/quote.ts";
@@ -142,6 +142,14 @@ test("each entry says where its text came from, and who sent it", () => {
   assert.match(said({ kind: "typed", ...common, cutFrom: 90_000 })?.cut ?? "", /90,000 characters/);
   assert.equal(said({ kind: "ended", id: "3", atMilliseconds: 0, how: "complete", reason: null }), undefined);
   assert.equal(said({ kind: "ended", id: "3", atMilliseconds: 0, how: "failed", reason: "limit" })?.text, "The turn failed. limit");
+});
+
+const text = (entry: ConversationEntry) => shownOf([entry], "maple", 0, "ORC").flatMap((shown) => (shown.kind === "said" ? [shown.text] : []));
+
+test("a Stop on the page says who stopped, and which card stopped with it", () => {
+  const ended = { kind: "ended", id: "3", atMilliseconds: 0, how: "interrupted", reason: null } as const;
+  assert.deepEqual([text(ended), text({ ...ended, stoppedByUser: { card: null } })], [["The turn was interrupted."], ["You stopped maple."]]);
+  assert.deepEqual(text({ ...ended, stoppedByUser: { card: 1 } }), ["You stopped maple. ORC-1 stopped too, and only you start it again."]);
 });
 
 test("only an entry with the number of a message can be quoted", () => {
@@ -510,4 +518,11 @@ test("the states are asked in one address, and a refusal or no answer changes no
   assert.deepEqual(await read(() => new Response(JSON.stringify({ sent: [{ message: 7, to: done }] }))), [{ message: 7, to: done }]);
   assert.deepEqual([await read(() => new Response("{}", { status: 503 })), await read(() => assert.fail())], [null, null]);
   assert.equal(paths[0], "/api/team/bots/3/sent?messages=7,8");
+});
+
+test("only a plain Home, or the arrow with Command, goes to the beginning, and never from a field", () => {
+  const press = { key: "Home", shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, defaultPrevented: false, target: { closest: () => null } };
+  assert.deepEqual([press, { ...press, ctrlKey: true }, { ...press, key: "ArrowUp", metaKey: true }].map(goesToStart), [true, true, true]);
+  const others = [{ shiftKey: true }, { altKey: true }, { metaKey: true }, { defaultPrevented: true }, { key: "ArrowUp" }, { key: "End" }, { target: { closest: () => ({}) } }];
+  assert.deepEqual(others.map((change) => goesToStart({ ...press, ...change })), others.map(() => false));
 });
