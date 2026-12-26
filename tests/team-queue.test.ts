@@ -334,6 +334,7 @@ test("each reason has a text for the bot that wrote", async (context) => {
   assert.match(waitText({ kind: "boxMayHaveText", because: "stopped" }), /message box/);
   assert.match(waitText({ kind: "terminal", because: "unknown" }), /terminal/);
   assert.equal(waitText({ kind: "waitsTurn", for: 1, untilMilliseconds: null }), "another bot has the turn in the room");
+  assert.equal(waitText({ kind: "modelChange", untilMilliseconds: null }), "its model or effort changes first");
 });
 
 test("the keys of a bot's terminal reach the page together, and the ones of another terminal don't", async (context) => {

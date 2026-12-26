@@ -147,10 +147,16 @@ export function createTerminalSockets(viewOf: ReturnType<typeof viewsOf>, onErro
         socket.close(1011);
       }
     });
-    socket.once("close", () => {
+    let hasLeft = false;
+    const leave = () => {
+      if (hasLeft) return;
+      hasLeft = true;
       cancelBeat?.();
       attachment?.close();
-    });
+    };
+    socket.once("close", leave);
+    // A key can be waiting for the answer of its machine, and must not be typed after the end.
+    socket.once("ended", leave);
   }
 
   return {

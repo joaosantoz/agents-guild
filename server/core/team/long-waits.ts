@@ -13,7 +13,7 @@ const longestReading = 12_000;
 type Seen = ReturnType<typeof sightNow>;
 type Stuck = { readonly why: string };
 
-const normal: readonly Obstacle["kind"][] = ["paused", "botOff", "working", "limitOfPair", "waitsTurn", "limit"];
+const normal: readonly Obstacle["kind"][] = ["paused", "botOff", "working", "limitOfPair", "waitsTurn", "limit", "modelChange"];
 
 function whyStuckInTurn(open: Delivery | null, status: Seen["status"], hasEnded: boolean): Stuck | null {
   if (open?.state === "unconfirmed") return { why: "it has a message in doubt, and the user has to look at it" };

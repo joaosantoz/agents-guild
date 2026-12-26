@@ -226,7 +226,7 @@ flowchart LR
 
 The parent listens on `127.0.0.1` and stays up until Ctrl+C, so the address never changes. It runs Vite for the page and sends `/api/` to the child, with the headers as they came. The child is the whole server on a port of `127.0.0.1` that the system chooses, and it checks `Host`, `Origin` and the token again.
 
-- **The parent makes the token** and gives it to the child through the channel that Node opens between the two. The environment would reach `hc` and the command of the workspace service, which receive the one of the server. The channel also brings the port of the child back. No program that the child opens inherits it, and `npm start` never reads it.
+- **The parent makes the token** and gives it to the child through the channel that Node opens between the two. The environment would reach `hc` and the command of the workspace service, which receive the one of the server. The channel also brings back the port of the child, and the token if the child changes it, so that the next child has the same one. No program that the child opens inherits it, and `npm start` never reads it.
 - **Without the token, a program of this computer can read only the code of the page** and the paths of its files. Vite serves `web/`, `contract/` and `node_modules/`, and refuses the rest of the repository. The parent refuses another `Host` or `Origin` before Vite sees the request, and never opens the addresses of Vite that begin with `/__`, because one of them starts an editor. An error that a request causes in Vite is shown in the terminal, and the parent goes on.
 - **The policy of the page is the one of `npm start`.** Vite puts the number of each load in the styles that it adds.
 - **A change in `server/` or `contract/` starts the child again.** The parent waits for 300 ms without another change, so a `git pull` makes one restart, and does nothing if the content is the same. The child has 10 seconds to stop, in which it waits for the message that it is sending. After that the parent ends it, and the message can be left as `unconfirmed`.
@@ -635,7 +635,11 @@ Each step is saved in `model_change` before it happens, with at most one open ch
 
 Antigravity 1.6.4 opens with another model when the chosen one doesn't exist, and says nothing. `agy -p` refuses it, so the server asks that way, with the chosen effort. At a limit of the account, `agy` keeps trying and the question ends after 30 seconds without an answer. Each question leaves a conversation in its data. It isn't in `history.jsonl`, so no bot gets it.
 
-**What holds a change** is what holds a message: an open delivery, a message in doubt, text in the box, a key in the last 2 seconds, a question or a permission in the terminal, or a turn. A pause of the team doesn't. A bot with many messages waiting may take several of them before the change finds it stopped. [Work in the background](#work-in-the-background) also holds it, because closing Claude Code ends that work. The user can accept to stop the works that the page listed, and only those: a new one holds the change again. All of this is read again right before the terminal closes. If something changed, the terminal stays open and the change waits. A server that stopped before the terminal closed, or an `hc` that didn't close it, makes the server read everything again before each new try. A good answer about the model is kept for 5 minutes, so the wait doesn't ask again each time.
+**What holds a change** is what holds a message: an open delivery, a message in doubt, text in the box, a key in the last 2 seconds, a question or a permission in the terminal, or a turn. A pause of the team doesn't.
+
+**The change goes before the next message.** When a turn ends and only the time of the change is missing, the queue starts no delivery to that bot. The transaction that starts a delivery decides this, from the saved change and the work in the background, which is read again right before. The messages wait for up to 30 seconds, counted from the end of the turn or from the request, whichever is later. If the change takes no step in that time, the next message goes and the change tries again at the end of that turn. These hours are saved or come from `hc`, so a server that starts again doesn't count them from the beginning. A held queue looks again each second, because a change can also be cancelled when its bot loses the permission. A message that is sent [during a turn](#a-message-sent-during-a-turn) still enters that turn.
+
+What holds the change for longer doesn't hold the queue. With a question, text in the box or work in the background, the messages follow their own rules. [Work in the background](#work-in-the-background) also holds the change, because closing Claude Code ends that work. The user can accept to stop the works that the page listed, and only those: a new one holds the change again. All of this is read again right before the terminal closes. If something changed, the terminal stays open and the change waits. A server that stopped before the terminal closed, or an `hc` that didn't close it, makes the server read everything again before each new try. A good answer about the model is kept for 5 minutes, so the wait doesn't ask again each time.
 
 **No message is lost.** From `asking` until the end, the queue starts no delivery to that bot. The step and the start of a delivery are transactions that exclude each other. A message written in the meantime waits and goes once to the new terminal. `hc kill` takes no condition, so text that the user types in the terminal between the last reading and the end of Claude Code is lost.
 
@@ -3376,6 +3380,16 @@ The page reads the token from the fragment, which the browser never sends, and s
 The browser doesn't tell the page why a WebSocket was refused. `GET /api/session` does: it answers 204 to the right token and 401 to an old one, so the page can tell a server that stopped from one that started again.
 
 A proxy between the browser and the server can write the subprotocols in its log, and the token with them.
+
+**The server knows by which entry each page came.** An entry (`security/entries.ts`) has a token of its own and says who asks: the address of the terminal, or a browser that the app remembers. Today only the address has one. Each request and each WebSocket keeps its entry from the start.
+
+An entry ends in one step, without waiting for anything:
+
+- Its token is refused from then on.
+- Its WebSockets end with `terminate()`. After `close()`, a client that ignores it is still heard for up to 30 seconds, and could go on typing in a terminal. `ws` also gives the messages that had already arrived when `terminate()` was called, so `http/endable-socket.ts` drops them. A key that waits for [the answer of its machine](#keys-that-would-arrive-late) is lost too.
+- A request whose body is still arriving is refused when the body ends, because the server looks at the entry again right before the route answers. An action that had already begun finishes.
+
+The other entries go on. The server can also change the token of the address while it runs. The entry of the old one ends first, and then the terminal shows the new address in the same form as at the start. No route does this yet.
 
 Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP allows no outside scripts, processes receive a list of arguments and never a shell line, except [the command of a Check](#the-process-of-a-check), and logs have no token, prompt or terminal text. Titles, status and output come from agents and are shown only as text.
 

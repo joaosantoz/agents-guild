@@ -39,7 +39,7 @@ function goesByItself({ state, waitsBecause, nextTryAtMilliseconds, limit }: Del
   }
   if (state === "sending") return true;
   if (state !== "waiting") return state === "arrived" && isExpected(nextTryAtMilliseconds, awakeSince, now);
-  if (waitsBecause === null || waitsBecause.kind === "botStarting") return true;
+  if (waitsBecause === null || waitsBecause.kind === "botStarting" || waitsBecause.kind === "modelChange") return true;
   if (waitsBecause.kind === "tooEarly" || waitsBecause.kind === "limitOfPair" || waitsBecause.kind === "waitsTurn") return isExpected(waitsBecause.untilMilliseconds, awakeSince, now);
   return false;
 }
