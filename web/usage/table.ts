@@ -93,8 +93,15 @@ export function tableOf(usage: ReadUsage, chosen: Period, now: number): UsageTab
   return { team: team && cellsOf(team), teamNote: team && teamNote(usages.filter(({ kind }) => kind === "notKnown").length), rows };
 }
 
-// The user chooses the name of an agent in the configuration, and only Claude Code tells its tokens.
-export const usesClaudeCode = ({ bots }: ReadUsage): boolean => bots.some(({ isRemoved, agentsThatDoNotTell }) => !isRemoved && !agentsThatDoNotTell.length);
+export function sumNotes({ bots }: ReadUsage): readonly string[] {
+  const telling = bots.filter(({ isRemoved, agentsThatDoNotTell }) => !isRemoved && !agentsThatDoNotTell.length);
+  const untold = [...new Set(telling.flatMap(({ agentWithUntoldRequests }) => agentWithUntoldRequests ?? []))];
+  return [
+    // The user chooses the name of an agent in the configuration, and only Claude Code has a total of its own.
+    ...(telling.some(({ agentWithUntoldRequests }) => !agentWithUntoldRequests) ? ["Claude Code can count more tokens than this page shows."] : []),
+    ...untold.map((agent) => `${agentName(agent)} makes some small requests without telling their tokens, so its numbers leave them out.`),
+  ];
+}
 
 const hasRows = (period: UsagePeriod) => period.kind === "known" && period.bots.length > 0;
 

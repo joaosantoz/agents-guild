@@ -135,6 +135,8 @@ import { modelRoutes } from "./http/models.ts";
 import { usageRoute } from "./http/usage.ts";
 import { createClaudeLimits } from "./adapters/claude/limits.ts";
 import { createClaudeUsage } from "./adapters/claude/usage.ts";
+import { createAntigravityUsage } from "./adapters/antigravity/usage.ts";
+import type { UsageSource } from "./core/ports/usage.ts";
 import { createUsageCommand } from "./core/team/usage-command.ts";
 import { createUsageView } from "./core/team/usage.ts";
 import { createUsageReader } from "./core/team/usage-reading.ts";
@@ -286,8 +288,13 @@ const permissionReadersOf = (configured: readonly ConfiguredAgent[], hook: strin
   new Map(hook === null ? [] : configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, createClaudePermissions(command, hook)]));
 
 function usageSourcesOf(configured: readonly ConfiguredAgent[]): Parameters<typeof createUsageReader>[0]["sources"] {
-  const source = { files: createClaudeUsage(homedir()), readLimits: createClaudeLimits(homedir()) };
-  return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry }) => [entry, source]));
+  const claude: UsageSource = { files: createClaudeUsage(homedir()), readLimits: createClaudeLimits(homedir()) };
+  const antigravity: UsageSource = { files: createAntigravityUsage(homedir()), hasUntoldRequests: true };
+  const sources = new Map([[teamKind, claude], ...antigravityKinds.map((kind) => [kind, antigravity] as const)]);
+  return new Map(configured.flatMap(({ entry, kind }) => {
+    const source = sources.get(kind);
+    return source ? [[entry, source] as const] : [];
+  }));
 }
 
 function createTeam({ folder, setup, team, teamCommand, permissionReaders, answers, checkRunner, checkWorktrees, terminals, agents, programs, menus, live, messages, pageUse, isConnected, onChange: tellPage, onImagesDeleted, keepUsage }: TeamParts): RunningTeam {
@@ -532,7 +539,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const notesPage = notes && createNotesPage(notes, Date.now);
   const usageSources = usageSourcesOf(configured);
   const usageReader = team && createUsageReader({ store: team.usage, sources: usageSources, now: Date.now, after, onChange: source.changed, onError: (bot, error) => writeLog(`The tokens of ${bot ? `the bot ${bot}` : "the team"} couldn't be read: ${problemOf(error)}`) });
-  const usage = team && usageReader && createUsageView({ store: team.usage, reader: usageReader, tells: (agent) => usageSources.has(agent), now: Date.now });
+  const usage = team && usageReader && createUsageView({ store: team.usage, reader: usageReader, sources: usageSources, now: Date.now });
   const search = team && createSearch({ store: team.search, now: Date.now, after, tell: ({ problem }) => writeLog(`The search stopped, and the rest goes on: ${problem}`) });
   const remindersChanged = runningTeam && (() => {
     runningTeam.ownReminders.look();

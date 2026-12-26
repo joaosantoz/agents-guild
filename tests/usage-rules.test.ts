@@ -31,7 +31,7 @@ const storeOf = (bots: readonly UsedBot[], changes: Partial<UsageStore> = {}): U
 const quiet: UsageReader = { start: () => {}, stop: () => {}, ask: () => {}, limitsRead: async () => {}, keepFilesOf: async () => {}, revision: () => "", hasFailed: () => false, problemOfLimits: () => null };
 
 const viewOf = async (bots: readonly UsedBot[], changes: Partial<UsageStore> = {}) => {
-  const found = await createUsageView({ store: storeOf(bots, changes), reader: quiet, tells: (agent) => agent === "claude", now: () => noon }).read(1);
+  const found = await createUsageView({ store: storeOf(bots, changes), reader: quiet, sources: new Map([["claude", { readLimits: async () => ({ kind: "nothingSaved" }) }]]), now: () => noon }).read(1);
   assert.ok(found);
   return found;
 };

@@ -76,7 +76,7 @@ A bot can also use the Antigravity CLI. Add its command to `agents`, such as `"a
 
 You can [change its model](#model-of-a-bot). The app asks `agy` for the list when you open the choice, so the first time takes a few seconds, and it keeps the list until the server restarts. If `agy` doesn't give one, the page says why and offers no change. The question to the new model leaves a small conversation in the data of Antigravity, outside the ones of the bot.
 
-The page doesn't know the tokens or the limits of this agent. It can't list its work in the background, and knows only that there is none when the bot has been stopped for 2 seconds. Permissions are answered only in its terminal. A conversation that began outside the app can't be chosen.
+[Usage](#usage) shows its tokens, without the small requests that Antigravity makes and doesn't tell. The limits of its plan are not known. The page can't list its work in the background, and knows only that there is none when the bot has been stopped for 2 seconds. Permissions are answered only in its terminal. A conversation that began outside the app can't be chosen.
 
 ## Droid in a team
 
@@ -446,11 +446,11 @@ In a server with a team, the `Usage` button shows how much of the account's limi
 
 The limits belong to the account, so they are the same in all projects. Claude Code saves them from time to time, and the page says the hour of that reading. After 1 hour it says "at least", because the use may have gone up since then. Once the hour of the reset passes, the old number is no longer shown.
 
-`Input` is what the model read for the first time, with what it wrote to the cache. `Cached` is what it read again. The bot with the highest input plus output comes first. Press the name of a bot to see each model that it used. Its numbers include its subagents and the conversations that you open in its folder, and a removed bot stays in the periods in which it used tokens. Claude Code can count more tokens than this page shows.
+`Input` is what the model read for the first time, with what it wrote to the cache. `Cached` is what it read again. The bot with the highest input plus output comes first. Press the name of a bot to see each model that it used. Its numbers include its subagents and the conversations that you open in its folder, and a removed bot stays in the periods in which it used tokens. Claude Code can count more tokens than this page shows. Antigravity makes some small requests, such as one at the first message, that it doesn't tell, so its numbers leave them out.
 
 A bot reads the same numbers of its own project with `guild usage` in its terminal. `guild usage --from "2026-01-30 18:00" --to "2026-01-31 06:15"` gives the tokens of a period that ended, at quarters of an hour of the server's clock, and `--json` gives them to a program.
 
-`Not known` means that the app has no number, as with Devin and Droid, which don't tell theirs. When a reading fails, the last numbers stay on the page with their hour.
+`Not known` means that the app has no number, as with Devin and Droid, which don't tell theirs, or the limits of Antigravity. When a reading fails, the last numbers stay on the page with their hour.
 
 ## Configuration
 

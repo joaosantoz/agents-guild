@@ -121,7 +121,9 @@ function tokensText({ usage, timeZone }: View): readonly string[] {
   if (!("bots" in usage)) return [states[usage.kind]];
   const title = `Read at ${hourIn(usage.readAtMilliseconds, timeZone)}, ${timeZone}.${usage.kind === "old" ? " The app couldn't read the numbers after that." : ""}`;
   const periods = [["Today", usage.today], ["Last 7 days", usage.lastSevenDays], ["All time", usage.allTime]] as const;
-  return [title, ...periods.flatMap(([name, period]) => ["", `${name}, ${sinceText(period)}`, ...tableLines(tableOf(period, usage.bots), timeZone)])];
+  const untold = [...new Set(usage.bots.flatMap(({ isRemoved, agentWithUntoldRequests }) => (isRemoved ? [] : (agentWithUntoldRequests ?? []))))];
+  const notes = untold.map((agent) => `${inOneLine(agent)} makes some small requests without telling their tokens, so its numbers leave them out.`);
+  return [title, ...notes, ...periods.flatMap(([name, period]) => ["", `${name}, ${sinceText(period)}`, ...tableLines(tableOf(period, usage.bots), timeZone)])];
 }
 
 const periodText = ({ from, to, timeZone, firstDay, team, bots }: OfPeriod): readonly string[] => [
@@ -130,7 +132,14 @@ const periodText = ({ from, to, timeZone, firstDay, team, bots }: OfPeriod): rea
   ...tableLines({ team, rows: bots.map(rowOfPeriod) }, timeZone),
 ];
 
-const tableForProgram = ({ team, rows }: Table) => ({ team, botsNotKnown: rows.filter(({ tokens }) => !tokens).length, bots: rows });
+// A program doesn't read zero where no answer told it.
+const tokensForProgram = (tokens: UsageTokens) => ({ ...tokens, cacheWritten: tokens.writtenNotTold && tokens.cacheWritten === 0 ? null : tokens.cacheWritten });
+
+const tableForProgram = ({ team, rows }: Table) => ({
+  team: team && tokensForProgram(team),
+  botsNotKnown: rows.filter(({ tokens }) => !tokens).length,
+  bots: rows.map((row) => ({ ...row, tokens: row.tokens && tokensForProgram(row.tokens), models: row.models.map(({ model, tokens }) => ({ model, tokens: tokensForProgram(tokens) })) })),
+});
 
 function viewForProgram({ nowMilliseconds, timeZone, usage, limits }: View) {
   const read = "bots" in usage ? usage : null;

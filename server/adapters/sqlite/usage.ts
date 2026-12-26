@@ -13,6 +13,7 @@ const textOrNull = (value: SQLOutputValue | undefined) => (typeof value === "str
 
 const tokensOf = (row: Readonly<Record<string, SQLOutputValue>>): UsageTokens => ({
   input: Number(row["input"]), cacheWritten: Number(row["cache_written"]), cacheRead: Number(row["cache_read"]), output: Number(row["output"]),
+  ...(row["written_not_told"] === 1 && { writtenNotTold: true }),
 });
 
 export function createUsageStore(database: DatabaseSync): UsageStore {
@@ -21,12 +22,12 @@ export function createUsageStore(database: DatabaseSync): UsageStore {
   const run = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).run(...values);
 
   const adding = (table: "usage_day" | "usage_quarter", time: "day" | "start_ms") =>
-    database.prepare(`insert into ${table} (file, ${time}, model, input, cache_written, cache_read, output) values (?, ?, ?, ?, ?, ?, ?)
-      on conflict do update set input = input + excluded.input, cache_written = cache_written + excluded.cache_written, cache_read = cache_read + excluded.cache_read, output = output + excluded.output`);
+    database.prepare(`insert into ${table} (file, ${time}, model, input, cache_written, cache_read, output, written_not_told) values (?, ?, ?, ?, ?, ?, ?, ?)
+      on conflict do update set input = input + excluded.input, cache_written = cache_written + excluded.cache_written, cache_read = cache_read + excluded.cache_read, output = output + excluded.output, written_not_told = max(written_not_told, excluded.written_not_told)`);
 
   const sumsIn = (table: "usage_day" | "usage_quarter", period: string, ...values: readonly SQLInputValue[]) =>
     all(
-      `select usage_file.bot, ${table}.model, sum(input) as input, sum(cache_written) as cache_written, sum(cache_read) as cache_read, sum(output) as output
+      `select usage_file.bot, ${table}.model, sum(input) as input, sum(cache_written) as cache_written, sum(cache_read) as cache_read, sum(output) as output, max(written_not_told) as written_not_told
         from ${table} join usage_file on usage_file.id = ${table}.file join bot on bot.id = usage_file.bot
         where bot.project = ?1 and ${period} group by usage_file.bot, ${table}.model order by usage_file.bot, ${table}.model`,
       ...values,
@@ -59,9 +60,9 @@ export function createUsageStore(database: DatabaseSync): UsageStore {
         const file = Number(one("select id from usage_file where path = ?", path)?.["id"]);
         const isNew = database.prepare("insert into usage_answer (digest) values (?) on conflict do nothing");
         const [addToDay, addToQuarter] = [adding("usage_day", "day"), adding("usage_quarter", "start_ms")];
-        answers.filter(({ id }) => isNew.run(digestOf(id)).changes).forEach(({ day, quarterMilliseconds, model, tokens: { input, cacheWritten, cacheRead, output } }) => {
-          addToDay.run(file, day, model, input, cacheWritten, cacheRead, output);
-          addToQuarter.run(file, quarterMilliseconds, model, input, cacheWritten, cacheRead, output);
+        answers.filter(({ id }) => isNew.run(digestOf(id)).changes).forEach(({ day, quarterMilliseconds, model, tokens: { input, cacheWritten, cacheRead, output, writtenNotTold } }) => {
+          addToDay.run(file, day, model, input, cacheWritten, cacheRead, output, Number(writtenNotTold ?? false));
+          addToQuarter.run(file, quarterMilliseconds, model, input, cacheWritten, cacheRead, output, Number(writtenNotTold ?? false));
         });
       }),
 

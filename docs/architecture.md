@@ -133,7 +133,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **Git runs no hook and no file watcher of the repository,** neither when it reads what a task changed nor when it creates the worktree of a task. `core.hooksPath` doesn't turn off a hook that has a name in the configuration, so each one is turned off by its name. The creation leaves the filters on, because git-lfs brings its files with one. A filter is a program of the configuration too, so a task is only for a repository that you trust.
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
-- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It also runs the short question of an agent about a model. For these two, the folder of the bot tells where the files are. Claude Code can also have the last conversation of a bot [in the place of an older folder](#terminal-of-a-bot). Another adapter can give a function for that. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The readings of the [work in the background](#work-in-the-background) and of the [tokens](#tokens-and-limits) go after both.
+- **`adapters/lines` fulfils no port by itself.** Claude Code, Droid and Antigravity write one JSON text on each line of a file. This module has what their readers share, and only they import it. It also runs the short question of an agent about a model. For the first two, the folder of the bot tells where the files are. Claude Code can also have the last conversation of a bot [in the place of an older folder](#terminal-of-a-bot). Another adapter can give a function for that. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The readings of the [work in the background](#work-in-the-background) and of the [tokens](#tokens-and-limits) go after both.
 - **`adapters/antigravity` learns the conversation from the first message.** Antigravity 1.6.4 refuses an id that it didn't make, so a new conversation opens without one. The files don't say the folder of the bot, but `history.jsonl` has the folder and the id of each message. The adapter reads the last 8 MB of it and searches the mark only in conversations of that folder. If two of them have the mark, it answers that none was found, and the delivery waits for the user.
 - **`adapters/droid` has one agent for tasks and one for the team.** Droid 1.41.0 also makes its own id, at the first message, and the mark of that message tells the app which conversation it is. Only the agent of the team looks at the message box.
 - **`adapters/devin` also uses `node:sqlite`,** because Devin keeps its conversations in a database. It opens the file only for reading, on each request, and closes it at the end.
@@ -2766,6 +2766,7 @@ erDiagram
     int cache_written
     int cache_read
     int output
+    int written_not_told "1 when an answer didn't tell what it wrote to the cache"
   }
   USAGE_QUARTER {
     int file PK
@@ -2775,6 +2776,7 @@ erDiagram
     int cache_written
     int cache_read
     int output
+    int written_not_told "1 when an answer didn't tell what it wrote to the cache"
   }
   USAGE_QUARTER_START {
     int id PK
@@ -3044,7 +3046,7 @@ The history shows the waits and the Check as saved by the user, on the newest da
 
 ## Tokens and limits
 
-`GET /api/usage?project=PROJECT` gives the tokens of each bot of the project for today, the last 7 days and all time, and the limits of the account, which are the same in all projects. Without a project it gives only the limits. Everything comes from files that the agent already saves on this computer. The app asks no service and shows no price.
+`GET /api/usage?project=PROJECT` gives the tokens of each bot of the project for today, the last 7 days and all time, and the limits of the account, which are the same in all projects. Without a project it gives only the limits. Everything comes from files that the agents already save on this computer. The app asks no service and shows no price.
 
 The answer uses what the database has and never waits for a conversation. Behind it, a reading of the files begins if the last one began more than a minute ago. The server also reads once a day without the page, because the agent deletes its old files. If the server stays off for longer than the agent keeps them, those tokens are lost. The state of the page has a mark that changes with each reading.
 
@@ -3062,6 +3064,18 @@ These facts come from the names of the fields and the numbers of 455 files of Cl
 - **A conversation that the user opened by hand in the folder of a bot counts in that bot,** because it spends the same limit. One opened in a subfolder doesn't count.
 - **A file stays with the bot that had the folder when the file was first read.** A new bot in the folder of a removed one begins without its numbers. A removed bot stays in the sums.
 - **Claude Code counts more than this sum.** In the 8 largest conversations, its own total had 5% to 10% more output and 3% to 36% more cache read. The reason isn't known. That total has no day, so the app can't use it for the periods.
+For Antigravity 1.6.4, these facts come from the real program with a made-up service, each seen once:
+
+| Fact | Rule |
+| --- | --- |
+| Each answer is a line `PLANNER_RESPONSE`, with the input without what came from the cache. The output has the thinking in it | the three numbers count as they are |
+| No line tells what was written to the cache | it stays in the input, and `writtenNotTold` goes with the sum. `guild usage --json` gives `null` when no answer told it |
+| `/compact` is a line `CHECKPOINT` with tokens and without a model | its model is "not known" |
+| An answer stopped in the middle has the tokens that the service had told | it counts |
+| If the service tells no tokens, or refuses the request, the line has no tokens and no id, or doesn't exist | it adds nothing |
+| Each subagent has a conversation of its own, and a file with its id in `subagents` of the one that started it | it counts in the bot of that conversation, at any depth |
+| The first message also made a small request to another model, which no line has | the page says that the sum leaves such requests out |
+
 - **An agent that doesn't tell its tokens is "not known", never zero.** The files of Devin and Droid weren't read for this.
 
 The day is the one of this computer when the file is read, from the hour of the answer. A change of time zone doesn't move the days already saved, and the total stays the same.
@@ -3096,6 +3110,7 @@ Claude Code saves the last limits that it received in `~/.claude.json`, in the f
 
 - **The limits have to be of the present account.** If the account of the field isn't the one in the rest of the file, it is the same as nothing saved, and the limits in the database are erased.
 - **If the file can't be read, the last good limits stay, with their hour,** also after the server starts again. The server can't tell then if the account changed.
+- **The limits of Antigravity are "not told".** `agy usage` refuses to tell them with a key, and what it answers with an account wasn't seen.
 - **A kind of limit that the app doesn't know is `other`.** Its internal name isn't sent.
 
 ## Search
