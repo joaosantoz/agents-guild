@@ -6,7 +6,7 @@ import { readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import { createTeamChangeCommand, descriptionOfBot } from "../server/core/team/team-command.ts";
 import { botOrganizerRoutes } from "../server/http/bot-starts.ts";
 import type { Answer } from "../server/http/routes.ts";
-import { teamRoutes } from "../server/http/team.ts";
+import { knownLooks, teamRoutes } from "../server/http/team.ts";
 import { biscuit, cedar, maple, place } from "./bot-start-world.ts";
 import { runAs, sessions, teamIn } from "./command-team.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
@@ -145,7 +145,7 @@ test("the description of a bot goes in one line, without what can't be seen", ()
 test("the command cleans the text, says each refusal and who gives the permission, and an empty text changes nothing", () => {
   const told: unknown[] = [];
   let answer: object = { kind: "described", version: 2 };
-  const ask = createTeamChangeCommand({ team: "/t/bin/guild", store: { rolesFor: () => null }, live: { changeCategoriesAsBot: () => assert.fail(), describeAsBot: (asked) => (told.push(asked), answer as never) } });
+  const ask = createTeamChangeCommand({ looks: knownLooks, team: "/t/bin/guild", store: { rolesFor: () => null }, live: { chooseLookAsBot: () => assert.fail(), changeCategoriesAsBot: () => assert.fail(), describeAsBot: (asked) => (told.push(asked), answer as never) } });
   const describe = (description: string) => ask(7, { kind: "describeBot", bot: "biscuit", version: 1, description });
   assert.deepEqual(describe(" \n"), { kind: "refused", reason: "The description is empty. Only the user leaves a bot without one. Nothing was changed." });
   assert.deepEqual([describe("a\nb"), told], [{ kind: "botDescribed", bot: "biscuit", version: 2 }, [{ session: 7, name: "biscuit", version: 1, description: "a b" }]]);
@@ -164,7 +164,7 @@ test("a bot without the permission reads the descriptions of its project, and no
   team.board.setOrganizer(2, true, 1);
   assert.equal(team.store.describeAsBot({ session: 2, name: "ant", version: 1, description: "is new" }, 5).kind, "described");
   const shown = await runAs(team, "t1", ["team", "show"]);
-  assert.deepEqual(shown, { code: 0, errors: "", output: "Categories, version 1: none\nant (you)  version 2  without a category  is new\nbay  version 1  without a category  is bay\ncod  version 1  without a category  is cod\n" });
+  assert.deepEqual(shown, { code: 0, errors: "", output: "Categories, version 1: none\nClasses: mage, warrior, hunter, master, smith, bard, druid, rogue, apprentice\nColors: red, orange, yellow, lime, green, teal, blue, violet, pink, brown, chalk, stone\nant (you)  version 2  without a category  look version 1, class not chosen, color not chosen  is new\nbay  version 1  without a category  look version 1, class not chosen, color not chosen  is bay\ncod  version 1  without a category  look version 1, class not chosen, color not chosen  is cod\n" });
   assert.doesNotMatch((await runAs(team, "t2", ["bots"])).output + team.log.join(), /is ant/);
   assert.deepEqual((await Promise.all([["team"], ["team", "describe", "bay", "a"], ["team", "describe", "bay", "--version", "0", "a"], ["team", "describe", "bay", "--version", "1"]].map((words) => runAs(team, "t1", words)))).map(({ code }) => code), [2, 2, 2, 2]);
   assert.deepEqual(await runAs(team, "t1", ["team", "describe", "bay", "--version", "1", "a"]), { code: 1, output: "", errors: "The server doesn't follow the bots now. Nothing was changed.\n" });
