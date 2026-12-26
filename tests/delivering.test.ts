@@ -221,6 +221,63 @@ test("a stopped turn, and one without an end for 20 s, hold the session, and the
   }
 });
 
+const quoteOf = (mark: string, before = "why?") => ({ kind: "received", text: `${before} <guild id="${mark}" from="user">\nhello\n</guild>` }) as const;
+
+async function turnWithQuotes(context: TestContext) {
+  const world = await deliveringWorld(context);
+  const answer = async (bot: number, text: string) => {
+    world.tell(bot, { kind: "reply", text }, complete);
+    world.status(bot, "done");
+    await world.look(bot);
+    await world.advance(3000);
+  };
+  const begin = async (bot: number, text: string) => {
+    world.clock.now += minute;
+    world.fromUser(text, bot);
+    await world.look(bot);
+    world.receives(bot);
+    await world.look(bot);
+  };
+  await begin(1, "older");
+  await answer(1, "the older answer");
+  await begin(1, "one");
+  await begin(2, "of the other bot");
+  world.fromUser("next", 1);
+  const answers = () => world.rows("select message.text from delivery join message on message.id = delivery.answer where delivery.bot = 1 order by delivery.id").flat();
+  return { world, answer, answers };
+}
+
+test("a header that the user quotes in the middle of a turn doesn't end it, and the queue goes on", async (context) => {
+  const { world, answer, answers } = await turnWithQuotes(context);
+  world.tell(1, quoteOf("nobody"), quoteOf("m1"), quoteOf("m3"), quoteOf("m2"));
+  await answer(1, "the answer");
+  assert.deepEqual([answers(), world.held(1)], [["the older answer", "the answer"], null]);
+  assert.deepEqual(world.states(), ["finished", "finished", "arrived", "sending"]);
+  assert.deepEqual(world.errors, []);
+});
+
+test("a later message of the app still ends the turn before it, also after a draft", async (context) => {
+  const { world, answer, answers } = await turnWithQuotes(context);
+  world.write(`insert into message (project, author, text, created_ms) values (1, 'user', 'later', 1); insert into delivery (message, project, bot, state, ended_ms, reason) select max(id), 1, 1, 'cancelled', ${world.clock.now}, 'cancelled by the user' from message; insert into mark (text, delivery, kind, sending_ms) select 'm9', max(id), 'message', ${world.clock.now + 1} from delivery`);
+  world.tell(1, quoteOf("m9", 'a draft with <guild id="m1" from="user"> and'));
+  await answer(1, "the answer to the later one");
+  assert.equal(world.states()[1], "arrived");
+  await world.advance(20_000);
+  assert.deepEqual([world.states()[1], world.held(1), answers()], ["interrupted", "stopped", ["the older answer"]]);
+});
+
+test("the server that starts again before the end was saved keeps the answer, and not the one of a quote", async (context) => {
+  const { world, answers } = await turnWithQuotes(context);
+  world.tell(1, { kind: "reply", text: "the answer" }, complete);
+  await world.stop();
+  world.tell(1, quoteOf("m2"), { kind: "reply", text: "about the quote" }, complete);
+  world.status(1, "done");
+  await world.start();
+  await world.look(1);
+  await world.advance(3000);
+  assert.deepEqual(answers(), ["the older answer", "the answer"]);
+});
+
 test("a terminal that ended ends its delivery with what the conversation says", async (context) => {
   for (const [entries, state] of [[[complete], "finished"], [[failed(true)], "failed"], [[], "interrupted"], [[interrupted], "interrupted"]] as const) {
     const world = await deliveringWorld(context, ["ant"]);
