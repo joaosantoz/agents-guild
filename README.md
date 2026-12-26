@@ -117,7 +117,7 @@ Git creates the worktree without running the hooks of the repository, so a `post
 
 The folder of the worktree has the name of the branch, with `-` in the place of `/`. `fix/login` and `fix-login` would use the same folder, so the second one is refused. It is also refused if you deleted the folder by hand, because Git still has it in its list. `git worktree remove` with its path makes Git forget it.
 
-When something fails, the form says what was left. If the agent doesn't start, the worktree stays and the form shows its path. If the app can't tell whether the agent started, it says so and doesn't try again. Look at the list of agents before you start another one.
+When something fails, the form says what was left. If the agent doesn't start, the worktree stays and the form shows its path. If the app can't tell whether the agent started, it says so and doesn't try again. Look at `Other terminals` before you start another one.
 
 The app never deletes a worktree or a branch. When you no longer need them, use `git worktree remove` and `git branch -d` in a terminal.
 
@@ -168,7 +168,7 @@ In a server with a team, the list at the left has the bots of every [project](#p
 
 An answer counts as seen when its conversation shows it, in any browser. A room counts as seen in this browser when you open it.
 
-Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The second one, `Rooms`, says how many rooms have a message that you haven't seen, and opens the page with the [rooms](#rooms). The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Team`, `Notes`, `Usage` and `Pause`, which stops all messages. While they are paused, it is `Resume`. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded.
+Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The second one, `Rooms`, says how many rooms have a message that you haven't seen, and opens the page with the [rooms](#rooms). The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Team`, `Notes`, `Usage` and `Pause`, which stops all messages. While they are paused, it is `Resume`. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded. The name, the folder and the description of a new bot, and the branch and the prompt of a new task, stay in this browser after a reload too. They leave when you create the bot, start the task, or press `Cancel` or `Discard`.
 
 The arrows, Home and End go through the list, and Enter opens the row. The button at the top left makes the list narrow, with only the pictures. A narrow window does this by itself. Drag the edge of the list to change its width, from 220 to 400 pixels, or down to only the pictures. A double click on the edge gives the usual width. With the focus on the edge, the arrows change the width, `Home` leaves only the pictures and `End` gives the largest one. The browser keeps the width.
 
@@ -357,7 +357,7 @@ The same happens after a direct message: the later text is in the conversation o
 
 In a server with a team, the `Board` button shows the cards of the [project](#projects) that you chose, in four columns: Backlog, To do, Doing and Done. Each card shows its title, bot and priority. An approved card also shows who approved it, and says so if it changed after that. Done shows the 20 cards that got there last, and `Show more` loads older ones.
 
-Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. A card named in a text opens over the page where you are, and closing it takes you back to the same point. From a card inside another one, the button with the arrow goes back. `Open in Board` shows the card in its column. A text that you didn't save stays with its card until the page reloads. Its history says who did what. It also says which bot started a run, if you didn't. The history of a card says when it entered or left an epic.
+Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. A card named in a text opens over the page where you are, and closing it takes you back to the same point. From a card inside another one, the button with the arrow goes back. `Open in Board` shows the card in its column. `Last comment`, beside the key, goes to the newest comment. What a bot writes in a comment or as a reason has the format of its messages. A text that you didn't save stays with its card until the page reloads. Its history says who did what. It also says which bot started a run, if you didn't. The history of a card says when it entered or left an epic.
 
 An open card has a row for each pull request that isn't merged, such as `PR #51 · waits for the review of maple · 40 min`. The number opens it, and the time counts from the last thing that a bot said. A pull request that [no bot told](#telling-a-bot-when-its-checks-end) has no row, and a card in Done shows none. With a token of GitHub, the row also says if the checks run, passed or failed, with up to three names of the ones that failed, and if the pull request conflicts with its base branch. When the work of the card would conflict with the one of another card in Doing, both cards say so, with the bot and the files. Only what is in commits is compared.
 
@@ -385,7 +385,7 @@ A change that a bot makes appears without a reload. A field that you are editing
 
 To approve a card you have to see the text that you are approving. Save or drop your own changes first. If the title, details or "done when" change while the card is open, press `I read it` before you approve.
 
-The texts, the comment, the answer, the reason of an approval and what is missing, when you type them and don't save, stay in this browser, so they are there after a reload or a restart of the server. They leave when you save, send or discard them. If the card changed meanwhile, it shows both texts before you save. If it was removed, the board shows your text above the columns, to copy or discard. A new card that you didn't create yet stays in the same way, one for each project.
+The texts, the comment, the answer, the reason of an approval and what is missing, when you type them and don't save, stay in this browser, so they are there after a reload or a restart of the server. They leave when you save, send or discard them. If the card changed meanwhile, it shows both texts before you save. If it was removed, the board shows your text above the columns, to copy or discard. A new card that you didn't create yet stays in the same way, one for each project. The windows that edit a bot and the Check of a card keep their text only until a reload: Esc closes them and keeps it, and `Cancel` throws it away.
 
 ### Approving a card in a message
 
@@ -454,6 +454,8 @@ It needs a worktree for each card, in a repository of the [configuration](#confi
 In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. It starts with the project that you see, and a result of another project changes the page to that one. On macOS, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.
 
 Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was. The whole key of a card, such as `WEB-12` or `WEB 12`, brings that card first, also from another project. The number alone, such as `12`, brings the card of the project that you search.
+
+Below the field, `Messages` searches only conversations and rooms, and `Cards` only the cards and their comments. Bots and rooms by name are found only with `All`, which is chosen each time the popup opens.
 
 A message opens in its room or conversation, outlined, and a comment opens its card. The page looks for a message in the last conversation of the bot. If it isn't there, or the file of the conversation is gone, the page says so and shows the text that the app saved.
 

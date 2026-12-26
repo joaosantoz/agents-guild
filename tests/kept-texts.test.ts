@@ -6,7 +6,7 @@ import type { AnsweredQuestion, QuestionContent } from "../contract/question.ts"
 import { createBoardModel } from "../web/board/model.ts";
 import { removedTexts } from "../web/board/removed-texts.ts";
 import type { BoardRequests } from "../web/board/requests.ts";
-import { cardName, cardTextIn, createKeptTexts, newCardIn, noteTextIn, questionTextIn, type CardText, type NewCardText, type QuestionText } from "../web/kept-texts.ts";
+import { cardName, cardTextIn, createKeptTexts, formTextIn, formTextOf, newCardIn, noteTextIn, questionTextIn, type CardText, type NewCardText, type QuestionText } from "../web/kept-texts.ts";
 import { withField, written } from "../web/questions/choices.ts";
 import { createQuestionModel } from "../web/questions/model.ts";
 import { fromBeforeText } from "../web/questions/text.ts";
@@ -316,4 +316,11 @@ test("a text whose sending had no answer never says that it wasn't sent", async 
   const last = { request: "one", closedAtMilliseconds: 1, how: "answeredInTerminal" } as const;
   assert.match(fromBeforeText("maple", { request: "one", wasTried: false }, last), /already has an answer/);
   assert.match(fromBeforeText("maple", { request: "two", wasTried: false }, last), /doesn't have this question open/);
+});
+
+test("a form without a text isn't kept, and one with other fields is none", () => {
+  assert.equal(formTextOf({ branch: " ", prompt: "" }, 1), null);
+  const kept = formTextOf({ branch: "", prompt: "Paint it" }, 1);
+  assert.deepEqual(formTextIn(kept, ["branch", "prompt"]), { texts: { branch: "", prompt: "Paint it" }, writtenAt: 1, wasTried: false });
+  assert.deepEqual([formTextIn(kept, ["name"]), formTextIn({ texts: { prompt: 1 }, writtenAt: 1, wasTried: false }, ["prompt"]), formTextIn(null, [])], [null, null, null]);
 });

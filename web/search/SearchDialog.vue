@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef } from "vue";
-import type { SearchResult } from "../../contract/search.ts";
+import type { SearchChoice, SearchResult } from "../../contract/search.ts";
 import type { Ask } from "../connection.ts";
 import { keptCaret } from "./caret.ts";
 import { createSearchModel } from "./model.ts";
 import { searchRequests } from "./requests.ts";
-import { plainPiece, segmentsOf, statusText, whereText } from "./text.ts";
+import { choices, plainPiece, segmentsOf, statusText, whereText } from "./text.ts";
 import { closeAtOnce } from "../team/close-at-once.ts";
 
 const { projects, ask, shortcut } = defineProps<{ readonly projects: readonly { readonly id: number; readonly name: string }[]; readonly ask: Ask; readonly shortcut: string }>();
@@ -22,10 +22,16 @@ const finding = computed(() => model.finding.value);
 const results = computed(() => finding.value.answer?.results ?? []);
 const dialog = useTemplateRef("dialog");
 const list = useTemplateRef("list");
+const field = useTemplateRef("field");
 
 function choose(next: number): void {
   project.value = next;
   model.choose(next);
+}
+
+function narrow(only: SearchChoice | null): void {
+  model.narrow(only);
+  field.value?.focus();
 }
 
 function open(result: SearchResult | null): void {
@@ -69,6 +75,7 @@ onMounted(() => {
   <dialog ref="dialog" class="search" aria-label="Search" @cancel.prevent="closeAtOnce(dialog)" @close="closed">
     <div class="searchField">
       <input
+        ref="field"
         :value="finding.text"
         autofocus
         type="text"
@@ -89,6 +96,9 @@ onMounted(() => {
         <option v-for="{ id, name } in projects" :key="id" :value="id">{{ name }}</option>
       </select>
       <button type="button" @click="closeAtOnce(dialog)">Close</button>
+    </div>
+    <div class="periods" role="group" aria-label="What to search">
+      <button v-for="[only, name] in choices" :key="name" type="button" :aria-pressed="finding.only === only" @mousedown.prevent @click="narrow(only)">{{ name }}</button>
     </div>
     <p v-if="finding.problem" class="problem" role="alert">{{ finding.problem }} <button type="button" class="link" @click="model.askAgain()">Search again</button></p>
     <p v-else-if="finding.answer && !finding.answer.isComplete" class="notice" role="status">Some texts aren't in the search yet, so a result may be missing. <button type="button" class="link" @click="model.askAgain()">Search again</button></p>

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { BoardListAnswer, CardAnswer, CardChangeView, CardDetailsView } from "../contract/board.ts";
 import { createBoardModel, type Opened } from "../web/board/model.ts";
 import { boardRequests, type BoardRequests, type Sent } from "../web/board/requests.ts";
-import { changeText } from "../web/board/text.ts";
+import { changeText, lastCommentOf } from "../web/board/text.ts";
 
 const card = (number: number, changes: Partial<CardDetailsView> = {}): CardDetailsView => ({ project: 1, number, title: `card ${number}`, details: "", doneWhen: "", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, epic: null, version: 1, approval: null, ...changes });
 const lines: BoardListAnswer = { nowMilliseconds: 1, epics: [], lines: [], doneCount: 0, managers: [] };
@@ -233,6 +233,12 @@ test("the history says who did what, with the names of the bots", () => {
   assert.equal(changeText({ ...change, author: { kind: "bot", bot: 1 }, field: "approval", previous: null, value: "yes" }, botName), "ant approved it");
   assert.equal(changeText({ ...change, author: { kind: "app" }, field: "bot", previous: "1", value: null }, botName), "The app changed the bot from ant to nobody");
   assert.equal(changeText({ ...change, author: { kind: "user" }, field: "place", previous: "todo", value: "done" }, botName), "You moved it from To do to Done");
+});
+
+test("the last comment is the newest one, also when something else changed after it", () => {
+  const history = (["comment", "comment", "place"] as const).map((field, id) => ({ source: "change", reason: null, createdAtMilliseconds: 0, author: { kind: "user" }, previous: null, value: null, id, field }) as const);
+  assert.equal(lastCommentOf(history)?.id, 1);
+  assert.equal(lastCommentOf(history.slice(2)), null);
 });
 
 test("no screen of the page turns a text into HTML", () => {

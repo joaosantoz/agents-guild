@@ -90,7 +90,7 @@ defineExpose({ focusFirst });
         <button v-if="saved.command !== null" type="button" :disabled="isLocked" @click="askToRemove">Remove…</button>
       </div>
     </template>
-    <CheckDialog v-if="asked" :model="model" :opened="asked" :card-key="cardKey" :bot="bot" :is-sending="card.isSending" @close="closed" />
+    <CheckDialog v-if="asked" :model="model" :opened="asked" :place="`${card.card.project} ${card.number}`" :card-key="cardKey" :bot="bot" :is-sending="card.isSending" @close="closed" />
     <ConfirmDialog v-if="removed" :title="`Remove the Check of ${cardKey}?`" :warning="null" :text="`Then the word of ${bot} is enough to move the card to Done.`" action="Remove" :refusal="null" :is-sending="card.isSending" @confirm="remove" @close="removed = null">
       <CommandBox :text="removed.command" label="Command of the Check" />
     </ConfirmDialog>

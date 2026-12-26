@@ -1,8 +1,8 @@
-import type { SavedMessageAnswer, SearchAuthor, SearchResult } from "../../contract/search.ts";
+import type { SavedMessageAnswer, SearchAuthor, SearchChoice, SearchResult } from "../../contract/search.ts";
 import { oneLine } from "../formatted/plain.ts";
 import { stampText } from "../list/time.ts";
 import type { Sent } from "./requests.ts";
-import type { Finding } from "./model.ts";
+import { type Finding, isOfNow } from "./model.ts";
 
 export type Segment = { readonly text: string; readonly isMatch: boolean };
 
@@ -31,11 +31,15 @@ function authorName(author: SearchAuthor): string {
   return author.isRemoved ? `${author.name} (removed)` : author.name;
 }
 
-function placeText({ kind, place }: SearchResult): string {
+export const choices: readonly (readonly [only: SearchChoice | null, name: string])[] = [[null, "All"], ["messages", "Messages"], ["cards", "Cards"]];
+
+function placeText({ kind, place, piece }: SearchResult): string {
   if (kind === "bot") return "Bot";
   if (kind === "room") return "Room";
   if (place.kind === "room") return place.thread === undefined ? `Room ${place.name}` : `Thread in ${place.name}`;
   if (place.kind === "conversation") return `Conversation of ${place.name}`;
+  // The text of the result is already the title.
+  if (kind === "card" && (piece.isCutBefore || piece.isCutAfter ? place.title.includes(piece.text) : place.title === piece.text)) return place.key;
   return `${kind === "comment" ? "Comment on " : ""}${place.key} ${place.title}`;
 }
 
@@ -50,11 +54,12 @@ export function savedText(sent: Sent<SavedMessageAnswer>, piece: SearchResult["p
   return { text, note: cutFrom === null ? "" : `Only the start is shown: the whole text has ${cutFrom.toLocaleString("en")} characters.` };
 }
 
-export function statusText({ text, answer, problem }: Finding): string {
+export function statusText(finding: Finding): string {
+  const { text, answer, problem } = finding;
   if (!text.trim() || problem) return "";
   if (!answer) return "Searching…";
   const { results, hasMore } = answer;
-  if (!results.length) return answer.text === text ? "Nothing was found." : "Searching…";
+  if (!results.length) return isOfNow(finding) ? "Nothing was found." : "Searching…";
   if (hasMore) return `The first ${results.length} results. Write more words to find others.`;
   return results.length === 1 ? "1 result." : `${results.length} results.`;
 }
