@@ -3,7 +3,7 @@ import type { BoardPageStore } from "../../core/ports/board-page.ts";
 
 export function createBoardPageStore(database: DatabaseSync): BoardPageStore {
   const inDone = "from card where card.project = ?1 and card.place = 'done' and card.removed_ms is null";
-  const newest = database.prepare(`select card.number ${inDone} order by (select max(id) from card_change where card_change.card = card.id and card_change.field = 'place' and card_change.value = 'done') desc limit ?2`);
+  const newest = database.prepare(`select card.number ${inDone} order by (select max(id) from card_change where card_change.card = card.id and card_change.field = 'place') desc limit ?2`);
   const count = database.prepare(`select count(*) as count ${inDone}`);
 
   return {
