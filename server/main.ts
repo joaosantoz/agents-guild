@@ -318,7 +318,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     onChange();
   }, onError: (bot, error) => writeLog(`The work in the background of the bot ${bot} isn't known: ${problemOf(error)}`) });
   const imageLimits = Object.fromEntries([...programs].flatMap(([entry, { agent }]) => (agent.imageLimits ? [[entry, agent.imageLimits]] : [])));
-  const images = createImageRules(team.botImagesFolder, [...programs].filter(([, { agent }]) => agent.readsImages).map(([entry]) => entry), imageLimits);
+  const images = createImageRules(team.botImagesFolder, [...programs].filter(([, { agent }]) => agent.readsImages).map(([entry]) => entry), imageLimits, [...programs].filter(([, { agent }]) => agent.readsFiles).map(([entry]) => entry));
   const sessions = createSessions({ background, imagesOf: images.folderOf, models: team.models, team: team.id, oldTeams: team.oldTeams, store: { removeBot: (...given) => {
     const removed = team.store.removeBot(...given);
     if (removed === "removed") onImagesDeleted();

@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { isDeepStrictEqual as isDeepEqual } from "node:util";
-import type { ImagesRefusal, LimitsOfAgents } from "../../core/ports/images.ts";
+import type { ImagesRefusal, NewImages } from "../../core/ports/images.ts";
 import type { DeliveryState } from "../../core/ports/deliveries.ts";
 import { isValidRoomName, normalName } from "../../core/ports/names.ts";
 import type { CalledBots, MemberOfRoom, NewUserMessage, RoomRules, RoomStore, SavedThreadMessage, SavedUserMessage } from "../../core/ports/rooms.ts";
@@ -65,14 +65,17 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
   }
 
   // A called bot whose agent can't open images receives only the text, while another one of them sees the images.
-  function refusalOfImages(given: readonly string[], called: readonly number[], seenBy: readonly string[], limitsOfAgents: LimitsOfAgents): ImagesRefusal | null {
+  function refusalOfImages({ images: given = [], files = [], seenBy = [], filesSeenBy = [], limitsOfAgents = {} }: NewImages, called: readonly number[]): ImagesRefusal | null {
+    const ofFiles = images.filesRefusalOf(called, { files, filesSeenBy });
+    if (ofFiles) return ofFiles;
+    const isFile = files.length === given.length ? ({ isFile: true } as const) : {};
     const blind = images.blind(called, seenBy);
-    if (blind.length && blind.length === called.length) return { kind: "imagesNotSeen", because: "agent", bots: blind };
+    if (blind.length && blind.length === called.length) return { kind: "imagesNotSeen", because: "agent", ...isFile, bots: blind };
     const waiting = images.waitingForRule(called, seenBy);
-    return waiting.length ? { kind: "imagesNotSeen", because: "offAndOn", bots: waiting } : (images.refusalOf(given) ?? images.beyondLimits(called, given, limitsOfAgents));
+    return waiting.length ? { kind: "imagesNotSeen", because: "offAndOn", ...isFile, bots: waiting } : (images.refusalOf(given, files) ?? images.beyondLimits(called, given, limitsOfAgents));
   }
 
-  function saveIn(place: Place, { text, request, expected, quoted = null, images: given = [], seenBy = [], limitsOfAgents = {} }: Omit<NewUserMessage, "room">, nowMilliseconds: number): Exclude<SavedUserMessage, { readonly kind: "roomNotFound" }> {
+  function saveIn(place: Place, { text, request, expected, quoted = null, images: given = [], ...rest }: Omit<NewUserMessage, "room">, nowMilliseconds: number): Exclude<SavedUserMessage, { readonly kind: "roomNotFound" }> {
     const { room, thread, first } = place;
     const placeOfQuotes = first === null ? room : thread;
     const isQuotable = quoted === null || quoted === first || (placeOfQuotes !== null && quotes.isOfRoom(quoted, placeOfQuotes));
@@ -80,7 +83,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
     const calls = calledBy(place, text);
     const isAsExpected = calls.bots.every((bot) => expected.includes(bot)) && expected.every((bot) => calls.bots.includes(bot));
     if (!isAsExpected) return { kind: "callsChanged", calls };
-    const refusal = given.length ? refusalOfImages(given, calls.bots, seenBy, limitsOfAgents) : null;
+    const refusal = given.length ? refusalOfImages({ images: given, ...rest }, calls.bots) : null;
     if (refusal) return refusal;
     const id = first === null ? room : (thread ?? openThread(room, first, nowMilliseconds));
     const { message } = queue.post(postOf(id, text, quoted), nowMilliseconds);

@@ -15,11 +15,12 @@ function authorOf(row: Row): QuotedAuthor {
   return { kind: row["author"] === "user" ? "user" : "app" };
 }
 
-const imagesOf = ({ images }: Row) => (Number(images) > 0 ? { images: Number(images) } : {});
+const imagesOf = ({ images, files }: Row) => ({ ...(Number(images) > 0 && { images: Number(images) }), ...(Number(files) > 0 && { files: Number(files) }) });
 
 const quoteIn = (row: Row): Quote => ({ author: authorOf(row), text: String(row["text"]), ...imagesOf(row) });
 
-const imagesOfQuoted = "(select count(*) from message_image where message_image.message = quoted.id) as images";
+const countOfQuoted = (condition: string) => `(select count(*) from message_image join image on image.id = message_image.image where message_image.message = quoted.id and ${condition})`;
+const imagesOfQuoted = `${countOfQuoted("image.name is null")} as images, ${countOfQuoted("image.name is not null")} as files`;
 
 const longestShown = 200;
 

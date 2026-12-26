@@ -3932,10 +3932,6 @@ button.listRow.last {
   opacity: 0.82;
 }
 
-.is-stopped .lid {
-  transform: scaleY(0.3);
-}
-
 .is-asks .lid {
   transform: scale(1.22);
 }

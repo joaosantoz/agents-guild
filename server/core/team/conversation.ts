@@ -1,7 +1,7 @@
 import type { AnsweredPart, Direction, Entry, Page } from "../ports/conversations.ts";
 import type { QuestionAnswerStore } from "../ports/question-answers.ts";
 import type { QueueStore, SavedAnswer, Sent, SentByBot } from "../ports/deliveries.ts";
-import type { ShownImage } from "../ports/images.ts";
+import type { ShownFile, ShownImage } from "../ports/images.ts";
 import type { SentReminder } from "../ports/own-reminders.ts";
 import type { CardMessage } from "../ports/works.ts";
 import type { ShownQuote } from "../ports/quotes.ts";
@@ -18,7 +18,7 @@ type StateOf = Pick<Sent, "state" | "waitCancelledAtMilliseconds">;
 type Written = Common & { readonly text: string; readonly cutFrom: number | null };
 
 export type PageEntry =
-  | (Written & { readonly kind: "message"; readonly author: Sent["author"]; readonly delivery: number; readonly message: number | null; readonly quote: ShownQuote | null; readonly images?: readonly ShownImage[]; readonly reminder?: SentReminder; readonly ofCard?: CardMessage; readonly enteredTurn?: true } & StateOf)
+  | (Written & { readonly kind: "message"; readonly author: Sent["author"]; readonly delivery: number; readonly message: number | null; readonly quote: ShownQuote | null; readonly images?: readonly ShownImage[]; readonly files?: readonly ShownFile[]; readonly reminder?: SentReminder; readonly ofCard?: CardMessage; readonly enteredTurn?: true } & StateOf)
   | (Written & { readonly kind: "room"; readonly room: number; readonly roomName: string; readonly delivery: number } & StateOf)
   | (Written & { readonly kind: "typed" })
   | (Written & { readonly kind: "sent"; readonly message: number; readonly to: SentByBot["to"] })
@@ -122,8 +122,7 @@ export function createConversationReading({ sessions, queue, questionAnswers, tu
     const images = queue.imagesOf(numbers);
     return entries.map((entry) => {
       if (entry.kind !== "message" || entry.message === null) return entry;
-      const own = images.get(entry.message);
-      return { ...entry, quote: quotes.get(entry.message) ?? null, ...(own && { images: own }) };
+      return { ...entry, quote: quotes.get(entry.message) ?? null, ...images.get(entry.message) };
     });
   }
 
