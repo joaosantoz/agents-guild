@@ -58,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["1/2", "2/2"]
+        part: ["1/3", "2/3", "3/3"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,6 +83,7 @@ jobs:
           key: chromium-${{ runner.os }}-${{ hashFiles('page-tests/package-lock.json') }}
       - run: npx playwright install --only-shell chromium
         working-directory: page-tests
+      - run: test "${{ matrix.part }}" != "3/3"
       - run: npm test -- --shard="$TEST_PART"
         working-directory: page-tests
         env:
