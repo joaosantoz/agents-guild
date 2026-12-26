@@ -597,3 +597,40 @@ test("the version that the user saw is sent, so a card that changed under the ha
   void world.model.move(1, { place: "todo", before: null }, 3);
   assert.deepEqual([places(world), world.sent("act")], [["backlog"], [[1, 1, "move", { version: 3, place: "todo", before: null }]]]);
 });
+
+const waiting = { change: 6, recordedBy: 1, recordedAtMilliseconds: 2, message: 9, room: null, thread: null, words: "yes", writtenAtMilliseconds: 1, question: null, waitsBecause: ["noKey"] } as const;
+
+test("the approval that waits is confirmed with its own number and the version that the user sees", async () => {
+  const { model, sent, arrives } = await opened();
+  void model.confirmApproval(6);
+  await arrives({ waitingApproval: waiting, version: 2 });
+  void model.confirmApproval(5);
+  assert.deepEqual(sent("act"), []);
+  void model.confirmApproval(6);
+  assert.deepEqual(sent("act"), [[1, 1, "confirmApproval", { change: 6, version: 2 }]]);
+});
+
+test("a text that the user didn't see or didn't save blocks the confirmation", async () => {
+  const { model, sent, arrives } = await opened();
+  await arrives({ waitingApproval: waiting, details: "new", version: 2 });
+  void model.confirmApproval(6);
+  model.markRead();
+  model.write("title", "mine");
+  void model.confirmApproval(6);
+  assert.deepEqual(sent("act"), []);
+  model.dropChanges();
+  void model.confirmApproval(6);
+  assert.equal(sent("act").length, 1);
+});
+
+test("a confirmation says how it ended, and the card is read again when nothing waited anymore", async () => {
+  const { model, last, sent, arrives, shown } = await opened();
+  await arrives({ waitingApproval: waiting });
+  const ended = model.confirmApproval(6);
+  const read = sent("card").length;
+  await last("act").answer({ kind: "refused", code: "not_waiting", message: "no" });
+  assert.equal(sent("card").length, read + 1);
+  await last("card").answer(done<CardAnswer>({ card: card(1), history: [], work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 }));
+  await last("list").answer(done(lines));
+  assert.deepEqual([await ended, shown().problem, shown().card.waitingApproval], ["notWaiting", "", undefined]);
+});

@@ -1,6 +1,6 @@
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { charactersOf, type Conversations, type Direction, type Entry, type Found, marksIn, type Page, pageLimits, type Reading } from "../../core/ports/conversations.ts";
+import { charactersOf, type Conversations, type Direction, type Entry, firstArrived, type Found, marksIn, type Page, pageLimits, type Reading } from "../../core/ports/conversations.ts";
 import { type Message, type Node, readDatabase, type Session, type Snapshot } from "./database.ts";
 
 type Call = { readonly id: string; readonly name: string };
@@ -123,10 +123,9 @@ async function pageFrom(snapshot: Snapshot, session: Session, position: string |
 
 async function arrivalOf(snapshot: Snapshot, session: Session, mark: string): Promise<Omit<Found, "conversation"> | null> {
   const chain = await snapshot.chain(session);
-  for (let index = chain.length - 1; index >= 0; index -= 1) {
-    const node = chain[index];
-    const message = node && snapshot.mentions(node, mark) ? snapshot.message(node) : null;
-    if (node && message && marksIn(receivedIn({ node, message }) ?? "").includes(mark)) return { position: index ? `after:${chain[index - 1]?.id}` : start, arrivedAtMilliseconds: node.atMilliseconds };
+  for (const [index, node] of chain.entries()) {
+    const message = snapshot.mentions(node, mark) ? snapshot.message(node) : null;
+    if (message && marksIn(receivedIn({ node, message }) ?? "").includes(mark)) return { position: index ? `after:${chain[index - 1]?.id}` : start, arrivedAtMilliseconds: node.atMilliseconds };
     await snapshot.pause();
   }
   return null;
@@ -155,11 +154,12 @@ export function createDevinConversations(home: string): Conversations {
       const folders = await foldersOf(folder);
       return readDatabase(path, async (snapshot) => {
         const since = Math.floor(sinceMilliseconds / 1000) * 1000;
+        const found: Found[] = [];
         for (const session of snapshot.sessions(folders).filter(({ changedAtMilliseconds }) => changedAtMilliseconds >= since)) {
           const arrival = await arrivalOf(snapshot, session, mark);
-          if (arrival) return { conversation: session.id, ...arrival };
+          if (arrival) found.push({ conversation: session.id, ...arrival });
         }
-        return null;
+        return firstArrived(found);
       }).catch((error: unknown) => {
         if (isMissing(error)) return null;
         throw error;
