@@ -6,6 +6,8 @@ import type { TeamState } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
 import { waitsInTitle } from "../page-title.ts";
+import { boardRequests } from "../board/requests.ts";
+import { lastChoice } from "../last-choice.ts";
 import { needsChoice } from "../old/text.ts";
 import { useFolderChanges } from "../team/folder/asked.ts";
 import { missingCode } from "../team/folder/text.ts";
@@ -23,7 +25,7 @@ import { crashesOf, cutRows, withoutCuts } from "./crashes.ts";
 import CrashLine from "./CrashLine.vue";
 import InboxLine from "./InboxLine.vue";
 import { createNotices, type Notice } from "./new-items.ts";
-import { inboxNotices, nothingWaits, partsOf, shownLines, unseenText, type Action, type Place } from "./lines.ts";
+import { inboxNotices, nothingWaits, partsOf, shownLines, unseenText, type Action, type Place, type ShownLine } from "./lines.ts";
 import { waitsIn } from "./waits.ts";
 
 const { inbox, away, team, rooms, rows, areAgentsLive, isShown, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly away: Away; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isShown: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
@@ -117,14 +119,44 @@ watchEffect(() => {
   if (refused.value) refused.value = stillRefused(refused.value, openTerminals(rows, team.kind === "ready" ? team.bots : []), openOrders(team.kind === "ready" ? team.bots : []), areAgentsLive);
 });
 
+const said = ref("");
+let leaving: { readonly line: string; readonly at: number } | null = null;
+const rowsShown = () => [...(section.value?.querySelectorAll<HTMLElement>("[data-line]") ?? [])];
+
+// The line can leave before or after the answer of the server.
+async function focusNext(): Promise<void> {
+  await nextTick();
+  if (!leaving || sending.value || lines.value.some(({ key }) => key === leaving?.line)) return;
+  const { at } = leaving;
+  leaving = null;
+  if (!isShown || document.activeElement !== document.body) return;
+  const left = rowsShown();
+  (left[at] ?? left.at(-1) ?? section.value)?.focus({ preventScroll: true });
+}
+watch(lines, focusNext);
+
+// The line doesn't say which message has the question, and the card does.
+async function seeQuestion({ bot, project, number }: NonNullable<ShownLine["asked"]>): Promise<void> {
+  lastChoice.choose();
+  const isLast = lastChoice.hold();
+  const sent = await boardRequests(ask).card(project, number);
+  if (!isLast()) return;
+  const delivery = sent.kind === "done" ? sent.answer.work?.delivery : null;
+  emit("open", { kind: "conversation", bot, target: typeof delivery === "number" ? { delivery, what: "answer" } : null });
+}
+
 async function send(line: string, action: Action): Promise<void> {
   const row = crashes.value.flatMap(({ rows: cut }) => cut).find(({ key }) => key === line);
   const place = row ? ({ kind: "conversation", bot: row.bot } as const) : placeIn(line);
   if (sending.value) return;
   sending.value = true;
   refused.value = null;
+  if (action.done) leaving = { line, at: rowsShown().findIndex((one) => one.dataset["line"] === line) };
   const sent = await action.send(ask);
   sending.value = false;
+  if (action.done && sent.kind === "done") said.value = action.done;
+  if (sent.kind === "refused") leaving = null;
+  void focusNext();
   if (sent.kind === "done") question.value = null;
   const bot = sent.kind === "refused" && place?.kind === "conversation" ? place.bot : null;
   if (sent.kind === "refused" && bot !== null && needsChoice(sent.refusal.code, (team.kind === "ready" && team.bots.find(({ id }) => id === bot)) || null)) return emit("open", { kind: "conversation", bot, target: null });
@@ -180,6 +212,7 @@ onUnmounted(() => (waitsInTitle.value = 0));
       <h2 id="inbox-title">Inbox <span v-if="count" class="count">{{ count }}</span></h2>
       <button v-if="permission === 'default'" type="button" @click="askPermission">Notify me of new items</button>
     </header>
+    <p class="hidden" role="status">{{ said }}</p>
     <p v-if="!known" class="problem" role="alert">The app can't read the Inbox now.</p>
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
     <QuestionBox v-if="answeringBot && !isLineOpen" :key="answeringBot.id" :bot="answeringBot" :now="now" :is-connected="isConnected" :has-terminal="terminalOf(answeringBot.address) !== null" is-alone :answered-at="0" :last-message-at="0" @open-terminal="emit('open', { kind: 'terminal', address: answeringBot.address ?? '' })" @to-field="section?.focus({ preventScroll: true })" @to-message="(text) => putInMessage(answeringBot!.id, text)" />
@@ -187,7 +220,7 @@ onUnmounted(() => (waitsInTitle.value = 0));
       <h3 v-if="part.title && (part.lines.length || part.crashes.length)" class="inboxPart">{{ part.title }}</h3>
       <ul v-if="part.lines.length || part.crashes.length" class="list" :aria-label="part.title">
         <CrashLine v-for="{ id, crash, rows: cut } in part.crashes" :id="id" ref="crashLines" :key="keyOfCrash(id)" :line="keyOfCrash(id)" :crash="crash" :rows="cut" :state="states.get(id) ?? unopened" :refused="refused && !question ? { key: refused.key, message: refused.refusal.message } : null" :is-connected="isConnected" :is-sending="sending" :now="now" @toggle="crashModel.toggle(id)" @go-on="goOn(id)" @close="closeCrash(id)" @act="start" @open="(place) => emit('open', place)" />
-        <InboxLine v-for="line in part.lines" :key="line.key" :line="line" :refusal="refused?.key === line.key && !question ? refused.refusal.message : null" :is-without-folder="refused?.key === line.key && refused.refusal.code === missingCode && line.place?.kind === 'conversation'" :is-sending="sending" :can-open="line.place !== null && canOpen(line.place)" @act="(action) => start(line.key, action)" @open="(place) => emit('open', place)" :is-answering="line.question !== undefined && line.question === answering" @answer="answerHere" @change-folder="line.place?.kind === 'conversation' && folderChanges.ask(line.place.bot, true)">
+        <InboxLine v-for="line in part.lines" :key="line.key" :line="line" :refusal="refused?.key === line.key && !question ? refused.refusal.message : null" :is-without-folder="refused?.key === line.key && refused.refusal.code === missingCode && line.place?.kind === 'conversation'" :is-sending="sending" :can-open="line.place !== null && canOpen(line.place)" @see-question="seeQuestion" @act="(action) => start(line.key, action)" @open="(place) => emit('open', place)" :is-answering="line.question !== undefined && line.question === answering" @answer="answerHere" @change-folder="line.place?.kind === 'conversation' && folderChanges.ask(line.place.bot, true)">
           <QuestionBox v-if="line.question !== undefined && line.question === answering && answeringBot" ref="box" :key="answeringBot.id" :bot="answeringBot" :now="now" :is-connected="isConnected" :has-terminal="terminalOf(answeringBot.address) !== null" is-alone :answered-at="0" :last-message-at="0" @open-terminal="emit('open', { kind: 'terminal', address: answeringBot.address ?? '' })" @to-field="section?.focus({ preventScroll: true })" @to-message="(text) => putInMessage(answeringBot!.id, text)" />
         </InboxLine>
       </ul>

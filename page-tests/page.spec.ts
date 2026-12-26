@@ -621,7 +621,7 @@ test("a card is started with one message, asks the user, goes on with the answer
   await expect(column("Doing").getByRole("button", { name: /Working · under 1 min/ })).toBeVisible();
   team.goOn("ask");
   await openInbox(page);
-  await inbox(page).getByRole("button", { name: "Open WEB-1: maple" }).click();
+  await inbox(page).getByRole("button", { name: "Answer: maple" }).click();
   await expect(work).toContainText("Red or white?");
   await expect(work.getByLabel("Your answer")).toBeFocused();
   await page.keyboard.type("White");
@@ -643,6 +643,65 @@ test("a card is started with one message, asks the user, goes on with the answer
   await work.getByRole("button", { name: "Conversation" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(conversationOf(page, "maple").getByRole("article").filter({ hasText: "The door too" })).toBeInViewport();
+});
+
+test("an answer that the user wrote in the conversation ends the request, from the Inbox and from the card, and is sent once", async ({ page, team }) => {
+  await team.bot(await team.project("website", "WEB"), "maple");
+  const { card: { version } } = await team.card(1, "Paint the lighthouse");
+  expect(version).toBeGreaterThan(0);
+  team.willAnswer("maple", { result: "needs-user", text: "Red or white?" }, "I read it.", { result: "needs-user", text: "And the door?", waitsFor: "door" }, { result: "done", text: "It is white now.", waitsFor: "end" });
+  await team.open();
+  const card = page.getByRole("button", { name: /Paint the lighthouse/ });
+  const dialog = page.getByRole("dialog", { name: "Card WEB-1" });
+  const work = dialog.getByRole("region", { name: "Work" });
+  await page.getByRole("button", { name: "Board" }).click();
+  await card.click();
+  await dialog.getByRole("combobox", { name: "Bot" }).selectOption("maple");
+  await work.getByRole("button", { name: "Start" }).click();
+  await expect(work).toContainText("Red or white?");
+  await expect(work).toContainText("If you answered in the conversation, you don't need to write it again.");
+  await work.getByLabel("Your answer").fill("Maybe red");
+  await page.keyboard.press("Escape");
+  await openRow(page, "maple");
+  await writeTo(page, "maple", "White, please.");
+  await expect(conversationOf(page, "maple")).toContainText("I read it.");
+
+  await openInbox(page);
+  const line = inbox(page).getByRole("listitem").filter({ hasText: "Red or white?" });
+  await line.getByRole("button", { name: "See the conversation: maple" }).click();
+  await expect(conversationOf(page, "maple").getByText("White, please.")).toBeInViewport();
+
+  const sent: string[] = [];
+  await page.route("**/cards/1/answer", async (route) => {
+    sent.push(route.request().postData() ?? "");
+    if (sent.length > 1) return route.continue();
+    await route.abort();
+  });
+  await openInbox(page);
+  const already = line.getByRole("button", { name: "I already answered maple" });
+  await already.click();
+  await expect(line.getByRole("alert")).toHaveText("The server didn't answer. It is safe to try again.");
+  await already.focus();
+  await page.keyboard.press("Enter");
+  await expect(line).toHaveCount(0);
+  await expect(page).toHaveTitle("agents-guild");
+  await expect(inbox(page).getByRole("status").first()).toHaveText("maple goes on with WEB-1.");
+  await expect(inbox(page)).toBeFocused();
+  expect(sent[1]).toBe(sent[0]);
+
+  await page.getByRole("button", { name: "Board" }).click();
+  await card.click();
+  await expect(work.getByLabel("Your answer")).toHaveValue("Maybe red");
+  team.goOn("door");
+  await expect(work).toContainText("And the door?");
+  await work.getByRole("button", { name: "I already answered" }).dblclick();
+  await expect(work.getByText("maple is working")).toBeVisible();
+  await expect(work.getByRole("heading", { name: "Work" })).toBeFocused();
+  await expect(work.getByLabel("Your answer")).toHaveValue("Maybe red");
+  expect(sent).toHaveLength(3);
+  team.goOn("end");
+  await expect(work).toContainText("It is white now.");
+  expect(team.received("maple").filter((text) => text.includes("I already answered in this conversation"))).toHaveLength(2);
 });
 
 test("a field in use stays in its place while the work of the card changes, and an answer to an earlier question isn't lost", async ({ page, team }) => {

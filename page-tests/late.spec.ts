@@ -156,6 +156,25 @@ test("a card of the Inbox that arrives late leaves the text and the conversation
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("the conversation of a question of the Inbox that arrives late leaves the text and the conversation of a bot", async ({ page, team }) => {
+  const { project, maple } = await twoBots(page, team);
+  await team.card(project, "Paint the button");
+  team.willAnswer("maple", { result: "needs-user", text: "Red or white?" });
+  await page.getByRole("button", { name: "Board" }).click();
+  await page.getByRole("button", { name: /Paint the button/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Card WEB-1" });
+  await dialog.getByRole("combobox", { name: "Bot" }).selectOption(String(maple));
+  await dialog.getByRole("button", { name: "Start" }).click();
+  await expect(dialog).toContainText("Red or white?");
+  await page.keyboard.press("Escape");
+  await openInbox(page);
+  const card = await hold(page, /\/api\/board\/\d+\/cards\/1$/);
+  await inbox(page).getByRole("button", { name: "See the conversation: maple" }).click();
+  await card.asked();
+  await openRow(page, "pebble");
+  await writesToPebble(page, team, card.arrives);
+});
+
 test("a card of the board that arrives late leaves the text of the filter", async ({ page, team }) => {
   await page.clock.install();
   await team.card(await team.project("website", "WEB"), "Paint the button");
