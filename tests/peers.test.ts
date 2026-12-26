@@ -91,17 +91,30 @@ test("a connection that closed before its turn asks nothing", async (context) =>
   await assert.rejects(createPeers().lineOf(socket ?? assert.fail()), { message: "The connection closed" });
 });
 
+const isAlive = (id: number) => {
+  try {
+    return process.kill(id, 0);
+  } catch {
+    return false;
+  }
+};
+
 test("without an answer in time there is no caller, also for the connections that wait", async (context) => {
   const { path, next } = await connectionsTo(context);
   const log = join(temporaryFolder(context), "log");
-  const peers = createPeers({ perl: perlThat(context, `echo + >> '${log}'; exec /bin/sleep 30`), most: 1, timeLimitMilliseconds: 300 });
-  connect(path);
-  connect(path);
-  const began = performance.now();
-  const answers = await Promise.allSettled((await next(2)).map((socket) => peers.lineOf(socket)));
-  assert.deepEqual(answers.map(({ status }) => status), ["rejected", "rejected"]);
-  assert.ok(performance.now() - began < 5000);
-  assert.equal(readFileSync(log, "utf8"), "+\n");
+  const peers = createPeers({ perl: perlThat(context, `echo $$ >> '${log}'; exec /bin/sleep 30`), most: 1, timeLimitMilliseconds: 300 });
+  Array.from({ length: 3 }, () => connect(path));
+  const ask = async (socket: Socket) => {
+    const began = performance.now();
+    const [{ status }] = await Promise.allSettled([peers.lineOf(socket)]);
+    return { status, isInTime: performance.now() - began < 5000 };
+  };
+  // The start of the first program can take long, so the second connection may still have time for its own. The third one arrives with the second and has none left.
+  const answers = await Promise.all((await next(3)).map(ask));
+  const left = readFileSync(log, "utf8").trim().split("\n").map(Number).filter(isAlive);
+  left.forEach((id) => process.kill(id, "SIGKILL"));
+  assert.deepEqual(left, []);
+  assert.deepEqual(answers, Array.from({ length: 3 }, () => ({ status: "rejected", isInTime: true })));
 });
 
 for (const [name, options] of [["isn't there", { perl: "/nothing/perl" }], ["doesn't answer", { timeLimitMilliseconds: 200 }], ["says nothing", {}]] as const) {

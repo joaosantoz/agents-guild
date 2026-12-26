@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { EndedRun } from "../../core/ports/bot-starts.ts";
+import { reasonTexts } from "../../core/ports/deliveries.ts";
 import { type OpenRun, type RunEnd, runReasons } from "../../core/ports/runs.ts";
 import { checkOfRun, checkStateOf, endChecksOf } from "./check-runs.ts";
 import { endedState, placeInHistory } from "./history.ts";
@@ -70,13 +71,15 @@ const numberOrNull = (value: unknown) => (typeof value === "number" ? value : nu
 
 export const endedRunsOf = (database: DatabaseSync, card: number): readonly EndedRun[] =>
   database
-    .prepare(`select ${endedState} as state, ended_by, reason, started_by, continues, start_change, exists (select 1 from run_wait where run_wait.run = card_run.id and let_go_ms is null) as is_waiting from card_run where card = ? and ended_ms is not null order by id desc`)
-    .all(card)
+    .prepare(`select ${endedState} as state, ended_by, reason, started_by, continues, start_change, exists (select 1 from run_wait where run_wait.run = card_run.id and let_go_ms is null) as is_waiting,
+      ended_by = 'app' and exists (select 1 from delivery join message on message.id = delivery.message join session on session.id = delivery.session where message.run = card_run.id and session.crash is not null and delivery.state = 'interrupted' and delivery.reason = ?) as was_cut from card_run where card = ? and ended_ms is not null order by id desc`)
+    .all(reasonTexts.terminalEnded, card)
     .map((row) => ({
       state: String(row["state"]),
       endedBy: String(row["ended_by"]),
       reason: textOrNull(row["reason"]),
       isStartedByUser: row["started_by"] === null && row["continues"] === null,
       hasBegun: row["is_waiting"] === 0,
+      ...(row["was_cut"] === 1 && { wasCut: true }),
       startChange: numberOrNull(row["start_change"]),
     }));

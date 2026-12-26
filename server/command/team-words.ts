@@ -1,3 +1,4 @@
+import { inputRule } from "./input.ts";
 import type { CategoryChangeAction, CommandAnswer, TeamAction } from "../../contract/command.ts";
 
 export const teamUsage = `Usage:
@@ -16,6 +17,7 @@ describe changes what the other bots read about BOT. Its VERSION is the one of t
 look changes the class, the color or both. What you leave out stays, and its VERSION is the one of the look.
 The others use the version of the categories.
 order takes the name of every category.
+${inputRule}
 `;
 
 const isVersion = (word: string | undefined): boolean => /^[1-9]\d{0,14}$/.test(word ?? "");

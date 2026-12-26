@@ -290,6 +290,17 @@ Each terminal has its own WebSocket. Letters never wait for a change of state to
 
 Each connection reads the terminal again and attaches only if it is still the one the page saw, by `address` and `created_ms`. A key typed while the page has no connection, or before the screen arrives, is dropped, so that a late Enter can't answer a question that nobody saw.
 
+### The mouse during a send
+
+`hc send` waits for about 3 s without input before it pastes, and counts the movement of the mouse and the wheel as input. In full screen, Claude Code asks for every movement. With Claude Code 2.1.358 and `hc` 0.1.23, a message sent while the mouse moved over the terminal on the page was never pasted: the app ended the command at 10 s, 4 times out of 4.
+
+So while `hc send` runs for a terminal, the server drops the movement and the wheel that the page sends to it. Keys, clicks, focus and the automatic answers of the terminal pass. A button that is pressed always gets its release, and only the movement between the two is dropped. `core/terminals/send-holds.ts` knows which sends run, each one by itself, by `address` and `created_ms`. The movement passes again when the command ends, or after 12 s without an answer.
+
+The app doesn't send again by itself. A command ended at 10 s without a paste looks the same as one that pasted just before its end.
+
+- The mouse in another window that shows the same terminal can still hold a send, because it doesn't pass through this server.
+- `hc interrupt`, which `Stop` uses, doesn't wait. With the mouse moving, the key arrived in about 10 ms.
+
 ### Keys that would arrive late
 
 A connection can freeze without either side noticing, and what was typed into it can arrive when it comes back. That can happen to the SSH between the two `hc`, and to a tunnel or a proxy between the browser and the server. In a test with a virtual machine, a key typed while the SSH was frozen arrived when it came back, unless `hc` had given up the connection first, which took 25 to 37 s. Closing the `attach` didn't discard it.
@@ -855,7 +866,7 @@ A bot runs `bin/guild` in its terminal, and the command sends one request to `te
 - The author is always the bot of the session. No request can say "user".
 - A message for several bots is saved for all of them or for none.
 - **The command never repeats a request by itself.** It ends with 0 if the message is saved, 1 if it was refused, 2 if the command was written wrong, and 3 if no answer came. With 3 the message may have been saved, so the bot looks at `guild message list` before it writes again. `guild room write` can run again as it was.
-- **A text that is only `-` is read from the file,** as in `guild message BOT - < FILE`. It is the same in a comment, a result, a room, a note, and the details, "done when" and the reasons of a card. Without a file, or with an empty one, the command ends with 2 and nothing is sent. Only the details and "done when" can be empty.
+- **A text that is only `-` is read from the file,** as in `guild message BOT - < FILE`. It is the same in every text, title and name of every command, and a new command gets it without code of its own. Without a file, or with an empty one, the command ends with 2 and nothing is sent. Only the details and "done when" can be empty.
 - A text has at most 100,000 bytes, counted after the escape. Linux refuses an argument of 131,072 bytes, and the header takes less than 400.
 - **A text has no control characters** other than a tab and a line break. The end of a paste, `ESC[201~`, would turn the rest of the text into keys: written inside itself, it passed through the filter of `hc` 0.1.23. The function that writes the header removes them again, for the texts of every author.
 - The name of a bot goes in the command and in the header of each message. It has at most 50 characters, without spaces, commas, quotes, `<`, `>`, characters with a meaning in a shell or characters that don't show. It can't begin with `-` or `@`, and `user`, `app`, `everyone`, `list` and `cancel` are refused.
@@ -1416,6 +1427,23 @@ At the end, each of the 8 messages was in the conversations exactly once.
 After Esc, Claude Code put the stopped text back in the box. In an earlier run the box still had part of that text when "The box is empty" was sent. The next message was typed after it, arrived with the two texts joined, and stayed `unconfirmed`. So the user must erase the text first.
 
 No message had more than one copy in the conversation. "Unconfirmed" had none, and every other result had one. Devin and Droid weren't tested.
+
+#### Going on after a crash
+
+After a crash, `hc` 0.1.23 says `stopped_by_restart` for each terminal that was live, and `exited` for a program that had ended alone before it. So a session is lost when `hc` says that it died or stopped. A program that ended alone, a terminal that somebody closed and one that `hc` doesn't know aren't a crash, and stay with "Send again". The sessions lost up to a minute after each other share one row in `crash`.
+
+`crashes`, in the Inbox, has the turns that each crash cut. The page sends the ones that it showed to `POST /api/team/inbox/crashes/ID/go-on`, and only the page can ask for it.
+
+- **Each cut goes on once.** One transaction reads the list again, takes the cuts that can go on and marks each one. A second click or another page finds them taken. The line stays while there are others, until the user closes it with `crashes/ID/done`.
+- **A bot that is off stays in the list and isn't continued.** The user can turn it on and ask again.
+- **These are left out:** what the user stopped, closed or sent again, a message that isn't confirmed, a call of a room, a bot that is being removed, one that is in another conversation now, one to which the user wrote directly after the cut, and a card that has a newer run. They keep their own lines.
+- **The queue doesn't wait for the click.** What already waited goes when the bot opens again. A message of a bot, of the app or one that already waited doesn't take the turn out of the list.
+- **The bot gets a message of the user that names the one that was cut,** with its author, its hour and its first words between quotes. It asks the bot to look at what it already did and to finish only what is missing. The first message isn't repeated. `delivery.continues` names the turn that was cut, and that message goes between two turns, before what still waits in the queue at the click.
+- **One bot begins every 20 seconds,** as after a limit. The times are saved with the messages, so a restart keeps them, and no bot waits for the end of another one. Each text that goes moves the others to 20 seconds later, so a pause of the team doesn't bring them together.
+- **A card goes on by a new start of the user, and gets no other message.** Every rule of that start counts. If one refuses it, if anybody changed or commented on the card after the cut, or if it isn't in Doing, the card stays in the list with the reason in `stays`. That reason is read without a transaction, and again only after a change of the board, of the list or of a bot turned on or off. A folder that changed on the disk is seen at the click.
+- **A restored copy closes its crashes,** because they may have been continued after it. Each turn keeps its own line.
+- **The text to go on can't be recorded as an approval of the user.** The first message still can.
+- **A run that a crash cut isn't a failure of the bot,** so it doesn't count in the failures in a row.
 
 #### With the power cut
 
@@ -2129,6 +2157,8 @@ erDiagram
   BOT |o--o{ CARD_CHANGE : makes
   BOT ||--o{ PERMISSION : has
   BOT ||--o{ BOT_ORDER : "is stopped by another in"
+  CRASH |o--o{ SESSION : ends
+  DELIVERY |o--o| DELIVERY : continues
   BOT ||--o{ TURN_STOP : "is stopped by the user in"
   SESSION ||--o{ TURN_STOP : "has its turn stopped in"
   DELIVERY |o--o{ TURN_STOP : "is stopped in"
@@ -2196,6 +2226,7 @@ erDiagram
     int terminal_created_ms
     text conversation
     text held "why its box can't be trusted"
+    int crash FK "that ended it"
     text instructions_hash "AGENTS.md when the agent started"
     text command_text "about the command, given when it opened"
     text command_left_out "why there was none"
@@ -2297,6 +2328,7 @@ erDiagram
     int bot FK
     int session FK
     text mark FK "the last one, new at each send"
+    int continues FK "the one that a crash cut"
     text state
     text reason "why it waits or ended"
     int tries "after an error of the model"
@@ -2538,6 +2570,12 @@ erDiagram
   PERMISSION {
     int bot PK
     text name PK "manage the board, start cards, start and stop bots, organize the team, record approvals, or change models"
+  }
+  CRASH {
+    int id PK
+    int seen_ms "the first terminal that was lost"
+    int last_ms "the last one"
+    int closed_ms "when the user closed its line"
   }
   BOT_ORDER {
     int id PK
@@ -3068,7 +3106,7 @@ The daily copy of the team has the lines and not the files. After going back to 
 
 The request that saves a message has the identifiers of its images, in order, and the table `message_image` keeps them. The message can then have no text. It keeps its images when it waits, when it is sent again and when the Inbox repeats it. After `Edit`, the new message can name the same images.
 
-When the message goes out, the server gives each image a second name in the folder of the bot, `images/bots/BOT`. A hard link takes no more space. On a disk without hard links, it is a copy. The text of the message has the path:
+When the message goes out, the server copies each image to the folder of the bot, `images/bots/BOT`. The bot can change its copy, and the saved image and the copies of the other bots stay the same. The text of the message has the path:
 
 ```text
 <guild id="MARK" from="user">
@@ -3077,6 +3115,14 @@ The message has these images. Open each file before you answer.
 what is wrong here?
 </guild>
 ```
+
+**A bot sees the image that the user sent.** When the user sends an image again, the server compares the copy of the bot with the SHA-256 of the saved one, and puts the original back if the bot changed it. A file that the bot wants to keep belongs in its own folder. The text that asks the bot to go on after an error, and the first message of a thread that the bot already knows, leave its copies as they are.
+
+A copy is written as `ID.png.part` and gets its name when it is whole. If it can't be written, for example because the disk is full, nothing is typed: the message waits with that reason, the log has the cause, and the queue tries again every 5 s. Whatever the bot put at these two names is replaced, and a link there is never followed. A start removes the unfinished copies that a stop left.
+
+An earlier version gave each bot a second name of the saved file. After it opens, the server changes them to copies, one at a time. If some can't be changed, the log says it once, and the next start tries again. An image that a bot had already changed there can't be recovered.
+
+A copy takes the size of the image again for each bot that received it, except on Linux with a disk that shares the space of equal files, such as Btrfs. It leaves with the deletion of the image, the bot or the room. The size that the page shows counts each image once, without the copies.
 
 The path is never alone in a line, because Claude Code takes such a line for a pasted image and removes it from the text. A `<guild-image` that the user writes is changed as the other marks are.
 

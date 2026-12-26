@@ -76,6 +76,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
   const reader = createTurnReader(now);
   const works = new Map<number, Work>();
   const readings = new Set<(error: Error) => void>();
+  const toldProblems = new Map<number, number>();
   const lastUses = new Map<number, { readonly uses: number; readonly sinceMilliseconds: number }>();
   let lastDelivery = 0;
   let isStopped = false;
@@ -199,7 +200,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
   async function type({ program: { agent }, readAtMilliseconds }: Place, terminal: Terminal, { delivery, text }: Letter): Promise<void> {
     const mark = delivery.marks.at(-1)?.text ?? "";
     records?.began(delivery, terminal, readAtMilliseconds);
-    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, typedText([agent], text), { onlyIfIdle: terminal.status?.state === "idle" })).catch((error: unknown) => {
+    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, typedText([agent], text), { onlyIfIdle: terminal.status?.state === "idle", createdAtMilliseconds: terminal.session.createdAtMilliseconds })).catch((error: unknown) => {
       records?.ended(delivery, terminal.session, { kind: "failed", error: "noReport" });
       throw error;
     });
@@ -265,6 +266,13 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     }, now(), instructions);
     if (!letter) return next;
     onChange?.();
+    if (letter.problem) {
+      // The queue tries every few seconds, so the log has the cause once for each message.
+      if (toldProblems.get(bot.id) !== letter.delivery.id) onError(bot.id, letter.problem.error);
+      toldProblems.set(bot.id, letter.delivery.id);
+      save(letter.delivery, { kind: "sendAnswered", mark: letter.delivery.marks.at(-1)?.text ?? "", report: { kind: "refused", reason: letter.problem.reason } });
+      return now();
+    }
     if (await isHeldByMenu(place, terminal)) {
       save(letter.delivery, { kind: "sendAnswered", mark: letter.delivery.marks.at(-1)?.text ?? "", report: { kind: "refused", reason: "blocked" } });
       return menus.nextLook(bot.id, terminal.session) ?? now();

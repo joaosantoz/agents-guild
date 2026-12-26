@@ -1,4 +1,17 @@
-// One rule for every text: only this word is no text, and the file has it.
-export const isFromInput = (text: string | undefined): boolean => text === undefined || text === "-";
+import type { CommandAction } from "../../contract/command.ts";
 
-export const inputRule = "In message, room write, note add, note edit, board and card result, a TEXT that is only - is read from a file: - < FILE";
+// This word is no text: the file has it.
+export const fromInput = "-";
+
+export const inputRule = "In every command, a TEXT, a TITLE or a NAME that is only - is read from a file: - < FILE";
+
+export function fieldsFromInput(action: CommandAction): readonly string[] {
+  const fields: string[] = [];
+  JSON.stringify(action, (name, value: unknown) => {
+    if (value === fromInput) fields.push(name);
+    return value;
+  });
+  return fields;
+}
+
+export const withInput = (action: CommandAction, text: string): CommandAction => JSON.parse(JSON.stringify(action), (_name, value: unknown) => (value === fromInput ? text : value));
