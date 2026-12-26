@@ -7,15 +7,20 @@ export type QuestionAnswer =
   | { readonly kind: "refused"; readonly words: string | null }
   | { readonly kind: "failed"; readonly reason: "noAnswer" | "limitReached" | "agentError"; readonly words: string | null };
 
+// "from" is what the conversation used before, or null when the agent didn't say it.
+export type ConversationChange = { readonly kind: "changed"; readonly from: ModelAndEffort | null } | { readonly kind: "failed"; readonly reason: "noAnswer" | "agentError"; readonly words: string | null };
+
 export type OptionsRead = { readonly kind: "read" } | { readonly kind: "notRead"; readonly words: string | null };
 
 // "ask" sends one short question to the model, outside the terminal and the folder of the bot.
 export interface Models {
   // Null until the agent was asked for its list.
   readonly options: readonly ModelOption[] | null;
-  // Only of an agent that has to be asked. A list that was read stays until the server ends, and after a failure the next call asks again.
+  // Only of an agent that has to be asked. The agent says for how long its list is good, and after a failure the next call asks again.
   readOptions?(): Promise<OptionsRead>;
   ask(choice: ChosenModel): Promise<QuestionAnswer>;
+  // For an agent that keeps the model in the conversation, and not in the command that opens it. Only with its terminal closed, because two programs would write in the same conversation. It can be repeated.
+  changeIn?(folder: string, conversation: string, to: ChosenModel): Promise<ConversationChange>;
 }
 
 export type AcceptedWorks = { readonly kind: "wait" | "stopNotKnown" } | { readonly kind: "stop"; readonly keys: readonly string[] };
@@ -95,6 +100,10 @@ export interface ModelStore {
   askedToClose(session: number): boolean;
   sessionClosed(change: number, nowMilliseconds: number): boolean;
   chooseForStart(change: number, nowMilliseconds: number): boolean;
+  // What the agent says that the conversation used, when the app didn't know it.
+  usedBefore(change: number, from: ModelAndEffort): void;
+  // The model of before a change whose terminal didn't open, while no other session began. The conversation can still have the new one.
+  toPutBack(bot: number): ChosenModel | null;
   // Undoes chooseForStart when the start was refused and no session began.
   waitAgain(change: number, nowMilliseconds: number): boolean;
   end(change: number, end: ChangeEnd, nowMilliseconds: number): boolean;

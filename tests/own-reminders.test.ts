@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { copyFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { Answer } from "../server/core/team/command.ts";
 import { createReminderClock, createReminderCommand, type ReminderAnswer, textOfReminder } from "../server/core/team/own-reminders.ts";
@@ -21,9 +23,10 @@ async function reminding(context: TestContext, names: readonly string[] = ["ant"
   };
   const present = { ...begin() };
   const add = (minutes: number, text: string, session = 1) => present.command(session, { kind: "addReminder", minutes, text });
-  const restart = async (sleeps = 0) => {
+  const restart = async (sleeps = 0, whileStopped = () => {}) => {
     present.clock.stop();
     await world.stop();
+    whileStopped();
     world.clock.now += sleeps;
     await world.start();
     Object.assign(present, begin());
@@ -62,6 +65,26 @@ test("a reminder goes once after a restart, also when its hour passed while the 
   await advance(40 * minute);
   assert.equal(queued().length, 2);
   assert.doesNotMatch(texts()[1] ?? "", / late\./);
+});
+
+test("a copy that is put back doesn't send a reminder whose hour has passed, and sends once one for later", async (context) => {
+  const { add, advance, restart, queued, texts, team, terminals, world } = await reminding(context);
+  add(15, "went after the copy");
+  add(20, "due with the server off");
+  add(60, "for later");
+  await team().store.copyDaily("2026-01-01");
+  await advance(15 * minute);
+  assert.equal(terminals.sent.length, 1);
+  const putBack = () => {
+    ["-wal", "-shm"].forEach((end) => rmSync(`${world.path}${end}`, { force: true }));
+    copyFileSync(join(dirname(world.path), "copies", "team-2026-01-01.db"), world.path);
+  };
+  await restart(5 * minute, putBack);
+  assert.deepEqual(queued(), []);
+  assert.deepEqual(world.rows("select sent_ms, cancelled_ms from own_reminder order by id"), [[null, world.clock.now], [null, world.clock.now], [null, null]]);
+  await advance(2 * hour);
+  assert.equal(queued().length, 1);
+  assert.match(texts()[0] ?? "", /for later$/);
 });
 
 test("a timer that the computer stopped looks at the clock again within a minute", async (context) => {

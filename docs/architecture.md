@@ -603,7 +603,18 @@ The model in use comes from the last answer in the conversation, read together w
 - **The first answer after a new model reads the whole conversation without the cache,** [as documented](https://code.claude.com/docs/en/prompt-caching). It can cost more.
 - **A bot changes the model of another only with a permission of the user,** and [inside limits](#a-bot-that-changes-the-model-of-another).
 - **Two bots of the same agent that wait for the same model at once share one question.**
-- **Devin and Droid aren't supported,** and the state of their bots says so.
+- **Devin isn't supported,** and the state of its bots says so.
+
+**Droid keeps the model in the conversation,** and Droid 1.41.0 ignores another one in `--settings` when it opens that conversation again. So the core has two ways, and the adapter of each agent says which one it uses: Claude Code gets options in the command that opens it, and Droid has a step in `opening`, after the terminal ended and before the next one opens. Two programs never write in the same conversation.
+
+- **The step runs `droid acp`,** the server of the [Agent Client Protocol](https://agentclientprotocol.com/protocol/session-config-options) in Droid. It loads the conversation, sets the model and then the effort, and compares what Droid answers with the choice. No model is asked, and the settings of the user don't change. The MCP servers and the hooks `SessionStart` and `SessionEnd` run, as when a conversation opens in the terminal. Each hook leaves a line without text in the conversation, which isn't a message and begins no turn.
+- **It has 30 seconds.** The app closes the input of the process, ends it by its number after 2 more seconds, and waits for its end. If the change failed or stopped in the middle, the app sets the model of before, which has 15 seconds. The bot then opens with it, and the page says why. The same return happens when the change worked and the new terminal didn't open. If it fails too, the conversation can have either model.
+- **The folder is looked at again after the step.** If another agent opened there meanwhile, no terminal opens and the page says it. The change stays in `opening`, and the next look repeats the step.
+- **It can be repeated.** A server that stopped in this step does it again with the same model, so `opening` needs no other step.
+- **A new conversation** has no place for a model before its first message. It begins with `--settings` and a small file in the folder `droid-models` of the team, with only the model and the effort.
+- **The list comes from the same protocol,** in about 4 seconds, when somebody opens the choice or a bot asks for it. It is kept for 10 minutes, and never read by a timer or when the page opens.
+- **The question** is `droid exec` in an empty temporary folder, with reading as its only tool. Droid keeps each question as a conversation, so the app deletes the folder of conversations with that temporary name. After an answer 429, Droid 1.41.0 goes on trying, and the page only says that no answer came.
+- **The model in use isn't read from the conversation.** After a change it is the one that Droid confirmed. One that the user chose in the terminal isn't seen.
 
 ## Queue of the team
 
@@ -904,6 +915,7 @@ A socket path can have 103 bytes. A longer `team.folder` is refused before the d
 - The message goes to the conversation that is open when it leaves the queue. A pause, a limit and a bot that is off hold it as any other message.
 - **In the turn of a reminder, a name that the bot writes in a room calls nobody.** No message of the user or of a bot began that turn, so its depth is already at [the limit of three answers](#how-a-room-calls-its-bots). Otherwise two bots could go on calling each other without the user, one reminder after another. `guild message` still arrives, and the bot that receives it calls nobody either.
 - Removing a bot cancels the reminders that wait. While the removal isn't finished, none is sent.
+- **When a copy is put back, the reminders whose hour has passed are cancelled,** in the transaction that cancels the messages that waited. They may have gone out after the copy was made. One that was due while the server was off is cancelled too, because the copy can't tell the two apart. The ones for later stay.
 
 The state of the page has the reminders that wait in `reminders` of each bot. A message that was one has `reminder` in the queue and in the conversation, with the text of the bot apart from what the app adds. `POST /api/team/bots/ID/reminders/NUMBER/cancel` answers `cancelled`, `alreadyCancelled` or `alreadySent`.
 
@@ -1560,6 +1572,11 @@ The change, its rows in `card_change` and the new version are one transaction, w
 The order of a column is a whole number for each card. A move writes again only the numbers that change: from the last to the first place of a column with 200 cards, the median was 6 ms and the slowest of 50 moves took 17 ms, on a busy computer.
 
 In a server with a team, the page reads and changes the board through routes under `/api/board`. The server takes every request to them as the user's, so it asks for the token and the origin of the page. The command of the bots has neither. Any program that has the token can call these routes, even to give `manage the board`. A card or a comment sent twice with the same identifier is written once. The server keeps the last 1,000 identifiers, and a restart of the server forgets them.
+
+`GET /api/board/PROJECT/done` answers a filter in the whole column of Done, also in the cards that the page hasn't loaded. It takes `text`, `bot`, `priority` and `epic`, and `shown`, which is 20 without it. `bot` and `epic` are a number, `any` or `none`. The answer has the newest cards that match in `lines`, how many match in `matchCount`, and how many cards are in Done in `doneCount`.
+
+- **The rule of the filter is `cardFilter`, in `contract/board-filter.ts`,** for the page and the server, so a word, an accent or a key finds the same cards in every column.
+- **The filter reads the number, title, bot, priority and epic** of the cards in Done, and never their long texts. Only the cards in the answer are read as the list reads them.
 
 The state of the page carries a mark of the board, made of a number that grows with every change of a card or an epic, and the list of permissions. When the mark changes, the page reads again what it shows. The server reads the database for the mark only while a page is open, and reads it once for many writes close together.
 
@@ -3149,7 +3166,7 @@ Claude Code saves the last limits that it received in `~/.claude.json`, in the f
 
 ## Search
 
-`GET /api/search/PROJECT?text=WORDS` finds bots and rooms by name, and messages, cards and comments by their text. It gives up to 20 results, bots and rooms first and then the newest texts, and `hasMore` says if there are others. When the text is the whole key of a card, with a hyphen or a space, or only its number, that card comes before all of them. It is read from `team.db` by its number, in any project for a key and only in the searched one for a number, and the result has the project when it isn't the one that was searched. The answer has the same `text` as the request, so the page can drop an answer that arrives after it asked for something else.
+`GET /api/search/PROJECT?text=WORDS` finds bots and rooms by name, and messages, cards and comments by their text. It gives up to 20 results, bots and rooms first and then the newest texts, and `hasMore` says if there are others. When the text is the whole key of a card, with a hyphen or a space, or only its number, that card comes before all of them. It is read from `team.db` by its number, in any project for a key and only in the searched one for a number, and the result has the project when it isn't the one that was searched. With `only=messages` it finds only the messages of conversations and rooms, and with `only=cards` only cards and their comments. The 20 results are then all of that choice, and names of bots and rooms don't come. The answer has the same `text` and `only` as the request, so the page can drop an answer that arrives after it asked for something else.
 
 The index is in `search.db`, apart from `team.db`. Triggers in `team.db` would run in the transaction that saves each message, so a damaged index would refuse the message. With one in place, saving failed with `constraint failed`, and `pragma quick_check` still answered `ok`. The daily copy counts the rows of each table to find lost data, and the internal tables of an index lose rows in normal use.
 

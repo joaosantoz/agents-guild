@@ -186,15 +186,16 @@ export function createSearchStore(team: DatabaseSync, folder: string): SearchSto
         });
       }),
 
-    find: (project, words, most) =>
+    find: (project, words, most, only) =>
       using((database) => {
         const match = matchOf(words);
         const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
-        return [
+        const ofCards = () => [
           ...all(cards, match, project, most).map(foundCard),
           ...all(comments, match, project, most).map((row): FoundText => ({ kind: "comment", id: Number(row["id"]), place: cardOf(row), author: authorOf(row), atMilliseconds: Number(row["created_ms"]), texts: [String(row["value"])] })),
-          ...all(messages, match, project, most).map((row): FoundText => ({ kind: "message", id: Number(row["id"]), place: placeOf(row), author: authorOf(row), atMilliseconds: Number(row["created_ms"]), texts: [String(row["text"])] })),
         ];
+        const ofMessages = () => all(messages, match, project, most).map((row): FoundText => ({ kind: "message", id: Number(row["id"]), place: placeOf(row), author: authorOf(row), atMilliseconds: Number(row["created_ms"]), texts: [String(row["text"])] }));
+        return [...(only === "messages" ? [] : ofCards()), ...(only === "cards" ? [] : ofMessages())];
       }),
 
     card: (searched, prefix, number) => {

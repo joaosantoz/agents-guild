@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { textOf } from "./fields.ts";
@@ -13,7 +13,7 @@ export function wordsIn(value: unknown): string | null {
   return [...line].slice(0, longestWords).join("") || null;
 }
 
-function run(command: readonly string[], folder: string, environment: NodeJS.ProcessEnv, timeLimit: number): Promise<string | null> {
+export function run(command: readonly string[], folder: string, environment: NodeJS.ProcessEnv, timeLimit: number): Promise<string | null> {
   const [program = "", ...options] = command;
   return new Promise((resolve) => {
     // Without a free descriptor, Node gives a child without its streams.
@@ -39,12 +39,15 @@ function run(command: readonly string[], folder: string, environment: NodeJS.Pro
   });
 }
 
-// Null when the program didn't end in time. The folder is empty, so no file of a bot is read.
-export async function outputOf(command: readonly string[], environment: NodeJS.ProcessEnv, timeLimit: number): Promise<string | null> {
-  const folder = await mkdtemp(join(tmpdir(), "agents-guild-question-"));
+// The folder is empty, so no file of a bot is read.
+export async function inEmptyFolder<Value>(use: (folder: string) => Promise<Value>): Promise<Value> {
+  const folder = await realpath(await mkdtemp(join(tmpdir(), "agents-guild-question-")));
   try {
-    return await run(command, folder, environment, timeLimit);
+    return await use(folder);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
 }
+
+// Null when the program didn't end in time.
+export const outputOf = (command: readonly string[], environment: NodeJS.ProcessEnv, timeLimit: number): Promise<string | null> => inEmptyFolder((folder) => run(command, folder, environment, timeLimit));

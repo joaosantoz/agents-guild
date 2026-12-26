@@ -24,6 +24,10 @@ export const cancelRemindersOf = (database: DatabaseSync, bot: number, nowMillis
 // The message that the hour put in the queue, and not one that the user sent again, which has a later time.
 const itsDelivery = "delivery join message on message.id = delivery.message join own_reminder on own_reminder.id = message.reminder and own_reminder.sent_ms = message.created_ms";
 
+// One that was due may have gone out after the copy was made, and nobody can tell.
+export const cancelDueReminders = (database: DatabaseSync, nowMilliseconds: number): void =>
+  void database.prepare(`update own_reminder set cancelled_ms = ?1 where due_ms <= ?1 and ${isWaiting}`).run(nowMilliseconds);
+
 export function createOwnReminderStore(database: DatabaseSync): OwnReminderStore {
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);

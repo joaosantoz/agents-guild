@@ -1,4 +1,4 @@
-import { type FoundCard, type FoundText, type SavedMessage, type SearchAuthor, SearchError, type SearchPlace, type SearchProblem, type SearchProject, type SearchStore } from "../ports/search.ts";
+import { type FoundCard, type FoundText, type SavedMessage, type SearchAuthor, type SearchChoice, SearchError, type SearchPlace, type SearchProblem, type SearchProject, type SearchStore } from "../ports/search.ts";
 import { startOf } from "./text.ts";
 
 export const longestSearch = 200;
@@ -179,22 +179,22 @@ export function createSearch({ store, now, after, tell }: SearchOptions) {
       cancel = after(0, () => look(remaking));
     },
 
-    find: (project: number, given: string): Searched => {
+    find: (project: number, given: string, only: SearchChoice | null = null): Searched => {
       if (!store.hasProject(project)) return { kind: "projectNotFound" };
       const words = wordsOf(given);
       if (!words.length) return { kind: "found", results: [], hasMore: false, isComplete: true };
       if (failure && now() - failure.atMilliseconds < retryAfterMilliseconds) return { kind: "unavailable", problem: failure.problem };
-      const answer = trying(() => remaking(() => ({ isComplete: store.update(searchMilliseconds), texts: store.find(project, words, mostResults + 1) })));
+      const answer = trying(() => remaking(() => ({ isComplete: store.update(searchMilliseconds), texts: store.find(project, words, mostResults + 1, only) })));
       if (!answer) return { kind: "unavailable", problem: failure?.problem ?? "other" };
       lookAfter(answer.isComplete);
       const wanted = words.flatMap(tokensIn);
-      const names = store.names(project).filter(({ name }) => wanted.every((word) => tokensIn(name).some((token) => token.startsWith(word))));
+      const names = only ? [] : store.names(project).filter(({ name }) => wanted.every((word) => tokensIn(name).some((token) => token.startsWith(word))));
       const named = names.map(({ kind, id, name, atMilliseconds }) => ({
         kind, id, author: null, atMilliseconds, texts: [name],
         place: kind === "bot" ? ({ kind: "conversation", bot: id, name } as const) : ({ kind: "room", room: id, name } as const),
       }));
       const [, prefix = null, number] = wholeKey.exec(given) ?? [];
-      const card = number === undefined ? null : store.card(project, prefix, Number(number));
+      const card = number === undefined || only === "messages" ? null : store.card(project, prefix, Number(number));
       const others = answer.texts.filter(({ kind, id }) => kind !== "card" || id !== card?.id);
       const all = [...named, ...others.toSorted((first, second) => second.atMilliseconds - first.atMilliseconds)];
       const most = card ? mostResults - 1 : mostResults;
