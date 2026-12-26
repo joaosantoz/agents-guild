@@ -18,6 +18,15 @@ export function createEnd<Shown extends Area>(area: () => Shown | null, box: (va
     hasNewBelow.value = false;
   };
 
+  // Also for a list that is hidden now, which loses its place, so that it comes back at the top.
+  const toTop = (): void => {
+    const element = area();
+    if (element) element.scrollTop = 0;
+    isAtEnd = false;
+    top = 0;
+    moved = nowhere;
+  };
+
   const measure = (): void => {
     const element = area();
     if (!element?.clientHeight || wasHidden) return;
@@ -31,6 +40,7 @@ export function createEnd<Shown extends Area>(area: () => Shown | null, box: (va
     hasNewBelow,
     isAtEnd: (): boolean => isAtEnd,
     toEnd,
+    toTop,
     measure,
     // The page took the list to a message that was asked for. This place wins over the one from before the list was hidden.
     placed: (): void => {

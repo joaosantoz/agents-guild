@@ -6,6 +6,7 @@ import { keptCaret } from "./caret.ts";
 import { createSearchModel } from "./model.ts";
 import { searchRequests } from "./requests.ts";
 import { segmentsOf, statusText, whereText } from "./text.ts";
+import { closeAtOnce } from "../team/close-at-once.ts";
 
 const { projects, ask, shortcut } = defineProps<{ readonly projects: readonly { readonly id: number; readonly name: string }[]; readonly ask: Ask; readonly shortcut: string }>();
 const project = defineModel<number | null>("project", { required: true });
@@ -29,7 +30,7 @@ function choose(next: number): void {
 
 function open(result: SearchResult | null): void {
   if (!result || !model.isCurrent() || model.project.value === null) return;
-  dialog.value?.close();
+  closeAtOnce(dialog.value);
   emit("open", model.project.value, result);
 }
 
@@ -63,7 +64,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="search" aria-label="Search" @close="closed">
+  <dialog ref="dialog" class="search" aria-label="Search" @cancel.prevent="closeAtOnce(dialog)" @close="closed">
     <div class="searchField">
       <input
         :value="finding.text"
@@ -85,7 +86,7 @@ onMounted(() => {
       <select v-if="projects.length > 1" :value="model.project.value" aria-label="Project" @change="choose(Number(($event.target as HTMLSelectElement).value))">
         <option v-for="{ id, name } in projects" :key="id" :value="id">{{ name }}</option>
       </select>
-      <button type="button" @click="dialog?.close()">Close</button>
+      <button type="button" @click="closeAtOnce(dialog)">Close</button>
     </div>
     <p v-if="finding.problem" class="problem" role="alert">{{ finding.problem }} <button type="button" class="link" @click="model.askAgain()">Search again</button></p>
     <p v-else-if="finding.answer && !finding.answer.isComplete" class="notice" role="status">Some texts aren't in the search yet, so a result may be missing. <button type="button" class="link" @click="model.askAgain()">Search again</button></p>

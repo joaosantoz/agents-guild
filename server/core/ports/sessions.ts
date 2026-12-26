@@ -1,4 +1,4 @@
-import type { BotOrder, BotStop, BotStopRefusal, KeptOff, StoppedBy } from "./bot-orders.ts";
+import type { BotStart, BotStartRefusal, BotOrder, BotStop, BotStopRefusal, KeptOff, StoppedBy } from "./bot-orders.ts";
 import type { ChosenModel } from "./models.ts";
 import type { Session } from "./terminals.ts";
 
@@ -63,6 +63,10 @@ export interface SessionStore {
   locate(session: number, terminal: Session): void;
   end(session: number, nowMilliseconds: number, offReason: AppOffReason | null): void;
   turnOff(bot: number, reason: AppOffReason | null, nowMilliseconds: number): void;
+  // Null when the bot of this session may turn the other one on.
+  startRefusal(start: BotStart, nowMilliseconds: number): BotStartRefusal | null;
+  // Reads all of it again in the transaction that begins the session.
+  beginAsBot(start: BotStart, conversation: string, nowMilliseconds: number, instructions: string, isChosen: boolean, opening: OpeningSaved): number | BotStartRefusal;
   // Reads the permission and the two bots in the transaction that turns the bot off. "isChanging" is asked there, after the rules.
   stopAsBot(stop: BotStop, isChanging: () => boolean, nowMilliseconds: number): { readonly kind: "stopped" } | BotStopRefusal;
   // Puts the mark of the user in the place of this order. Asked again, it is still "kept".

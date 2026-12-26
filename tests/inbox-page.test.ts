@@ -115,6 +115,14 @@ test("a bot that the app turned off says why, and Turn on starts it", async () =
   assert.equal((await press(line.actions, "Turn on")).path, "/api/team/bots/1/start");
 });
 
+test("a bot that another one stopped says who did it and why, and Turn on starts it", async () => {
+  const stoppedBy = { order: 1, bot: 2, name: "walter", reason: "It deletes files", atMilliseconds: 1 };
+  const line = show({ ...base, kind: "off", reason: "stopped by a bot", waiting: { cards: 0, messages: 1, rooms: 0 } }, knownWith({ bots: [bot(1, "maple", { state: { kind: "off", reason: "stopped by a bot", stoppedBy } })] }));
+  assert.deepEqual([line.state, line.tone, line.text, line.notes], ["Turned off by walter", "review", "It deletes files", ["1 message waits for maple."]]);
+  assert.deepEqual((({ path, body }) => [path, body])(await press(line.actions, "Keep it off")), ["/api/team/bots/1/keep-off", { order: 1 }]);
+  assert.equal((await press(line.actions, "Turn on")).path, "/api/team/bots/1/start");
+});
+
 test("a bot that another one stopped isn't said to be turned off by the app", () => {
   const line = show({ ...base, kind: "off", reason: "stopped by a bot" }, knownWith({ bots: [bot(1, "maple", { state: { kind: "off", reason: "stopped by a bot" } })] }));
   assert.deepEqual([line.state, line.notes], ["Turned off by another bot", ["Another bot turned it off."]]);

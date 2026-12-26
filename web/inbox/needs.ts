@@ -1,9 +1,10 @@
 import type { Pressed } from "../search/shortcut.ts";
+import type { Face } from "../bots/motion.ts";
 import type { Mark } from "../list/bot-row.ts";
 import type { Place, ShownLine } from "./lines.ts";
 
 // A line of the Inbox that asks something of the user, with the bot that its picture shows.
-export type Need = { readonly key: string; readonly bot: number; readonly sinceMilliseconds: number; readonly shown: ShownLine };
+export type Need = { readonly key: string; readonly bot: number; readonly sinceMilliseconds: number; readonly shown: ShownLine; readonly isOff?: boolean };
 export type Conversation = { readonly kind: "bot" | "room"; readonly id: number; readonly thread?: number | null };
 export type Destination = { readonly kind: "conversation"; readonly bot: number; readonly isToTerminal: boolean } | { readonly kind: "place"; readonly place: Place } | { readonly kind: "inbox" };
 export type LastOpened = { readonly key: string; readonly at: number };
@@ -52,6 +53,9 @@ export function markOf({ shown: { tone } }: Need): Exclude<Mark, "new"> | null {
   if (tone === "needsYou") return "asks";
   return tone === "error" ? "problem" : null;
 }
+
+// A bot that another one turned off sleeps here too.
+export const faceOf = (need: Need): Face => markOf(need) ?? (need.isOff ? "off" : "awake");
 
 export const nextName = (apple: boolean): string => (apple ? "⌘J" : "Ctrl+J");
 

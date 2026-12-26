@@ -6,6 +6,7 @@ import type { ShownLine } from "../inbox/lines.ts";
 import type { Face } from "../bots/motion.ts";
 import { type BotLimit, limitRowText } from "../limits/text.ts";
 import { askedText } from "../permissions/text.ts";
+import { stoppedByOf, turnedOffBy } from "../team/bot-orders.ts";
 import { botText } from "../team/text.ts";
 import { whenText } from "./time.ts";
 
@@ -85,15 +86,20 @@ function problemOf(bot: BotView, { agent, lines, now, limit }: Around): BotRow |
   return agent?.situation === "didNotStart" ? { ...problem, state: "Didn't start", text: "Open its terminal to see why.", elapsed: agent.elapsed } : null;
 }
 
+function offText(bot: BotView): string {
+  const by = stoppedByOf(bot);
+  return by ? turnedOffBy(by) : "Off";
+}
+
 // Without the server or without hc nobody knows what an agent does now, so only what was already said remains.
 export function botRow(bot: BotView, around: Around): BotRow {
   const { agent, areAgentsLive, now, limit } = around;
   const { state, turn, background, unseenAnswer, lastMessage } = bot;
-  if (!areAgentsLive) return state.kind === "off" ? { ...calm, state: "Off", text: "Off", face: "off" } : { ...rested(bot, now), state: "Not known", face: "unknown" };
+  if (!areAgentsLive) return state.kind === "off" ? { ...calm, state: "Off", text: offText(bot), face: "off" } : { ...rested(bot, now), state: "Not known", face: "unknown" };
   const urgent = waitingFor(bot, around) ?? problemOf(bot, around);
   if (urgent) return urgent;
   const mark = unseenAnswer ? "new" : null;
-  if (state.kind === "off") return { ...calm, state: "Off", text: "Off", mark, face: "off" };
+  if (state.kind === "off") return { ...calm, state: "Off", text: offText(bot), mark, face: "off" };
   if (changing.includes(state.kind)) return { ...calm, state: botText(bot, agent).text, text: botText(bot, agent).text, mark, face: "awake" };
   if (limit && !unseenAnswer) return { ...calm, state: limitRowText(limit, now), text: limitRowText(limit, now), limit };
   if (turn.kind === "running") {

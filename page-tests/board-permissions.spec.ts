@@ -13,7 +13,7 @@ async function openProfile(page: Page, team: Team) {
   await team.open();
   await openRow(page, "maple");
   await page.getByRole("button", { name: "maple, profile" }).click();
-  await expect(page.getByRole("heading", { name: "On the board" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What it can do" })).toBeVisible();
   return bot;
 }
 
@@ -48,6 +48,42 @@ test("a permission is given only after the question, by the keyboard too, and ta
   await expect(box(page, "Start cards")).not.toBeChecked();
 });
 
+test("a question that has just closed opens again with the next key", async ({ page, team }) => {
+  await openProfile(page, team);
+  await expect(box(page, "Start cards")).toBeEnabled();
+  // The browser says that a dialog closed after it gives the focus back. Here it says so only after the next key.
+  await page.evaluate(() => {
+    // A dialog that already left the page still hears its own late event.
+    const { showModal } = HTMLDialogElement.prototype;
+    HTMLDialogElement.prototype.showModal = function show() {
+      this.addEventListener("close", (event) => {
+        if (!event.isTrusted) return;
+        event.stopImmediatePropagation();
+        document.body.dataset.lateClose = "held";
+        document.addEventListener("change", () => setTimeout(() => {
+          this.dispatchEvent(new Event("close"));
+          document.body.dataset.lateClose = "told";
+        }), { once: true });
+      }, { capture: true });
+      showModal.call(this);
+    };
+  });
+  const question = page.getByRole("dialog", { name: "Let maple start cards?" });
+  await box(page, "Start cards").focus();
+  await page.keyboard.press("Space");
+  for (const key of ["Enter", "Escape"]) {
+    await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(question).toHaveCount(0);
+    await expect(box(page, "Start cards")).toBeFocused();
+    await expect(page.locator("body")).toHaveAttribute("data-late-close", "held");
+    await page.keyboard.press("Space");
+    await expect(page.locator("body")).toHaveAttribute("data-late-close", "told");
+    await expect(question).toBeVisible();
+  }
+  await expect(box(page, "Start cards")).not.toBeChecked();
+});
+
 test("a change whose answer was lost is read again before the page says anything", async ({ page, team }) => {
   await openProfile(page, team);
   await expect(box(page, "Start cards")).toBeEnabled();
@@ -78,15 +114,15 @@ test("a change whose answer was lost is read again before the page says anything
 test("what isn't known has a dash, and can be read again", async ({ page, team }) => {
   await page.route(readings, lost);
   await openProfile(page, team);
-  await expect(page.getByText("It isn't known what maple can do on the board.")).toBeVisible();
-  for (const name of ["Manage the board", "Start cards"]) {
+  await expect(page.getByText("It isn't known what maple can do.")).toBeVisible();
+  for (const name of ["Manage the board", "Start cards", "Turn other bots on and off"]) {
     await expect(box(page, name)).toBeDisabled();
     await expect(box(page, name)).toBeChecked({ indeterminate: true });
   }
   await page.unroute(readings);
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(box(page, "Start cards")).toBeEnabled();
-  await expect(page.getByText("It isn't known what maple can do on the board.")).toHaveCount(0);
+  await expect(page.getByText("It isn't known what maple can do.")).toHaveCount(0);
 });
 
 test("a full day says when the bot can start again, and the page asks the server at that hour", async ({ page, team }) => {

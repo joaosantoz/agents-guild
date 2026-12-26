@@ -7,7 +7,7 @@ import test, { type TestContext } from "node:test";
 import { WebSocket } from "ws";
 import type { ApplicationState } from "../contract/state.ts";
 import { rowsOf } from "../web/agents/rows.ts";
-import { configure, endChild, freePort, isAlive, root, run } from "./running.ts";
+import { configure, endChild, freePort, isAlive, onFreePort, outputWith, root, run } from "./running.ts";
 import { commandsOf, fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
 
 const coder = { url: "https://coder.example.com", command: `${root}tests/fakes/coder.ts` };
@@ -204,19 +204,19 @@ test("a problem at the start says what to do, and nothing is created", async (co
 test("the start says which files it read, and warns once of a shared file that others can change", async (context) => {
   const session = fakeSession(context);
   const [shared, local] = [`${session.folder}/config.json`, `${session.folder}/config.local.json`];
-  const port = await freePort();
-  writeFileSync(local, JSON.stringify({ port }), { mode: 0o600 });
   configure(session, {});
   chmodSync(shared, 0o664);
-  const child = spawn(process.execPath, [`${root}server/main.ts`, shared], { env: session.options.environment, stdio: ["ignore", "pipe", "pipe"] });
-  session.servers.push(() => endChild(child));
-  context.after(() => endChild(child));
-  let [output, log] = ["", ""];
-  child.stdout.on("data", (data) => void (output += data));
-  child.stderr.on("data", (data) => void (log += data));
-  await until(() => output.includes("Configuration: ") || child.exitCode !== null, () => log);
+  const { port, child, output, log } = await onFreePort(async (free) => {
+    writeFileSync(local, JSON.stringify({ port: free }), { mode: 0o600 });
+    const started = spawn(process.execPath, [`${root}server/main.ts`, shared], { env: session.options.environment, stdio: ["ignore", "pipe", "pipe"] });
+    session.servers.push(() => endChild(started));
+    context.after(() => endChild(started));
+    let problems = "";
+    started.stderr.on("data", (data) => void (problems += data));
+    return { port: free, child: started, output: await outputWith(started, "Configuration: "), log: () => problems };
+  });
   assert.deepEqual(output.replace(/#token=\S+/, "#token=").split("\n"), [`Open http://127.0.0.1:${port}/#token=`, `Configuration: ${shared} and ${local}`, ""]);
-  assert.equal(log.split("chooses the programs that the app runs").length, 2);
+  assert.equal(log().split("chooses the programs that the app runs").length, 2);
   await endChild(child);
   writeFileSync(local, JSON.stringify({ agents: { other: ["other"] } }));
   assert.ok(failure(session, shared).includes(`${local}: agents.other: isn't an agent`));

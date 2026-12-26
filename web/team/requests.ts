@@ -1,9 +1,9 @@
 import type { EmptyBoxRequest, ReleasePairRequest, SendAgainRequest } from "../../contract/queue.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
-import type { BotLookAnswer, BotLookRequest, CreatedAnswer, LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest } from "../../contract/team.ts";
+import type { BotLookAnswer, BotLookRequest, BotOrdersAnswer, CreatedAnswer, KeepOffRequest, LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 
-export type Refusal = { readonly code: string; readonly message: string; readonly address: string | null };
+export type Refusal = { readonly code: string; readonly message: string; readonly address: string | null; readonly order?: number; readonly isOfKeepOff?: true };
 
 export type Sent<Answer> = { readonly kind: "done"; readonly answer: Answer } | { readonly kind: "refused"; readonly refusal: Refusal };
 
@@ -27,6 +27,25 @@ export const createProject = (ask: Ask, project: NewProjectRequest): Promise<Sen
 export const createBot = (ask: Ask, bot: NewBotRequest): Promise<Sent<NewBotAnswer>> => post(ask, "bots", bot, (response) => response.json() as Promise<NewBotAnswer>);
 
 export const changeBot = (ask: Ask, id: number, action: "start" | "stop" | "remove"): Promise<Sent<null>> => post(ask, `bots/${id}/${action}`, {}, nothing);
+
+const lostKeepText = "The server didn't answer. It is safe to try again.";
+
+// "order" is the one that the page showed, so a bot that was turned on meanwhile stays on. The server can have done it even when its answer was lost.
+export async function keepOff(ask: Ask, id: number, order: number): Promise<Sent<null>> {
+  const sent = await post(ask, `bots/${id}/keep-off`, { order } satisfies KeepOffRequest, nothing);
+  if (sent.kind === "done") return sent;
+  const lost = sent.refusal.code === "no_answer" ? { message: lostKeepText, order } : {};
+  return { kind: "refused", refusal: { ...sent.refusal, ...lost, isOfKeepOff: true } };
+}
+
+export async function ordersOf(ask: Ask, bot: number): Promise<BotOrdersAnswer | null> {
+  try {
+    const response = await ask(`/api/team/bots/${bot}/orders`);
+    return response.ok ? ((await response.json()) as BotOrdersAnswer) : null;
+  } catch {
+    return null;
+  }
+}
 
 export const changeLook = (ask: Ask, id: number, look: BotLookRequest): Promise<Sent<BotLookAnswer>> => post(ask, `bots/${id}/look`, look, (response) => response.json() as Promise<BotLookAnswer>);
 

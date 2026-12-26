@@ -19,6 +19,28 @@ export async function freePort(): Promise<number> {
   return port;
 }
 
+// Another program can take the port between the moment it is chosen and the moment the server opens it.
+export async function onFreePort<Value>(start: (port: number) => Promise<Value>, choosePort = freePort, attempts = 3): Promise<Value> {
+  const port = await choosePort();
+  return start(port).catch((error: unknown) => {
+    if (attempts === 1 || !(error instanceof Error) || !error.message.includes(`port: ${port} is in use by another program.`)) throw error;
+    return onFreePort(start, choosePort, attempts - 1);
+  });
+}
+
+// What a program wrote when it has this part. If it ends before, the error says what it wrote as a problem.
+export async function outputWith(child: ChildProcess, part: string): Promise<string> {
+  let output = "";
+  let log = "";
+  let isOver = false;
+  child.stdout?.on("data", (data) => void (output += data));
+  child.stderr?.on("data", (data) => void (log += data));
+  child.once("close", () => void (isOver = true));
+  await until(() => output.includes(part) || isOver, () => `, and the program wrote: ${log}`);
+  assert.ok(output.includes(part), `the program ended with code ${child.exitCode}: ${log}`);
+  return output;
+}
+
 export function isAlive(pid: number): boolean {
   try {
     return process.kill(pid, 0);
@@ -52,8 +74,11 @@ export function configure(session: Session, configuration: object): string {
   return path;
 }
 
-export async function run(context: TestContext, session: Session, configuration: object = {}, program = `${root}server/main.ts`) {
-  const path = configure(session, { port: await freePort(), ...configuration });
+export const run = (context: TestContext, session: Session, configuration: object = {}, program = `${root}server/main.ts`, choosePort = freePort) =>
+  onFreePort((port) => runOn(context, session, { port, ...configuration }, program), choosePort);
+
+async function runOn(context: TestContext, session: Session, configuration: object, program: string) {
+  const path = configure(session, configuration);
   const child = spawn(process.execPath, [program, path], { env: { ...session.options.environment, FAKE_CODER_FOLDER: session.folder }, stdio: ["ignore", "pipe", "pipe"] });
   const exited = once(child, "exit");
   let output = "";

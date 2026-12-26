@@ -16,7 +16,7 @@ const asked = { request: randomUUID(), model: "claude-opus-5-6", effort: "high",
 const unused = () => assert.fail("not used");
 
 function routes(changes: Partial<ModelChanges> = {}) {
-  const all = modelRoutes({ viewOf: unused, optionsOf: unused, change: unused, undo: unused, cancel: unused, hide: unused, turnOn: unused, turnOff: unused, stopAsBot: unused, remove: unused, start: unused, stop: unused, ...changes });
+  const all = modelRoutes({ viewOf: unused, optionsOf: unused, change: unused, undo: unused, cancel: unused, hide: unused, turnOn: unused, turnOff: unused, startAsBot: unused, stopAsBot: unused, remove: unused, start: unused, stop: unused, ...changes });
   return async (method: "GET" | "POST", path: string, body: unknown = null) => {
     for (const route of all) {
       const parameters = route.method === method ? parametersOf(route.pattern, path) : null;

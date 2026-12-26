@@ -5,6 +5,7 @@ import { mostMinutes } from "./check-text.ts";
 import CommandBox from "./CommandBox.vue";
 import type { BoardModel } from "./model.ts";
 import { afterRefusal } from "./saved-check.ts";
+import { closeAtOnce } from "../team/close-at-once.ts";
 
 const { model, opened, cardKey, bot, isSending } = defineProps<{ readonly model: BoardModel; readonly opened: CheckAnswer; readonly cardKey: string; readonly bot: string; readonly isSending: boolean }>();
 const emit = defineEmits<{ close: [] }>();
@@ -31,7 +32,7 @@ async function save(): Promise<void> {
   problem.value = "";
   const sent = await model.saveCheck({ command: command.value, folderIdentity: place.kind === "folder" ? place.identity : "", seen: check?.id ?? null, isTeamDataConfirmed: isTeamDataConfirmed.value, allowsWorktree: canAllowWorktree.value && allowsWorktree.value }, () => isSeen);
   if (!sent || !isSeen) return;
-  if (sent.kind === "done") return dialog.value?.close();
+  if (sent.kind === "done") return closeAtOnce(dialog.value);
   const reading = model.opened.value?.check;
   const next = afterRefusal(sent, seen.value, reading?.kind === "read" ? reading : null);
   if (next.isOtherFolder) isTeamDataConfirmed.value = false;
@@ -56,7 +57,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="checkDialog" aria-labelledby="check-dialog-title" @close="emit('close')">
+  <dialog ref="dialog" class="checkDialog" aria-labelledby="check-dialog-title" @cancel.prevent="closeAtOnce(dialog)" @close="emit('close')">
     <h2 id="check-dialog-title">Check of {{ cardKey }}</h2>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
     <form novalidate @submit.prevent="save">
@@ -87,7 +88,7 @@ onMounted(() => {
         <span class="problem">This folder has the data of the app. The command can change or delete the team, and I want it to run there.</span>
       </label>
       <div class="actions">
-        <button type="button" @click="dialog?.close()">Cancel</button>
+        <button type="button" @click="closeAtOnce(dialog)">Cancel</button>
         <button type="submit" class="main" :disabled="isSending">{{ action }}</button>
       </div>
     </form>

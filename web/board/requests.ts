@@ -39,6 +39,7 @@ export function boardRequests(ask: Ask) {
     removeEpic: (project: number, epic: number) => request<null>(ask, `${project}/epics/${epic}/remove`, {}),
     permissions: (bot: number) => request<BotPermissionsAnswer>(ask, `bots/${bot}/permissions`),
     setStarter: (project: number, bot: number, isStarter: boolean) => request<StarterChangedAnswer>(ask, `bots/${bot}/starter`, { project, isStarter }),
+    setOperator: (project: number, bot: number, isOperator: boolean) => request<null>(ask, `bots/${bot}/operator`, { project, isOperator }),
     setManager: (project: number, bot: number, isManager: boolean) => request<null>(ask, `bots/${bot}/manager`, { project, isManager }),
   };
 }

@@ -11,6 +11,8 @@ export type ResultAction = { readonly kind: "giveResult"; readonly card: string;
 
 export type StartAction = { readonly kind: "startCard"; readonly card: string; readonly version: number; readonly check: number | null };
 
+export type StartBotAction = { readonly kind: "startBot"; readonly bot: string };
+
 export type StopAction = { readonly kind: "stopBot"; readonly bot: string; readonly reason: string };
 
 export type CommandAction =
@@ -21,6 +23,7 @@ export type CommandAction =
   | BoardAction
   | ResultAction
   | StartAction
+  | StartBotAction
   | StopAction
   | NoteAction
   | RoomAction
@@ -36,6 +39,8 @@ export type CommandBot = {
   readonly agent: string;
   readonly description: string;
   readonly isOn: boolean;
+  // Why it is off, or what it waits for.
+  readonly note?: string;
 };
 
 export type CommandDelivery = {
@@ -56,6 +61,8 @@ export type CommandAnswer =
   | { readonly kind: "saved"; readonly message: number; readonly deliveries: readonly CommandDelivery[] }
   | { readonly kind: "messages"; readonly messages: readonly CommandMessage[] }
   | { readonly kind: "cancelled"; readonly bots: readonly string[] }
+  // `now` is what the server saw of the bot up to 20 s after it opened.
+  | { readonly kind: "botStarted"; readonly bot: string; readonly now: "ready" | "waitsForUser" | "opening" | "off" | "notOpened" }
   // `isClosed` is false when the bot is off and its terminal didn't close yet.
   | { readonly kind: "botStopped"; readonly bot: string; readonly isClosed: boolean }
   | { readonly kind: "refused"; readonly reason: string }

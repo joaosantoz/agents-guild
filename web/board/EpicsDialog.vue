@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from "vue";
 import type { EpicView } from "../../contract/board.ts";
+import { closeAtOnce } from "../team/close-at-once.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { createEpicsModel, progress, removalText } from "./epics.ts";
 import type { BoardRequests } from "./requests.ts";
@@ -66,7 +67,7 @@ async function remove(): Promise<void> {
 }
 
 function show(epic: number): void {
-  dialog.value?.close();
+  closeAtOnce(dialog.value);
   emit("show", epic);
 }
 
@@ -77,10 +78,10 @@ onMounted(() => dialog.value?.showModal());
 </script>
 
 <template>
-  <dialog ref="dialog" class="opened" aria-labelledby="epics-title" @keydown.esc="escape" @close="emit('close')">
+  <dialog ref="dialog" class="opened" aria-labelledby="epics-title" @keydown.esc="escape" @cancel.prevent="closeAtOnce(dialog)" @close="emit('close')">
     <header>
       <h2 id="epics-title">Epics</h2>
-      <button type="button" @click="dialog?.close()">Close</button>
+      <button type="button" @click="closeAtOnce(dialog)">Close</button>
     </header>
     <p v-if="problem && !removing" class="problem" role="alert">{{ problem }}</p>
     <form class="oneLine" @submit.prevent="create">

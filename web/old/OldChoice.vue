@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, useTemplateRef } from "vue";
+import { computed, nextTick, useTemplateRef, watch } from "vue";
 import type { BotView } from "../../contract/team.ts";
 import Icon from "../Icon.vue";
 import BotPicture from "../list/BotPicture.vue";
@@ -8,8 +8,8 @@ import type { OldModel } from "./model.ts";
 import OldQuestion from "./OldQuestion.vue";
 import { closesText, confirmText, missingTexts, noMessage, rowText, unreadFolder, waitingText } from "./text.ts";
 
-// "reason" is why the last choice didn't open.
-const { bot, model, waiting, reason, isLocked, now } = defineProps<{ readonly bot: BotView; readonly face: Face; readonly model: OldModel; readonly waiting: number; readonly reason: string | null; readonly isLocked: boolean; readonly now: number }>();
+// "reason" is why the last choice didn't open. "above" changes when what is above the choice appears or leaves.
+const { bot, model, waiting, reason, isLocked, now, above } = defineProps<{ readonly bot: BotView; readonly face: Face; readonly model: OldModel; readonly waiting: number; readonly reason: string | null; readonly isLocked: boolean; readonly now: number; readonly above: number | null }>();
 const emit = defineEmits<{ started: [work: Promise<boolean>] }>();
 
 const root = useTemplateRef("root");
@@ -26,6 +26,18 @@ const top = computed(() => {
 const address = computed(() => model.problem.value?.address ?? null);
 const asked = computed(() => rows.value.find(({ id }) => id === model.question.value) ?? null);
 const texts = computed(() => [...(isOn.value ? [closesText(bot.name)] : []), confirmText(bot.name)]);
+
+// The rows move with what is above them, and the second click of a double click could turn the bot on. A key goes to the row that has the focus, so it always counts.
+const millisecondsOfMove = 500;
+let movedAt = -millisecondsOfMove;
+watch(() => above, () => {
+  movedAt = performance.now();
+}, { flush: "post" });
+
+function choose(event: MouseEvent, row: string | null): void {
+  if (event.detail > 0 && performance.now() - movedAt < millisecondsOfMove) return;
+  void follow(model.choose(row), row);
+}
 
 // The row was locked while the server answered, so it lost the focus.
 async function follow(work: Promise<boolean>, row: string | null): Promise<void> {
@@ -52,6 +64,7 @@ function confirm(): void {
 
 <template>
   <div id="old-conversations" ref="root" class="olds" :class="{ isLocked: isLocked && !model.isSending.value }">
+    <slot />
     <div class="asks">
       <BotPicture :bot="bot.id" :size="72" :face="face" is-live />
       <h2 id="old-title">Which conversation does {{ bot.name }} continue?</h2>
@@ -62,7 +75,7 @@ function confirm(): void {
     <p v-if="model.reading.value.kind === 'failed'" class="problem" role="alert">{{ unreadFolder }} <button type="button" class="link" :disabled="cannotChoose" @click="model.read()">Try again</button></p>
     <ul v-if="rows.length" aria-labelledby="old-title">
       <li v-for="row in rows" :key="row.id">
-        <button type="button" :data-old="row.id" :disabled="cannotChoose || row.isPresent" :aria-describedby="model.problem.value?.row === row.id ? 'old-problem' : undefined" @click="follow(model.choose(row.id), row.id)">
+        <button type="button" :data-old="row.id" :disabled="cannotChoose || row.isPresent" :aria-describedby="model.problem.value?.row === row.id ? 'old-problem' : undefined" @click="choose($event, row.id)">
           <span class="when"><span v-if="row.isPresent" class="now">Now</span>{{ row.when }}<template v-if="row.author"> · {{ row.author }}</template></span>
           <span class="last" :class="{ none: row.text === null }">{{ row.text ?? noMessage }}</span>
         </button>
@@ -71,7 +84,7 @@ function confirm(): void {
     </ul>
     <ul class="fresh" aria-label="Or begin again">
       <li>
-        <button type="button" data-old="new" :disabled="cannotChoose || isNewPresent" @click="follow(model.choose(null), null)"><Icon name="plus" />New conversation<span v-if="isNewPresent" class="now">Now</span></button>
+        <button type="button" data-old="new" :disabled="cannotChoose || isNewPresent" @click="choose($event, null)"><Icon name="plus" />New conversation<span v-if="isNewPresent" class="now">Now</span></button>
       </li>
     </ul>
     <p v-for="text in answer ? missingTexts(answer) : []" :key="text" class="also">{{ text }}</p>
