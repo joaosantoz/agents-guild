@@ -13,7 +13,7 @@ import { failedTurnsInRow, type WaitReason, whyEachWaits } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
 import { sightNow, type SightOptions, terminalOf } from "./seen.ts";
 import { boxReadingOf, withoutStop } from "./stopped-box.ts";
-import type { ShownImage } from "../ports/images.ts";
+import type { ShownFile, ShownImage } from "../ports/images.ts";
 import type { ImageRules } from "./images-text.ts";
 import { hourOf } from "./usage-limits.ts";
 
@@ -54,6 +54,7 @@ export type OpenDelivery = {
   readonly roomName: string | null;
   readonly text: string;
   readonly images?: readonly ShownImage[];
+  readonly files?: readonly ShownFile[];
   readonly createdAtMilliseconds: number;
   readonly state: "waiting" | "sending" | "arrived" | "unconfirmed";
   readonly waitsBecause: WaitReason | null;
@@ -141,14 +142,14 @@ function limitOf(delivery: Delivery, { limit: ofAgent }: Line, waitsBecause: Wai
 }
 
 function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Delivery) => WaitReason | null, isWorking: boolean, now: number): OpenDelivery {
-  const { delivery, message, roomName, text, images, createdAtMilliseconds, cardOfOpenRun, reminder, ofCard } = listed;
+  const { delivery, message, roomName, text, images, files, createdAtMilliseconds, cardOfOpenRun, reminder, ofCard } = listed;
   const { id, state, reason, retries } = delivery;
   const waitsBecause = whyWaits(delivery);
   const limit = limitOf(delivery, line, waitsBecause, isWorking, now);
   const waysOut = waysOutOf(delivery, line, waitsBecause);
   const canCancel = waysOut.includes("cancel") || waysOut.includes("giveUp");
   return {
-    id, message, author: authorOf(listed), roomName, text, ...(images && { images }), createdAtMilliseconds,
+    id, message, author: authorOf(listed), roomName, text, ...(images && { images }), ...(files && { files }), createdAtMilliseconds,
     state: openStateOf(state),
     waitsBecause,
     reason: reason && reason.kind !== "goesOnAfterCrash" ? [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": ") : null,
@@ -301,7 +302,7 @@ export function createTeamQueue({ sight, sessions, keyHours, queue, delivering, 
 
     write: telling((message) => {
       const problem = images.problemWith(message);
-      return problem ? { kind: "invalidText", problem } : queue.saveUserMessage({ ...message, seenBy: images.seenBy, limitsOfAgents: images.limitsOfAgents }, now());
+      return problem ? { kind: "invalidText", problem } : queue.saveUserMessage({ ...message, seenBy: images.seenBy, filesSeenBy: images.filesSeenBy, limitsOfAgents: images.limitsOfAgents }, now());
     }),
 
     cancel: telling((delivery) => apply(delivery, { kind: "cancelled", by: "user" }) !== null),

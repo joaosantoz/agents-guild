@@ -6,7 +6,7 @@ import type { TeamRestores } from "../core/team/restores.ts";
 import type { SentAgain, TeamQueue } from "../core/team/team-queue.ts";
 import { longestLine } from "../core/team/file-fields.ts";
 import { failure, failures } from "./answers.ts";
-import { imagesIn, imagesRefused } from "./images.ts";
+import { attachedIn, imagesRefused } from "./images.ts";
 import type { Answer, Route } from "./routes.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -140,13 +140,15 @@ function botOf(body: unknown): NewBotRequest | null {
   return { project: Number(project), name, agent, folder, description, reusesFolder, ...look };
 }
 
-function messageOf(body: unknown): NewMessageRequest | null {
-  const { request, project, to, text, quoted = null, images: givenImages } = fieldsOf(body);
-  const images = imagesIn(givenImages);
-  if (typeof request !== "string" || !uuid.test(request) || !Number.isSafeInteger(project) || typeof text !== "string" || !images) return null;
+type NewMessage = Omit<NewMessageRequest, "files"> & { readonly files: readonly string[] };
+
+function messageOf(body: unknown): NewMessage | null {
+  const { request, project, to, text, quoted = null, images: givenImages, files: givenFiles } = fieldsOf(body);
+  const attached = attachedIn(givenImages, givenFiles);
+  if (typeof request !== "string" || !uuid.test(request) || !Number.isSafeInteger(project) || typeof text !== "string" || !attached) return null;
   if (!Array.isArray(to) || !to.length || to.length > mostReceivers || !to.every((bot) => Number.isSafeInteger(bot))) return null;
   if (quoted !== null && !(Number.isSafeInteger(quoted) && Number(quoted) > 0)) return null;
-  return { request, project: Number(project), to, text, quoted: quoted === null ? null : Number(quoted), images };
+  return { request, project: Number(project), to, text, quoted: quoted === null ? null : Number(quoted), ...attached };
 }
 
 function boxOf(body: unknown): EmptyBoxRequest | null {
@@ -154,7 +156,7 @@ function boxOf(body: unknown): EmptyBoxRequest | null {
   return typeof address === "string" && typeof createdAtMilliseconds === "number" && typeof seen === "string" ? { address, createdAtMilliseconds, seen } : null;
 }
 
-function write(queue: TeamQueue, message: NewMessageRequest): Answer {
+function write(queue: TeamQueue, message: NewMessage): Answer {
   const result = queue.write(message);
   if (result.kind === "saved") return { status: 201, body: { message: result.message } satisfies SavedMessageAnswer };
   if (result.kind === "invalidText") return failure(400, "invalid_text", result.problem);

@@ -1,5 +1,6 @@
 import type { SentReminder } from "./reminders.ts";
 import type { CardMessage } from "./work.ts";
+import type { NewFile, ShownFile } from "./attached-files.ts";
 import type { ShownImage } from "./images.ts";
 
 export type WaitReason =
@@ -43,6 +44,7 @@ export type OpenDelivery = {
   readonly text: string;
   // Absent when the message has none.
   readonly images?: readonly ShownImage[];
+  readonly files?: readonly ShownFile[];
   readonly createdAtMilliseconds: number;
   readonly state: "waiting" | "sending" | "arrived" | "unconfirmed";
   readonly waitsBecause: WaitReason | null;
@@ -85,7 +87,7 @@ export type TeamPause = {
 
 export type QueueView = { readonly pause: TeamPause | null; readonly bots: readonly BotQueue[]; readonly limits?: readonly LimitOfAgent[] };
 
-export type NewMessageRequest = { readonly request: string; readonly project: number; readonly to: readonly number[]; readonly text: string; readonly quoted?: number | null; readonly images?: readonly string[] };
+export type NewMessageRequest = { readonly request: string; readonly project: number; readonly to: readonly number[]; readonly text: string; readonly quoted?: number | null; readonly images?: readonly string[]; readonly files?: readonly NewFile[] };
 
 export type SavedMessageAnswer = { readonly message: number };
 

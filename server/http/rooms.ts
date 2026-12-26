@@ -2,7 +2,7 @@ import type { CallsChangedAnswer, NewRoomAnswer, RoomCallAnswer, RoomCallsAnswer
 import type { RoomMessages } from "../core/team/room-messages.ts";
 import type { RoomsPage } from "../core/team/rooms-page.ts";
 import { failure, failures } from "./answers.ts";
-import { imagesIn, imagesRefused } from "./images.ts";
+import { attachedIn, imagesRefused } from "./images.ts";
 import type { Answer, Route } from "./routes.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -40,10 +40,10 @@ const areBots = (value: unknown): value is readonly number[] => Array.isArray(va
 type Writing = Omit<Parameters<RoomMessages["save"]>[0], "room">;
 
 function save(body: unknown, write: (message: Writing) => ReturnType<RoomMessages["save"]> | ReturnType<RoomMessages["saveInThread"]>): Answer {
-  const { id, text, bots, quoted = null, images: givenImages } = fieldsOf(body);
-  const images = imagesIn(givenImages);
-  if (!isRequest(id) || typeof text !== "string" || !areBots(bots) || !images || (quoted !== null && !isId(quoted))) return failures.invalidBody;
-  const result = write({ text, request: id, expected: bots, quoted, images });
+  const { id, text, bots, quoted = null, images: givenImages, files: givenFiles } = fieldsOf(body);
+  const attached = attachedIn(givenImages, givenFiles);
+  if (!isRequest(id) || typeof text !== "string" || !areBots(bots) || !attached || (quoted !== null && !isId(quoted))) return failures.invalidBody;
+  const result = write({ text, request: id, expected: bots, quoted, ...attached });
   if (result.kind === "textRefused") return failure(400, "text_refused", result.problem);
   if (result.kind === "roomNotFound") return roomNotFound;
   if (result.kind === "messageNotFound") return messageNotFound;

@@ -15,6 +15,13 @@ export type AttachedFile = {
   readonly bytes: number;
 };
 
+// A file of a message. "position" is its place, from 1, among all that the message has. The images take the other places, in their order.
+export type NewFile = { readonly id: string; readonly position: number };
+export type ShownFile = AttachedFile & { readonly position: number; readonly isDeleted: boolean };
+
+// With "files_not_seen", and nothing was saved. "agent": the agent of these bots doesn't open files.
+export type FilesNotSeen = { readonly because: "agent" | "offAndOn"; readonly bots: readonly { readonly bot: number; readonly name: string }[] };
+
 export type FilesSpace = { readonly files: number; readonly bytes: number; readonly onlyHere: number };
 // The images are counted alone, and the files beside them.
 export type AttachedSpace = ImagesSpace & { readonly files: FilesSpace };
@@ -35,4 +42,5 @@ export type AttachedFileRefusal =
   | "attached_file_in_message"
   | "attached_file_not_here"
   | "attached_file_unreadable"
-  | "attached_file_not_deleted";
+  | "attached_file_not_deleted"
+  | "files_not_seen";
