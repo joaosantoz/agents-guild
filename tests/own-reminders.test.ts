@@ -302,3 +302,39 @@ test("a late reminder says how late from 5 minutes on", () => {
   assert.match(at(2 * hour), /is 2 h late/);
   assert.match(at(2 * hour + 3 * minute), /is 2 h 3 min late/);
 });
+
+test("a bot whose reminder already went can be removed", async (context) => {
+  const { add, advance, team, world } = await reminding(context);
+  add(15, "went");
+  await advance(15 * minute);
+  world.write("update delivery set state = 'finished', ended_ms = 5");
+  assert.equal(team().store.removeBot(1, 5), "removed");
+  assert.deepEqual(world.rows("select sent_ms is null, cancelled_ms from own_reminder"), [[0, null]]);
+});
+
+test("a copy with a reminder that already went opens", async (context) => {
+  const { add, advance, restart, team, world } = await reminding(context);
+  add(15, "went before the copy");
+  await advance(15 * minute);
+  await team().store.copyDaily("2026-01-01");
+  await restart(minute, () => {
+    ["-wal", "-shm"].forEach((end) => rmSync(`${world.path}${end}`, { force: true }));
+    copyFileSync(join(dirname(world.path), "copies", "team-2026-01-01.db"), world.path);
+  });
+  assert.deepEqual(world.rows("select sent_ms is null, cancelled_ms from own_reminder"), [[0, null]]);
+});
+
+test("a reminder of another bot in the queue isn't in the list, and doesn't hold the same text", async (context) => {
+  const { add, advance, present, team } = await reminding(context);
+  team().sessions.turnOff(1, null, 1);
+  add(15, "same text");
+  await advance(15 * minute);
+  assert.deepEqual(present.command(2, { kind: "listReminders" }), { kind: "reminders", reminders: [] });
+  assert.equal(add(15, "same text", 2)?.kind, "reminderAdded");
+});
+
+test("a session that ended sets no reminder", async (context) => {
+  const { add, world } = await reminding(context);
+  world.write("update session set ended_ms = 5 where id = 1");
+  assert.equal(add(15, "late"), null);
+});
