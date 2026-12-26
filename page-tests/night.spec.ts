@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { AwayBot, AwayCard, AwayView } from "../contract/away.ts";
 import type { InboxLineView } from "../contract/inbox.ts";
-import { expect, inbox, openInbox, openRow, row, test, type Team } from "./team.ts";
+import { expect, inbox, openInbox, test, type Team, inboxButton } from "./team.ts";
 
 const minute = 60_000;
 const names = ["maple", "a-very-long-name-of-a-bot-that-has-no-space-in-it", "walnut", "clover"];
@@ -67,7 +67,7 @@ test("the night has one row for each bot that worked, with who waits first, and 
   const { ids, wait } = await withNight(page, team, full);
   await team.open();
   wait(ids[2] ?? 0);
-  await expect(row(page, "Inbox")).toHaveAccessibleName(/3 ended.*1 waits for you/);
+  await expect(inboxButton(page)).toHaveAccessibleName(/1 waits for you, 3 ended/);
   await openInbox(page);
   await expect(rows(page)).toHaveCount(3);
   await expect(rows(page).locator(".said")).toHaveText([/^1 card ended · waits for you since \d\d:\d\d$/, /^no card ended · limit reached at \d\d:\d\d$/, "2 cards ended · 1 failed or came back"]);
@@ -104,7 +104,7 @@ test("the rows keep their places while the Inbox is open, and another absence ta
   await expect(rows(page).locator(".name")).toHaveText([/^maple/, /^a-very/, /^walnut/]);
   wait(ids[2] ?? 0);
   await expect(rows(page).nth(2)).toContainText("waits for you since");
-  await openRow(page, "Inbox");
+  await inboxButton(page).click();
   await expect(inbox(page)).toBeHidden();
   const reads = asked.reads;
   await openInbox(page);
@@ -124,14 +124,14 @@ test("the rows keep their places while the Inbox is open, and another absence ta
 test("the page says once that the user acted, and never for what it scrolls by itself", async ({ page, team }) => {
   const { asked, answer } = await withNight(page, team, full);
   await team.open();
-  await expect(row(page, "Inbox")).toHaveAccessibleName(/3 ended/);
+  await expect(inboxButton(page)).toHaveAccessibleName(/3 ended/);
   await page.evaluate(() => document.querySelectorAll("*").forEach((element) => element.dispatchEvent(new Event("scroll"))));
   expect(asked.presences).toBe(0);
   answer.view = { ...answer.view, bots: [] };
   answer.end = Date.now() + 5;
   await page.mouse.wheel(0, 10);
   await expect.poll(() => asked.presences).toBe(1);
-  await expect(row(page, "Inbox")).not.toHaveAccessibleName(/ended/);
+  await expect(inboxButton(page)).not.toHaveAccessibleName(/ended/);
   await openInbox(page);
   await page.keyboard.press("Tab");
   expect(asked.presences).toBe(1);

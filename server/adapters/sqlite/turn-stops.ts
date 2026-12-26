@@ -1,18 +1,19 @@
 import type { DatabaseSync } from "node:sqlite";
 import { reasonTexts } from "../../core/ports/deliveries.ts";
+import { lastOfRun } from "./results.ts";
 import type { TurnStopStore } from "../../core/ports/turn-stops.ts";
 
 const timeIn = (row: Readonly<Record<string, unknown>> | undefined): number | null => (typeof row?.["asked_ms"] === "number" ? row["asked_ms"] : null);
 
 // A turn that no message began, as after a work in the background, belongs to the open run whose last message this session finished.
-const waitingRun = `select card_run.id from card_run join delivery on delivery.id = (select max(other.id) from delivery as other join message on message.id = other.message where message.run = card_run.id)
+const waitingRun = `select card_run.id from card_run join delivery on delivery.id = ${lastOfRun()}
   where card_run.state = 'open' and delivery.session = ?1 and delivery.state = 'finished' order by delivery.ended_ms desc limit 1`;
 
 export function createTurnStopStore(database: DatabaseSync): TurnStopStore {
   return {
     save: ({ bot, session, askedAtMilliseconds }) => {
       const active = database
-        .prepare("select delivery.id, message.run from delivery left join message on message.id = delivery.message where delivery.session = ? and delivery.ended_ms is null and delivery.state <> 'waiting' order by delivery.id desc limit 1")
+        .prepare("select delivery.id, coalesce(message.run, (select max(id) from card_run where answered_in = delivery.id and state = 'open')) as run from delivery left join message on message.id = delivery.message where delivery.session = ? and delivery.ended_ms is null and delivery.state <> 'waiting' order by delivery.id desc limit 1")
         .get(session);
       const run = active ? active["run"] : database.prepare(waitingRun).get(session)?.["id"];
       database.prepare("insert into turn_stop (bot, session, delivery, run, asked_ms) values (?, ?, ?, ?, ?)").run(bot, session, active?.["id"] ?? null, run ?? null, askedAtMilliseconds);

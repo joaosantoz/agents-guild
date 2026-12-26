@@ -1,4 +1,5 @@
 import type { Doing, WorkChange } from "./background.ts";
+import type { OpenedStep, StepSought } from "./steps.ts";
 
 // The agent refused to work because of its plan. Without a time, nobody knows when it accepts again.
 export type UsageLimit = { readonly of: "account" | "model"; readonly model: string | null; readonly untilMilliseconds: number | null };
@@ -82,6 +83,8 @@ export interface Conversations {
   // Only for an agent that takes messages while it works. It reads to the end, from a position before the message was sent, and fails when it can't.
   earlyPlaceOf?(folder: string, conversation: string, mark: string, position: string | null): Promise<EarlyPlace>;
   readPage(folder: string, conversation: string, position: string | null, direction: Direction, limits?: PageLimits): Promise<Page>;
+  // One step with its input and its result, for an agent whose files have them. "tooLarge" is a line that isn't read.
+  readStep?(folder: string, conversation: string, sought: StepSought): Promise<OpenedStep | "notFound" | "tooLarge">;
   // The position of a page before the first entry from a time on, or before the message with a mark. Null is a mark that isn't there.
   positionOf(folder: string, conversation: string, sought: Sought): Promise<string | null>;
 }

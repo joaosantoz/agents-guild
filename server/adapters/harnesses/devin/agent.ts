@@ -1,5 +1,5 @@
-import type { Agent } from "../../core/ports/agent.ts";
-import { isRunning, isStartedAs } from "../../core/ports/program.ts";
+import type { Agent } from "../../../core/ports/agent.ts";
+import { isRunning, isStartedAs } from "../../../core/ports/program.ts";
 
 const titlePrefix = "devin: ";
 

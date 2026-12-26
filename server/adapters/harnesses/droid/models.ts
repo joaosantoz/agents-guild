@@ -2,9 +2,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import type { ChosenModel, ConversationChange, ModelAndEffort, ModelOption, Models, OptionsRead, QuestionAnswer } from "../../core/ports/models.ts";
-import { type Fields, fieldsOf, parsed, textOf } from "../lines/fields.ts";
-import { inEmptyFolder, longestQuestion, run, wordsIn } from "../lines/question.ts";
+import type { ChosenModel, ConversationChange, ModelAndEffort, ModelOption, Models, OptionsRead, QuestionAnswer } from "../../../core/ports/models.ts";
+import { type Fields, fieldsOf, parsed, textOf } from "../../lines/fields.ts";
+import { inEmptyFolder, longestQuestion, run, wordsIn } from "../../lines/question.ts";
 import { type Reply, type Request, withProtocol } from "./protocol.ts";
 
 const listIsGoodFor = 10 * 60_000;

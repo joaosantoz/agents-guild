@@ -173,3 +173,15 @@ test("the page sends no hour, and what it sends is ignored and never saved", asy
   assert.deepEqual(await read?.answer(given), { status: 200, body: away().read() });
   assert.ok(!JSON.stringify(rowsIn(path, "select * from presence")).includes("SECRET"));
 });
+
+test("the night keeps what an archived bot did, and doesn't list it as stopped or without work", async (context) => {
+  const { away, at, piece, leave, comeBack, path } = await night(context);
+  leave();
+  piece(biscuit, 10, 20);
+  piece(maple, 10, 119);
+  comeBack(120);
+  const shown = () => ({ bots: away().read().bots.map(({ bot, pieces, stop }) => [bot, pieces.length, stop?.kind ?? null]), withoutWork: away().read().withoutWork });
+  assert.deepEqual(shown(), { bots: [[biscuit, 1, "nothingToDo"], [maple, 1, null]], withoutWork: [cedar] });
+  writeIn(path, `update bot set is_on = 0, archived_ms = ${at(100)} where id in (${biscuit}, ${cedar})`);
+  assert.deepEqual(shown(), { bots: [[maple, 1, null], [biscuit, 1, null]], withoutWork: [] });
+});

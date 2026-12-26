@@ -8,7 +8,7 @@ import { type BoardAction, type BoardAnswer, createBoardCommand } from "./board-
 import { createBoard } from "./board.ts";
 import type { Caller } from "./callers.ts";
 import type { CheckWorktrees } from "./check-worktrees.ts";
-import { createResultCommand, type ResultAction, type ResultAnswer } from "./result-command.ts";
+import { type AnsweredAction, createAnsweredCommand, createResultCommand, type ResultAction, type ResultAnswer } from "./result-command.ts";
 import type { createResults } from "./run-results.ts";
 import { createStartBotCommand, noteOfState, type StartBotAction, type StartBotAnswer } from "./start-bot-command.ts";
 import { createStopCommand, type StopAction, type StopAnswer } from "./stop-command.ts";
@@ -32,7 +32,7 @@ type MessageAction =
   | { readonly kind: "listOfUser"; readonly room: string | null }
   | { readonly kind: "cancel"; readonly message: number };
 
-export type Action = MessageAction | BoardAction | ResultAction | StartAction | StartBotAction | StopAction | ModelAction | TeamAction | NoteAction | ReminderAction | RoomAction | UsageAction;
+export type Action = MessageAction | BoardAction | ResultAction | AnsweredAction | StartAction | StartBotAction | StopAction | ModelAction | TeamAction | NoteAction | ReminderAction | RoomAction | UsageAction;
 
 export type Answer =
   | { readonly kind: "bots"; readonly bots: readonly { readonly name: string; readonly agent: string; readonly description: string; readonly isOn: boolean; readonly note?: string }[] }
@@ -56,7 +56,7 @@ export type CommandParts = {
   readonly store: Pick<Store, "botsBeside" | "rolesFor" | "saveMessage" | "messagesOf" | "cancelMessage">;
   readonly board: BoardStore;
   readonly notes: NoteStore;
-  readonly results: Pick<ReturnType<typeof createResults>, "give">;
+  readonly results: Pick<ReturnType<typeof createResults>, "give" | "closeAnswered">;
   readonly starts: BotStarts;
   readonly worktrees: Pick<CheckWorktrees, "find">;
   readonly rooms: Pick<RoomStore, "roomsOf" | "writeAsBot">;
@@ -86,6 +86,7 @@ const unknownCaller = refused("The server couldn't find out which bot is calling
 export function createTeamCommand({ store, board, notes, rooms, results, starts, usage, looks, team, worktrees, now, live, models, reminders, queue, wait }: CommandParts): TeamCommand {
   const onBoard = createBoardCommand(board, createBoard(board, now));
   const onResult = createResultCommand(board, results, worktrees);
+  const onAnswered = createAnsweredCommand(board, results);
   const onStart = createStartCommand(board, starts, team);
   const onStartBot = live && wait ? createStartBotCommand({ store, live, wait }) : null;
   const onStop = live ? createStopCommand({ store, live }) : null;
@@ -132,7 +133,7 @@ export function createTeamCommand({ store, board, notes, rooms, results, starts,
     const states = new Map(live?.bots().map(({ id, state }) => [id, state]));
     return {
       kind: "bots",
-      bots: store.botsBeside(session).map(({ id, name, agent, description, isOn }) => {
+      bots: store.botsBeside(session).filter(({ archivedAtMilliseconds }) => archivedAtMilliseconds === null).map(({ id, name, agent, description, isOn }) => {
         const note = noteOfState(states.get(id));
         return { name, agent, description, isOn, ...(note && { note }) };
       }),
@@ -151,6 +152,7 @@ export function createTeamCommand({ store, board, notes, rooms, results, starts,
     if (action.kind === "listOfUser") return listOfUser(session, action.room);
     if (action.kind === "cancel") return cancel(session, action.message);
     if (action.kind === "listNotes" || action.kind === "addNote" || action.kind === "removeNote" || action.kind === "listRemovedNotes" || action.kind === "editNote" || action.kind === "restoreNote") return onNotes(session, action) ?? notABot;
+    if (action.kind === "closeQuestion") return onAnswered(session, action) ?? notABot;
     if (action.kind === "giveResult") return (await onResult(session, action)) ?? notABot;
     if (action.kind === "startCard") return startCard(session, action);
     if (action.kind === "startBot") return onStartBot ? ((await onStartBot(session, action)) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was started.");

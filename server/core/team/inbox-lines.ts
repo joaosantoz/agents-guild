@@ -1,3 +1,4 @@
+import type { WrittenAfter } from "../ports/works.ts";
 import type { EndedBadly, InboxStore, PendingCheck, RunQuestion, SavedTroubles, UserCall } from "../ports/inbox.ts";
 import { reasonTexts } from "../ports/deliveries.ts";
 import type { EndedWait, WaitingCard, WaitStore } from "../ports/card-waits.ts";
@@ -22,7 +23,7 @@ type WaitLine = Common & { readonly card: CardName } & ({ readonly kind: "waited
 
 export type InboxLine =
   | (Common & { readonly kind: "asks"; readonly call: number; readonly calls: number; readonly place: UserCall["place"]; readonly paragraph: string })
-  | (Common & { readonly kind: "needsUser"; readonly number: number; readonly run: number; readonly question: number; readonly text: string | null })
+  | (Common & { readonly kind: "needsUser"; readonly number: number; readonly run: number; readonly question: number; readonly text: string | null; readonly written?: WrittenAfter })
   | PendingCheck
   | WaitLine
   | (Common & { readonly kind: "question"; readonly address: string; readonly isKnown: boolean; readonly limit?: { readonly untilMilliseconds: number | null; readonly hasEnded: boolean } })

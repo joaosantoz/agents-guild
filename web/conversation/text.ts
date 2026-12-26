@@ -10,6 +10,7 @@ import type { Conversation } from "./model.ts";
 import { reminderSign } from "../reminders/text.ts";
 import type { CardMessage } from "../../contract/work.ts";
 import { cardSign } from "./of-card.ts";
+import { enteredText } from "./during-work.ts";
 import type { SignText } from "./signs.ts";
 import { stoppedText } from "./stop.ts";
 
@@ -50,6 +51,8 @@ function endingOf({ how, reason, stoppedByUser }: Extract<ConversationEntry, { r
   return reason ? `${endings[how]} ${reason}` : endings[how];
 }
 
+const enteredOf = (entry: ConversationEntry): string | null => (entry.kind === "message" && entry.author.kind === "user" && entry.enteredTurn ? enteredText : null);
+
 function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sent" | "answered" }>, botName: string, now: number, cardPrefix: string): Said | Between | Reminded | OfCard | Started | null {
   const { id, atMilliseconds } = entry;
   const common = { kind: "said", id, atMilliseconds, state: null, note: null, cut: null, isFromBot: false, message: null, quote: null, images: [], files: [] } as const;
@@ -59,7 +62,7 @@ function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sen
   }
   const cut = cutText(entry.cutFrom);
   const cancelledAt = "state" in entry ? entry.waitCancelledAtMilliseconds : undefined;
-  const { state, note } = cancelledAt === undefined ? { state: "state" in entry ? stateNames[entry.state] : null, note: null } : cancelledWait(cancelledAt, botName, now);
+  const { state, note } = cancelledAt === undefined ? { state: "state" in entry ? (stateNames[entry.state] ?? enteredOf(entry)) : null, note: null } : cancelledWait(cancelledAt, botName, now);
   if (entry.kind === "message" && entry.reminder) {
     return { kind: "reminder", id, delivery: entry.delivery, atMilliseconds, sign: reminderSign(entry.reminder, botName, markOf(entry), atMilliseconds, now), text: entry.reminder.text, states: [note].filter((one) => one !== null) };
   }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createMachines, type CoderOptions } from "../server/adapters/coder/machines.ts";
+import { createMachines, type CoderOptions } from "../server/adapters/workspaces/machines.ts";
 import { until } from "./sessions.ts";
 import type { WorkspaceList } from "../server/core/ports/machines.ts";
 

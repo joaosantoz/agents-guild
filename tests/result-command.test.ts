@@ -7,7 +7,8 @@ import { createRuns } from "../server/core/team/run-start.ts";
 import { resultActionOf as wordsOf, resultUsage } from "../server/command/result-words.ts";
 import { pullRequestUsage } from "../server/command/pull-request-words.ts";
 import { startUsage } from "../server/command/start-words.ts";
-import { resultActionOf } from "../server/http/result-command.ts";
+import { decideAnswered } from "../server/core/team/run-results.ts";
+import { answeredActionOf, resultActionOf } from "../server/http/result-command.ts";
 import { commandOf, receiptOfTests, runAs, sessions, start, teamIn } from "./command-team.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
 
@@ -24,9 +25,10 @@ async function received(context: TestContext) {
 }
 
 test("a bot gives each result in its terminal, and sees one receipt that the reader accepts", async (context) => {
-  const { give, results } = await received(context);
+  const { give, results, folder } = await received(context);
   const saved = { code: 0, output: `The result is saved, and counts when your turn ends. Receipt: guild-receipt-${receiptOfTests}\n`, errors: "" };
-  assert.deepEqual(await give(["ONE-1", "--run", "1", "needs-user", "Which one?"]), saved);
+  const howToGoOn = `If the user answers in this conversation and not in the card, run this first, and then go on: ${commandOf(folder)} card answered ONE-1 --run 1\n`;
+  assert.deepEqual(await give(["ONE-1", "--run", "1", "needs-user", "Which one?"]), { ...saved, output: saved.output + howToGoOn });
   assert.deepEqual(receiptsIn(saved.output), [receiptOfTests]);
   assert.deepEqual(results(), [["needs user", "Which one?"]]);
 });
@@ -93,9 +95,35 @@ test("wrong words show how to use the command, without the number of the run", a
   }
 });
 
+test("a bot closes its question in the terminal, and a refusal says why and never tells the number of the run", async (context) => {
+  const team = await received(context);
+  const answered = (from: string, ...words: readonly string[]) => runAs(team, from, ["card", "answered", ...words]);
+  const refused = async (from: string, ...words: readonly string[]) => {
+    const { code, errors } = await answered(from, ...words);
+    assert.equal(code, 1);
+    assert.doesNotMatch(errors, /--run|run \d/);
+    return errors;
+  };
+  assert.match(await refused("t1", "ONE-1", "--run", "1"), /^ONE-1 doesn't ask the user anything now\..* Nothing was saved\.\n$/);
+  writeIn(team.path, "update card_run set state = 'needs user', asked_ms = 5");
+  assert.match(await refused("t1", "ONE-1", "--run", "1"), /^The app has no message of the user that reached you after the question\./);
+  for (const [from, card, run] of [["t2", "ONE-1", "1"], ["t1", "ONE-2", "1"], ["t1", "TWO-1", "1"], ["t1", "ONE-1", "7"]] as const) assert.match(await refused(from, card, "--run", run), /^This isn't a run of/);
+  writeIn(team.path, `insert into message (id, project, author, text, created_ms) values (90, 1, 'user', 'The second', 6); insert into delivery (id, message, project, bot) values (90, 90, 1, 1); insert into mark (text, delivery, kind, sending_ms) values ('told', 90, 'message', 7); update delivery set state = 'finished', session = (select id from session where bot = 1), mark = 'told', sending_ms = 7, arrived_ms = 7, ended_ms = 8 where id = 90`);
+  assert.deepEqual(await answered("t1", "one-1", "--run", "1"), { code: 0, output: "The question of ONE-1 is closed, and the same work goes on. When you finish, give the result.\n", errors: "" });
+  assert.deepEqual(rowsIn(team.path, "select state, answered_in from card_run"), [["open", 90]]);
+  assert.equal((await answered("t1", "ONE-1", "--run", "1", "x")).code, 2);
+});
+
+test("a question of a Check isn't closed by a message", () => {
+  const run = { card: 1, bot: 1, hasEnded: false, wasSent: true, isInCheck: true, worktreeBase: null, openRun: null };
+  assert.deepEqual(decideAnswered({ bot: 1, run, asks: "check", turn: 5, hasNewResult: false, wasAnsweredInThisTurn: false }, 1), { kind: "checkAsks" });
+});
+
 test("the socket refuses a result with fields that the command never sends", () => {
   const good = { kind: "giveResult", card: "ONE-1", run: 1, result: "done", text: "x", worktree: null, waitsFor: null };
   assert.deepEqual(resultActionOf(good), good);
+  const closes = { kind: "closeQuestion", card: "ONE-1", run: 1 };
+  assert.deepEqual([closes, { ...closes, card: 1 }, { ...closes, run: 0 }, { ...closes, kind: "x" }].map(answeredActionOf), [closes, null, null, null]);
   for (const wrong of [{ kind: "x" }, { card: 1 }, { run: 0 }, { run: 1.5 }, { run: "1" }, { result: "cancelled" }, { text: null }, { worktree: 1 }, { waitsFor: 1 }]) assert.equal(resultActionOf({ ...good, ...wrong }), null);
 });
 

@@ -6,12 +6,12 @@ import type { RunPart, RunState, SavedWork, WorkStore } from "../../core/ports/w
 import { waitedCardReader } from "./card-waits.ts";
 import { checkRows, checkRunReader } from "./check-runs.ts";
 import { nextReminder } from "./own-reminders.ts";
-import { hasWaitingResult, sentOfRun } from "./results.ts";
+import { hasWaitingResult, lastOfRun, sentOfRun } from "./results.ts";
 import { openRunOf } from "./runs.ts";
+import { lastWrittenAfter } from "./written-after.ts";
 
 const textOrNull = (value: unknown) => (typeof value === "string" ? value : null);
 const numberOrNull = (value: unknown) => (typeof value === "number" ? value : null);
-const deliveriesOfRun = "from delivery as other join message on message.id = other.message where message.run = card_run.id";
 
 const lastRun = `(select max(shown.id) from card_run as shown where shown.card = card.id and not (shown.state = 'cancelled' and shown.reason in ('${runReasons.cancelledByUser}', '${runReasons.startedAgain}', '${runReasons.startTakenBack}')))`;
 
@@ -21,13 +21,13 @@ const comesBack = `case when card_run.state = 'open' and card_run.ended_ms is nu
 
 const query = (runs: string, where: string) => `select card.id as card_id, card.number, card.place, card_run.*, (select max(id) from check_run where check_run.run = card_run.id) as last_check, bot.name, bot.removed_ms, card_result.text as question_text, run_wait.run is not null as waits,
     exists (select 1 from card_change where card_change.card = card.id and card_change.id > run_wait.last_change and card_change.field in ('title', 'details', 'done_when')) as has_changed,
-    last.id as last_id, last.state as last_state, last.session as last_session, last.ended_ms as last_ended, last_message.run_part,
+    last.id as last_id, last.state as last_state, last.session as last_session, last.ended_ms as last_ended, coalesce(last_message.run_part, 'answer') as run_part,
     ${sentOfRun("last.id")} as last_sent, ${comesBack} as comes_back_ms,
-    (select min(coalesce(mark.arrived_ms, mark.sending_ms)) from mark where mark.refused_ms is null and mark.delivery = (select max(other.id) ${deliveriesOfRun} and message.run_part in ('card', 'answer'))) as received_ms
+    (select min(coalesce(mark.arrived_ms, mark.sending_ms)) from mark where mark.refused_ms is null and mark.delivery = ${lastOfRun("'card', 'answer'")}) as received_ms
   from ${runs}
     join bot on bot.id = card_run.bot left join card_result on card_result.id = card_run.question
     left join run_wait on run_wait.run = card_run.id and run_wait.let_go_ms is null
-    left join delivery as last on last.id = (select max(other.id) ${deliveriesOfRun}) left join message as last_message on last_message.id = last.message
+    left join delivery as last on last.id = ${lastOfRun()} left join message as last_message on last_message.id = last.message
   where ${where} order by card.number`;
 
 const isShown = "card.removed_ms is null and (last.id is not null or run_wait.run is not null)";
@@ -51,7 +51,7 @@ export function createWorkStore(database: DatabaseSync): WorkStore {
       result: textOrNull(row["result_text"]),
       reason: textOrNull(row["reason"]),
       endedAtMilliseconds,
-      question: { number: Number(row["version"]), text: textOrNull(row["question_text"]), askedAtMilliseconds: Number(row["asked_ms"]), hasNewerResult: endedAtMilliseconds === null && hasWaitingResult(database, run) },
+      question: { number: Number(row["version"]), text: textOrNull(row["question_text"]), askedAtMilliseconds: Number(row["asked_ms"]), hasNewerResult: endedAtMilliseconds === null && hasWaitingResult(database, run), written: row["state"] === "needs user" ? lastWrittenAfter(database, Number(row["bot"]), Number(row["asked_ms"])) : null },
       receivedAtMilliseconds: Number(row["received_ms"]),
       comesBackAtMilliseconds: numberOrNull(row["comes_back_ms"]),
       hadCheckAtStart: row["check_at_start"] !== null,
