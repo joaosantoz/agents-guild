@@ -19,5 +19,6 @@ export const drawings: Readonly<Record<BotClass, Drawing>> = {
   bard: { name: "Bard", work: "Texts and documents", eyes: { left: [22.89, 42.28], right: [36.75, 42.5], radius: 3.67 }, look: [0.8, 0.4], fixedColors: { body: ["#7a5632", "#a9764a"], hat: [] } },
   druid: { name: "Druid", work: "Cleaning and maintenance", eyes: { left: [23.6, 41.34], right: [37.98, 41.45], radius: 3.78 }, look: [0.9, 0.45], fixedColors: { body: [], hat: ["#a9764a", "#6fb964", "#4f9a55"] } },
   rogue: { name: "Rogue", work: "Research", eyes: { left: [23.75, 38.86], right: [37.75, 38.93], radius: 3.67 }, look: [0.9, 0.5], fixedColors: { body: ["#aab4c3", "#e5b440", "#a9764a"], hat: [] } },
+  healer: { name: "Healer", work: "Support and recovery", eyes: { left: [23.83, 42.83], right: [37.79, 42.95], radius: 3.67 }, look: [0.35, 0.35], fixedColors: { body: ["#e5b440", "#fff1a6"], hat: ["#e5b440"] } },
   apprentice: { name: "Apprentice", work: "No class yet", eyes: { left: [23.83, 42.83], right: [37.79, 42.95], radius: 3.67 }, look: [0.9, 0.45], fixedColors: { body: [], hat: [] } },
 };

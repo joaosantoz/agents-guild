@@ -1,6 +1,6 @@
 import type { CopyProblem, DailyCopy, Store } from "../ports/store.ts";
 
-const checkEveryMilliseconds = 60 * 1000;
+export const checkEveryMilliseconds = 60 * 1000;
 export const retryAfterMilliseconds = 30 * 60 * 1000;
 
 export type CopyState = {

@@ -17,6 +17,7 @@ import type { RoomStore, TeamRules } from "../../core/ports/rooms.ts";
 import type { RoomsPageStore } from "../../core/ports/rooms-page.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import type { ModelStore } from "../../core/ports/models.ts";
+import type { BotCopies } from "../../core/ports/bot-copies.ts";
 import type { NoteStore } from "../../core/ports/notes.ts";
 import type { OldTeam, RestoreStore } from "../../core/ports/restores.ts";
 import type { SaidStore } from "../../core/ports/said.ts";
@@ -26,6 +27,7 @@ import type { SetupCreationStore } from "../../core/ports/setup-creation.ts";
 import type { BotFolderStore } from "../../core/ports/bot-folders.ts";
 import type { Store } from "../../core/ports/store.ts";
 import type { UsageStore } from "../../core/ports/usage.ts";
+import { createBotCopies, removeUnfinishedBotCopies } from "./bot-copies.ts";
 import { createBackgroundStore } from "./background.ts";
 import { createBotFolderStore } from "./bot-folders.ts";
 import { createBoardStore } from "./board.ts";
@@ -89,6 +91,7 @@ export type OpenTeam = {
   readonly oldTeams: readonly OldTeam[];
   readonly restores: RestoreStore;
   readonly notes: NoteStore;
+  readonly botCopies: BotCopies;
   readonly inbox: InboxStore;
   readonly images: ImageStore;
   // The real path of the private folder of their files.
@@ -198,6 +201,7 @@ async function openOwned(folder: string, now: () => number, migrations: readonly
   const copies = join(folder, "copies");
   preparePrivateFolder(copies);
   removeUnfinishedCopies(copies);
+  removeUnfinishedBotCopies(copies);
   const version = savedVersion(path, copies, migrations.length);
   preparePrivateFile(path);
   const database = openDatabase(path);
@@ -269,6 +273,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       setupCreation: createSetupCreationStore(database, creations, now),
       botFolders: createBotFolderStore(database, realpathSync.native(folder)),
       teamImport: createTeamImport(database),
+      botCopies: createBotCopies(copies),
       close: async () => {
         search.close();
         await waitAtMost(copyLimitAtTheEnd, lastCopy);

@@ -73,6 +73,8 @@ test("a pixel has the color of the bot, or the fixed one, and nothing outside of
 
 test("without a choice, a bot has the class without a name and the color of its number", () => {
   assert.deepEqual(lookOf(8, null), { class: "apprentice", color: "orange" });
+  // A longer list of classes changes no bot that never had one chosen.
+  assert.deepEqual(new Set(Array.from({ length: 60 }, (_, bot) => lookOf(bot + 1, { class: null, color: null }).class)), new Set(["apprentice"]));
   assert.deepEqual(lookOf(8, { class: "mage", color: null }), { class: "mage", color: "orange" });
   assert.deepEqual(lookOf(8, { class: "mage", color: "blue" }, { color: "lime" }), { class: "mage", color: "lime" });
 });

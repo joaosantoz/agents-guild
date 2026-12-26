@@ -23,6 +23,7 @@ export function endedWaitText(reason: EndedWaitReason, bot: string): string {
     botBeingRemoved: `${bot} was being removed when the other cards were done.`,
     botChanged: `The card was given to another bot while it waited, so ${bot} doesn't receive it.`,
     startNotAllowed: "A bot started this card, and could no longer start it when the other cards were done. The history says why.",
+    startTakenBack: "The bot that started this card lost the permission to start cards while it waited.",
     approvalTaken: "The approval was taken back while this card waited.",
     waitNotSaved: `${bot} stopped to wait for another card, and that wait couldn't begin. The history says why.`,
     notStarted: "The other cards were done, and the app couldn't start this one.",
