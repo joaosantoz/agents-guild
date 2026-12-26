@@ -1,5 +1,6 @@
 import type { Entry } from "../ports/conversations.ts";
 import type { Ending, ResultStore, ResultWait } from "../ports/results.ts";
+import type { SessionStore } from "../ports/sessions.ts";
 import { createFollower, type Follower } from "./follower.ts";
 import { goOn } from "./go-on.ts";
 import { effectOf } from "./run-results.ts";
@@ -20,6 +21,7 @@ export const dropReasons = {
 } as const;
 
 export type ResultTurnsOptions = StillnessOptions & {
+  readonly sessions: Pick<SessionStore, "lastConversation">;
   readonly store: Pick<ResultStore, "waitingResults" | "settleResult">;
   readonly team: string;
   readonly programs: ReadonlyMap<string, Pick<TeamProgram, "conversations">>;
@@ -68,7 +70,7 @@ export function followResults({ store, team, programs, after, onSettled, onError
     const isSoon = seen !== null && hasStopped(seen.status);
     const mayFind = !seen || isSoon || reader.isFollowing(id) || now() - givenAtMilliseconds < searchedWhileWorking;
     if (!mayFind) return { ending: null, isSoon };
-    const read = await reader.read({ delivery: id, bot, mark: receipt, folder, conversations, find: () => findReceipt(folder, receipt, givenAtMilliseconds) });
+    const read = await reader.read({ delivery: id, bot, mark: receipt, folder, conversations, find: () => findReceipt(folder, receipt, givenAtMilliseconds, sight.sessions.lastConversation(bot)) });
     const still = seen && read ? stillnessOf(wait, read.changedAtMilliseconds) : seen;
     return { ending: endingInTurn(wait, { entries: read?.entries ?? null, still, later: laterThan(wait).map((other) => other.receipt), now: now() }), isSoon };
   }

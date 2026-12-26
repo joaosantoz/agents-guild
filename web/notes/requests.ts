@@ -1,4 +1,4 @@
-import type { NewNoteRequest, NoteListAnswer, SavedNoteAnswer } from "../../contract/notes.ts";
+import type { CommandNote, DecideNoteRequest, NewNoteRequest, NoteListAnswer, SavedNoteAnswer } from "../../contract/notes.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Ask } from "../connection.ts";
 
@@ -23,7 +23,7 @@ export function noteRequests(ask: Ask, project: number) {
   return {
     list: (after: number | null) => request<NoteListAnswer>(ask, `${project}${after === null ? "" : `?after=${after}`}`),
     save: (note: NewNoteRequest) => request<SavedNoteAnswer>(ask, `${project}`, note),
-    decide: (note: number) => request<null>(ask, `${project}/${note}/decide`, {}),
-    remove: (note: number) => request<null>(ask, `${project}/${note}/remove`, {}),
+    decide: ({ id, text }: Pick<CommandNote, "id" | "text">) => request<null>(ask, `${project}/${id}/decide`, { text } satisfies DecideNoteRequest),
+    remove: ({ id }: Pick<CommandNote, "id">) => request<null>(ask, `${project}/${id}/remove`, {}),
   };
 }

@@ -5,9 +5,9 @@ import type { ModelAndEffort } from "../../core/ports/models.ts";
 import { type Fields, fieldsOf, parsed, textOf } from "../lines/fields.ts";
 import { endOfLines, linesAfter, pointInSameFile, startOfFile } from "../lines/file.ts";
 import { pointIn, textFor } from "../lines/page.ts";
-import { createPlaces, ending, unlessMissing } from "../lines/places.ts";
+import { ending, unlessMissing } from "../lines/places.ts";
 import { inTurn } from "../lines/turns.ts";
-import { placingOf } from "./places.ts";
+import { type ClaudePlaces, createClaudePlaces } from "./places.ts";
 import { newsIn, turnAfter } from "./steps.ts";
 import { afterLine } from "./works.ts";
 
@@ -59,8 +59,7 @@ async function readStep(path: string, from: BackgroundReading): Promise<Backgrou
   });
 }
 
-export function createClaudeBackground(home: string): Background {
-  const { placeOf, fileOf } = createPlaces(placingOf(home));
+export function createClaudeBackground(home: string, { placeOf, fileOf }: ClaudePlaces = createClaudePlaces(home)): Background {
   const listed = new Map<string, { readonly changedAt: number; readonly files: readonly NewConversation[] }>();
 
   async function filesIn(place: string): Promise<readonly NewConversation[]> {

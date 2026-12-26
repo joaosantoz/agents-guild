@@ -174,7 +174,7 @@ Every bot reads the [board](#board) of its project, creates cards and changes it
 - `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started, and the profile shows how many it has. After 2 failures in a row, the app tells the bots of the card to ask another bot for help before the next try. A bot that stops to wait for something, such as a review, didn't fail. After 5 of these waits without a finished card, only you can start it.
 - `Record your approvals`: when you approve a card in a message to this bot, or in a room where it is, the bot writes that on the card. The app copies your words, the date and the question before them. The bot can't start a card with an approval that it recorded. See [Approving a card in a message](#approving-a-card-in-a-message).
 - `Turn other bots on and off`: the bot turns the other bots of its project on and off. It can turn one off in the middle of its work, and has to say why. It never turns on a bot that you turned off. The conversation, the profile and the Inbox show who turned a bot off, when and why. In the conversation and the Inbox, `Keep it off` makes the choice yours, and from then on only you turn that bot on.
-- `Organize the team`: the bot changes the job, the class, the color and the category of the bots of its project, its own too, and creates, renames and orders the categories. It can't remove a category, a bot or a permission. The profile shows who changed the job, the look or the category and when, and `Undo` brings back what was there before. The changes of the categories themselves are in their dialog. If a bot changes the job while you edit it, your text stays in the dialog, and nothing is saved until you choose.
+- `Organize the team`: the bot changes the job, the class, the color and the category of the bots of its project, its own too, and creates, renames and orders the categories. It also edits, removes and brings back any [note](#notes) of the project, except your decisions. It can't remove a category, a bot or a permission. The profile shows who changed the job, the look or the category and when, and `Undo` brings back what was there before. The changes of the categories themselves are in their dialog. If a bot changes the job while you edit it, your text stays in the dialog, and nothing is saved until you choose.
 
 To take `Start cards` back, unmark it. The cards that this bot started and that still wait are cancelled, and the ones that run go on.
 
@@ -380,7 +380,9 @@ In a server with a team, the `Notes` button shows the notes of the [project](#pr
 
 Only you can make a decision. Check `This is a decision` when you write the note, or press `Make it a decision` on one that exists. The note then becomes yours, also when a bot wrote it.
 
-You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. A note can't be edited: remove it and write another.
+You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. On the page a note can't be edited: remove it and write another.
+
+A bot edits and removes its own notes, and with the permission `Organize the team` any note that isn't a decision. It can also bring back a note that a bot removed. The other bots see who edited a note of another author.
 
 A bot receives the notes of its project with its next message, and again when they change. The part with the notes has up to 4,000 characters: decisions go in first, then the newest notes, and it says how many were left out. The notes wait for the message after that when they don't fit beside a long one. A bot can read all of them with `guild note list`.
 

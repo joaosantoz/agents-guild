@@ -39,9 +39,9 @@ export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, 
     return { conversation, position: `${start}:${arrivedAtMilliseconds}`, arrivedAtMilliseconds };
   };
 
-  const search = async (folder: string, mark: string, sinceMilliseconds: number) => {
+  const search = async (folder: string, mark: string, sinceMilliseconds: number, last?: string | null) => {
     const isProof = (text: string) => entriesOf(parsed(text), 0).some((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
-    for (const { conversation, path } of await newestFirst(await filesOf(folder), sinceMilliseconds)) {
+    for (const { conversation, path } of await newestFirst(await filesOf(folder, last), sinceMilliseconds)) {
       const line = await findLastLine(path, mark, isProof);
       if (line && !isSubagent(parsed((await readFirstLine(path)) ?? ""))) return foundAt(conversation, line);
     }
@@ -49,19 +49,19 @@ export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, 
   };
 
   // The agent can show a receipt again, so only the first one tells the turn that gave the result.
-  const searchReceipt = async (receiptsIn: NonNullable<Format["receiptsOf"]>, folder: string, receipt: string, givenAtMilliseconds: number) => {
+  const searchReceipt = async (receiptsIn: NonNullable<Format["receiptsOf"]>, folder: string, receipt: string, givenAtMilliseconds: number, last?: string | null) => {
     const isProof = (text: string) => receiptsIn(parsed(text), 0).some((entry) => entry.kind === "receipt" && entry.receipt === receipt);
     const isTooOld = (text: string) => (timeOf(parsed(text)) ?? Infinity) < givenAtMilliseconds - disorderMilliseconds;
     const found: Found[] = [];
-    for (const { conversation, path } of await newestFirst(await filesOf(folder), givenAtMilliseconds)) {
+    for (const { conversation, path } of await newestFirst(await filesOf(folder, last), givenAtMilliseconds)) {
       const line = await findFirstLine(path, receipt, isProof, isTooOld);
       if (line) found.push(foundAt(conversation, line));
     }
     return found.toSorted((one, other) => one.arrivedAtMilliseconds - other.arrivedAtMilliseconds)[0] ?? null;
   };
 
-  const exists = async (folder: string, conversation: string) => {
-    const file = await unlessMissing(stat(await fileOf(folder, conversation)), null);
+  const exists = async (folder: string, conversation: string, looksAgain?: boolean) => {
+    const file = await unlessMissing(stat(await fileOf(folder, conversation, looksAgain)), null);
     return file?.isFile() ?? false;
   };
 
@@ -83,8 +83,8 @@ export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, 
 
   return {
     exists,
-    ...(receiptsOf && { findReceipt: (folder, receipt, givenAtMilliseconds) => inTurn("queue", () => searchReceipt(receiptsOf, folder, receipt, givenAtMilliseconds)) }),
-    find: (folder, mark, sinceMilliseconds) => inTurn("queue", () => search(folder, mark, sinceMilliseconds)),
+    ...(receiptsOf && { findReceipt: (folder, receipt, givenAtMilliseconds, last) => inTurn("queue", () => searchReceipt(receiptsOf, folder, receipt, givenAtMilliseconds, last)) }),
+    find: (folder, mark, sinceMilliseconds, last) => inTurn("queue", () => search(folder, mark, sinceMilliseconds, last)),
     read: (folder, conversation, position) => inTurn("queue", () => readFrom(folder, conversation, position)),
     readPage: async (folder, conversation, position, direction) => readPage(await fileOf(folder, conversation), position, direction),
   };

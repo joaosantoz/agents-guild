@@ -11,7 +11,7 @@ import type { Answer } from "../server/http/routes.ts";
 import { biscuit, cedar, key, maple, place } from "./bot-start-world.ts";
 import { writeIn } from "./team-folders.ts";
 
-const noStarts = { open: 0, mostOpen: 8, inADay: 0, mostInADay: 40, nextStartAtMilliseconds: null, waiting: 0, running: 0 };
+const noStarts = { open: 0, mostOpen: 8, waiting: 0, running: 0 };
 
 async function permissions(context: TestContext, options: Parameters<typeof place>[1] = {}) {
   const world = await place(context, options);
