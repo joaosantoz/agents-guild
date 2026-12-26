@@ -51,6 +51,7 @@ const changeOf = (row: Row): CardChange => ({
   createdAtMilliseconds: Number(row["created_ms"]),
   ...(typeof row["run_bot"] === "number" ? { runBot: row["run_bot"] } : {}),
   ...(typeof row["started_by"] === "number" ? { startedBy: row["started_by"] } : {}),
+  ...(typeof row["reviewer"] === "number" ? { reviewer: row["reviewer"] } : {}),
 });
 
 const sharedOf = (row: Row): Omit<CardLine, "approval"> => ({
@@ -467,6 +468,20 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
         if (given.kind === "user") userCalls.close("card", Number(row["id"]), nowMilliseconds);
         if (given.kind === "bot") userCalls.save(given.bot, text, { cardChange: change }, nowMilliseconds);
         return { kind: "commented" };
+      }),
+
+    tellPullRequest: (key, bot, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        if (!callerIn(key.project, { kind: "bot", bot })) return { kind: "callerNotFound" };
+        const row = rowOf(key);
+        if (!row) return { kind: "cardNotFound" };
+        const decision = decide(historyOf(row));
+        if (!("action" in decision)) return decision;
+        run(
+          `insert into pull_request_action (card, bot, link, action, reviewer, reason, after_change, step, created_ms) values (?1, ?2, ?3, ?4, ?5, ?6, ${placeOfOne.afterChange}, ${placeOfOne.step}, ?7)`,
+          Number(row["id"]), decision.bot, decision.link, decision.action, decision.reviewer, decision.reason, nowMilliseconds,
+        );
+        return { kind: "told" };
       }),
 
     previewStart: (key, decide) => {

@@ -60,8 +60,8 @@ test("all that can change come marked, and after another look only what is still
 });
 
 test("the part of a path that changed is told by whole names", () => {
-  const { from, to } = markedPaths("/Users/ana/bots/walter", "/Users/ana/work/bots/walter");
-  assert.deepEqual([from, to], [{ start: "/Users/ana/", changed: "", end: "bots/walter" }, { start: "/Users/ana/", changed: "work/", end: "bots/walter" }]);
+  const { from, to } = markedPaths("/Users/maple/bots/walter", "/Users/maple/work/bots/walter");
+  assert.deepEqual([from, to], [{ start: "/Users/maple/", changed: "", end: "bots/walter" }, { start: "/Users/maple/", changed: "work/", end: "bots/walter" }]);
   assert.deepEqual(markedPaths("/a/walter", "/a/walter2"), { from: { start: "/a/", changed: "walter", end: "" }, to: { start: "/a/", changed: "walter2", end: "" } });
   const repeated = markedPaths("/a/a/b", "/a/b");
   assert.deepEqual([repeated.from, repeated.to].map(({ start, changed, end }) => start + changed + end), ["/a/a/b", "/a/b"]);

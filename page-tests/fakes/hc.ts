@@ -27,14 +27,17 @@ type Look = { readonly dresses: string; readonly version: number; readonly class
 type Stop = { readonly turnsOff: string; readonly reason: string; readonly waitsFor?: string };
 // The agent writes to another bot with the command of the team.
 type Letter = { readonly writesTo: string; readonly text: string; readonly waitsFor?: string };
+// The agent runs any command of `guild board`.
+type Board = { readonly boards: readonly string[]; readonly waitsFor?: string };
 // The agent runs any other command of `guild team`.
 type Organize = { readonly organizes: readonly string[]; readonly waitsFor?: string };
 
-function commandOf(answer: Result | Describe | Look | Stop | Letter | Organize, received: string): readonly [command: string, given: readonly string[]] {
+function commandOf(answer: Result | Describe | Look | Stop | Letter | Organize | Board, received: string): readonly [command: string, given: readonly string[]] {
   const command = `'${folder}/team/bin/guild'`;
   if ("describes" in answer) return [`${command} team`, ["describe", answer.describes, "--version", String(answer.version), answer.text]];
   if ("dresses" in answer) return [`${command} team`, ["look", answer.dresses, "--version", String(answer.version), "--class", answer.class]];
   if ("turnsOff" in answer) return [`${command} stop`, [answer.turnsOff, "--reason", answer.reason]];
+  if ("boards" in answer) return [`${command} board`, answer.boards];
   if ("organizes" in answer) return [`${command} team`, answer.organizes];
   if ("writesTo" in answer) return [`${command} message`, [answer.writesTo, answer.text]];
   return [/^('.*' card result \S+ --run \d+) done/m.exec(received)?.[1] ?? "exit 1", [answer.result, answer.text]];
@@ -51,7 +54,7 @@ function send(address: string, text: string, isInTurn = false): void {
   const [model, effort] = argv.includes("--model") ? [after("--model"), after("--effort")] : ["claude-opus-5-6", "high"];
   const place = `${process.env.HOME}/.claude/projects/${cwd.replaceAll(/[^a-zA-Z0-9]/g, "-")}`;
   const number = linesOf(`${folder}/received-${bot}`).length - Number(isInTurn);
-  const answer: string | Result | Describe | Look | Stop | Letter | Organize = JSON.parse(linesOf(`${folder}/answers-${bot}`)[number] ?? '"Done"');
+  const answer: string | Result | Describe | Look | Stop | Letter | Organize | Board = JSON.parse(linesOf(`${folder}/answers-${bot}`)[number] ?? '"Done"');
   const write = (type: string, message: object) =>
     appendFileSync(`${place}/${conversation}.jsonl`, `${JSON.stringify({ type, uuid: `${type}-${number}`, timestamp: new Date().toISOString(), sessionId: conversation, cwd, ...(type === "assistant" && { effort }), message: { role: type, ...message } })}\n`);
   if (!isInTurn) {

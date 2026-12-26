@@ -8,7 +8,9 @@ import type { BotView, TeamView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
+import EndButton from "../EndButton.vue";
 import { followEnd } from "../following.ts";
+import { isTouch } from "../suggestions/enter.ts";
 import { provideArea } from "../files/area.ts";
 import { holdPlace } from "../holding.ts";
 import { useDrop } from "../images/useDrop.ts";
@@ -41,7 +43,7 @@ import { useFolderChanges } from "../team/folder/asked.ts";
 import ProblemBox from "./ProblemBox.vue";
 import { queuesIn } from "./queues.ts";
 import { conversationRequests, sentRequests } from "./requests.ts";
-import { moveAfter } from "./scroll.ts";
+import { goesToStart, moveAfter } from "./scroll.ts";
 import { createSeen } from "./seen.ts";
 import { standOf } from "./stand.ts";
 import StandLine from "./StandLine.vue";
@@ -110,12 +112,13 @@ const stand = computed(() => {
   if (isOff.value) return { ...own, text: "Off. Choose a conversation above.", time: null, canTurnOn: false };
   return areAgentsLive && isWorking.value ? { ...own, text: worksText(bot.name), time: null, isWork: false } : own;
 });
+const page = window;
 const area = useTemplateRef("area");
 const letter = useTemplateRef("letter");
 const { isOver, on: drops } = useDrop((files) => letter.value?.addImages(files));
 const permission = useTemplateRef("permission");
 const question = useTemplateRef("question");
-const { hasNewBelow, isAtEnd, toEnd, toTop, measure, placed } = followEnd(area);
+const { hasNewBelow, isFar, isAtEnd, toEnd, toTop, measure, placed } = followEnd(area);
 provideArea(area, { isAtEnd, toEnd, measure });
 const found = ref<string | null>(null);
 // The messages that were open while they waited. They stay open when the conversation has them.
@@ -152,6 +155,15 @@ async function drawAbove(): Promise<void> {
 async function showEarlier(): Promise<void> {
   if (!hasUndrawn.value) return model.readOlder();
   if (area.value) await drawMore(area.value);
+}
+
+// The browser would stop at the first row that is drawn.
+async function pressed(event: KeyboardEvent): Promise<void> {
+  if (!hasUndrawn.value || !goesToStart(event)) return;
+  event.preventDefault();
+  reached.value = topOf(rowsOfAll.value);
+  await nextTick();
+  toTop();
 }
 
 // Who closes a long message can come near the top without a scroll.
@@ -392,7 +404,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
 
 <template>
   <section v-if="conversation" class="conversation" aria-label="Conversation" :class="{ ofChalk: lookOfBot.color === 'chalk', isDropping: isOver }" v-on="drops" :style="{ '--bot': cssColorOf(lookOfBot.color) }">
-    <div ref="area" class="entries" tabindex="0" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @toggle.capture="toggled">
+    <div ref="area" class="entries" tabindex="0" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @keydown="pressed" @toggle.capture="toggled">
       <div class="talkCover">
         <div class="talk">
           <OldChoice v-if="isChoosing" :bot="bot" :face="row.face" :model="old" :waiting="parted.waiting.length" :reason="bot.state.kind === 'off' && bot.state.reason === 'conversation not opened' ? botText(bot, null).reason : null" :is-locked="!isConnected || (!isOff && isWorking)" :now="noon" :above="stoppedBy?.order ?? null" @started="started">
@@ -422,7 +434,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
       </div>
     </div>
     <div class="foot">
-      <button v-if="hasNewBelow" type="button" class="newBelow" @click="toEnd">New text below</button>
+      <EndButton :is-far="isFar && !isChoosing" :has-new-below="hasNewBelow" @to-end="toEnd" @to-field="(isTouch(page) ? area : letter)?.focus()" />
       <p v-if="!isChoosing && old.problem.value" class="problem" role="alert">{{ old.problem.value.text }}<template v-if="old.problem.value.isFolderMissing">{{ " " }}<button type="button" class="link" @click="folderChanges.ask(bot.id, true)">Change folder…</button></template></p>
       <StandLine :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" :again="again" :is-whole="isChoosing && (isOff || (areAgentsLive && isWorking))" :ask="ask" :is-connected="isConnected" :has-terminal="ownRow !== null" :last-stop="lastStopOf(known)" @again="chooseAgain" @turn-on="turnOn" @show-work="emit('showWork')" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
       <LetterForm ref="letter" :key="team.id" :team="team.id" :bot="bot" :project="project" :ask="ask" :is-connected="isConnected" />
