@@ -54,6 +54,8 @@ import type { Other } from "./between.ts";
 import { drawnOf, topOf } from "./drawn.ts";
 import { type Row, rowsOf } from "./signs.ts";
 import { emptyText, linesOf, notReadText, shownOf } from "./text.ts";
+import { runsIn } from "./run-state.ts";
+import { provideRunStates } from "./useRunStates.ts";
 import { partedBy } from "./waiting.ts";
 import WaitingMessages from "./WaitingMessages.vue";
 
@@ -76,6 +78,7 @@ const parted = computed(() => partedBy(known.value, queue.value));
 const ownPrefix = computed(() => team.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "");
 const entries = computed(() => shownOf(parted.value.entries, botName.value, noon, ownPrefix.value));
 const firstNew = ref<string | null>(null);
+provideRunStates(() => ({ ask, bot: bot.id, runs: runsIn(entries.value), mark, isConnected }), () => ({ now, isPaused: team.queue.pause !== null }));
 const lines = computed(() => linesOf(entries.value, firstNew.value, noon));
 const rowsOfAll = computed((before?: readonly Row[]) => rowsOf(lines.value, before));
 // A long conversation takes much longer to draw whole, so only its last rows are drawn, and the ones before when the user comes near them.

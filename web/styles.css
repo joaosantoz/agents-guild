@@ -5212,6 +5212,22 @@ button.cap {
   overflow-wrap: anywhere;
 }
 
+.startedFirst {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  justify-content: space-between;
+}
+
+.startedState {
+  margin-left: auto;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: right;
+}
+
 .startedKey {
   color: var(--quiet);
   font-size: 12px;
