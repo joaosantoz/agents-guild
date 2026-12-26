@@ -14,13 +14,14 @@ concurrency:
 
 jobs:
   checks:
-    name: macOS, Node ${{ matrix.node }}
+    name: macOS, Node ${{ matrix.node }}, part ${{ matrix.part }}
     runs-on: macos-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         node: ["24.24.0", "26.15.1"]
+        part: ["1/2", "2/2"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,4 +31,9 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - run: npm run check
+      # The types and the lint don't need to run again in the other part.
+      - if: matrix.part == '1/2'
+        run: npm run types && npm run lint
+      - run: npm test
+        env:
+          TEST_PART: ${{ matrix.part }}
