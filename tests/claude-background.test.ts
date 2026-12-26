@@ -5,6 +5,7 @@ import { inShell } from "../server/core/team/command-file.ts";
 import { answerText, failedCheckText, reminderText, runText } from "../server/core/team/run-text.ts";
 import { turnOf } from "../server/core/team/turn.ts";
 import { claudeTeam, eventually, pause, skip } from "./claude-team.ts";
+import { endProcess } from "./processes.ts";
 
 test("real Claude Code: a command in the background appears until it ends, passes a /clear and doesn't return after a kill", { skip, timeout: 90_000 }, async (context) => {
   const { sessions, terminal, ready, typeWhileItWorks, send, pidOf, background, works } = await claudeTeam(context);
@@ -25,7 +26,7 @@ test("real Claude Code: a command in the background appears until it ends, passe
   await shows(["Made-up sleep 25"]);
 
   const before = (await terminal()) ?? assert.fail("no terminal");
-  process.kill(pidOf(before), "SIGKILL");
+  endProcess(pidOf(before), "SIGKILL");
   await eventually("another terminal", async () => {
     await sessions.look(1);
     const now = await terminal();

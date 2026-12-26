@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { HcError, runHc } from "../server/adapters/hc/command.ts";
 import { createTerminals } from "../server/adapters/hc/terminals.ts";
-import { isAlive } from "./running.ts";
+import { endProcess, isAlive, processIn } from "./processes.ts";
 import { commandsOf, fakeSession, privateSession, realHc, until } from "./sessions.ts";
 import { temporaryFolder } from "./team-folders.ts";
 
@@ -47,16 +47,16 @@ test("the limit of time ends only the command, also when a program that it start
   const began = performance.now();
   await fails(run(500), "timeout");
   assert.ok(performance.now() - began < 2500);
-  const [command, other] = ["command", "other"].map((name) => Number(readFileSync(join(folder, name), "utf8")));
+  const [command, other] = ["command", "other"].map((name) => processIn(readFileSync(join(folder, name), "utf8")));
   await until(() => !isAlive(command ?? 0));
   assert.ok(isAlive(other ?? 0));
-  process.kill(other ?? assert.fail());
+  endProcess(other);
 });
 
 test("a command that ended well has its answer, also when a program that it started keeps the output open until the limit", async (context) => {
   const { folder, run } = programOf(context, "echo '[1]'; sleep 3 & echo $! > other; exit 0");
   assert.deepEqual(await run(500), [1]);
-  process.kill(Number(readFileSync(join(folder, "other"), "utf8")));
+  endProcess(processIn(readFileSync(join(folder, "other"), "utf8")));
 });
 
 test("without a free descriptor the command doesn't start, and the server goes on", async () => {
@@ -79,7 +79,7 @@ test("an aborted command ends", async (context) => {
   stop.abort();
   await running;
   await until(() => handles() <= before - 2, () => `: ${handles()} of ${before}`);
-  process.kill(Number(readFileSync(join(folder, "other"), "utf8")));
+  endProcess(processIn(readFileSync(join(folder, "other"), "utf8")));
   await until(() => !isAlive(Number(readFileSync(join(folder, "command"), "utf8"))));
 });
 
