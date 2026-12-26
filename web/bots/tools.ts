@@ -15,7 +15,7 @@ const rest = (at: number): Step => ({ at });
 const tap = [rest(0), { at: 0.16, down: -6, turn: 7 }, { at: 0.26, down: 1 }, rest(0.32), rest(1)];
 const guard = [rest(0), { at: 0.18, across: -3, down: -2, wide: 1.16, high: 1.16 }, { at: 0.3, wide: 1.02, high: 1.02 }, rest(0.56), rest(1)];
 const draw = [rest(0), { at: 0.3, across: 4, wide: 1.35 }, { at: 0.38, across: -1, wide: 0.9 }, rest(0.6), rest(1)];
-const strike = [rest(0), ...[0, 0.5].flatMap((from) => [{ at: from + 0.12, turn: 16 }, { at: from + 0.2, turn: -24 }, { at: from + 0.24, turn: -20 }, rest(from + 0.3)]), rest(1)].toSorted((one, other) => one.at - other.at);
+const strike = [rest(0), ...[0, 0.5].flatMap((from) => [{ at: from + 0.12, turn: -5 }, { at: from + 0.2, turn: 24 }, { at: from + 0.24, turn: 20 }, rest(from + 0.3)]), rest(1)].toSorted((one, other) => one.at - other.at);
 const strum = [rest(0), { at: 0.1, turn: 9 }, { at: 0.2, turn: -7 }, { at: 0.3, turn: 9 }, { at: 0.4, turn: -7 }, { at: 0.5, turn: 9 }, rest(0.6), rest(1)];
 const flip = [rest(0), { at: 0.22, down: -9, turn: 180 }, { at: 0.44, turn: 360 }, { at: 1, turn: 360 }];
 const crown = [rest(0), { at: 0.14, down: -6, turn: -6 }, rest(0.28), { at: 0.36, down: -2 }, rest(0.44), rest(1)];
