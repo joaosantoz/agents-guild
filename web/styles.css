@@ -132,7 +132,9 @@ textarea {
   font-weight: 400;
 }
 
+/* Safari ignores the smallest height of a list, but not its height. */
 select {
+  height: 36px;
   padding-right: 8px;
 }
 
