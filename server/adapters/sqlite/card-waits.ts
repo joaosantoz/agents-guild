@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { type CardKey, places } from "../../core/ports/board.ts";
 import type { LastDone, NamedWait, WaitedCard, WaitStore } from "../../core/ports/card-waits.ts";
+import { runReasons } from "../../core/ports/runs.ts";
 import { placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
 
@@ -16,6 +17,8 @@ const isStartedAgain = `exists (
   select 1 from card_run join run_wait on run_wait.run = card_run.id
   where card_run.id = (select max(id) from card_run where card_run.card = card.id) and run_wait.let_go_ms is null
     and card_run.state in ('open', 'interrupted') and card_run.ended_by is not 'user' and run_wait.last_change >= moved.id)`;
+// A cancelled start is told to the bot that made it. When there is no such bot, only the user can know it.
+const isCancelledUntold = `(card_run.state = 'cancelled' and card_run.starter_told_ms is null and card_run.reason <> '${runReasons.restored}')`;
 // A card that was removed can't start, so it closes no circle.
 const makesCircle = `exists (
   with recursive ahead (id) as (select ?2 union select card_wait.waits_for from ahead join card_wait on card_wait.card = ahead.id join card on card.id = card_wait.waits_for where card.removed_ms is null)
@@ -85,7 +88,7 @@ export function createWaitStore(database: DatabaseSync, letGo: (of: { readonly w
       database
         .prepare(
           `select card.number, card.title, card_run.bot, card_run.reason, card_run.ended_ms, bot.name as bot_name, bot.project as bot_project from run_wait join card_run on card_run.id = run_wait.run join card on card.id = card_run.card join bot on bot.id = card_run.bot
-          where run_wait.let_go_ms is null and card_run.state = 'interrupted' and card_run.ended_by = 'app' and card.removed_ms is null
+          where run_wait.let_go_ms is null and (card_run.state = 'interrupted' or ${isCancelledUntold}) and card_run.ended_by = 'app' and card.removed_ms is null
             and not exists (select 1 from card_run as later where later.card = card.id and later.id > card_run.id)
             and not exists (select 1 from card_change where card_change.card = card.id and card_change.id > card_run.after_change and card_change.author = 'user') order by card_run.id`,
         )

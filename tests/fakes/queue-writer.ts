@@ -38,7 +38,7 @@ async function writeOnce(): Promise<void> {
     answerInRoom: () => queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "turnRead", mark: "one", turn: { kind: "finished", answer: "Hello @bay" } }, now), 100),
     refusedInRoom: () => queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "turnRead", mark: "one", turn: { kind: "finished", answer: "a\u0007" } }, now), 100),
     passTurn: () => queue.claim(2, (line) => chooseDelivery(line, { ...seen, session: 2 }, "new", 200_000), 200_000),
-    sendAgain: () => queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "sentAgain" }, now), 100),
+    sendAgain: () => queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "sentAgain", isKnown: false }, now), 100),
     arrive: () => queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "markFound", mark: "one" }, now), 100),
     refuseInRoom: () => queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "sendAnswered", mark: "one", report: { kind: "refused", reason: "notIdle" } }, now), 100),
     writeInRoom: () => rooms.saveMessage({ room: 1, text: "@ant @bay", request: "00000000-0000-4000-8000-000000000001", expected: [1, 2] }, 100),
