@@ -6,7 +6,7 @@ type Place = { readonly name: string; readonly path: RegExp; readonly go: (page:
 const text = "The blue is 12";
 
 async function openRoom(page: Page): Promise<Locator> {
-  await page.getByRole("navigation").getByText("Rooms", { exact: true }).click();
+  await page.locator(".dock").getByText("Rooms", { exact: true }).click();
   const field = page.getByRole("textbox", { name: "Message to the room" });
   if (!(await field.isVisible())) await page.getByText("Harvest").first().click();
   return field;

@@ -168,7 +168,9 @@ In a server with a team, the list at the left has the bots of every [project](#p
 
 An answer counts as seen when its conversation shows it, in any browser. A room counts as seen in this browser when you open it.
 
-Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The second one, `Rooms`, says how many rooms have a message that you haven't seen, and opens the page with the [rooms](#rooms). The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use a workspace service, its workspaces. Below the list are `Board`, `Team`, `Notes`, `Usage` and `Pause`, which stops all messages. While they are paused, it is `Resume`. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded. The name, the folder and the description of a new bot, and the branch and the prompt of a new task, stay in this browser after a reload too. They leave when you create the bot, start the task, or press `Cancel` or `Discard`.
+Above the list are the search and `+`, which creates a bot, a room, a project or a task. The list has the bots. Its last row, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use a workspace service, its workspaces. Below the list are `Board`, `Rooms`, `Team`, `Notes` and `Usage`. A dot on `Rooms` says that a [room](#rooms) has a message that you haven't seen. The [Inbox](#inbox) is the button at the top right. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded. The name, the folder and the description of a new bot, and the branch and the prompt of a new task, stay in this browser after a reload too. They leave when you create the bot, start the task, or press `Cancel` or `Discard`.
+
+`Pause all the bots`, at the top of `Team`, stops all messages, of every project. The bots end what they are doing, and nothing new goes out until you press `Resume`. While the team is paused, a notice above the buttons below the list says so on every page, with `Resume`.
 
 The arrows, Home and End go through the list, and Enter opens the row. The button at the top left makes the list narrow, with only the pictures. A narrow window does this by itself. Drag the edge of the list to change its width, from 220 to 400 pixels, or down to only the pictures. A double click on the edge gives the usual width. With the focus on the edge, the arrows change the width, `Home` leaves only the pictures and `End` gives the largest one. The browser keeps the width.
 
@@ -182,7 +184,7 @@ The profile of a bot shows the size of the `AGENTS.md` and `MEMORY.md` in its fo
 
 Each bot is a small figure with a class, such as Mage or Smith, and one of twelve colors. Both only help you to recognize it, and change nothing in what the bot does. A new bot is an Apprentice in the color of its number. To choose others, press `Change class and color` in its profile or in the form of a new bot. The choice is saved by itself. A bot with the permission `Organize the team` can change it with `guild team look`.
 
-The figure also shows what the bot does. It looks up while it thinks, looks from side to side while it works, and has its eyes closed when it is stopped or off. A bot that needs you has wide eyes, one with a problem leans to a side, and one with an answer that you haven't seen smiles. The words and the marks beside the figure say the same. Without a connection to the server, or when the bot is off, the figure is pale.
+The figure also shows what the bot does. While it thinks or works, the tool of its class moves: the Smith strikes and the Bard plays. A class without a tool, such as the Apprentice, moves its hat. The figure also looks up while it thinks, looks from side to side while it works, and has its eyes closed when it is stopped or off. A bot that needs you has wide eyes, one with a problem leans to a side, and one with an answer that you haven't seen smiles. The words and the marks beside the figure say the same. Without a connection to the server, or when the bot is off, the figure is pale.
 
 Figures move in the list, above the conversation, above the message field and in the profile. In a room, only the bot that is answering moves. All of them stand still while the cursor is in a terminal, and always if your system asks for less movement.
 
@@ -268,9 +270,9 @@ The lead only organizes the team. It gives no permission and approves nothing. W
 
 ## Inbox
 
-In a server with a team, `Inbox` lists what waits for you in every project. Its row and the title of the tab show how many lines there are. Each line has the bot, since when it waits and the buttons that solve it. Below them, `Good to know` has what asks for nothing: a bot that works in silence, a limit that ends by itself, and a bot that another one turned off while nothing waits for it. These lines don't count.
+In a server with a team, `Inbox` lists what waits for you in every project. It opens from the button at the top right, which is there on every page. The button and the title of the tab show how many lines there are. A dot in the place of the number says that nothing waits, but cards ended while you were away. Each line has the bot, since when it waits and the buttons that solve it. Below them, `Good to know` has what asks for nothing: a bot that works in silence, a limit that ends by itself, and a bot that another one turned off while nothing waits for it. These lines don't count.
 
-When you come back after an hour or more without a click, a key or a scroll in any page of the app, the Inbox also shows what the bots did in that time. Each bot that worked has a row with the hours of its turns, how many of its cards ended or failed, and what needs you, such as a limit that it reached. Press the row to see its cards, and a card to open it. The hours that the app didn't see, such as when the computer was asleep, are dotted. This part stays until you are away again, and the row `Inbox` of the list says how many cards ended.
+When you come back after an hour or more without a click, a key or a scroll in any page of the app, the Inbox also shows what the bots did in that time. Each bot that worked has a row with the hours of its turns, how many of its cards ended or failed, and what needs you, such as a limit that it reached. Press the row to see its cards, and a card to open it. The hours that the app didn't see, such as when the computer was asleep, are dotted. This part stays until you are away again, and the button of the Inbox says how many cards ended.
 
 When the computer or the terminals stop in the middle of the work, the first line says how many bots were cut. Press `Continue` and each bot looks at what it already did and finishes what is missing. They start one every 20 seconds. `Show` lists the bots, with the reason why one can't go on yet, such as a bot that is off. Turn it on there, and continue it from the same line. `Close` takes the line away, with a text beside it that says what is lost.
 
@@ -320,6 +322,8 @@ Only kinds of file that show something open this way: HTML, SVG, PNG, JPEG, GIF,
 A click opens a file in the folder of the bot that wrote the message, in the folder of another bot of the same project, or in a folder that you write in [`team.opensFolders`](#sharing-the-configuration-between-computers). For another folder, the bot has to write the whole path, and the page says whose folder it is and shows that path. A picture of another folder appears only after the click. A click on any other path says why it doesn't open, and offers to copy it. In every folder, the page doesn't open a file whose name or folder begins with a dot, such as `.env`, or a common name of a key or a password, such as `server.pem`, `id_rsa` or `credentials.json`. This list isn't perfect: a secret in a file with a common name still opens. A text can have up to 1 MB. A picture is a PNG, a JPEG, a GIF or a WebP, up to 10 MB and 50 million points.
 
 Enter sends what you wrote and Shift+Enter makes a new line. On a phone or tablet, Enter makes a new line and the button sends. A message that waits for the bot stays below the conversation, with the reason and the buttons to change that. The line above the field says what the bot is doing.
+
+A message to a bot that works waits until its turn ends. With Claude Code, you can send yours during the work: open the profile of the bot and mark `Send during the work`, in `Your messages`. It is off at first, and is one choice for all the Claude Code bots of the project. The message enters when the tool in use ends, and appears between the steps of the bot with `Entered during the work`. If the bot is already writing its last answer, the message begins the next turn. A message with an image or with more than 30,000 characters still waits, and so does what the bots write to each other. If the app can't confirm that one of these messages arrived, that bot goes back to waiting until you turn it off and on.
 
 `Reply` on a message quotes it in your next one. The bot receives the quote, with its author, before your text, unless you press `Remove the quote`. A message sent with a quote shows its author and its first 200 characters, here and in the rooms. Press the quote to go to the original, which gets an outline. If it isn't in the conversation anymore, the page says so and shows its saved text. These texts have no `Reply` button: what the bot wrote in the middle of a turn, its answer to something typed in its terminal, and the request of the app to go on after an error.
 
@@ -403,7 +407,7 @@ The app checks who wrote the message and where, not what it means. If a bot reco
 
 Open a card that has a bot and press `Start`. The bot receives the title, the details, "done when" and the comments, and the card goes to Doing. Start also approves the texts, so if they or the comments changed while the card was open, the page asks you to read them first. A card that is fixed in its place is let go.
 
-In the conversation of the bot, a started card is a small box with its key, its title and who started it. The title opens the card, and `Text sent` shows what the bot received.
+In the conversation of the bot, a started card is a small box with its key, its title and who started it. At the top right, it says how that start is going, such as `Working · 4 min` or `✓ Done · 14:47`. A card that started twice has two boxes, each with its own state. The title opens the card, and `Text sent` shows what the bot received.
 
 The section `Work` of the open card says what happens, and the card in its column has the same in one line. If the bot is busy, the card waits, and `Cancel` puts it back where it was. After the bot receives it, what you change on the card doesn't reach the bot until the next start.
 
@@ -661,7 +665,7 @@ After you press a button, wait for `You allowed this command` or `You denied thi
 
 Set `"answersQuestions": true` in `team` to answer in the page when Claude Code asks you something with options. It works with `answersPermissions` on or off.
 
-The question is at the end of the conversation of the bot, and `Answer` in the Inbox opens it in its row. One question with one answer is sent when you click an option. With several answers, a text of your own or more than one question, nothing is sent before you press `Send answer` or `Send answers`. What you choose or write stays in the page while the question is open, but not after you reload it. If the question closes before you send a text, `Put it in the message` moves the text to the message field, and `Discard` deletes it.
+The question is at the end of the conversation of the bot, and `Answer` in the Inbox opens it in its row. One question with one answer is sent when you click an option. With several answers, a text of your own or more than one question, nothing is sent before you press `Send answer` or `Send answers`. What you choose or write and don't send stays in this browser, also after a reload or a restart of the server. It leaves when you send or discard it, or when you remove the bot. If the question closes before you send a text, `Put it in the message` moves the text to the message field, and `Discard` deletes it.
 
 Wait for `You answered`, which appears when the conversation of Claude Code has your answer. If the page says that it doesn't know if your answer arrived, look at the terminal. The page never sends it twice.
 
@@ -755,7 +759,8 @@ While you work on a change, `npm run changed` runs the types, the lint, the buil
 - What changed is your branch against `origin/main`, with what you didn't commit. It doesn't run `git fetch`.
 - It runs the changed tests and the ones that import a changed file, also through other files. If they are more than 15 files, it runs the changed ones and those that name the changed file themselves, and says how many are left to GitHub. A file that many tests import, such as `tests/sessions.ts`, can still take some minutes, because the test files run one at a time.
 - To choose the tests yourself, name them: `npm run changed -- tests/state.test.ts tests/turn.test.ts`.
-- A change only in documents or in `page-tests/` passes when the other checks pass, and says that no test was chosen. Any other run without a test fails, and so does a name that isn't a test file.
+- With names or without them, it also runs the tests of the rules of the repository: the imports, the colors of the terminal and the published migrations. If a file of `server/command/` changed, it runs the test of the name of the command too. They don't count in the limit of 15.
+- A change only in documents or in `page-tests/` passes when the other checks and these rules pass, and says that no test was chosen. Any other run that reaches no test fails, unless code of the app changed, which it names, and so does a name that isn't a test file.
 - It never runs the tests with the real `hc` or Claude Code, or the ones in `page-tests/`. It also can't see that a test starts the whole server, so a pass here doesn't replace the checks on GitHub.
 
 The main paths of the page have tests of their own in `page-tests/`, with [Playwright](https://playwright.dev) and the real server over a false `hc`. GitHub runs them in each pull request. They have their own `package.json`, so `npm ci` doesn't install Playwright. To run them on your computer, after `npm ci` and `npm run build`:
@@ -778,13 +783,51 @@ To see your changes in the open page, run `npm run dev` in the place of `npm sta
 - After a `git pull`, the new code can change the database of your team. The server makes a copy before that. To only test, use another configuration, with another `team.folder` and another port.
 - If `package-lock.json` changed, stop the command, run `npm ci` and start it again.
 
-GitHub runs the same checks on Linux for each pull request, with the tests in 4 parts and the ones of the page in 4, all at the same time. After the merge they run again on Linux, and macOS runs the types, the lint and the tests, in 2 parts, without the ones of the page. The check `all` passes only if every other one of the pull request did. If you change how the app deals with processes, terminals or files, run the checks on macOS before the merge too, with the name of your branch: `gh workflow run macos.yml --ref BRANCH`. The check `all` has no `hc` and no Claude Code, so it skips the tests that need them.
+GitHub runs the same checks on Linux for each pull request, with the tests in 4 parts and the ones of the page in 5, all at the same time. After the merge they run again on Linux, and macOS runs the types, the lint and the tests, in 2 parts, without the ones of the page. The check `all` passes only if every other one of the pull request did. If you change how the app deals with processes, terminals or files, run the checks on macOS before the merge too, with the name of your branch: `gh workflow run macos.yml --ref BRANCH`. The check `all` has no `hc` and no Claude Code, so it skips the tests that need them.
 
 The tests with the real `hc` and with the real Claude Code hold no pull request. They run on GitHub only by hand, before a version is used: `gh workflow run real-hc.yml --ref BRANCH --field system=linux`. On Linux, two jobs run side by side. The one with Claude Code uses a made-up service, without an account or a network. With `system=macos`, only the tests with the real `hc` run.
 
 One test with Claude Code needs the sandbox of macOS and is left out on GitHub. To run it on a Mac with `hc` and Claude Code: `node --test --test-name-pattern='^real Claude Code' tests/claude-sandbox.test.ts`.
 
 The tests with the real Antigravity don't run on GitHub. They need macOS, `hc` and `agy`, and use a made-up service, without your account: `node --test --test-name-pattern='^real Antigravity' tests/antigravity-server.test.ts`.
+
+### Reading the checks of GitHub
+
+`npm run checks` waits for the checks of your last commit and prints only what failed. It needs [`gh`](https://cli.github.com) with a login. For another commit, name it: `npm run checks -- COMMIT`.
+
+```text
+failed: 2 of 13 jobs, commit df4c90bb
+
+tests/imports.test.ts:39:1 › the code follows the arrows of the architecture
+   AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+   + actual - expected
+
+   + [
+   +   "server/core/team/opened-step.ts: core can't import node:path"
+   + ]
+   - []
+   at tests/imports.test.ts:42:10
+   in Node 24.24.0, part 2/4; Node 26.15.1, part 2/4
+
+Whole log: https://github.com/joaosantoz/agents-guild/actions/runs/51986179186
+```
+
+It reads the failures of the tests, the page tests, the types and the lint. For a job that failed in another way, it prints the end of its log. A long answer is cut, and says how much was left out.
+
+Only the check `all` of that commit decides, so you can start the command right after a push. The exit code says how it ended:
+
+| Code | Answer |
+| --- | --- |
+| 0 | `passed` |
+| 1 | `failed` |
+| 2 | `error`: the command was written wrong, or `gh` is missing or has no login |
+| 3 | `not known`: the checks didn't start in 15 minutes or didn't end in about an hour, or GitHub didn't answer for 5 minutes |
+| 4 | `cancelled` |
+| 5 | `replaced`: the pull request has a newer push |
+| 6 | `conflict`: the pull request conflicts with its base, and GitHub doesn't start the checks |
+| 7 | `not on GitHub`: the commit wasn't pushed |
+
+It only reads GitHub, and never starts a job again. The times of all the tests of the page are in `results.json`, beside the traces that GitHub keeps for 7 days when one of them fails.
 
 ### Proving a test on GitHub
 

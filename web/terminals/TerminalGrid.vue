@@ -38,5 +38,6 @@ async function goOn(key: string, next: OpenTerminal): Promise<void> {
         </div>
       </TerminalPane>
     </div>
+    <div class="atCorner"><slot /></div>
   </section>
 </template>
