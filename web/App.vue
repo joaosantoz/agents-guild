@@ -342,20 +342,20 @@ function leaveTerminals(): void {
   if (isBehindPage.value) side.value = null;
 }
 
-function goTo(next: Middle): void {
+function goTo(next: Middle, takesFocus = true): void {
   lastChoice.choose();
   const comesBack = isBehindPage.value && next.kind === "conversation";
   isPageLast.value = next.kind !== "conversation";
   middle.value = next;
   isListOver.value = false;
-  if (comesBack) void showTerminalsAgain();
+  if (comesBack) void showTerminalsAgain(takesFocus);
 }
 
-async function showTerminalsAgain(): Promise<void> {
+async function showTerminalsAgain(takesFocus: boolean): Promise<void> {
   const isLast = lastChoice.hold();
   see();
   await nextTick();
-  if (isLast()) grid.value?.focusLast();
+  if (takesFocus && isLast()) grid.value?.focusLast();
 }
 
 function openPage(page: PageKind): void {
@@ -457,14 +457,15 @@ function openNew(chosen: FormKind | "category"): void {
 
 const isFormShown = (one: { readonly form: FormKind; readonly project: number | null }) => middle.value.kind === "form" && middle.value.form === one.form && middle.value.project === one.project;
 
-function closeForm(closed: { readonly form: FormKind; readonly project: number | null }): void {
-  if (isFormShown(closed)) goTo({ kind: "conversation" });
+// An answer that arrives after another choice, or after the user began to write, closes the form without giving the focus to a terminal.
+function closeForm(closed: { readonly form: FormKind; readonly project: number | null }, takesFocus = true): void {
+  if (isFormShown(closed)) goTo({ kind: "conversation" }, takesFocus);
   forms.value = forms.value.filter((one) => one !== closed);
 }
 
 async function closeBotForm(form: { readonly form: FormKind; readonly project: number | null }, notice: string | null, created?: { readonly bot: number; readonly isLastChoice: boolean }): Promise<void> {
   if (created?.isLastChoice) leaveTerminals();
-  closeForm(form);
+  closeForm(form, created?.isLastChoice);
   if (created) createdBots.value = afterCommand(withCreated(createdBots.value, created.bot, notice), bots.value);
   if (!created?.isLastChoice) return;
   // A bot whose folder has conversations waits for the choice of the user.
@@ -484,7 +485,7 @@ async function chooseConversation(): Promise<void> {
 }
 
 function projectCreated(form: { readonly form: FormKind; readonly project: number | null }, created: number, isLastChoice: boolean): void {
-  closeForm(form);
+  closeForm(form, isLastChoice);
   if (!isLastChoice) return;
   enter(created);
   openForm("bot", created);
@@ -492,7 +493,7 @@ function projectCreated(form: { readonly form: FormKind; readonly project: numbe
 
 function roomCreated(form: { readonly form: FormKind; readonly project: number | null }, created: number, isLastChoice: boolean): void {
   if (isLastChoice) leaveTerminals();
-  closeForm(form);
+  closeForm(form, isLastChoice);
   if (isLastChoice) showRoom(created, null, true);
 }
 
