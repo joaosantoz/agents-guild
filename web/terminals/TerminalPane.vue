@@ -55,7 +55,15 @@ function mark(rectangles: readonly DOMRect[]): void {
 function open({ named }: NamedCells, anchor: Anchor): void {
   if (named.kind === "address") return void window.open(named.href, "_blank", "noopener,noreferrer");
   const writer = writerOf(named.file.path);
+  anchorHere = anchor;
   if (writer) void files?.openOutside({ bot: { id: writer.id, name: writer.name }, file: named.file, anchor, among: [] });
+}
+
+// The box can be of another terminal, or of the page.
+let anchorHere: Anchor | null = null;
+function leave(): void {
+  if (anchorHere && files?.isFor(anchorHere)) files.forget();
+  anchorHere = null;
 }
 
 onMounted(() => {
@@ -78,7 +86,7 @@ onMounted(() => {
   terminal.onResize(({ cols, rows }) => link?.resize({ columns: cols, rows }));
   const observer = new ResizeObserver(() => fit.fit());
   observer.observe(element);
-  const stopPointer = followPointer({ terminal, element, isMarked, mark, open });
+  const stopPointer = followPointer({ terminal, element, isMarked, mark, open, leave });
   focus = () => terminal.focus();
   if (lastChoice.canTakeFocus()) focus();
   release = () => {

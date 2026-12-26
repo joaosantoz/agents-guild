@@ -11,7 +11,11 @@ type Options = {
   readonly isMarked: (found: NamedCells) => boolean;
   readonly mark: (rectangles: readonly DOMRect[]) => void;
   readonly open: (found: NamedCells, anchor: Anchor) => void;
+  // What was opened isn't there anymore, or the user began to type.
+  readonly leave: () => void;
 };
+
+type Shown = { readonly stretches: readonly Stretch[]; readonly text: string; readonly top: number };
 
 const mostMovedInClick = 4;
 
@@ -37,10 +41,11 @@ function stop(event: Event): void {
 }
 
 // Command, or Ctrl outside of a Mac, and a click open what a terminal names. The lines are read only then, and never while the text arrives.
-export function followPointer({ terminal, element, isMarked, mark, open }: Options): () => void {
+export function followPointer({ terminal, element, isMarked, mark, open, leave }: Options): () => void {
   let pointer: Place | null = null;
   let pressedAt: Place | null = null;
-  let isDrawn = false;
+  let drawn: Shown | null = null;
+  let opened: Shown | null = null;
 
   const screen = () => element.querySelector(".xterm-screen")?.getBoundingClientRect() ?? element.getBoundingClientRect();
 
@@ -61,9 +66,13 @@ export function followPointer({ terminal, element, isMarked, mark, open }: Optio
       .map(({ row, from, to }) => new DOMRect(left + from * wide, top + row * high, (to - from) * wide, high));
   }
 
+  const textIn = (stretches: readonly Stretch[]): string => stretches.map(({ row, from, to }) => terminal.buffer.active.getLine(row)?.translateToString(false, from, to) ?? "").join("\n");
+  const shownNow = ({ stretches }: NamedCells): Shown => ({ stretches, text: textIn(stretches), top: terminal.buffer.active.viewportY });
+  const isThere = ({ stretches, text, top }: Shown): boolean => top === terminal.buffer.active.viewportY && text === textIn(stretches);
+
   function clear(): void {
-    if (!isDrawn) return;
-    isDrawn = false;
+    if (!drawn) return;
+    drawn = null;
     element.style.cursor = "";
     mark([]);
   }
@@ -71,7 +80,7 @@ export function followPointer({ terminal, element, isMarked, mark, open }: Optio
   function draw(): void {
     const found = pointer && find(pointer);
     if (!found || !isMarked(found)) return clear();
-    isDrawn = true;
+    drawn = shownNow(found);
     element.style.cursor = "pointer";
     mark(rectanglesOf(found.stretches));
   }
@@ -82,9 +91,21 @@ export function followPointer({ terminal, element, isMarked, mark, open }: Optio
     else clear();
   }
 
-  function leave(): void {
+  function goOut(): void {
     pointer = null;
     clear();
+  }
+
+  function giveUp(): void {
+    if (!opened) return;
+    opened = null;
+    leave();
+  }
+
+  // Reads only the cells of what is on the screen, and nothing when there is no line and no box.
+  function look(): void {
+    if (drawn && !isThere(drawn)) clear();
+    if (opened && !isThere(opened)) giveUp();
   }
 
   // The program of the terminal can take the mouse, and this click isn't for it.
@@ -114,7 +135,9 @@ export function followPointer({ terminal, element, isMarked, mark, open }: Optio
     stop(event);
     if (event.detail > 1 || isDrag) return;
     const found = find({ x: event.clientX, y: event.clientY });
-    if (found) open(found, anchorOf(found));
+    if (!found) return;
+    opened = shownNow(found);
+    open(found, anchorOf(found));
   }
 
   const release = (event: MouseEvent) => pressedAt && stop(event);
@@ -122,18 +145,17 @@ export function followPointer({ terminal, element, isMarked, mark, open }: Optio
   const up = (event: KeyboardEvent) => !isHeld(event) && clear();
   const capture = { capture: true };
   element.addEventListener("mousemove", move, capture);
-  element.addEventListener("mouseleave", leave);
+  element.addEventListener("mouseleave", goOut);
   element.addEventListener("mousedown", press, capture);
   element.addEventListener("mouseup", release, capture);
   element.addEventListener("click", click, capture);
   document.addEventListener("keydown", down, capture);
   document.addEventListener("keyup", up, capture);
   window.addEventListener("blur", clear);
-  // The text under the pointer can be another one now, and it is read again when the pointer moves.
-  const changes = [terminal.onWriteParsed(clear), terminal.onScroll(clear), terminal.onResize(clear)];
+  const changes = [terminal.onWriteParsed(look), terminal.onScroll(look), terminal.onResize(() => (clear(), giveUp())), terminal.onKey(giveUp)];
   return () => {
     element.removeEventListener("mousemove", move, capture);
-    element.removeEventListener("mouseleave", leave);
+    element.removeEventListener("mouseleave", goOut);
     element.removeEventListener("mousedown", press, capture);
     element.removeEventListener("mouseup", release, capture);
     element.removeEventListener("click", click, capture);

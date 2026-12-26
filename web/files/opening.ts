@@ -108,6 +108,8 @@ export function createFiles<Anchor>({ read, outside, after, now, folderOf, box, 
     text,
     picture,
     note,
+    // Says if the last file that was asked, or its box, came from this place.
+    isFor: (anchor: Anchor): boolean => (note.value?.asked ?? opening)?.anchor === anchor,
     open,
     openOutside,
     outside,

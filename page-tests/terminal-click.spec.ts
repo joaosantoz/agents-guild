@@ -75,7 +75,7 @@ test("with the key held, a path and an address of a terminal open once, and the 
   await page.keyboard.up("Control");
   await expect(marks(page)).toHaveCount(0);
   // The movement goes to the program as before. A button is 0, 1 or 2, with 16 more for Ctrl.
-  const buttons = () => terminal.typed.slice(before).filter((data) => /^\u001B\[<(?:0|1|2|16|17|18);/.test(data));
+  const buttons = () => terminal.typed.slice(before).filter((data) => /^.\[<(?:0|1|2|16|17|18);/.test(data));
   expect(buttons()).toEqual([]);
   await page.mouse.click(first.x, first.y);
   await expect.poll(() => buttons().length).toBe(2);
@@ -105,6 +105,24 @@ test("a refusal says why below the path, and Esc closes it without reaching the 
   await expect.poll(() => terminal.typed.at(-1)).toBe("x");
   expect(terminal.typed).not.toContain("\u001B");
   expect(terminal.size()).toEqual(size);
+  // A key closes the box and goes to the program.
+  const click = async () => {
+    await page.keyboard.down("Control");
+    await page.mouse.click(place.x, place.y);
+    await page.keyboard.up("Control");
+    await expect(note.getByRole("alert")).toBeVisible();
+  };
+  await click();
+  await page.keyboard.type("y");
+  await expect(note).toHaveCount(0);
+  await expect.poll(() => terminal.typed.at(-1)).toBe("y");
+  // The program writes in another line, and then over the path.
+  await click();
+  terminal.write("\u001B[5;1Hworking");
+  await expect(lines(terminal.screen).nth(4)).toContainText("working");
+  await expect(note).toBeVisible();
+  terminal.write("\u001B[Hother words are here");
+  await expect(note).toHaveCount(0);
 });
 
 test("what the terminal writes takes the line away, and the next movement reads the new text", async ({ page, team }) => {
