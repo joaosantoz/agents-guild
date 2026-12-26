@@ -4,7 +4,7 @@ import type { Look } from "../bots/choice.ts";
 import { cssColorOf } from "../bots/colors.ts";
 import { drawings } from "../bots/drawings.ts";
 import { useLook } from "../bots/looks.ts";
-import { blinkOver, type Drawn, drawPlace, glideEasing, glideForEver, glideOver, type Place } from "../bots/loop.ts";
+import { blinkAt, blinkOver, type Drawn, drawPlace, glideEasing, glideForEver, glideOver, type Place } from "../bots/loop.ts";
 import { type Course, type Face, type Pose, stillPose } from "../bots/motion.ts";
 import { type Painted, takePicture } from "../bots/pictures.ts";
 import { follow, isPageStill, theme, watchSeen } from "../bots/stage.ts";
@@ -111,28 +111,47 @@ function play(element: Element, start: Drawn, turn: Drawn, now: number): Animati
 }
 const settle = (element: Element, from: string, milliseconds: number): readonly Animation[] => (new DOMMatrixReadOnly(from).isIdentity ? [] : [element.animate([{ transform: from }, { transform: "none" }], { duration: milliseconds, easing: glideEasing })]);
 
-function blinkFrom(lids: string, course: Course | null, now: number): readonly Animation[] {
+// A blink that began with the face before goes on until its end.
+let blinking: { readonly course: Course | null; readonly since: number | null } | null = null;
+
+function blinkNow(now: number): number | null {
+  const lids = running.find(({ effect }) => effect instanceof KeyframeEffect && effect.target === eyes.value);
+  if (!blinking || !lids) return null;
+  const passed = now - Number(lids.startTime);
+  const { course, since } = blinking;
+  if (!course || lids.effect?.getTiming().iterations === 1) return blinkAt(course?.start ?? [], since, passed);
+  return blinkAt(course.turn, null, passed % blinkOver(course.turn).milliseconds);
+}
+
+function blinkFrom(since: number | null, course: Course | null, now: number): readonly Animation[] {
   if (!eyes.value) return [];
-  return course ? [play(eyes.value, blinkOver(course.start), blinkOver(course.turn), now)] : settle(eyes.value, lids, 160);
+  blinking = { course, since };
+  if (course) return [play(eyes.value, blinkOver(course.start, since), blinkOver(course.turn), now)];
+  if (since === null) return [];
+  const { keyframes, milliseconds } = blinkOver([], since);
+  const last = eyes.value.animate(keyframes, milliseconds);
+  last.startTime = now;
+  return [last];
 }
 
 // What moves goes on from where it is, also in the middle of another movement.
-function move(course: Course | null, now = 0): void {
+function move(course: Course | null, now: number): void {
   const parts = partsNow().map((part) => ({ ...part, from: transformOf(part.element) }));
-  const lids = transformOf(eyes.value);
+  const since = blinkNow(now);
   stop();
   running = [
     ...parts.flatMap(({ element, milliseconds, isInTurn, placeAt, from }) => {
       if (!element) return [];
       return course && isInTurn ? play(element, glideOver(course.start, placeOf(from), milliseconds, placeAt), glideForEver(course.turn, milliseconds, placeAt), now) : settle(element, from, milliseconds);
     }),
-    ...blinkFrom(lids, course, now),
+    ...blinkFrom(since, course, now),
   ];
 }
 
 function stop(): void {
   running.forEach((animation) => animation.cancel());
   running = [];
+  blinking = null;
   for (const { element } of partsNow()) element?.style.removeProperty("transform");
 }
 
@@ -150,7 +169,7 @@ const hop = () => void figure.value?.animate([{ translate: "0 0", scale: "1 1" }
 
 watch(() => [bot, face, isMoving.value, drawing.value, size, hat.value] as const, (_, __, onCleanup) => {
   if (!isLive) return;
-  if (isMoving.value) onCleanup(follow(bot, face, { take: move, rest: () => move(null), jump }));
+  if (isMoving.value) onCleanup(follow(bot, face, { take: move, rest: (now) => move(null, now), jump }));
   else stand();
 }, { immediate: true, flush: "post" });
 // The picture above the conversation passes from one bot to another. Only an answer of the same bot makes it hop.

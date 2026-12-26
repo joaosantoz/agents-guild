@@ -226,8 +226,7 @@ test("a bot that changes its face goes on from where it is, and the page does no
     (window as unknown as { changes: [string, string, string][] }).changes.flatMap(([part, from, to]) => {
       const [one, other] = [from, to].map((text) => new DOMMatrixReadOnly(text));
       const apart = (["a", "b", "c", "d", "e", "f"] as const).map((name) => Math.abs((one?.[name] ?? 0) - (other?.[name] ?? 0)));
-      // The lids are closed only while they blink.
-      return part !== "eyes" && Math.max(...apart) > 0.01 ? [`${part}: ${from} then ${to}`] : [];
+      return Math.max(...apart) > 0.01 ? [`${part}: ${from} then ${to}`] : [];
     }));
   expect(jumps).toEqual([]);
   expect(await page.evaluate(() => (window as unknown as { changes: unknown[] }).changes.length)).toBeGreaterThan(5);

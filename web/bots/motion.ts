@@ -5,7 +5,7 @@ export type Pose = { readonly x: number; readonly y: number };
 export type Step = Pose & { readonly milliseconds: number; readonly blinks: boolean };
 // The page gives both to the browser at once: the way until the end of a turn, and the turn that repeats after it.
 export type Course = { readonly start: readonly Step[]; readonly turn: readonly Step[] };
-export type Motion = { readonly take: (course: Course, now: number) => void; readonly rest: () => void; readonly jump: () => void };
+export type Motion = { readonly take: (course: Course, now: number) => void; readonly rest: (now: number) => void; readonly jump: () => void };
 export type Clock = { readonly after: (milliseconds: number, work: () => void) => () => void; readonly now: () => number };
 
 type Look = readonly [x: number, y: number, milliseconds: number];
@@ -58,7 +58,7 @@ export function createMotions({ after, now }: Clock) {
 
   return (bot: number, face: Face, follower: Motion): (() => void) => {
     const turn = turns[face];
-    if (!turn) follower.rest();
+    if (!turn) follower.rest(now());
     if (!turn && face !== "asks") return nothing;
     const key = `${bot} ${face}`;
     const followers = running.get(key)?.followers ?? new Set<Motion>();

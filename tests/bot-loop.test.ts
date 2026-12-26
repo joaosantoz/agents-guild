@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blinkOver, type Drawn, glideForEver, glideOver, type Place } from "../web/bots/loop.ts";
+import { blinkAt, blinkOver, type Drawn, glideForEver, glideOver, type Place } from "../web/bots/loop.ts";
 import type { Step } from "../web/bots/motion.ts";
 
 const numbers = (text: string) => (text.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
@@ -75,4 +75,17 @@ test("the lids close and open in 270 ms with the curve of before, only in a step
   const drawn = blinkOver(steps);
   for (let time = 0; time < 270; time += 9) assert.ok(Math.abs((shownAt(drawn, 1060 + time)[0] ?? 0) - lidsBefore(time)) < 0.005, String(time));
   for (const time of [0, 300, 700, 1059, 1331, 2000]) assert.equal(shownAt(drawn, time)[0], 1);
+});
+
+test("a blink goes on after a change of face, until its end, and another doesn't begin before it", () => {
+  const next: readonly Step[] = [{ x: 0, y: 0, milliseconds: 20, blinks: true }, { x: 0, y: 0, milliseconds: 900, blinks: false }, { x: 0, y: 0, milliseconds: 500, blinks: true }];
+  for (const since of [1, 30, 60, 90, 200, 260]) {
+    const drawn = blinkOver(next, since);
+    for (let time = 0; time < 270 - since; time += 7) assert.ok(Math.abs((shownAt(drawn, time)[0] ?? 0) - lidsBefore(since + time)) < 0.01, `${since} ${time}`);
+    assert.equal(shownAt(drawn, 280)[0], 1);
+    assert.ok(Math.abs((shownAt(drawn, 920 + 100)[0] ?? 0) - lidsBefore(100)) < 0.01);
+    assert.deepEqual([blinkAt(next, since, 0), blinkAt(next, since, 269 - since), blinkAt(next, since, 271 - since), blinkAt(next, since, 1000)], [since, 269, null, 80]);
+    assert.ok(Math.abs(blinkOver([], since).milliseconds - (270 - since)) < 0.001);
+  }
+  assert.equal(blinkAt(next, null, 5), 5);
 });

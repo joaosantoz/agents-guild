@@ -72,19 +72,32 @@ const open = "scaleY(1)";
 const closing = whereIs(easeOut[1], easeOut[3], closed.at);
 const closingEnds = pointOf(easeOut[0], easeOut[2], closing);
 
-export function blinkOver(steps: readonly Step[]): Drawn {
-  const whole = lengthOf(steps);
-  const keyframes: Frame[] = [{ offset: 0, transform: open }];
-  let passed = 0;
-  for (const { blinks, milliseconds } of steps) {
-    if (blinks) {
-      keyframes.push(
-        { offset: passed / whole, transform: open, easing: pieceOf(easeOut, 0, closing) },
-        { offset: (passed + closingEnds * blinkMilliseconds) / whole, transform: `scaleY(${closed.scale})`, easing: pieceOf(easeOut, closing, 1) },
-        { offset: (passed + blinkMilliseconds) / whole, transform: open },
-      );
-    }
-    passed += milliseconds;
-  }
-  return { keyframes: [...keyframes, { offset: 1, transform: open }], milliseconds: whole };
+// When each blink begins. One that was already going on, for `since` milliseconds, ends before another begins.
+function blinksIn(steps: readonly Step[], since: number | null): readonly number[] {
+  const begins = steps.map((_, index) => lengthOf(steps.slice(0, index)));
+  const next = begins.filter((begin, index) => steps[index]?.blinks && (since === null || begin >= blinkMilliseconds - since));
+  return since === null ? next : [-since, ...next];
+}
+
+// For how long the lids are in the middle of a blink, or null when they are open.
+export function blinkAt(steps: readonly Step[], since: number | null, passed: number): number | null {
+  const begin = blinksIn(steps, since).find((one) => passed >= one && passed < one + blinkMilliseconds);
+  return begin === undefined ? null : passed - begin;
+}
+
+export function blinkOver(steps: readonly Step[], since: number | null = null): Drawn {
+  const milliseconds = Math.max(lengthOf(steps), since === null ? 0 : blinkMilliseconds - since);
+  const keyframes = blinksIn(steps, since).flatMap((begin): readonly Frame[] => {
+    const shown = Math.max(0, begin);
+    const from = whereIs(easeOut[0], easeOut[2], (shown - begin) / blinkMilliseconds);
+    const way = pointOf(easeOut[1], easeOut[3], from);
+    const end: Frame = { offset: (begin + blinkMilliseconds) / milliseconds, transform: open };
+    if (way >= closed.at) return [{ offset: 0, transform: `scaleY(${closed.scale + ((1 - closed.scale) * (way - closed.at)) / (1 - closed.at)})`, easing: pieceOf(easeOut, from, 1) }, end];
+    return [
+      { offset: shown / milliseconds, transform: `scaleY(${1 - ((1 - closed.scale) * way) / closed.at})`, easing: pieceOf(easeOut, from, closing) },
+      { offset: (begin + closingEnds * blinkMilliseconds) / milliseconds, transform: `scaleY(${closed.scale})`, easing: pieceOf(easeOut, closing, 1) },
+      end,
+    ];
+  });
+  return { keyframes: [...(since === null ? [{ offset: 0, transform: open }] : []), ...keyframes, { offset: 1, transform: open }], milliseconds };
 }
