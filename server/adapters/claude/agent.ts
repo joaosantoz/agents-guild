@@ -47,6 +47,7 @@ export function createClaude(command: readonly string[], hook: string | null = n
   return {
     name: "claude",
     returnsMessageAfterStop: "yes",
+    stopsTurnSafely: true,
     instructionFiles: [{ name: "CLAUDE.md", text: "@AGENTS.md\n" }],
     startCommand: (prompt) => [...command, prompt],
     takesText,

@@ -440,6 +440,23 @@ The adapter of `hc` reports what `hc` answered, and only the core says "sent" to
 
 `Stop` runs `hc interrupt`, which presses Esc in a terminal that reports its status and Ctrl+C in one that doesn't. Ctrl+C can end a program, so the button works only while the status is `working` or `blocked`, read again right before the press, in a terminal that can receive a message. The terminal is held even if the answer of `hc` is lost. Devin and Droid weren't tested.
 
+A bot of the team has its own Stop, for the turn that the page shows. It presses the same key, and only the user can ask for it.
+
+- **The page sends the turn that it showed.** `turn.stop`, in the state of each bot, names the turn that runs. `POST /api/team/bots/:id/stop-turn` sends it back as `{ "turn": "..." }`. The count of `hc` rises each time the agent leaves `working`, also for a question in the middle, and it arrives after the state. So the name also has the time when the agent began to work, and a question doesn't change it.
+- **The server reads the terminal again right before the key.** The key goes only if `hc` and the list of the server show the same moment of that turn. If the list is late, the server tries again for about 1 second, and then answers that nothing was pressed.
+- **It is offered only while the agent works,** without a permission or a question open, because there Esc answers it. The adapter says that its agent has a safe Stop with `stopsTurnSafely`. Only Claude Code has it.
+- **The same turn gets one key every 5 seconds,** counted from the last key. Two clicks and two pages get the answer of the first one. A second Esc in Claude Code opens a menu if the turn already ended.
+
+| Answer | What happened |
+| --- | --- |
+| `pressed` | `hc` pressed the key. The turn ends when the agent stops |
+| `unconfirmed` | the key was asked for, and `hc` didn't answer |
+| `ended`, `anotherTurn` | the turn had ended, or another one runs. Nothing was pressed |
+| 409 `stop_not_offered` | a question is open, or the agent has no safe Stop. Nothing was pressed |
+| 503 `terminals_unavailable` | the terminal couldn't be read. Nothing was pressed |
+
+`turn_stop` keeps each Stop with the delivery of that turn and the run of its card, and is saved before the key. If it can't be saved, no key goes. When the turn ends without finishing up to 30 seconds after the Stop, that delivery is `stopped by the user`. A later end isn't explained by a Stop that the agent ignored, and an Esc typed in the terminal stays `stopped`. A turn that a work in the background began has no delivery. If a run waits for that work, the Stop ends the run too, and no reminder goes. The run of a card ends as `interrupted` by the user, so no bot starts it again alone. In the conversation, an interruption up to 30 seconds after a Stop has `stoppedByUser`, with the number of the card that stopped with it. The queue holds the session as after any [interrupted turn](#queue-of-the-team), and nothing is erased from the box.
+
 ### When the agent is working
 
 A message with a control character other than a tab and a line break is refused before `hc send`, by the same rule as [the queue of the team](#how-a-bot-writes-to-another).
@@ -2069,6 +2086,10 @@ erDiagram
   BOT |o--o{ CARD_CHANGE : makes
   BOT ||--o{ PERMISSION : has
   BOT ||--o{ BOT_ORDER : "is stopped by another in"
+  BOT ||--o{ TURN_STOP : "is stopped by the user in"
+  SESSION ||--o{ TURN_STOP : "has its turn stopped in"
+  DELIVERY |o--o{ TURN_STOP : "is stopped in"
+  CARD_RUN |o--o{ TURN_STOP : "is stopped in"
   BOT ||--o{ TEAM_CHANGE : "is changed by another in"
   BOT ||--o{ USER_CALL : "calls the user in"
   DELIVERY |o--o{ USER_CALL : "asks in its answer"
@@ -2482,6 +2503,14 @@ erDiagram
     text kind "stop. start isn't used yet"
     text reason "of a stop"
     int created_ms
+  }
+  TURN_STOP {
+    int id PK
+    int bot FK
+    int session FK
+    int delivery FK "the one of that turn, if there was one"
+    int run FK "of the card that works in that turn"
+    int asked_ms "before the key"
   }
   MESSAGE_IMAGE {
     int message PK "with the position"

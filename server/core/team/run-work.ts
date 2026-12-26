@@ -1,3 +1,4 @@
+import { reasonTexts } from "../ports/deliveries.ts";
 import { runReasons } from "../ports/runs.ts";
 import type { LastMessage, SavedWork } from "../ports/works.ts";
 import type { BackgroundView } from "./background.ts";
@@ -34,7 +35,7 @@ function endStateOf({ state, result, reason, question, place, hadCheckAtStart, c
   if (reason === runReasons.checkLeft && place === "done") return { kind: "doneWithoutCheck", endedAtMilliseconds, result: check?.result ?? "" } as const;
   if (state === "done") return { kind: "done", endedAtMilliseconds, result } as const;
   if (state === "failed") return { kind: "failed", endedAtMilliseconds, reason: reason ?? "" } as const;
-  if (state === "interrupted") return { kind: "interrupted", endedAtMilliseconds, reason: reason ?? "", wasBotRemoved: reason === runReasons.botRemoved } as const;
+  if (state === "interrupted") return { kind: "interrupted", endedAtMilliseconds, reason: reason ?? "", wasBotRemoved: reason === runReasons.botRemoved, ...(reason === reasonTexts.stoppedByUser && { wasStoppedByUser: true as const }) } as const;
   if (state === "cancelled" && reason === runReasons.restored) return { kind: "cancelledByCopy", endedAtMilliseconds } as const;
   if (state === "cancelled") return { kind: "closedByMove", endedAtMilliseconds, text: question.text ?? (reason === runReasons.checkLeft && check ? check.result : null) } as const;
   if (state === "waiting") return { kind: "waiting", endedAtMilliseconds, result: result ?? "" } as const;

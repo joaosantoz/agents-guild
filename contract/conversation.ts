@@ -23,7 +23,8 @@ export type ConversationEntry =
   | (Common & { readonly kind: "step"; readonly title: string })
   // The answer to a question of the agent, with the words of the conversation. Null is a part that has no answer.
   | (Common & { readonly kind: "answered"; readonly from: "page" | "terminal"; readonly parts: readonly GivenAnswer[] })
-  | (Common & { readonly kind: "ended"; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null });
+  // `stoppedByUser` is a Stop on the page. `card` is the number of the one that stopped with it.
+  | (Common & { readonly kind: "ended"; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null; readonly stoppedByUser?: { readonly card: number | null } });
 
 export const mostSentAsked = 50;
 

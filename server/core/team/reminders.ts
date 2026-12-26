@@ -1,11 +1,11 @@
 import type { CardView } from "../ports/board.ts";
 import type { ResultStore, SilenceEffect, SilentRun } from "../ports/results.ts";
-import { runReasons } from "../ports/runs.ts";
+import { runReasons, runStoppedByUser } from "../ports/runs.ts";
 import type { BackgroundFollower, BackgroundView } from "./background.ts";
 import { createFollower, type Follower } from "./follower.ts";
 import { reminderText } from "./run-text.ts";
 import { stillnessIn, type StillnessOptions } from "./stillness.ts";
-import { isTurnOver, type Stillness } from "./turn-end.ts";
+import { isEndOfStop, isTurnOver, type Stillness } from "./turn-end.ts";
 
 export const longestWorkWait = 60 * 60 * 1000;
 // After a start, the server needs a moment to see the terminals and the work in the background again.
@@ -46,8 +46,15 @@ export function followReminders({ store, team, after, onSettled, onError, ...sig
   let cancelGrace: (() => void) | null = null;
 
   async function look(run: SilentRun): Promise<boolean> {
-    const { bot, session, endedAtMilliseconds } = run;
-    const seen = { isSameSession: sessions.bot(bot)?.session?.id === session, still: stillnessOf(run, endedAtMilliseconds), view: background.viewOf(bot, session), now: now() };
+    const { bot, session, endedAtMilliseconds, stopAskedAtMilliseconds } = run;
+    const still = stillnessOf(run, endedAtMilliseconds);
+    const hasStopWorked = isEndOfStop(stopAskedAtMilliseconds, [still.statusChangedAtMilliseconds]) || (stopAskedAtMilliseconds !== null && background.isAtRest(bot, session));
+    if (hasStopWorked && isTurnOver({ kind: "open" }, still, now())) {
+      store.endSilence(run, () => ({ kind: "end", end: runStoppedByUser }), now());
+      onSettled();
+      return false;
+    }
+    const seen = { isSameSession: sessions.bot(bot)?.session?.id === session, still, view: background.viewOf(bot, session), now: now() };
     if (!isTimeToRemind(run, seen)) return false;
     store.endSilence(run, (silent, view) => effectOfSilence(silent, view, team), now());
     onSettled();

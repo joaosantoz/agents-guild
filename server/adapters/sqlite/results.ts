@@ -87,6 +87,7 @@ export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
   return database
     .prepare(
       `select card_run.id, project.card_prefix, card.number, card_run.bot, delivery.id as delivery, delivery.session, delivery.ended_ms, message.run_part, ${worktreeBase} is not null as allows_worktree,
+        (select max(turn_stop.asked_ms) from turn_stop where turn_stop.run = card_run.id and turn_stop.session = delivery.session and turn_stop.delivery is null and turn_stop.asked_ms >= delivery.ended_ms) as stopped_ms,
         (select min(mark.sending_ms) from mark where mark.delivery = delivery.id and mark.refused_ms is null) as sent_ms
       from card_run join card on card.id = card_run.card join project on project.id = card.project join bot on bot.id = card_run.bot
       join delivery on delivery.id = (select max(other.id) from delivery as other join message on message.id = other.message where message.run = card_run.id) join message on message.id = delivery.message
@@ -102,6 +103,7 @@ export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
       delivery: Number(row["delivery"]),
       sentAtMilliseconds: Number(row["sent_ms"]),
       endedAtMilliseconds: Number(row["ended_ms"]),
+      stopAskedAtMilliseconds: typeof row["stopped_ms"] === "number" ? row["stopped_ms"] : null,
       wasReminded: row["run_part"] === "reminder",
       allowsWorktree: row["allows_worktree"] === 1,
     }));
