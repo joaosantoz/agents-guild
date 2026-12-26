@@ -276,7 +276,7 @@ The filters above the columns narrow the cards by title or key, bot, priority an
 
 An epic is a name that groups cards of one project. `Epics` creates, renames and removes them, and shows how many cards of each one are done. Choose the epic of a card in the open card or in `New card`. A card is in one epic at most. Removing an epic removes no card. A bot with `manage the board` can do all this in its terminal, with `guild board`.
 
-When a text of a card names another card by its key, such as `WEB-12`, the page shows that card's title and column, and a click opens it. In comments and reasons this label replaces the key. For the title, details and "done when", it shows below the fields. In the conversation of a bot and in the messages of a room, the label replaces the key too. A key inside code or a link stays as text, and so does a key that no card has.
+When a text of a card names another card by its key, such as `WEB-12`, a click on the key opens that card, and its title and column appear in a small box when the pointer or the keyboard is on the key. It is the same in the conversation of a bot, in the messages of a room and in an opened file. For the title, details and "done when", which are fields, the cards are in a list below them, `Cards mentioned`. A key inside code or a link stays as text, and so does a key that no card has.
 
 When a message to a bot or to a room names a card by its key, the bot that has to answer also receives the title that the card has at that moment. The first 10 cards of its project count.
 
