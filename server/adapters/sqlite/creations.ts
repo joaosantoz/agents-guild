@@ -13,6 +13,21 @@ function realFolder(folder: string): string | null {
   return isFolder ? realpathSync.native(folder) : null;
 }
 
+type FolderFound = { readonly kind: "possible"; readonly folder: string } | { readonly kind: "folderNotFound" | "folderOfTeam" | "folderTaken" | "folderOverlapsBot" | "folderOfRemovedBot" };
+
+// The rules of a new bot, and of a bot that changes its folder, which then doesn't count.
+export function folderFor(database: DatabaseSync, teamFolder: string, { folder, reusesFolder, bot = 0 }: { readonly folder: string; readonly reusesFolder: boolean; readonly bot?: number }): FolderFound {
+  const place = realFolder(folder);
+  if (place === null) return { kind: "folderNotFound" };
+  if (areNested(place, teamFolder)) return { kind: "folderOfTeam" };
+  const others = database.prepare("select folder, removed_ms from bot where id <> ?").all(bot);
+  const present = others.filter((other) => other["removed_ms"] === null).map((other) => String(other["folder"]));
+  if (present.includes(place)) return { kind: "folderTaken" };
+  if (present.some((other) => areNested(place, other))) return { kind: "folderOverlapsBot" };
+  if (!reusesFolder && others.some((other) => other["folder"] === place)) return { kind: "folderOfRemovedBot" };
+  return { kind: "possible", folder: place };
+}
+
 // Without a transaction of its own, so that several can be saved in the same one.
 export function createCreations(database: DatabaseSync, teamFolder: string, isUserName: (name: string) => boolean): Creations {
   const exists = (sql: string, ...values: readonly (string | number)[]) => database.prepare(sql).get(...values) !== undefined;
@@ -32,13 +47,9 @@ export function createCreations(database: DatabaseSync, teamFolder: string, isUs
       if (isUserName(name)) return { kind: "nameOfUser" };
       if (exists("select 1 from bot where project = ? and name = ? and removed_ms is null", project, name)) return { kind: "nameTaken" };
       if (isTooLong(description)) return { kind: "descriptionTooLong" };
-      const place = realFolder(folder);
-      if (place === null) return { kind: "folderNotFound" };
-      if (areNested(place, teamFolder)) return { kind: "folderOfTeam" };
-      if (exists("select 1 from bot where folder = ? and removed_ms is null", place)) return { kind: "folderTaken" };
-      if (database.prepare("select folder from bot where removed_ms is null").all().some((row) => areNested(place, String(row["folder"])))) return { kind: "folderOverlapsBot" };
-      if (!reusesFolder && exists("select 1 from bot where folder = ?", place)) return { kind: "folderOfRemovedBot" };
-      return { kind: "created", id: insert("insert into bot (project, name, agent, folder, description, created_ms, class, color) values (?, ?, ?, ?, ?, ?, ?, ?)", project, name, agent, place, description, nowMilliseconds, chosenClass ?? null, color ?? null) };
+      const found = folderFor(database, teamFolder, { folder, reusesFolder });
+      if (found.kind !== "possible") return found;
+      return { kind: "created", id: insert("insert into bot (project, name, agent, folder, description, created_ms, class, color) values (?, ?, ?, ?, ?, ?, ?, ?)", project, name, agent, found.folder, description, nowMilliseconds, chosenClass ?? null, color ?? null) };
     },
   };
 }

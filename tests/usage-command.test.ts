@@ -254,7 +254,7 @@ test("what isn't known is null for a program and said in words for a person, nev
 
 test("the command answers in the terminal of a bot, and its help shows it", async (context) => {
   const team = await teamIn(context, undefined, undefined, undefined, ({ usage: store }) => {
-    const reader = { start: () => undefined, stop: () => undefined, ask: () => undefined, limitsRead: async () => undefined, revision: () => "", hasFailed: () => false, problemOfLimits: () => null };
+    const reader = { start: () => undefined, stop: () => undefined, ask: () => undefined, limitsRead: async () => undefined, revision: () => "", hasFailed: () => false, keepFilesOf: async () => undefined, problemOfLimits: () => null };
     return createUsageCommand({ usage: createUsageView({ store, reader, tells: () => true, now: () => noon }), store, now: () => noon });
   });
   writeIn(team.path, sessions);

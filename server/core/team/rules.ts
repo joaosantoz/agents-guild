@@ -1,16 +1,19 @@
 import { formatAddress } from "../ports/address.ts";
-import type { Agent } from "../ports/agent.ts";
+import type { Agent, StartQuestion } from "../ports/agent.ts";
 import { areNested } from "../ports/folders.ts";
 import type { Holder } from "../ports/old-conversations.ts";
 import type { OldTeam } from "../ports/restores.ts";
 import type { StoppedBy } from "../ports/bot-orders.ts";
 import type { BotSession, SessionBot } from "../ports/sessions.ts";
-import type { Session, Terminal, TerminalEnd } from "../ports/terminals.ts";
+import type { ReportedStatus, Session, Terminal, TerminalEnd } from "../ports/terminals.ts";
 import { labels } from "../agents/view.ts";
 
 export const countedMilliseconds = 10 * 60 * 1000;
 export const mostOpenings = 3;
 const longestStart = 90_000;
+
+export const startQuestionKind = "question at the start";
+const startQuestionOf = ({ blockedKind, message }: ReportedStatus): StartQuestion | null => (blockedKind === startQuestionKind && (message === "folderTrust" || message === "login") ? message : null);
 
 export type Obstacle =
   | { readonly kind: "folderMissing" | "conversationUnreadable" | "conversationMissing" }
@@ -21,7 +24,8 @@ export type Problem = Obstacle | { readonly kind: "notOpened" | "agentNotConfigu
 
 export type BotState =
   | { readonly kind: "off"; readonly reason: SessionBot["offReason"]; readonly stoppedBy?: StoppedBy }
-  | { readonly kind: "removing" | "turningOff" | "waiting" | "opening" | "starting" | "notStarted" | "asking" | "ready" }
+  | { readonly kind: "removing" | "turningOff" | "waiting" | "opening" | "starting" | "notStarted" | "ready" }
+  | { readonly kind: "asking"; readonly question?: StartQuestion }
   | { readonly kind: "stuck"; readonly problem: Problem };
 
 export const terminalName = (team: string, bot: number): string => `bot-${team.slice(0, 8)}-${bot}`;
@@ -61,7 +65,8 @@ export function agentIn(folder: string, terminals: readonly Terminal[], agents: 
 
 function startOf({ status, turn }: Terminal, { openedAtMilliseconds, hasReceived }: BotSession, nowMilliseconds: number): BotState {
   if (status === null) return { kind: nowMilliseconds - openedAtMilliseconds < longestStart ? "starting" : "notStarted" };
-  if (status.state === "blocked") return { kind: "asking" };
+  const question = startQuestionOf(status);
+  if (status.state === "blocked") return { kind: "asking", ...(question && { question }) };
   if (turn > 0 || hasReceived || ["idle", "done", "error"].includes(status.state)) return { kind: "ready" };
   return { kind: "starting" };
 }
