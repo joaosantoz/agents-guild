@@ -6,11 +6,15 @@ import { readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import type { Caller } from "../server/core/ports/board.ts";
 import { runReasons } from "../server/core/ports/runs.ts";
 import { createBoard } from "../server/core/team/board.ts";
+import { createBotStarts } from "../server/core/team/bot-starts.ts";
 import { reply, started as startedByUser, toTodo } from "./card-world.ts";
 import { complete, interrupted } from "./delivering-world.ts";
 import { runAs, sessions, teamIn } from "./command-team.ts";
-import { biscuit, cedar, day, key, maple, place, user } from "./bot-start-world.ts";
+import { biscuit, cedar, key, maple, place, user } from "./bot-start-world.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
+
+// The text of the last message that a run sent.
+const lastText = (path: string) => String(rowsIn(path, "select text from message where run is not null order by id desc limit 1").flat()[0]);
 
 // biscuit started card 2 of maple, which waits for card 1.
 async function waiting(context: TestContext, starters = [biscuit]) {
@@ -62,11 +66,6 @@ const stops: readonly (readonly [string, string, (world: Awaited<ReturnType<type
     const other = create();
     writeIn(path, `insert into card_run (card, project, bot, card_version, request, left_place, left_position, was_fixed, started_ms, started_by) select id, project, bot, version, '${crypto.randomUUID()}', 'backlog', 1, 0, 1, ${biscuit} from card where number = ${other}`);
   }],
-  ["the bot started 40 other cards in the day", "the bot started 40 cards in the last 24 hours", ({ clock, create, started, end, path, run }) => {
-    clock.now += day;
-    Array.from({ length: 40 }).forEach(() => end(started(create()), "done", "bot"));
-    writeIn(path, `update card_run set started_ms = 1 where id = ${run}`);
-  }],
 ];
 
 for (const [name, why, change] of stops) {
@@ -88,11 +87,15 @@ test("a wait that is let go doesn't count itself among the 8 open cards", async 
   assert.ok(line("doing").includes(2));
 });
 
-test("a wait that is let go doesn't count itself among the 40 starts of the day", async (context) => {
-  const { create, started, end, finish, line } = await waiting(context);
-  Array.from({ length: 39 }).forEach(() => end(started(create()), "done", "bot"));
+test("a card that waits goes on after 41 other starts of its starter and 3 failures in a row", async (context) => {
+  const { create, wait, started, end, finish, line } = await waiting(context);
+  Array.from({ length: 41 }).forEach(() => end(started(create()), "done", "bot"));
+  const number = create();
+  ["failed", "failed", "failed"].forEach((state) => end(started(number), state));
+  wait(number, 1);
+  started(number);
   finish();
-  assert.ok(line("doing").includes(2));
+  assert.ok(line("doing").includes(number));
 });
 
 test("a wait that the user started isn't stopped by the rules of the bots", async (context) => {
@@ -128,6 +131,7 @@ test("a wait that ended before the bot of the card received anything isn't a fai
   assert.deepEqual(rowsIn(path, "select state, reason, ended_by from card_run"), Array.from({ length: 3 }, () => ["interrupted", runReasons.approvalTaken, "app"]));
   finish();
   assert.equal(start(2).kind, "started");
+  assert.doesNotMatch(lastText(path), /times in a row/);
 });
 
 test("removing the bot of a card that only waited isn't a failure of the card", async (context) => {
@@ -140,6 +144,7 @@ test("removing the bot of a card that only waited isn't a failure of the card", 
   assert.equal(team().store.removeBot(maple, 7), "removed");
   ask(3, { kind: "assign", bot: cedar });
   assert.equal(start(3).kind, "started");
+  assert.match(String(rowsIn(path, "select text from run_wait order by run desc limit 1")), /This card failed 2 times in a row/);
 });
 
 test("the message about a card that the user removed doesn't offer to read it", async (context) => {
@@ -156,7 +161,9 @@ async function inItsTurn(context: TestContext, options: Parameters<typeof starte
   return { ...world, told };
 }
 
+const help = (failures: number) => `\nThe card failed ${failures} times in a row. Before the next try, ask another bot for help, and change something: don't start it again as it is.`;
 const read = "\nTo read the card, run: TEAM board show ONE-1";
+const failed = (failures: number | null) => `app: ONE-1, which you started for maple, ended without being finished.${failures === null ? "" : help(failures)}${read}`;
 
 test("the bot that started a card receives one message when it is done, without the text of the other bot", async (context) => {
   const { gives, ends, told, look, terminals, terminalOf } = await inItsTurn(context);
@@ -174,6 +181,34 @@ test("the bot that started a card is told what it waits for, in one line that ca
   await ends(reply("Later"), complete);
   const words = `the review of 'one' Reason: an order${" x".repeat(200)}`.slice(0, 200).trimEnd();
   assert.deepEqual([state(), told()], ["not finished", [`app: ONE-1, which you started for maple, waits for "${words}". These words are of maple. The app doesn't start the card again by itself: start it when it can go on.${read}`]]);
+});
+
+test("from the second failure in a row on, the bot that started the card is told to ask for help before the next try", async (context) => {
+  const world = await inItsTurn(context);
+  const lastRun = () => Number(world.rows("select max(id) from card_run").flat()[0]);
+  const startAgain = async () => {
+    const { board } = world.team();
+    if (!board.permissions(biscuit)?.isStarter) board.setStarter(biscuit, true, 1);
+    const result = createBotStarts(board, () => world.clock.now, () => null, "TEAM").start(biscuit, key(1), { version: world.read(1).version, check: null });
+    assert.equal(result.kind, "started");
+    await world.look(maple);
+    world.receives(maple);
+    await world.look(maple);
+  };
+  const ends = async (kind: "not finished" | "waiting" | "needs user") => {
+    world.gives(kind, "SECRET", { run: lastRun(), card: 1 });
+    await world.ends(reply("Later"), complete);
+    return world.told().at(-1) ?? "";
+  };
+  assert.equal(await ends("not finished"), failed(null));
+  await startAgain();
+  assert.equal(await ends("not finished"), failed(2));
+  await startAgain();
+  assert.doesNotMatch(await ends("waiting"), /times in a row/);
+  await startAgain();
+  assert.equal(await ends("not finished"), failed(3));
+  await startAgain();
+  assert.doesNotMatch(await ends("needs user"), /times in a row/);
 });
 
 test("a run that needs the user tells once, also when it ends later", async (context) => {

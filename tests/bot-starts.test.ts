@@ -11,14 +11,13 @@ import { runReasons } from "../server/core/ports/runs.ts";
 import { createBoard } from "../server/core/team/board.ts";
 import { createBoardPage } from "../server/core/team/board-page.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
-import { type BotStartRequest, type BotStarts, createBotStarts } from "../server/core/team/bot-starts.ts";
-import { createStartCommand } from "../server/core/team/start-command.ts";
+import { type BotStartRequest, createBotStarts } from "../server/core/team/bot-starts.ts";
 import { botStartRoutes } from "../server/http/bot-starts.ts";
 import { startServer } from "../server/http/server.ts";
 import { changeText } from "../web/board/text.ts";
 import { calling, noUsage, noWorktrees, resultsOf, runAs, sessions, startsOf, teamIn } from "./command-team.ts";
 import { deliveringWorld } from "./delivering-world.ts";
-import { biscuit, cedar, day, inFolder, key, maple, place, user } from "./bot-start-world.ts";
+import { biscuit, cedar, inFolder, key, maple, place, user } from "./bot-start-world.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
 
 const names = (bot: number) => ["", "maple", "biscuit", "cedar"][bot] ?? "";
@@ -154,14 +153,16 @@ test("a card that the user put back in Backlog starts by a bot only after the us
 });
 
 test("a turn that the user stopped, or a wait that the user gave up, leaves the card to the user and isn't a failure", async (context) => {
-  const { create, start, started, startByUser, end } = await place(context);
+  const { path, create, start, started, startByUser, end } = await place(context);
   [["interrupted", "stopped"], ["failed", "the user gave up: the limit of the plan"]].forEach(([state = "", reason = ""]) => {
     const number = create();
     end(started(number), "failed");
     end(started(number), "failed");
     end(started(number), state, "app", reason);
     assert.equal(start(number).kind, "onlyUserStarts");
-    end(startByUser(number), "done", "bot");
+    const run = startByUser(number);
+    assert.match(String(rowsIn(path, `select text from message where run = ${run}`)), /This card failed 2 times in a row/);
+    end(run, "done", "bot");
     assert.equal(start(number).kind, "started");
   });
 });
@@ -188,67 +189,52 @@ test("a bot has at most 8 open cards that it started, also after a restart", asy
   assert.equal(start(next).kind, "started");
 });
 
-test("a bot starts at most 40 cards in 24 hours, also after a restart and when the clock goes back", async (context) => {
-  const { clock, team, create, start, started, restart } = await place(context, { starters: [biscuit, cedar] });
-  const first = clock.now;
-  Array.from({ length: 40 }).forEach(() => {
-    const run = started(create());
-    clock.now += 1000;
-    // Cancelled before the bot received it: it counts in the day.
-    assert.equal(team().board.cancelRun(key(run), run, clock.now).kind, "cancelled");
-  });
-  const next = create();
-  const refusal = { kind: "tooManyInADay", endsAtMilliseconds: first + day };
-  assert.deepEqual(start(next), refusal);
-  await restart();
-  assert.deepEqual(start(next), refusal);
-  clock.now = first - day;
-  assert.deepEqual(start(next), refusal);
-  clock.now = first + day - 1;
-  assert.deepEqual(start(next), refusal);
-  assert.equal(start(create(), cedar).kind, "started");
-  clock.now = first + day;
-  assert.equal(start(next).kind, "started");
+test("with 7 open cards, one of two starts at the same time is accepted", async (context) => {
+  const { create, start, started, runs } = await place(context);
+  Array.from({ length: 7 }).forEach(() => started(create()));
+  assert.deepEqual([create(), create()].map((number) => start(number).kind), ["started", "tooManyOpen"]);
+  assert.equal(runs().length, 8);
 });
 
-test("the refusal of the start number 41 says the limit and the hour of the next one", () => {
-  const endsAtMilliseconds = Date.UTC(2026, 4, 7, 15, 40);
-  const store = { placeOf: () => ({ bot: biscuit, project: 1, cardPrefix: "ONE", bots: [] }) } as unknown as Parameters<typeof createStartCommand>[0];
-  const command = createStartCommand(store, { start: () => ({ kind: "tooManyInADay", endsAtMilliseconds }) } as unknown as BotStarts, "guild");
-  assert.deepEqual(command(1, { kind: "startCard", card: "ONE-1", version: 1, check: null }), {
-    kind: "refused",
-    reason: "You started 40 cards in the last 24 hours, which is the limit. You can start another after 2026-05-07 15:40 UTC. Nothing was started.",
-  });
-});
-
-test("after 3 failures in a row only the user starts the card, and a cancelled run neither counts nor clears", async (context) => {
-  const { create, start, started, startByUser, end, restart } = await place(context);
-  create();
-  ["failed", "cancelled", "interrupted", "not finished"].forEach((state) => end(started(1), state));
-  assert.equal(start(1).kind, "tooManyFailures");
-  await restart();
-  assert.equal(start(1).kind, "tooManyFailures");
-  end(startByUser(1), "failed");
-  end(started(1), "failed");
-  end(started(1), "failed");
-  assert.equal(start(1).kind, "tooManyFailures");
-
-  create();
-  ["failed", "failed", "done", "failed", "failed"].forEach((state) => end(started(2), state));
-  assert.equal(start(2).kind, "started");
-});
-
-test("a wait isn't a failure, and doesn't begin the count of the failures again", async (context) => {
+test("a bot that started 41 cards in the same minute starts another", async (context) => {
   const { create, start, started, end } = await place(context);
+  Array.from({ length: 41 }).forEach(() => end(started(create()), "done", "bot"));
+  assert.equal(start(create()).kind, "started");
+});
+
+test("a card that failed many times in a row is still started by a bot, but not after the user stopped it", async (context) => {
+  const { create, start, started, end, restart } = await place(context);
   create();
-  ["waiting", "waiting", "waiting"].forEach((state) => end(started(1), state, "bot"));
-  assert.equal(start(1).kind, "started", "a fourth start of a bot");
+  ["failed", "interrupted", "not finished"].forEach((state) => end(started(1), state));
+  await restart();
+  ["failed", "failed"].forEach((state) => end(started(1), state));
+  end(started(1), "interrupted", "user");
+  assert.equal(start(1).kind, "onlyUserStarts");
+});
+
+test("from the second failure in a row on, the text of the next start says to ask for help first", async (context) => {
+  const { path, create, started, startByUser, end } = await place(context);
+  const failuresAfter = (states: readonly string[], begin: (number: number) => number = started) => {
+    const number = create();
+    states.forEach((state) => end(started(number), state, "app", "SECRET"));
+    const run = begin(number);
+    const text = String(rowsIn(path, `select text from message where run = ${run}`).flat()[0]);
+    end(run, "done", "bot");
+    assert.doesNotMatch(text, /SECRET/, "the reason of a failure");
+    return /\nThis card failed (\d+) times in a row\. Before you try again, ask another bot for help, .* don't repeat the same try\.\n<card /.exec(text)?.[1] ?? null;
+  };
+  assert.deepEqual([failuresAfter([]), failuresAfter(["failed"]), failuresAfter(["failed", "not finished"]), failuresAfter(["failed", "interrupted", "failed"])], [null, null, "2", "3"]);
+  assert.deepEqual([failuresAfter(["failed", "waiting"]), failuresAfter(["waiting", "waiting"]), failuresAfter(["failed", "waiting", "cancelled", "failed"])], [null, null, "2"]);
+  assert.deepEqual([failuresAfter(["failed", "failed", "done"]), failuresAfter(["failed", "failed", "done", "failed"])], [null, null]);
+  assert.equal(failuresAfter(["failed", "failed"], startByUser), "2");
+});
+
+test("a start of the user begins the count of the failures again", async (context) => {
+  const { path, create, started, startByUser, end } = await place(context);
   create();
-  ["failed", "not finished", "waiting"].forEach((state) => end(started(2), state));
-  assert.equal(start(2).kind, "started");
-  create();
-  ["failed", "not finished", "waiting", "failed"].forEach((state) => end(started(3), state));
-  assert.equal(start(3).kind, "tooManyFailures");
+  ["failed", "failed"].forEach((state) => end(started(1), state));
+  end(startByUser(1), "failed");
+  assert.doesNotMatch(String(rowsIn(path, `select text from message where run = ${started(1)}`)), /times in a row/);
 });
 
 test("the fifth wait without a done leaves the card to the user, also after a restart, and a failure between them doesn't begin the count again", async (context) => {

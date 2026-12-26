@@ -1,4 +1,4 @@
-type Area = { scrollTop: number; readonly scrollHeight: number; readonly clientHeight: number };
+type Area = { scrollTop: number; readonly scrollHeight: number; readonly clientHeight: number; readonly clientWidth: number };
 
 const nearTheEnd = 40;
 
@@ -10,6 +10,9 @@ export function createEnd<Shown extends Area>(area: () => Shown | null, box: (va
   let top = 0;
   let moved = nowhere;
   let wasHidden = false;
+  let width: number | null = null;
+  // Where the page itself scrolled the list, until the browser says it.
+  let ownTop: number | null = null;
 
   const toEnd = (): void => {
     const element = area();
@@ -30,10 +33,16 @@ export function createEnd<Shown extends Area>(area: () => Shown | null, box: (va
   const measure = (): void => {
     const element = area();
     if (!element?.clientHeight || wasHidden) return;
+    // The browser tells a scroll before a new size, and what was read has to come back to its place first.
+    if (width !== null && element.clientWidth !== width) return;
     top = element.scrollTop;
+    width = element.clientWidth;
     isAtEnd = element.scrollHeight - element.scrollTop - element.clientHeight < nearTheEnd;
     if (isAtEnd) hasNewBelow.value = false;
-    moved = isAtEnd ? nowhere : hold(element);
+    const isOwn = ownTop === element.scrollTop;
+    ownTop = null;
+    if (isAtEnd) moved = nowhere;
+    else if (!isOwn) moved = hold(element);
   };
 
   return {
@@ -53,13 +62,22 @@ export function createEnd<Shown extends Area>(area: () => Shown | null, box: (va
       const element = area();
       const isBack = wasHidden && Boolean(element?.clientHeight);
       wasHidden = !element?.clientHeight;
+      const before = width;
+      if (element?.clientHeight) width = element.clientWidth;
       if (isAtEnd) return toEnd();
       if (!element?.clientHeight) return;
-      if (isBack) {
-        element.scrollTop = top;
-        element.scrollTop += moved();
+      if (isBack) element.scrollTop = top;
+      // Another width breaks the lines in other places, so what is above what is read has another height. With the
+      // same width, who opened a text in view sees it grow down.
+      if (!isBack && width === before) {
+        moved = hold(element);
+        return;
       }
-      moved = hold(element);
+      // The same line is held in the whole drag. Another one in each frame would add up small differences.
+      const from = element.scrollTop;
+      element.scrollTop += moved();
+      top = element.scrollTop;
+      if (top !== from) ownTop = top;
     },
   };
 }

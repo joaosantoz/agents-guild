@@ -270,10 +270,17 @@ test("Claude Code: a command of the terminal is told apart from a message", asyn
 });
 
 test("Droid: each reason ends the turn in its own way", async (context) => {
-  const cases = [["completed", "complete", null, false], ["spec_handoff", "complete", null, false], ["cancelled", "interrupted", "cancelled", false], ["process_exit", "interrupted", "process_exit", false], ["permission_rejected", "failed", "permission_rejected", "unknown"], [undefined, "failed", null, "unknown"]] as const;
+  const cases = [["completed", "complete", null, false], ["spec_handoff", "complete", null, false], ["cancelled", "interrupted", "cancelled", false], ["process_exit", "interrupted", "process_exit", false], ["permission_rejected", "interrupted", "permission_rejected", false], ["not_known", "failed", "not_known", "unknown"], [undefined, "failed", null, "unknown"]] as const;
   for (const [value, how, reason, isTemporary] of cases) {
     assert.deepEqual(await entriesOf(context, droid, [{ type: "agent_turn_outcome", turnId: "t", reason: value }]), [{ kind: "ended", id: "t/end", atMilliseconds: 0, how, reason, isTemporary }]);
   }
+});
+
+test("Droid: a Stop in a permission question ends the turn of the user, and the texts of hooks aren't messages", async (context) => {
+  const lines = fixture("droid-hooks").trim().split("\n").map((line): Line => JSON.parse(line));
+  const entries = await entriesOf(context, droid, lines);
+  assert.deepEqual(entries.map(({ kind, id }) => [kind, id]), [["received", "m1"], ["step", "m2/0"], ["ended", "m1/end"]]);
+  assert.deepEqual(entries.at(-1), { kind: "ended", id: "m1/end", atMilliseconds: since + 5000, how: "interrupted", reason: "permission_rejected", isTemporary: false });
 });
 
 test("Droid: an ending without a time has the one of the line before, also in another reading", async (context) => {

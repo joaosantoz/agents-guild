@@ -1,9 +1,9 @@
 import { onUnmounted, type Ref, ref, watch } from "vue";
 import { createEnd } from "./end.ts";
-import { hold } from "./holding.ts";
+import { holdReading } from "./reading.ts";
 
 export function followEnd(area: Readonly<Ref<HTMLElement | null>>) {
-  const end = createEnd(() => area.value, ref, hold);
+  const end = createEnd(() => area.value, ref, holdReading);
   const observer = new ResizeObserver(end.resized);
   watch(area, (element) => {
     observer.disconnect();

@@ -9,6 +9,7 @@ import { useTeamActions } from "../team/actions.ts";
 import { boxText, deliveryText, emptyText, heldPairOf, hiddenText } from "../team/queue-text.ts";
 import { changeTry, goOnAfterFailures, releasePair, sayBoxIsEmpty } from "../team/requests.ts";
 import type { CardLabel } from "../../contract/board.ts";
+import MessageImages from "../images/MessageImages.vue";
 import { type Other, waitingOf } from "./between.ts";
 import BetweenMessage from "./BetweenMessage.vue";
 import type { Waiting } from "./waiting.ts";
@@ -37,7 +38,10 @@ const hidden = computed(() => hiddenText(queue));
   <ul v-if="lines.length" class="waitingList" :aria-label="`Messages to ${bot.name}`">
     <li v-for="{ delivery, text, hasArrived, between, limited, shown, pair } in lines" :key="delivery.id" class="waitingOne" :class="{ isBetween: between, found: !between && delivery.id === found, hasArrived: hasArrived || (limited && delivery.state !== 'waiting') }">
       <BetweenMessage v-if="between" :entry="between" :bot="bot.id" :bots="bots" :is-found="delivery.id === found" :can-reply="false" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-other="(other) => emit('openOther', other)" />
-      <p v-else class="bubble text">{{ text }}</p>
+      <template v-else>
+        <MessageImages v-if="delivery.images?.length" :images="delivery.images" :at-milliseconds="delivery.createdAtMilliseconds" :whose="delivery.roomName === null ? bot.name : null" />
+        <p v-if="text || !delivery.images?.length" class="bubble text">{{ text }}</p>
+      </template>
       <template v-if="limited">
         <div class="details" role="status">
           <p><strong>{{ limited.state }}</strong></p>

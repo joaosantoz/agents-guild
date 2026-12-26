@@ -11,6 +11,7 @@ import type { OpenedRoom } from "../conversation/open.ts";
 import { provideArea } from "../files/area.ts";
 import { followEnd } from "../following.ts";
 import { hold, holdPlace } from "../holding.ts";
+import { lineOf } from "../images/shown.ts";
 import { useDrop } from "../images/useDrop.ts";
 import { lastChoice } from "../last-choice.ts";
 import { useArrivals } from "../motion/useArrivals.ts";
@@ -104,7 +105,7 @@ async function done<Answer>(request: Promise<Sent<Answer>>): Promise<Answer | nu
   return null;
 }
 
-const reply = (message: RoomMessageView) => composer.value?.reply(quotedOf({ message: message.id, from: authorName(message), text: message.text }));
+const reply = (message: RoomMessageView) => composer.value?.reply(quotedOf({ message: message.id, from: authorName(message), text: lineOf(message.images?.length ?? 0, message.text) }));
 
 async function call(message: RoomMessageView, { bot, name: called, delivery }: RoomCallView): Promise<void> {
   const result = await done(delivery === null ? requests.callOverLimit(message.id, bot) : requests.callAgain(delivery));

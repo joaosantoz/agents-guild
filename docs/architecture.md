@@ -1481,13 +1481,18 @@ These cards are refused, each with its reason:
 | Limit | How it is counted |
 | --- | --- |
 | 8 open cards | the runs that this bot started and that haven't ended |
-| 40 starts in 24 hours | the runs that this bot started, also the cancelled ones. The refusal says when the next one can begin |
-| 3 failures in a row | the runs of the card that ended as `failed`, `interrupted` or `not finished`, whoever started them. A wait for other cards that ended before the bot received anything doesn't count. A run that was cancelled, or that the user ended, doesn't count. After this only the user starts the card, and that start or a `done` begins the count again |
-| 5 waits without a `done` | the runs of the card that ended as `waiting`, whoever started them. A wait doesn't count as a failure, and neither of the two begins the count of the other again. After this only the user starts the card, with the same way to begin the count again |
+| 5 waits without a `done` | the runs of the card that ended as `waiting`, whoever started them. A run that the user ended doesn't count. After this only the user starts the card, and that start or a `done` begins the count again |
 
-The limits come from the saved runs, so a restart changes nothing. If the clock goes back, the starts that are now in the future still count.
+The limits come from the saved runs, so a restart changes nothing.
 
-`GET /api/board/bots/:id/permissions` tells the page what one bot may do: if it manages the board, if it starts cards, its open starts and those of the last 24 hours with their limits, the hour when the next one can begin if the day is full, and how many of the open ones wait or go on. The numbers come from `startLimitsOf`, the function that also refuses a start. The page asks when it needs them, so they aren't in the state that every open page receives. No command of a bot reads them.
+**No number of starts or of failures refuses a start.** From the second failure in a row on, the message to the bot that started the card and the text of the next start say to ask another bot for help first, and to change something. A run that ended as `failed`, `interrupted` or `not finished` is a failure, whoever started it. These don't count:
+
+- a wait for another card, or one that ended before the bot received anything
+- a run that was cancelled, or that the user ended
+
+A `done` or a start of the user begins this count again. `run-counts.ts` counts the failures and the waits, and neither of the two begins the count of the other again.
+
+`GET /api/board/bots/:id/permissions` tells the page what one bot may do: if it manages the board, if it starts cards, its open starts with their limit, and how many of them wait or go on. The numbers come from `startLimitsOf`, the function that also refuses a start. The page asks when it needs them, so they aren't in the state that every open page receives. No command of a bot reads them.
 
 **A card that [waits for others](#cards-that-wait-for-others) can be started too.** It stays in its column, and the run keeps which bot started it. When the other cards are done, the server reads the permission, the approval, the limits and the place of the card again, without counting this run. If one of them would refuse the start now, or if the title, the details or "done when" changed after the start, the run is cancelled and its reason says why. The Check isn't read again, because only the user changes it. The user's own start doesn't have this second reading.
 
@@ -1697,7 +1702,7 @@ The bot receives the text that the user saw at Start. If the title, the details 
 
 The command is refused at once if OTHER is the same card, isn't on the board of the project, is already done, waits for this card, or doesn't fit in the list. The transaction that ends the run reads the rules of the list again. It then adds OTHER to the list, unless it is there, and saves a new run with a row in `run_wait`. If OTHER was done between the command and the end of the turn, the new run goes at once.
 
-- **`continues` points from the new run to the one that waited.** Both have the same starter. If that is a bot, the new run counts in its starts of the day and in its open cards. If it is the user, the new run isn't a new start of the user, and the counts of failures and waits in a row go on.
+- **`continues` points from the new run to the one that waited.** Both have the same starter. If that is a bot, the new run counts in its open cards. If it is the user, the new run isn't a new start of the user, and the counts of failures and waits in a row go on.
 - **The fifth wait in a row makes no new run,** and neither does the wait of a card that left Doing.
 - **A wait that can't begin ends the new run as `interrupted`,** with the reason on the card and a line in the Inbox. The reason is a rule of the list, a card without approval, changed after it or given to another bot, or a starter that can't start the card anymore. [An approval that a bot recorded](#an-approval-that-a-bot-records) counts here as in any start: one that waits for the user is no approval, and the bot that recorded it can't be the starter.
 - **The new run gets the texts that the card has at the end of the turn.** To send a later change, somebody has to start the card again.

@@ -1,4 +1,5 @@
 import type { ConversationAuthor, ConversationEntry } from "../../contract/conversation.ts";
+import type { ShownImage } from "../../contract/images.ts";
 import type { ShownQuote } from "../../contract/quotes.ts";
 import { cancelledWait } from "../limits/text.ts";
 import { dayText } from "../list/time.ts";
@@ -6,7 +7,7 @@ import { type Between, cutText, receivedOf, sentOf, stateNames } from "./between
 import { type Past, pastOf } from "../questions/text.ts";
 import type { Conversation } from "./model.ts";
 
-export type Said = { readonly kind: "said"; readonly id: string; readonly by: "user" | "self" | "other"; readonly from: string; readonly state: string | null; readonly note: string | null; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isFromBot: boolean; readonly message: number | null; readonly quote: ShownQuote | null };
+export type Said = { readonly kind: "said"; readonly id: string; readonly by: "user" | "self" | "other"; readonly from: string; readonly state: string | null; readonly note: string | null; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isFromBot: boolean; readonly message: number | null; readonly quote: ShownQuote | null; readonly images: readonly ShownImage[] };
 export type Steps = { readonly kind: "steps"; readonly id: string; readonly titles: { readonly id: string; readonly title: string }[] };
 export type Answered = { readonly kind: "answered"; readonly id: string; readonly atMilliseconds: number; readonly past: Past };
 export type Shown = Said | Steps | Between | Answered;
@@ -33,7 +34,7 @@ function byOf(entry: Spoken): Said["by"] {
 
 function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sent" | "answered" }>, botName: string, now: number): Said | Between | null {
   const { id, atMilliseconds } = entry;
-  const common = { kind: "said", id, atMilliseconds, state: null, note: null, cut: null, isFromBot: false, message: null, quote: null } as const;
+  const common = { kind: "said", id, atMilliseconds, state: null, note: null, cut: null, isFromBot: false, message: null, quote: null, images: [] } as const;
   if (entry.kind === "ended") {
     if (entry.how === "complete") return null;
     return { ...common, by: "other", from: "", text: entry.reason ? `${endings[entry.how]} ${entry.reason}` : endings[entry.how] };
@@ -45,7 +46,7 @@ function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sen
     const { delivery, author, message, quote, text } = entry;
     return receivedOf({ id, atMilliseconds, text, cut, states: [state, note].filter((one) => one !== null), message, quote, delivery, author });
   }
-  return { ...common, note, by: byOf(entry), from: fromOf(entry, botName), state, text: entry.text, cut, isFromBot: entry.kind === "reply", message: "message" in entry ? entry.message : null, quote: entry.kind === "message" ? entry.quote : null };
+  return { ...common, note, by: byOf(entry), from: fromOf(entry, botName), state, text: entry.text, cut, isFromBot: entry.kind === "reply", message: "message" in entry ? entry.message : null, quote: entry.kind === "message" ? entry.quote : null, images: entry.kind === "message" ? (entry.images ?? []) : [] };
 }
 
 export function shownOf(entries: readonly ConversationEntry[], botName: string, now: number): readonly Shown[] {

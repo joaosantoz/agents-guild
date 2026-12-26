@@ -140,7 +140,7 @@ An answer counts as seen when its conversation shows it, in any browser. A room 
 
 Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Notes`, `Usage` and the button that pauses all messages. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded.
 
-The arrows, Home and End go through the list, and Enter opens the row. The button at the top left makes the list narrow, with only the pictures. A narrow window does this by itself.
+The arrows, Home and End go through the list, and Enter opens the row. The button at the top left makes the list narrow, with only the pictures. A narrow window does this by itself. Drag the edge of the list to change its width, from 220 to 400 pixels, or down to only the pictures. A double click on the edge gives the usual width. With the focus on the edge, the arrows change the width, `Home` leaves only the pictures and `End` gives the largest one. The browser keeps the width.
 
 Press the name above a conversation to open the profile. It has the job of the bot, its folder and the work that it left in the background, with the buttons to edit it, turn it off and remove it. The profile of a room has its bots and the buttons to rename and remove it.
 
@@ -171,7 +171,7 @@ Work in the background ends with the terminal. The page lists it before the chan
 Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow four things. Only you can give them, and the page asks you to confirm first.
 
 - `Manage the board`: the bot approves the ideas of other bots and changes any card of the project.
-- `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started and make 40 starts in 24 hours, and the profile shows how many it used. After 3 failures in a row, only you can start that card. A bot that stops to wait for something, such as a review, didn't fail. After 5 of these waits without a finished card, only you can start it.
+- `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started, and the profile shows how many it has. After 2 failures in a row, the app tells the bots of the card to ask another bot for help before the next try. A bot that stops to wait for something, such as a review, didn't fail. After 5 of these waits without a finished card, only you can start it.
 - `Turn other bots on and off`: the bot turns the other bots of its project on and off. It can turn one off in the middle of its work, and has to say why. It never turns on a bot that you turned off. The conversation, the profile and the Inbox show who turned a bot off, when and why. In the conversation and the Inbox, `Keep it off` makes the choice yours, and from then on only you turn that bot on.
 - `Organize the team`: the bot changes the job, the class, the color and the category of the bots of its project, its own too, and creates, renames and orders the categories. It can't remove a category, a bot or a permission. The profile shows who changed the job, the look or the category and when, and `Undo` brings back what was there before. The changes of the categories themselves are in their dialog. If a bot changes the job while you edit it, your text stays in the dialog, and nothing is saved until you choose.
 
@@ -294,6 +294,8 @@ When a text of a card names another card by its key, such as `WEB-12`, a click o
 When a message to a bot or to a room names a card by its key, the bot that has to answer also receives the title that the card has at that moment. The first 10 cards of its project count.
 
 A message to a bot, a room or a thread can have up to 5 images, with or without text. Paste an image in the field, drop a file on the conversation, or use the `Add images` button. An image is a PNG, JPEG, GIF or WebP of up to 10 MB and 50 million points, and the server looks at its bytes, so a wrong ending in the name doesn't pass. The images stay in the field after a reload, until you send or remove them. If the clipboard also has text, only the text is pasted.
+
+After you send them, the images are above the text of the message. A GIF doesn't move there. Click an image to open it large, with `Previous`, `Next` and `Real size`. `Delete…` asks first, then deletes the file from this computer. The message stays, with `Image deleted` in place of the image.
 
 Only Claude Code opens the images. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
 

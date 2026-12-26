@@ -5,15 +5,19 @@ import MentionText from "../board/MentionText.vue";
 import FormattedText from "../formatted/FormattedText.vue";
 import Icon from "../Icon.vue";
 import { hourText, stampText } from "../list/time.ts";
+import MessageImages from "../images/MessageImages.vue";
+import { lineOf } from "../images/shown.ts";
 import QuotedMessage from "../QuotedMessage.vue";
 import type { Other } from "./between.ts";
 import BetweenMessage from "./BetweenMessage.vue";
 import AnsweredBox from "../questions/AnsweredBox.vue";
-import type { Line } from "./text.ts";
+import type { Line, Said } from "./text.ts";
 
 // Apart from the conversation, so that a change of the state of the bot doesn't draw every message again.
-defineProps<{ readonly bot: number; readonly bots: ReadonlySet<number>; readonly lines: readonly Line[]; readonly found: string | null; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
+defineProps<{ readonly bot: number; readonly botName: string; readonly bots: ReadonlySet<number>; readonly lines: readonly Line[]; readonly found: string | null; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: ShownQuote]; openOther: [other: Other]; reply: [entry: { readonly message: number | null; readonly from: string; readonly text: string }] }>();
+
+const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== null;
 </script>
 
 <template>
@@ -30,8 +34,10 @@ const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: Show
     <BetweenMessage v-else-if="entry.kind === 'between'" class="entry" :entry="entry" :bot="bot" :bots="bots" :is-found="entry.id === found" :can-reply="canWrite && entry.way === 'From'" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-quote="(quote) => emit('openQuote', quote)" @open-other="(other) => emit('openOther', other)" @reply="emit('reply', { message: entry.message, from: entry.others[0]?.name ?? '', text: entry.text })" />
     <article v-else :class="['entry', 'said', entry.by, { isSameWriter, found: entry.id === found, isNote: !entry.from }]">
       <p v-if="entry.from" :class="entry.by === 'other' ? 'details who' : 'hidden'">{{ entry.from }}</p>
+      <MessageImages v-if="entry.images.length && hasWords(entry)" :images="entry.images" :at-milliseconds="entry.atMilliseconds" :whose="botName" />
       <div class="beside">
-        <div class="bubble">
+        <MessageImages v-if="entry.images.length && !hasWords(entry)" :images="entry.images" :at-milliseconds="entry.atMilliseconds" :whose="botName" />
+        <div v-else class="bubble">
           <QuotedMessage v-if="entry.quote" :quote="entry.quote" @open="(quote) => emit('openQuote', quote)" />
           <FormattedText v-if="entry.isFromBot" :text="entry.text" :bot="bot" :bot-name="entry.from" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" />
           <p v-else class="text"><MentionText :text="entry.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
@@ -39,7 +45,7 @@ const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: Show
         </div>
         <p v-if="entry.from" class="hour">
           <time :datetime="new Date(entry.atMilliseconds).toISOString()" :title="stampText(entry.atMilliseconds)">{{ hourText(entry.atMilliseconds) }}</time>
-          <button v-if="canWrite && entry.message !== null" type="button" class="link" :aria-label="`Reply to ${entry.from}`" @click="emit('reply', entry)">Reply</button>
+          <button v-if="canWrite && entry.message !== null" type="button" class="link" :aria-label="`Reply to ${entry.from}`" @click="emit('reply', { message: entry.message, from: entry.from, text: lineOf(entry.images.length, entry.text) })">Reply</button>
         </p>
       </div>
       <p v-if="entry.state" class="details state"><component :is="entry.note ? 'strong' : 'span'">{{ entry.state }}</component></p>

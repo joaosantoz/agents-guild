@@ -2831,10 +2831,76 @@ kbd {
 
 .side {
   position: relative;
+  /* The hand changes only its own width. The page can be drawn again in the middle of a drag, with the one from before. */
+  width: var(--hand, var(--list, 300px));
+  container: side / inline-size;
   z-index: 3;
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+.edge {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: -6px;
+  bottom: 0;
+  width: 8px;
+  outline: 0;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.edge::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 1px;
+  width: 2px;
+}
+
+.edge:hover::after {
+  background: var(--on);
+  transition: background-color 0s 150ms;
+}
+
+.app[data-dragged] .edge::after {
+  background: var(--quiet);
+  transition: none;
+}
+
+.edge:focus-visible::after {
+  background: var(--text);
+}
+
+.app[data-dragged],
+.app[data-dragged] * {
+  cursor: col-resize !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* A long conversation breaks its lines again in each frame of a drag. Only what is in view does it, and the rest keeps the height that it had. */
+.entries .entry {
+  contain-intrinsic-size: auto 100px;
+}
+
+.app[data-dragged] .entries .entry:not([data-read]) {
+  content-visibility: auto;
+}
+
+.app[data-holds] > :is(.terminals, .file) {
+  flex: none;
+  width: var(--beside, auto);
+}
+
+@container side (max-width: 249px) {
+  .seek kbd,
+  .dock .named span {
+    display: none;
+  }
 }
 
 .top,
@@ -3828,6 +3894,61 @@ button.cap {
   padding: 10px 16px;
   border-radius: 20px;
   background: var(--bubble);
+}
+
+.sentImages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.said > .sentImages {
+  margin-bottom: 4px;
+}
+
+:is(.said.user, .waitingOne) .sentImages {
+  justify-content: flex-end;
+}
+
+.sentImages li {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+
+.sentImage {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--chosen);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.sentImage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.unseenImage {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  color: var(--quiet);
+  background: var(--chosen);
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .said.isNote .bubble {
@@ -5484,6 +5605,13 @@ button.cap {
   border-radius: 50%;
   color: var(--quiet);
   background: none;
+}
+
+/* The text of an empty field never makes it taller. */
+.write textarea:placeholder-shown {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .write .addImages:not([aria-disabled="true"]):hover {
