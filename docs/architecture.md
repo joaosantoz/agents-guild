@@ -1795,6 +1795,8 @@ The answer with an open card has `work`, the last run of the card that the user 
 | `inBackground` | the turn ended, and works of the run still run |
 | `needsUser` | the user has to answer. `hasNewerResult` says that an answer would be refused now |
 
+`working` and `inBackground` have `comesBackAtMilliseconds` while [a reminder of the bot itself](#a-bot-that-ends-without-a-result) holds the run. It is the hour of the first of those reminders, by the rule that keeps the bot from being asked for the result. It is absent from the moment when that hour comes until the message of the reminder leaves the queue, during any turn of the bot, also one that the user began in the terminal, and while the bot is being removed.
+
 After the end it is `done`, `notFinished`, `failed`, `interrupted`, `cancelledByCopy` or `closedByMove`. The last one keeps the question that the user closed by taking the card out of Doing, or the result that the Check hadn't proved.
 
 A run that [waits for other cards](#cards-that-wait-for-others) sent nothing yet, so its `delivery` is null.
@@ -1818,7 +1820,7 @@ A run with [a Check](#when-a-check-runs) has states of its own. `core/team/check
 
 `mayBeOpen` says that the command began and the server doesn't know that everything it opened has ended. The output is only in the open card. The page shows every state in the card and in its line.
 
-The page reads the board again when its mark in the state changes. The mark counts the writes, including a result that is saved or dropped, and has the state and the works of each open run, because a work in the background can end without a write.
+The page reads the board again when its mark in the state changes. The mark counts the writes, including a result that is saved or dropped, and has the state, the works and the hour of the reminder of each open run, because a work in the background or a turn in the terminal can end without a write.
 
 The page starts, cancels and answers with three routes under `/api/board/:project/cards/:number`, only with the token and the origin of the page: `start`, `cancel` and `answer`. The identifier of `start` and `answer` has to be a UUID, and any other is a 400.
 

@@ -10,7 +10,7 @@ import { createResults } from "./run-results.ts";
 import type { AnswerRequest } from "./run-results.ts";
 import type { CardWaits } from "./card-waits.ts";
 import { createRuns, type StartRequest } from "./run-start.ts";
-import { lineOfWork, type ViewOfBackground, workOf } from "./run-work.ts";
+import { lineOfWork, type TurnSight, type ViewOfBackground, workOf } from "./run-work.ts";
 import type { RecordedApproval } from "../ports/user-approvals.ts";
 import { shownFiles } from "./card-conflicts.ts";
 import { checksOf, type PullRequestWatch } from "./pull-request-watch.ts";
@@ -56,6 +56,8 @@ export type BoardPageOptions = {
   readonly works: WorkStore;
   readonly waits: Pick<CardWaits, "open">;
   readonly viewOf: ViewOfBackground;
+  // Without it, only the turns that a message of the app began are known.
+  readonly isInTurn?: TurnSight["isInTurn"];
   // Tells the queue about a new message, or about one that no longer waits.
   readonly onMessage: () => void;
   readonly identityOf: (folder: string) => string | null;
@@ -81,25 +83,25 @@ function botsIn(history: readonly CardChange[], waitsFor: ReturnType<CardWaits["
 
 export type BoardPage = ReturnType<typeof createBoardPage>;
 
-export function createBoardPage({ store, team, works, waits, viewOf, onMessage, identityOf, command, pageStore, pullRequests: watched = null, projects, botsOf, now }: BoardPageOptions) {
+export function createBoardPage({ store, team, works, waits, viewOf, isInTurn = () => false, onMessage, identityOf, command, pageStore, pullRequests: watched = null, projects, botsOf, now }: BoardPageOptions) {
   const board = createBoard(store, now);
   const runs = createRuns(store, now, identityOf, team);
   const { answer } = createResults({ store, team, hasReceipts: () => false, newReceipt: () => "", now });
 
   const sight = { path: command.path, limitMilliseconds: command.limitMilliseconds, oldProcesses: works.oldProcesses };
-  const workNow = (saved: SavedWork) => workOf(saved, viewOf, sight);
+  const workNow = (saved: SavedWork) => workOf(saved, viewOf, sight, { isInTurn, now });
 
   function toldQueue<Value>(value: Value): Value {
     onMessage();
     return value;
   }
 
-  // What the bots do in the background changes the work of a card without a write in the database.
+  // What the bots do in the background, their reminders and their turns change the work of a card without a write in its tables.
   const openWorks = () =>
     works.works("open").map((saved) => {
       const work = workNow(saved);
       const state = work.kind === "afterFailedCheck" ? work.now : work;
-      return `${work.run} ${work.kind} ${state.kind}${state.kind === "inBackground" ? JSON.stringify(state.works) : ""}`;
+      return `${work.run} ${work.kind} ${state.kind}${state.kind === "inBackground" ? JSON.stringify(state.works) : ""}${"comesBackAtMilliseconds" in state ? ` ${state.comesBackAtMilliseconds}` : ""}`;
     });
 
   // In the order of the numbers. A card that isn't in Done anymore is left out.
