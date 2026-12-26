@@ -324,6 +324,8 @@ A change that a bot makes appears without a reload. A field that you are editing
 
 To approve a card you have to see the text that you are approving. Save or drop your own changes first. If the title, details or "done when" change while the card is open, press `I read it` before you approve.
 
+What you type and don't save stays while the page is open. A reload loses it.
+
 ### Approving a card in a message
 
 A bot with the permission `Record your approvals` can write on a card that you approved it in a message. `Approval` in the card then shows the question, your words, when you wrote them and which bot recorded it. `Open the message` takes you to it, and `Take back` ends the approval.
@@ -331,8 +333,6 @@ A bot with the permission `Record your approvals` can write on a card that you a
 If the card changed after your message, or if it isn't clear that you wrote about this card, the approval waits until you press `Confirm`. The page doesn't notify you about it.
 
 The app checks who wrote the message and where, not what it means. If a bot recorded a "no" as a yes, take it back on the card.
-
-What you type and don't save stays while the page is open. A reload loses it.
 
 ## Starting a card
 
