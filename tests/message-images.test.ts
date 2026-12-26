@@ -174,6 +174,26 @@ test("deleting an image takes it from the folder of every bot, and leaves the ot
   assert.deepEqual([pathOf(1), pathOf(2), pathOf(1, other)].map(existsSync), [false, false, true]);
 });
 
+test("an image taken out of a draft stays when a message that waits, that was sent or of a room has it", async (context) => {
+  const { write, writeInRoom, claim, images, rows } = await team(context);
+  const deleted = () => rows("select count(*) from image where deleted_ms is not null");
+  assert.equal(write([one]).kind, "saved");
+  assert.deepEqual(await images.deleteIfUnsent(one), { kind: "inMessage" });
+  assert.match(claim("a").text, /<guild-image file=/);
+  assert.deepEqual(await images.deleteIfUnsent(one), { kind: "inMessage" });
+  assert.equal(writeInRoom("look", [other], []).kind, "saved");
+  assert.deepEqual([await images.deleteIfUnsent(other), deleted()], [{ kind: "inMessage" }, [[0]]]);
+});
+
+test("of a message and an image taken out of a draft at once, the first one wins", async (context) => {
+  const { write, images, rows } = await team(context);
+  const taken = images.deleteIfUnsent(one);
+  assert.equal(write([one]).kind, "saved", "the image wasn't marked yet");
+  assert.deepEqual([await taken, (await images.open(one)).kind], [{ kind: "inMessage" }, "picture"]);
+  assert.deepEqual(await images.deleteIfUnsent(other), { kind: "deleted" });
+  assert.deepEqual([write([other]), rows(messages)], [{ kind: "imageRefused", because: "deleted" }, [[1]]]);
+});
+
 test("in a room, each bot that sees images has its own path, and one that opened without the rule has none", async (context) => {
   const { writeInRoom, claim, end, roomsPage, pathOf } = await team(context);
   assert.equal(writeInRoom("@maple look", [one], [1]).kind, "saved");

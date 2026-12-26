@@ -20,6 +20,7 @@ export function createImageStore(database: DatabaseSync): ImageStore {
     },
     add: ({ id, type, width, height, bytes }, sha256, nowMilliseconds) => void database.prepare("insert into image (id, type, width, height, bytes, sha256, created_ms) values (?, ?, ?, ?, ?, ?, ?)").run(id, type, width, height, bytes, sha256, nowMilliseconds),
     markDeleted: (id, nowMilliseconds) => void database.prepare("update image set deleted_ms = ? where id = ? and deleted_ms is null").run(nowMilliseconds, id),
+    markDeletedIfUnsent: (id, nowMilliseconds) => Number(database.prepare("update image set deleted_ms = ? where id = ? and deleted_ms is null and not exists (select 1 from message_image where message_image.image = image.id)").run(nowMilliseconds, id).changes) > 0,
     spaceOf: (owner) => spaceOf(database, owner),
   };
 }

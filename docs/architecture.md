@@ -2766,7 +2766,7 @@ The server keeps the images that the user sends to a bot or a room. A message ca
 | --- | --- |
 | `POST /api/team/images/ID` | saves the image. The body is its bytes, as `application/octet-stream`, and the answer has its type, width, height and size |
 | `GET /api/team/images/ID` | gives the bytes, with the type, the size headers and the policy of [the files that open](#files-that-a-message-names) |
-| `POST /api/team/images/ID/delete` | deletes the file and keeps the line in the database |
+| `POST /api/team/images/ID/delete` | deletes the file and keeps the line in the database. With `{"onlyUnsent": true}`, for an image that leaves a draft, an image that a message has stays, and the answer is `image_in_message` |
 | `GET /api/team/bots/BOT/images` | says how many images the messages of the bot have, their bytes, and how many would be deleted with the bot |
 | `GET /api/rooms/ROOM/images` | the same for a room with its threads |
 
