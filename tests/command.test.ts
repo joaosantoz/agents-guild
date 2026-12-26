@@ -57,6 +57,16 @@ test("the list has the last 20 messages of the bot, the newest first", async (co
   assert.equal(store.saveMessage({ session: 1, to: ["jose\u0301"], text: "x" }, 60).kind, "saved");
 });
 
+test("the list shows the characters that change the direction, and cuts no emoji or letter with an accent", async (context) => {
+  const team = await teamIn(context);
+  writeIn(team.path, sessions);
+  const family = "\u{1F469}\u200D\u{1F469}\u200D\u{1F467}";
+  const texts = ["abc\u202egnp.exe", ...[family, "e\u0301"].map((letter) => `${"x".repeat(59)}${letter} and more`), `${family} é`];
+  for (const text of texts) assert.equal((await runAs(team, "t1", ["message", "bay", text])).code, 0);
+  const { output } = await runAs(team, "t1", ["message", "list"]);
+  assert.deepEqual(output.trimEnd().split("\n").map((line) => line.split("  ")[3]).toReversed(), ['"abc\\u{202e}gnp.exe"', `"${"x".repeat(59)}${family}..."`, `"${"x".repeat(59)}e\u0301..."`, `"${family} é"`]);
+});
+
 test("a refused receiver leaves nothing saved, not even for the others", async (context) => {
   const team = await teamIn(context);
   writeIn(team.path, sessions);
@@ -146,6 +156,30 @@ test("quotes, commands, line breaks and the longest text arrive whole, and one b
   assert.deepEqual(rowsIn(team.path, "select text from message order by id"), texts);
 });
 
+test("a text that is only - is read from the file, and without one nothing is sent", async (context) => {
+  const team = await teamIn(context);
+  writeIn(team.path, `${sessions}; insert into room (project, name, created_ms) values (1, 'plans', 1); insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 0, 0, 0)`);
+  const run = (words: readonly string[], input?: string) => runAs(team, "t1", words, input);
+  assert.equal((await run(["board", "create", "--title", "One"])).code, 0);
+  assert.equal((await run(["note", "add", "Old"])).code, 0);
+  const texts = () => [
+    rowsIn(team.path, "select text from message order by id").flat(),
+    rowsIn(team.path, "select value from card_change where field = 'comment' order by id").flat(),
+    rowsIn(team.path, "select text from note order by id").flat(),
+  ];
+  const commands = [["message", "bay", "-"], ["room", "write", "plans", "-"], ["board", "comment", "1", "-"], ["note", "add", "-"], ["note", "edit", "1", "-"]];
+  const before = texts();
+  for (const words of [...commands, ["message", "bay"], ["board", "approve", "1", "--version", "1", "--reason", "-"]]) {
+    const { code, output, errors } = await run(words, "");
+    assert.deepEqual([code, output], [2, ""], words.join(" "));
+    assert.match(errors, /^There was no text in the file\. Nothing was sent\.\n[^]*Usage:/);
+  }
+  assert.deepEqual(texts(), before);
+  for (const [index, words] of commands.entries()) assert.equal((await run(words, `Text ${index}\n`)).code, 0, words.join(" "));
+  assert.equal((await run(["message", "bay", "- one"], "the file")).code, 0);
+  assert.deepEqual(texts(), [["Text 0\n", "Text 1\n", "- one"], ["Text 2\n"], ["Text 4", "Text 3"]]);
+});
+
 test("a text can't imitate the header of another author", async (context) => {
   const team = await teamIn(context);
   writeIn(team.path, sessions);
@@ -196,6 +230,24 @@ test("a server that stopped or gives a strange answer never looks like a refusal
     const { code, errors } = await start(team.folder, ["message", "bay", "Hello"]).result;
     assert.deepEqual([code, errors, requests], [3, `The server of the team didn't answer. The message may have been saved. Before you write it again, run: ${commandOf(team.folder)} message list\n`, attempt]);
   }
+});
+
+test("an answer that the command doesn't know, or without what its text needs, gives code 3", async (context) => {
+  const team = await teamIn(context);
+  await team.socket.close();
+  const line = { key: "ONE-1", version: 1, place: "todo", bot: null, priority: null, type: null, epic: null, approval: "none", title: "One" };
+  const { title: _title, ...half } = line;
+  const delivery = { bot: "bay", state: "waiting", reason: null };
+  const unknown = [{}, [], null, 1, { kind: "somethingNew", note: 1 }, { kind: "constructor" }, { kind: "saved" }, { kind: "saved", message: 1, deliveries: [{ bot: "bay", reason: null }] }, { kind: "refused" }, { kind: "cards", cards: [half], leftOut: 0 }];
+  const known = [{ kind: "saved", message: 1, deliveries: [{ ...delivery, more: 1 }], more: { a: 1 } }, { kind: "cards", cards: [{ ...line, more: [] }], leftOut: 0 }, { kind: "bots", bots: [{ name: "bay", agent: "claude", description: "", isOn: true }] }];
+  const bodies = [...unknown, ...known, { kind: "refused", reason: "No.", more: 1 }].map((answer) => JSON.stringify(answer));
+  const strange = createServer((_request, response) => void response.end(bodies.shift())).listen(socketPathOf(team.folder));
+  context.after(() => strange.close());
+  await once(strange, "listening");
+  const send = () => start(team.folder, ["message", "bay", "Hello"]).result;
+  for (const answer of unknown) assert.deepEqual(await send(), { code: 3, output: "", errors: `The server of the team didn't answer. The message may have been saved. Before you write it again, run: ${commandOf(team.folder)} message list\n` }, JSON.stringify(answer));
+  assert.deepEqual([(await send()).output, (await send()).output, (await send()).output], ["Message 1 is saved. bay: waiting\n", "ONE-1  version 1  todo  no bot  One\n", "bay  claude  on\n"]);
+  assert.deepEqual(await send(), { code: 1, output: "", errors: "No.\n" });
 });
 
 test("a server of another version that refuses the form of the request saved nothing, and the bot learns it", async (context) => {

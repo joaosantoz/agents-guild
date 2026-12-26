@@ -168,6 +168,40 @@ test("bots and rooms are found by their name, before the texts, and one project 
   assert.equal(search().find(3, "garden").kind, "projectNotFound");
 });
 
+test("the whole key of a card brings it first, and then the texts that have the key", async (context) => {
+  const { search, board, inRoom, sql } = await world(context);
+  for (let number = 1; number <= 20; number += 1) board().create({ ...noCard, title: `lamp ${number}`, details: number === 2 ? "see ONE-2 first" : "" });
+  sql("insert into message (project, author, text, created_ms, room) values (1, 'user', 'ONE-20 waits', 9000, 1)");
+  inRoom("ONE-2 is late");
+  const keys = (text: string, project = 1) => found(search().find(project, text)).results.map(({ kind, place, piece }) => [kind, place.kind === "card" ? place.key : piece.text]);
+  const others = [["message", "ONE-20 waits"], ["message", "ONE-2 is late"]];
+  for (const text of ["ONE-2", "one-2", "  One-2 "]) assert.deepEqual(keys(text), [["card", "ONE-2"], ...others], text);
+  assert.deepEqual(keys("ONE-20"), [["card", "ONE-20"], ["message", "ONE-20 waits"]]);
+  assert.deepEqual([keys("ONE-99"), keys("ONE-02"), keys("the ONE-2"), keys("NONE-2")], [[], [], [], []]);
+  const [first] = found(search().find(1, "ONE-3")).results;
+  assert.deepEqual([first?.piece, first?.project], [{ text: "lamp 3", matches: [], isCutBefore: false, isCutAfter: false }, undefined]);
+});
+
+test("a key brings the card of another project, with the name of the project, and never a removed card", async (context) => {
+  const { search, board, inRoom, sql } = await world(context);
+  board().create({ ...noCard, project: 2, title: "old lamp" });
+  inRoom("look at TWO-1");
+  const kinds = () => found(search().find(1, "two-1")).results.map(({ kind, id, project }) => [kind, id, project]);
+  assert.deepEqual(kinds(), [["card", 1, { id: 2, name: "two" }], ["message", 1, undefined]]);
+  sql("update card set removed_ms = 9000 where id = 1");
+  assert.deepEqual(kinds(), [["message", 1, undefined]]);
+});
+
+test("a card found by its key counts in the 20 results", async (context) => {
+  const { search, board, inRoom } = await world(context);
+  board().create({ ...noCard, title: "old lamp" });
+  for (let count = 1; count < mostResults; count += 1) inRoom("ONE-1 again");
+  const counted = () => (({ results, hasMore }) => [results[0]?.kind, results.length, hasMore])(found(search().find(1, "ONE-1")));
+  assert.deepEqual(counted(), ["card", mostResults, false]);
+  inRoom("ONE-1 again");
+  assert.deepEqual(counted(), ["card", mostResults, true]);
+});
+
 test("a changed card is found by its new title, and not by the old one", async (context) => {
   const { search, board } = await world(context);
   board().create({ ...noCard, title: "old lamp" });
@@ -221,7 +255,49 @@ test("a piece is around the first word and never cuts a letter", () => {
     const [before = "", after = ""] = piece.text.split(" river ");
     assert.deepEqual([before.replaceAll(family, ""), after.replaceAll(accent, "")], ["", "z".repeat(size % 2)], String(size));
   }
-  assert.deepEqual(pieceOf(["a", "one\nriver\tRÍVER riverside", "river"], ["river"]), { text: "one river RÍVER riverside", matches: [[4, 9], [10, 15], [16, 25]], isCutBefore: false, isCutAfter: false });
+  assert.deepEqual(pieceOf(["a", "one\nriver\tRÍVER riverside", "river"], ["river"]), { text: "one\nriver RÍVER riverside", matches: [[4, 9], [10, 15], [16, 25]], isCutBefore: false, isCutAfter: false });
+});
+
+const marked = ({ text, matches }: ReturnType<typeof pieceOf>) => matches.map(([start, end]) => text.slice(start, end));
+
+test("a piece is where the most different words of the search are", () => {
+  const filler = "a bag of soil and a box of seeds. ".repeat(20);
+  const words = ["stock", "of", "seedlings"];
+  const piece = pieceOf([`${filler}the stock of seedlings changes every day. ${filler}`], words);
+  assert.match(piece.text, /the stock of seedlings changes every day/);
+  assert.deepEqual(marked(piece).filter((word) => word !== "of"), ["stock", "seedlings"]);
+  assert.deepEqual(marked(pieceOf([`${filler}all stock. ${filler}`], ["stock", "seedlings"])), ["stock"]);
+  assert.match(pieceOf(["the stock", `${filler}the stock of seedlings`], words).text, /stock of seedlings$/);
+});
+
+test("with the same words, a piece is where they are closest, and then the first one", () => {
+  const gap = "x ".repeat(200);
+  const near = pieceOf([`red one two blue ${gap}red blue first ${gap}red blue second`], ["red", "blue"]);
+  assert.match(near.text, /red blue first/);
+  assert.doesNotMatch(near.text, /one two|second/);
+  assert.match(pieceOf([`the lamp first ${gap}lamp second`], ["lamp"]).text, /^the lamp first/);
+  assert.match(pieceOf([`red ${gap}blue`], ["red", "blue"]).text, /^red/);
+  assert.deepEqual(marked(pieceOf([`red ${gap}reddish blue ${gap}`], ["blue", "red"])), ["reddish", "blue"]);
+});
+
+test("a piece keeps the line breaks, and its marks stay in their places", () => {
+  const piece = pieceOf(["# plan\r\n- red\tlamp\n\n| blue |"], ["red", "blue"]);
+  assert.deepEqual([piece.text, marked(piece)], ["# plan \n- red lamp\n\n| blue |", ["red", "blue"]]);
+});
+
+const timeOf = (length: number) => {
+  const text = "de ".repeat(length / 3);
+  return Math.min(...Array.from({ length: 5 }, () => {
+    const start = performance.now();
+    pieceOf([text], ["estoque", "de", "mudas"]);
+    return performance.now() - start;
+  }));
+};
+
+test("the time to choose a piece grows with the text, and not with the times that a word appears", () => {
+  timeOf(100_000);
+  const [small, large] = [timeOf(125_000), timeOf(1_000_000)];
+  assert.ok(large < small * 24, `8 times the text took ${(large / small).toFixed(1)} times as long`);
 });
 
 test("a restored copy never shows the text of the numbers that it uses again", async (context) => {
@@ -356,6 +432,7 @@ function brokenStore(problem: () => Error | null) {
       return true;
     },
     find: () => [],
+    card: () => null,
     remake: () => void (calls.remake += 1),
   };
   return { store, calls };

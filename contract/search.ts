@@ -12,6 +12,8 @@ export type SearchResult = {
   readonly place: SearchPlace;
   readonly author: SearchAuthor | null;
   readonly atMilliseconds: number;
+  // Only for a card that was found by its key in another project than the one that was searched.
+  readonly project?: { readonly id: number; readonly name: string };
   readonly piece: {
     readonly text: string;
     readonly matches: readonly (readonly [start: number, end: number])[];

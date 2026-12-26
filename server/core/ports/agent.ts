@@ -26,6 +26,8 @@ export interface TeamAgent extends Agent {
   readonly readsImages: boolean;
   // True when the screen can lose a message at any time, not only after the conversation opened again. Then nothing is typed while "hasOpenMenu" is true.
   readonly looksBeforeEachMessage?: boolean;
+  // True when one key ends the turn and leaves the agent open, so the page offers Stop.
+  readonly stopsTurnSafely?: boolean;
   // "text" goes to the agent beside its instructions, and isn't a message.
   beginCommand(conversation: string, choice?: ChosenModel | null, text?: string | null, images?: string | null): readonly string[];
   // The question on the screen of an agent that opened and said nothing to hc yet.

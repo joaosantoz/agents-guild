@@ -33,6 +33,7 @@ const texts: Readonly<Record<InboxLineView["kind"], string>> = {
   failed: "Has a message that failed",
   pair: "Is held by the app",
   waits: "Has messages that wait too long",
+  silent: "Has nothing new for 20 minutes",
   limit: "Reached a limit",
 };
 
@@ -40,6 +41,7 @@ function idsOf(line: InboxLineView): readonly string[] {
   if (line.kind === "asks") return [`call ${line.call}`];
   if (line.kind === "needsUser") return [`run ${line.run} question ${line.question}`];
   if (line.kind === "checkFailed" || line.kind === "checkNeedsUser" || line.kind === "waitEnded") return [`${keyOf(line)} ${line.sinceMilliseconds}`];
+  if (line.kind === "silent") return [`${keyOf(line)} ${line.sinceMilliseconds}`];
   if (line.kind === "waitedCardRemoved" || line.kind === "confirmDone") return line.cards.map((card) => `${keyOf(line)} ${line.sinceMilliseconds} ${card}`);
   if (line.kind === "failed") return line.failures.map(({ delivery }) => `delivery ${delivery}`);
   if (line.kind === "stopped") return [...[...line.inDoubt, ...line.interrupted.map(({ delivery }) => delivery)].map((delivery) => `delivery ${delivery}`), ...(line.box ? [`box ${line.bot}`] : [])];

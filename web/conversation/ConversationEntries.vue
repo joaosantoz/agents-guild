@@ -4,7 +4,7 @@ import type { ShownQuote } from "../../contract/quotes.ts";
 import MentionText from "../board/MentionText.vue";
 import FormattedText from "../formatted/FormattedText.vue";
 import Icon from "../Icon.vue";
-import { hourText, stampText } from "../list/time.ts";
+import { hourText, longText } from "../list/time.ts";
 import MessageImages from "../images/MessageImages.vue";
 import { lineOf } from "../images/shown.ts";
 import QuotedMessage from "../QuotedMessage.vue";
@@ -49,7 +49,7 @@ const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== nu
           <p v-if="entry.cut" class="cutText">{{ entry.cut }}</p>
         </div>
         <p v-if="entry.from" class="hour">
-          <time :datetime="new Date(entry.atMilliseconds).toISOString()" :title="stampText(entry.atMilliseconds)">{{ hourText(entry.atMilliseconds) }}</time>
+          <time :datetime="new Date(entry.atMilliseconds).toISOString()" :title="longText(entry.atMilliseconds)">{{ hourText(entry.atMilliseconds) }}</time>
           <button v-if="canWrite && entry.message !== null" type="button" class="link" :aria-label="`Reply to ${entry.from}`" @click="emit('reply', { message: entry.message, from: entry.from, text: lineOf(entry.images.length, entry.text) })">Reply</button>
         </p>
       </div>

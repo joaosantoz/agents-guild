@@ -149,7 +149,7 @@ In a server with a team, the list at the left has the rooms and the bots of ever
 
 An answer counts as seen when its conversation shows it, in any browser. A room counts as seen in this browser when you open it.
 
-Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Notes`, `Usage` and the button that pauses all messages. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded.
+Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Notes`, `Usage` and `Pause`, which stops all messages. While they are paused, it is `Resume`. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded.
 
 The arrows, Home and End go through the list, and Enter opens the row. The button at the top left makes the list narrow, with only the pictures. A narrow window does this by itself. Drag the edge of the list to change its width, from 220 to 400 pixels, or down to only the pictures. A double click on the edge gives the usual width. With the focus on the edge, the arrows change the width, `Home` leaves only the pictures and `End` gives the largest one. The browser keeps the width.
 
@@ -223,6 +223,7 @@ A bot gets a line when it:
 - has a message that failed, was interrupted or isn't confirmed
 - was turned off by the app, or was held with another bot because the two wrote too much to each other
 - has messages that can't go out for more than 15 minutes
+- works on a turn whose conversation has nothing new for 20 minutes. The app only tells it: a long command is normal, and nothing is stopped. When another bot started its card, that bot gets a message too. This works with the agents whose [work in the background](docs/architecture.md#work-in-the-background) the app knows
 
 When Claude Code reaches a limit of your plan, its bots wait for the hour when the limit ends and go on by themselves a few minutes later, one at a time. The messages that you send meanwhile wait too. A notice below the list of bots says the hour and how many bots go on then, and each bot, its message, its card and its call in a room say it too. In the conversation or on the card, `Continue now` makes only that bot try before the hour, and if it works the others follow. `Cancel…` ends the wait for that message: what the bot did before stays, and a card ends as interrupted, or as cancelled if the bot hadn't received it. When Claude Code doesn't say the hour, the app tries at most every 15 minutes, and the Inbox has one line for the agent, which isn't counted because you have nothing to do. If Claude Code asks in its terminal what to do about the limit, you don't need to answer: after the hour, the app closes that terminal and opens the bot again in the same conversation. If you pressed a key there, or the app isn't sure that it is that question, the terminal stays open and the bot appears in this list. A bot that you turn off during the wait goes on with its message when you turn it on.
 
@@ -372,7 +373,7 @@ If a bot moved one of the others to Done, nothing starts until you press `Confir
 
 In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. It starts with the project that you see, and a result of another project changes the page to that one. On macOS, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.
 
-Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was.
+Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was. The whole key of a card, such as `WEB-12`, brings that card first, also from another project.
 
 A message opens in its room or conversation, outlined, and a comment opens its card. The page looks for a message in the last ten parts of the last conversation of the bot. If it isn't there, or the file of the conversation is gone, the page says so and shows the text that the app saved.
 

@@ -37,6 +37,12 @@ test("the filter looks at the title or key, the bot and the priority", () => {
   assert.deepEqual([found({ bot: "none" }), found({}), isFiltering(everything), isFiltering({ ...everything, bot: "none" })], [[1, 2, 4, 5, 6], [1, 2, 3, 4, 5, 6], false, true]);
 });
 
+test("the filter ignores accents in both sides", () => {
+  const cards = [line(1, "todo", { title: "Mostrar o preço na lista" }), line(2, "todo", { title: "PRECO final" }), line(3, "todo", { title: "press" })];
+  const titled = (text: string) => filtered(cards, { ...everything, text }, "WEB").map(({ number }) => number);
+  assert.deepEqual([titled("preco"), titled("preço"), titled("PREC\u0327O"), titled("web-3")], [[1, 2], [1, 2], [1, 2], [3]]);
+});
+
 test("the filter of an epic works with the others, and leaves with its epic", () => {
   const cards = [line(1, "todo", { epic: 5, bot: 7 }), line(2, "todo", { epic: 5 }), line(3, "todo")];
   const foundIn = (changes: object) => filtered(cards, { ...everything, ...changes }, "WEB").map(({ number }) => number);

@@ -29,6 +29,8 @@ export type BackgroundFollower = {
   readonly prepare: (bot: { readonly id: number; readonly agent: string; readonly folder: string }, conversation: string) => Promise<(session: number) => void>;
   readonly viewOf: (bot: number, session: number | null) => BackgroundView;
   readonly stepOf: (bot: number, session: number | null) => Step;
+  // Changes with each new line of the conversation. Null when it can't be followed.
+  readonly progressOf: (bot: number) => string | null;
   // hc told something. A turn that began or ended is looked at now, and one that runs, each second.
   readonly terminalsChanged: () => void;
   readonly isAtRest: (bot: number, session: number) => boolean;
@@ -225,6 +227,10 @@ export function followBackground({ store, programs, said, working = () => new Se
     stepOf: (bot, session) => {
       const known = followed.get(bot);
       return known?.session === session && known?.view.kind === "known" && known.reading ? stepIn(known.reading) : { kind: "notKnown" };
+    },
+    progressOf: (bot) => {
+      const known = followed.get(bot);
+      return known?.view.kind === "known" && known.reading ? JSON.stringify([known.session, known.reading.conversation, known.reading.position]) : null;
     },
     prepare: async ({ id, agent, folder }, conversation) => {
       const files = programs.get(agent)?.background;
