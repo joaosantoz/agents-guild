@@ -5,6 +5,7 @@ import { attentionText, elapsedText, receivedTimes, rowsOf } from "../web/agents
 import { keyOf, saveSeenTurns, storedTurns } from "../web/agents/seen.ts";
 import { followServer, type Connection, type ServerOptions } from "../web/connection.ts";
 import { noticesOf } from "../web/notices.ts";
+import { isToldOutside } from "../web/refused.ts";
 import { takeToken } from "../web/token.ts";
 import { turnOff, turnOn } from "../web/workspaces/requests.ts";
 import { agentsToShow, agentText, canTurnOff, canTurnOn, deletionText, problemText } from "../web/workspaces/text.ts";
@@ -75,7 +76,14 @@ test("each problem has its notice, and a server that is gone hides the older one
   assert.match(noticesOf("connected", failing).join("\n"), /^hc isn't.*\nRun: coder login$/);
   assert.match(noticesOf("reconnecting", failing).join("\n"), /^The server.*The page shows the last known state\.$/);
   assert.match(noticesOf("reconnecting", null).join("\n"), /^The server.*Reconnecting\.$/);
-  assert.match(noticesOf("refused", failing).join("\n"), /^This address isn't valid.*The page shows the last known state\.$/);
+  assert.deepEqual(noticesOf("refused", null), ["This address isn't valid. Open the one that the server showed when it started."]);
+  assert.match(noticesOf("refused", failing).join("\n"), /^The server restarted.*in its terminal\. The page shows the last known state\.$/);
+  assert.match(noticesOf("refused", failing, true).join("\n"), /in its terminal\. What you were writing comes back there\. The page/);
+});
+
+test("the notice of the browser is only for a hidden page that worked before, when the user allowed it", () => {
+  const all = { isHidden: true, hadState: true, isAllowed: true };
+  assert.deepEqual([all, { ...all, isHidden: false }, { ...all, hadState: false }, { ...all, isAllowed: false }].map(isToldOutside), [true, false, false, false]);
 });
 
 test("the agents that need attention come first, and then the newest", () => {

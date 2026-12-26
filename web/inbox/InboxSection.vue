@@ -5,6 +5,7 @@ import type { RoomView } from "../../contract/rooms.ts";
 import type { TeamState } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
+import { waitsInTitle } from "../page-title.ts";
 import { needsChoice } from "../old/text.ts";
 import { useFolderChanges } from "../team/folder/asked.ts";
 import { missingCode } from "../team/folder/text.ts";
@@ -16,7 +17,7 @@ import { useQuestions } from "../questions/models.ts";
 import { wantedText } from "../reply.ts";
 import InboxLine from "./InboxLine.vue";
 import { createNotices, type Notice } from "./new-items.ts";
-import { inboxNotices, pageTitle, shownLines, textsBelow, type Action, type Place } from "./lines.ts";
+import { inboxNotices, shownLines, textsBelow, type Action, type Place } from "./lines.ts";
 import { asksUser } from "./waits.ts";
 
 const { inbox, team, rooms, rows, areAgentsLive, isShown, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isShown: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
@@ -125,8 +126,8 @@ const look = createNotices({
 });
 watch(known, (seen) => seen && look({ team: seen.about.team.id, inbox: seen.inbox, nameOf: (bot) => seen.about.team.bots.find(({ id }) => id === bot)?.name ?? null }), { immediate: true });
 defineExpose({ goTo });
-watchEffect(() => (document.title = pageTitle(count.value)));
-onUnmounted(() => (document.title = pageTitle(0)));
+watchEffect(() => (waitsInTitle.value = count.value));
+onUnmounted(() => (waitsInTitle.value = 0));
 </script>
 
 <template>
