@@ -1437,7 +1437,7 @@ No message had more than one copy in the conversation. "Unconfirmed" had none, a
 
 After a crash, `hc` 0.1.23 says `stopped_by_restart` for each terminal that was live, and `exited` for a program that had ended alone before it. So a session is lost when `hc` says that it died or stopped. A program that ended alone, a terminal that somebody closed and one that `hc` doesn't know aren't a crash, and stay with "Send again". The sessions lost up to a minute after each other share one row in `crash`.
 
-`crashes`, in the Inbox, has the turns that each crash cut. The page sends the ones that it showed to `POST /api/team/inbox/crashes/ID/go-on`, and only the page can ask for it.
+`crashes`, in the Inbox, has the turns that each crash cut, with the title of the card, or the author and the first 120 letters of the message. The page sends the ones that it showed to `POST /api/team/inbox/crashes/ID/go-on`, and only the page can ask for it.
 
 - **Each cut goes on once.** One transaction reads the list again, takes the cuts that can go on and marks each one. A second click or another page finds them taken. The line stays while there are others, until the user closes it with `crashes/ID/done`.
 - **A bot that is off stays in the list and isn't continued.** The user can turn it on and ask again.
