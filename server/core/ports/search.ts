@@ -49,7 +49,7 @@ export interface SearchStore {
   message(project: number, bot: number, message: number): SavedMessage | null;
   update(milliseconds: number): boolean;
   find(project: number, words: readonly string[], most: number): readonly FoundText[];
-  // Of any project, because each prefix belongs to one. Capitals don't matter.
-  card(prefix: string, number: number): FoundCard | null;
+  // A prefix finds the card in any project, because each one belongs to one project. Capitals don't matter. Without it, the card is of this project.
+  card(project: number, prefix: string | null, number: number): FoundCard | null;
   remake(): void;
 }

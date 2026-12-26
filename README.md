@@ -422,7 +422,7 @@ It needs a worktree for each card, in a repository of the [configuration](#confi
 
 In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. It starts with the project that you see, and a result of another project changes the page to that one. On macOS, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.
 
-Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was. The whole key of a card, such as `WEB-12`, brings that card first, also from another project.
+Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was. The whole key of a card, such as `WEB-12` or `WEB 12`, brings that card first, also from another project. The number alone, such as `12`, brings the card of the project that you search.
 
 A message opens in its room or conversation, outlined, and a comment opens its card. The page looks for a message in the last ten parts of the last conversation of the bot. If it isn't there, or the file of the conversation is gone, the page says so and shows the text that the app saved.
 
@@ -486,6 +486,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
 | `agents` | command that starts each agent. The app knows Claude Code, Antigravity, Devin and Droid, by the name `claude`, `antigravity`, `devin` or `droid`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code and Antigravity work only in a team, not in "New task", and Droid works in both | required, with at least one |
 | `repositories` | where each repository is on the computer that runs the task, the folder for its worktrees and the branch where a task starts | no repositories |
+| `github` | `tokenFile`, the path of a file with [a token that only reads GitHub](#telling-a-bot-when-its-checks-end) | the app asks GitHub nothing |
 | `team` | folder of the database of the team. The server creates it and makes [one copy a day](#going-back-to-a-copy-of-the-team) in it. It refuses a folder that other users can open, and one that they could exchange because they can write in a folder above it. The error has the command that corrects it. Its path has at most 93 bytes. `setup` is the path of [a file with the projects and the bots](#creating-the-same-team-on-another-computer) of the team. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
@@ -574,6 +575,34 @@ On macOS, the server of a team asks the system not to sleep while a bot works, a
 The screen can still turn off, and closing the lid still puts the computer to sleep. On battery, the server stops asking below 20%. No setting of the system changes. To turn this off, set `"keepsAwake": false` in `team` and start the server again.
 
 On Linux, the app doesn't do this.
+
+### Telling a bot when its checks end
+
+A bot says on a card that it opened a pull request, with `guild card pr`. With a token of GitHub, the app looks at that pull request about once a minute until it is merged or closed. The bot that opened it gets one message when all the checks pass, one when the first check fails and one when a conflict begins, so it doesn't have to look by itself.
+
+To create the token:
+
+1. On GitHub, open Settings, Developer settings, Personal access tokens, Fine-grained tokens, and press "Generate new token".
+2. Give it a name and an expiration.
+3. Under "Repository access", choose only public repositories, and add no permission. Such a token reads every public repository and changes nothing.
+4. For a private repository, choose that repository under "Only select repositories", and give "Read-only" to `Pull requests`, `Actions` and `Commit statuses`.
+5. Press "Generate token" and copy it.
+
+Put the token in a file that only your user can open. This command waits for you to paste it, and ends with `Control-D`:
+
+```sh
+(umask 077 && cat > ~/.config/agents-guild/github-token)
+```
+
+Write the whole path of the file in the configuration, and start the server again:
+
+```json
+{ "github": { "tokenFile": "/home/me/.config/agents-guild/github-token" } }
+```
+
+The app refuses a link, a file that another user can open, and a token of the classic kind, because that one can also write. When the token ends, put a new one in the same file. The server reads the file again without a restart, and says in its log what is wrong with it. The bots run as your user and can open the file too, so give the token no more access than it needs.
+
+The app sees the checks of GitHub Actions and the commit statuses. A fine-grained token can't read the checks that another program makes with the Checks API, so the app doesn't see those. A run that somebody started by hand, or that a schedule started, doesn't count.
 
 ### Answering permissions in the app
 
