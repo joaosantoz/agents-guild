@@ -62,7 +62,7 @@ export function createWorkStore(database: DatabaseSync): WorkStore {
     };
   }
 
-  const inProject = database.prepare(query(`card join card_run on card_run.id = ${lastRun}`, "card.project = ?1 and (?2 is null or card.number = ?2)"));
+  const inProject = database.prepare(query(`card join card_run on card_run.id = ${lastRun}`, "card.project = ?1 and (?2 is null or card.number in (select value from json_each(?2)))"));
   // An open run is always the last one of its card.
   const open = database.prepare(query("card_run join card on card.id = card_run.card", "card_run.ended_ms is null"));
 
@@ -71,6 +71,6 @@ export function createWorkStore(database: DatabaseSync): WorkStore {
   return {
     oldProcesses: checkRows(database).oldProcesses,
     doneWithCheck: (project) => doneWithCheck.all(project).map(({ number }) => Number(number)),
-    works: (of) => (of === "open" ? open.all() : inProject.all(of.project, of.card ?? null)).map(workOf),
+    works: (of) => (of === "open" ? open.all() : inProject.all(of.project, of.cards ? JSON.stringify(of.cards) : null)).map(workOf),
   };
 }
