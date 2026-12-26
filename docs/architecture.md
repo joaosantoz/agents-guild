@@ -1998,6 +1998,30 @@ The page makes the notices of the system with the `Notification` of the browser,
 
 The 15 minutes come from the same clock that tells the author of a long wait, which looks once a minute and leaves rooms out. A wait can therefore take up to two minutes more to appear.
 
+### What happened while the user was away
+
+`GET /api/team/away` tells what the bots did in the last absence of the user. Every text comes from the database, and no model writes anything. The answer isn't in the state that each page receives.
+
+**The absence.** A page tells the server that the user acted, with `POST /api/team/presence`, at most once a minute. The request has no body, and the server uses its own clock. When 60 minutes or more passed since the last action, the new one ends an absence that began at the last one. The table `presence` has one row with the last action and the last absence, changed in one transaction, so two pages make one absence. The answer has the end of the last absence, and a page that sees it change reads the absence again. Before the first action after an hour, `GET` already gives the absence, with `endedAtMilliseconds: null`.
+
+**The hours.** `core/team/hours.ts` writes the table `work_piece`, with one row for each turn of a bot and rows of the server itself, without a bot. Each row has a beginning and the last moment that was seen. It looks when `hc` tells a change and once a minute, and reads no file and no terminal.
+
+- **Outside the pieces of the server nothing is known.** A look that comes two minutes or more after the one before begins new pieces, and so does a start of the server. So the sleep of the computer, a crash and the time without `hc` are gaps, and `known` has the rest.
+- A crash loses one minute at most. A normal stop saves the last moment.
+- A bot with only work in the background isn't in a turn.
+- Pieces that ended more than 30 days ago leave the database once a day.
+
+**The answer.** The bots that stopped come first, then the ones with a failure, and then the ones that ended more cards. A bot without a turn, a card or a stop in the absence is in `withoutWork`. Who waits for the user is in [the Inbox](#lines-of-the-inbox), so it isn't here.
+
+| Field | What it has |
+| --- | --- |
+| `pieces` | the turns, cut at the absence. Two with less than 5 minutes between them are one, if the server saw the pause |
+| `ended` | the cards whose run ended as done, each once, with the first sentence of the result in one line of up to 200 characters |
+| `failed` | the runs that failed, weren't finished or were interrupted by someone else than the user, and the cards that left Done. `endedLaterAtMilliseconds` tells that the card ended after it |
+| `stop` | `off`, when the app or a bot turned it off, `limit`, or `nothingToDo` |
+
+A bot has `nothingToDo` when its last turn ended an hour or more before the end of the absence, another bot worked at least an hour more than it, and no card or message was open for it. The hour is a guess. `off` and `limit` are the ones of now: a bot that stopped in the absence and already went on has none.
+
 ## Team notes
 
 A note is one line of up to 300 characters that every bot of a project can read, such as a decision or a fact about the work. Bots use `guild note list`, `guild note add`, `guild note edit`, `guild note remove` and `guild note restore`. The request takes [the same way as a message](#how-a-bot-writes-to-another), so the server finds the bot and its project from the terminal.
