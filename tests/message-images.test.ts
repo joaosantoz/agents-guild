@@ -14,6 +14,7 @@ import { createImages } from "../server/core/team/images.ts";
 import { chooseDelivery, deliveryRules } from "../server/core/team/queue.ts";
 import { receivedIn } from "../server/core/team/received.ts";
 import { createRoomMessages } from "../server/core/team/room-messages.ts";
+import { createSaid } from "../server/core/team/said.ts";
 import { bytesOf, longestText } from "../server/core/team/text.ts";
 import { imagesIn } from "../server/http/images.ts";
 import { png } from "./pictures.ts";
@@ -206,6 +207,73 @@ test("a thread shows the images of its first message, and a quote says how many 
   assert.equal(queue.quotesOf([4]).get(4)?.images, 2);
   const { delivery } = claim("b");
   queue.change(delivery.id, (saved, time) => afterEvent(saved, { kind: "cancelled", by: "user" }, time), 30);
+});
+
+test("a bot that knows the first message of a thread isn't told to open its images again", async (context) => {
+  const { writeInRoom, rooms, claim, end, pathOf } = await team(context);
+  const say = (text: string, request: number) => assert.equal(rooms.saveInThread({ first: 1, text, request: uuid(request), expected: [2], images: request === 62 ? [other] : [], seenBy }, 20).kind, "saved");
+  writeInRoom("look at this", [one, other], []);
+  say("@biscuit what is it?", 60);
+  assert.ok(claim("a", 2).text.includes(pathOf(2)));
+  end("a");
+  say("@biscuit and now?", 61);
+  const { text } = claim("b", 2);
+  assert.ok(text.includes('first="yes" images="2">\nlook at this\n'), text);
+  assert.ok(!text.includes("guild-image"));
+  end("b");
+  say("@biscuit this one", 62);
+  const last = claim("c", 2).text;
+  assert.deepEqual([last.includes(pathOf(2, other)), last.includes(pathOf(2))], [true, false], "a new image goes");
+});
+
+test("removing a bot deletes the images that only its conversation shows, and removing a room the ones of its threads too", async (context) => {
+  const { opened, images, write, writeInRoom, rooms, claim, end, pathOf } = await team(context);
+  const [ofThread, ofMaple, unsent] = [uuid(3), uuid(4), uuid(5)];
+  for (const id of [ofThread, ofMaple, unsent]) await images.save(id, png(6, 4));
+  const bytes = png(6, 4).length;
+  const left = async () => {
+    await images.clean();
+    return [one, other, ofThread, ofMaple, unsent].map((id) => [opened.images.image(id)?.isDeleted === false, existsSync(join(opened.imagesFolder, id))]);
+  };
+  const [stays, isGone] = [[true, true], [false, false]];
+  write([one], { to: [1, 2] });
+  write([other, ofMaple]);
+  write([ofMaple]);
+  writeInRoom("look", [other], []);
+  assert.equal(rooms.saveInThread({ first: 4, text: "@biscuit look", request: uuid(60), expected: [2], images: [ofThread], seenBy }, 20).kind, "saved");
+  assert.deepEqual(images.spaceOf({ bot: 1 }), { images: 3, bytes: 3 * bytes, onlyHere: 1 });
+  assert.deepEqual(images.spaceOf({ bot: 2 }), { images: 1, bytes, onlyHere: 0 }, "an image in a room isn't of the bot that it called");
+  assert.deepEqual(images.spaceOf({ room: 1 }), { images: 2, bytes: 2 * bytes, onlyHere: 1 });
+  assert.deepEqual([images.spaceOf({ bot: 3 }), images.spaceOf({ room: 9 })], [{ images: 0, bytes: 0, onlyHere: 0 }, { images: 0, bytes: 0, onlyHere: 0 }]);
+
+  claim("a");
+  assert.equal(opened.store.removeBot(1, 50), "sending");
+  assert.deepEqual(await left(), [stays, stays, stays, stays, stays], "a refused removal deletes nothing");
+  end("a");
+  assert.ok(existsSync(pathOf(1)));
+  assert.equal(opened.store.removeBot(1, 50), "removed");
+  assert.deepEqual(await left(), [stays, stays, stays, isGone, stays]);
+  assert.deepEqual(images.spaceOf({ bot: 2 }), { images: 1, bytes, onlyHere: 1 });
+  assert.equal(rooms.removeRoom(1, 60), "removed");
+  assert.deepEqual(await left(), [stays, isGone, isGone, isGone, stays]);
+  assert.equal(opened.store.removeBot(2, 70), "removed");
+  assert.deepEqual(await left(), [isGone, isGone, isGone, isGone, stays], "one that was never sent stays");
+});
+
+test("the list says how many images the last message had when it has no text", async (context) => {
+  const { opened, queue, write, writeInRoom, claim, roomsPage } = await team(context);
+  const said = createSaid({ store: opened.said, sentWith: queue.sentWith, imagesOf: queue.imagesOf });
+  const hear = (text: string) => {
+    said.heard(1, { written: [{ kind: "received", atMilliseconds: 1, text }], answer: null, conversation: "talk of maple" });
+    return said.viewOf(1).lastMessage?.text;
+  };
+  write([one, other], { text: "" });
+  assert.equal(hear(claim("a").text), "2 images");
+  const line = () => roomsPage.summaries()[0]?.lastLine?.text;
+  writeInRoom("", [one], []);
+  assert.equal(line(), "Image");
+  writeInRoom("look here", [one, other], []);
+  assert.equal(line(), "look here");
 });
 
 test("the images and the text fit together, with a quote too", () => {

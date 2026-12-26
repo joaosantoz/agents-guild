@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import type { ConversationAnswer } from "../contract/conversation.ts";
 import type { OldConversationsAnswer } from "../contract/old-conversations.ts";
@@ -7,6 +8,7 @@ import type { NewBotAnswer, TeamView } from "../contract/team.ts";
 import type { UsageView } from "../contract/usage.ts";
 import type { ErrorAnswer } from "../contract/requests.ts";
 import { noLook, noModel, noPermissions } from "./models.ts";
+import { png } from "./pictures.ts";
 import { run } from "./running.ts";
 import { writeIn } from "./team-folders.ts";
 import { fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
@@ -108,6 +110,27 @@ test("the conversation of a bot comes from its file, by the number of the bot, a
   const next = (await get(`/api/team/bots/1/conversation?after=${encodeURIComponent(first.newer ?? "")}`)) as ConversationAnswer;
   assert.deepEqual([next.entries.map(({ id }) => id), next.startsAgain], [["b"], false]);
   assert.ok(!log().includes("SECRET") && !log().includes(conversation));
+});
+
+test("the files of the images go away with the bot or the room that had them", async (context) => {
+  const { folder, post, bot, token, origin } = await teamServer(context, fakeSession(context));
+  await post("bots", bot("ant"));
+  await post("bots", bot("bay"));
+  const headers = { Authorization: `Bearer ${token}`, Origin: origin };
+  const asJson = { ...headers, "Content-Type": "application/json" };
+  const send = async (path: string, body: object) => (await fetch(`${origin}/api/${path}`, { method: "POST", headers: asJson, body: JSON.stringify(body) })).status;
+  const ids = [1, 2, 3].map((number) => `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`);
+  for (const id of ids) assert.equal((await fetch(`${origin}/api/team/images/${id}`, { method: "POST", headers: { ...headers, "Content-Type": "application/octet-stream" }, body: Buffer.from(png(6, 4)) })).status, 200);
+  const files = () => readdirSync(`${folder}/team/images/saved`).toSorted();
+  const [ofBot = "", ofRoom = "", ofBoth = ""] = ids;
+  assert.equal(await send("team/messages", { project: 1, to: [1], text: "look", images: [ofBot, ofBoth], request: randomUUID() }), 201);
+  assert.ok((await send("rooms", { project: 1, name: "plans", members: [2] })) < 300);
+  assert.equal(await send("rooms/1/messages", { text: "look", images: [ofRoom, ofBoth], id: randomUUID(), bots: [] }), 200);
+  assert.deepEqual((await post("bots/1/remove")).answer, { isRemoved: true });
+  await until(() => files().length === 2);
+  assert.deepEqual(files(), [ofRoom, ofBoth]);
+  assert.ok((await send("rooms/1/remove", {})) < 300);
+  await until(() => files().length === 0);
 });
 
 test("each refusal has its own code, and the one of a folder in use says where the other agent is", async (context) => {

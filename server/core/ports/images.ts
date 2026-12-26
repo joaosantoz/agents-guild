@@ -28,10 +28,22 @@ export type ImagesRefusal =
 
 export type NewImages = { readonly images?: readonly string[]; readonly seenBy?: readonly string[] };
 
+export type ImageOwner = { readonly bot: number } | { readonly room: number };
+
+// `onlyHere`: the ones that no other conversation or room shows. They are deleted with their owner.
+export type ImagesSpace = { readonly images: number; readonly bytes: number; readonly onlyHere: number };
+
+// Where only one line fits, for a message without text.
+export function imagesInWords(count: number): string {
+  if (count === 0) return "";
+  return count === 1 ? "Image" : `${count} images`;
+}
+
 export interface ImageStore {
   image(id: string): ImageRow | null;
   add(image: Image, sha256: string, nowMilliseconds: number): void;
   markDeleted(id: string, nowMilliseconds: number): void;
+  spaceOf(owner: ImageOwner): ImagesSpace;
 }
 
 // A file is unfinished until its line is in the database.
