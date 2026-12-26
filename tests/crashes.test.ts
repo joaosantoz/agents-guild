@@ -21,7 +21,7 @@ const goOnStart = "Your turn on one message was cut";
 function crashing(world: Base, identityOf: (folder: string) => string | null = () => null) {
   // Each page shows its own list, and its click sends what it showed.
   const page = () => {
-    const crashes = createCrashes({ store: world.team().crashes, runs: createRuns(world.team().board, () => world.clock.now, identityOf, "/t/bin/guild"), onChange: () => undefined, now: () => world.clock.now });
+    const crashes = createCrashes({ store: world.team().crashes, runs: createRuns(world.team().board, () => world.clock.now, identityOf, "/t/bin/guild"), boardRevision: () => world.team().boardPage.revision(), onChange: () => undefined, now: () => world.clock.now });
     const shown = crashes.open();
     return { ...crashes, shown, click: () => shown.flatMap(({ id, turns }) => crashes.goOn(id, turns.map(({ delivery }) => delivery))) };
   };
@@ -370,6 +370,37 @@ test("a card with a newer run, started by anyone, leaves the list", async (conte
   assert.deepEqual(cut.cut(), [1]);
   base.startCard(1);
   assert.deepEqual([cut.cut(), base.rows("select state from card_run order by id")], [[], [["interrupted"], ["open"]]]);
+});
+
+test("the reason of a card is read once for many states, and again after a change of the card, its Check or the bot, without waiting for a write", async (context) => {
+  const base = await started(context);
+  const cut = crashing(base, base.identityOf);
+  await cut.crash(1);
+  let readings = 0;
+  const runs = createRuns(base.team().board, () => base.clock.now, base.identityOf, "/t/bin/guild");
+  const refusalOf: typeof runs.refusalOf = (...asked) => {
+    readings += 1;
+    return runs.refusalOf(...asked);
+  };
+  const crashes = createCrashes({ store: base.team().crashes, runs: { start: runs.start, refusalOf }, boardRevision: () => base.team().boardPage.revision(), onChange: () => undefined, now: () => base.clock.now });
+  const states = () => {
+    const [last] = Array.from({ length: 10 }, () => crashes.open()[0]?.turns[0]?.stays).toReversed();
+    return [last, readings];
+  };
+  // Another connection holds the lock of the writes.
+  const writer = new DatabaseSync(base.path);
+  writer.exec("begin immediate");
+  assert.deepEqual(states(), [null, 1]);
+  writer.exec("rollback");
+  writer.close();
+  base.saveCheck("true");
+  assert.deepEqual(states(), ["cardChanged", 2]);
+  base.ask({ kind: "edit", title: "Another title" } as never);
+  assert.deepEqual(states(), ["cardChanged", 3]);
+  base.team().sessions.turnOff(1, null, base.clock.now);
+  assert.deepEqual(states(), ["botOff", 3]);
+  base.write("update bot set is_on = 1");
+  assert.deepEqual(states(), ["cardChanged", 4]);
 });
 
 test("a cut isn't a failure of the bot, and another end of the terminal is", async (context) => {

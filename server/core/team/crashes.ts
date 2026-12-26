@@ -22,6 +22,8 @@ export type CrashView = Omit<Crash, "turns"> & { readonly turns: readonly (CutTu
 export type CrashesOptions = {
   readonly store: CrashStore;
   readonly runs: Pick<ReturnType<typeof createRuns>, "start" | "refusalOf">;
+  // It changes with each write on the board, also the confirmation of a Check.
+  readonly boardRevision: () => string;
   readonly onChange: () => void;
   readonly now: () => number;
 };
@@ -36,7 +38,9 @@ export type Crashes = {
 // The run is the last line of a card that nobody changed since. The database wants the length of a UUID, and the same name never starts two runs.
 const requestOf = ({ id, version, check }: CutRun): StartRequest => ({ request: `crash-run-${String(id).padStart(26, "0")}`, version, lastLine: { source: "run", id }, check, missing: null, wasCut: true });
 
-export function createCrashes({ store, runs, onChange, now }: CrashesOptions): Crashes {
+export function createCrashes({ store, runs, boardRevision, onChange, now }: CrashesOptions): Crashes {
+  let seen: { readonly key: string; readonly crashes: readonly CrashView[] } | null = null;
+
   function staysBecause({ isOff, run }: CutTurn): Stays | null {
     if (isOff) return "botOff";
     const refusal = run && runs.refusalOf(run.card, requestOf(run));
@@ -57,7 +61,14 @@ export function createCrashes({ store, runs, onChange, now }: CrashesOptions): C
   }
 
   return {
-    open: () => store.open().map((crash) => ({ ...crash, turns: crash.turns.map((turn) => ({ ...turn, stays: staysBecause(turn) })) })),
+    // Every state of the page asks for this list, and a reason builds the whole text of a card. So the reasons are read again only after a change.
+    open: () => {
+      const crashes = store.open();
+      if (crashes.length === 0) return [];
+      const key = JSON.stringify([boardRevision(), crashes]);
+      if (seen?.key !== key) seen = { key, crashes: crashes.map((crash) => ({ ...crash, turns: crash.turns.map((turn) => ({ ...turn, stays: staysBecause(turn) })) })) };
+      return seen.crashes;
+    },
     goOn: (crash, cuts) => {
       const goesOn = store.goOn(crash, cuts, goOnAfterCrashText, spaceMilliseconds, startedCards(crash, cuts), now());
       onChange();

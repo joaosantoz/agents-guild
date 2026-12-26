@@ -457,7 +457,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const awake = team && runningTeam && configuration.team && keepAwakeOf(configuration.team.keepsAwake, () => needsAwake(workOf(team, runningTeam), Date.now()), source.changed);
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
   const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
-  const crashes = team && runningTeam && createCrashes({ store: team.crashes, runs: createRuns(team.board, Date.now, checkRunner.identityOf, teamCommand), onChange: runningTeam.queue.changed, now: Date.now });
+  const crashes = team && runningTeam && createCrashes({ store: team.crashes, runs: createRuns(team.board, Date.now, checkRunner.identityOf, teamCommand), boardRevision: team.boardPage.revision, onChange: runningTeam.queue.changed, now: Date.now });
   const user = configuration.team?.user ?? null;
   let longWaits: LongWaits | null = null;
   let dailyCopy: CopyFollower | null = null;

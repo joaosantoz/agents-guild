@@ -66,15 +66,12 @@ export function decideCancel({ card, column, left }: CancelView): CardWrite | nu
   );
 }
 
-export function createRuns(store: Pick<BoardStore, "startRun" | "cancelRun">, now: () => number, identityOf: (folder: string) => string | null, team: string) {
+export function createRuns(store: Pick<BoardStore, "previewStart" | "startRun" | "cancelRun">, now: () => number, identityOf: (folder: string) => string | null, team: string) {
   return {
     // What a start would answer now, without starting. Null when it would start.
-    refusalOf: (key: CardKey, { request, ...asked }: StartRequest): string | null => {
-      const answer = store.startRun(key, request, (view) => {
-        const decision = decideStart(view, asked, identityOf, team);
-        return decision.kind === "startRun" ? { kind: "wouldStart" as const } : decision;
-      }, now());
-      return answer.kind === "wouldStart" ? null : answer.kind;
+    refusalOf: (key: CardKey, { request: _request, ...asked }: StartRequest): string | null => {
+      const { kind } = store.previewStart(key, (view) => decideStart(view, asked, identityOf, team));
+      return kind === "startRun" ? null : kind;
     },
     start: (key: CardKey, { request, ...asked }: StartRequest) => store.startRun(key, request, (view) => decideStart(view, asked, identityOf, team), now()),
     cancel: (key: CardKey, run: number) => store.cancelRun(key, run, now()),
