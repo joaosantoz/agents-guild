@@ -1,4 +1,4 @@
-import { type BotLook, type BotLookAnswer, type BotLookRequest, type BotOrdersAnswer, type BotView, botClasses, botColors, type CategoriesAnswer, type ChooseCategoryRequest, type CreatedAnswer, type NameCategoryRequest, type NewCategoryAnswer, type OrderCategoriesRequest, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type StopTurnAnswer, type FailedCopy, type TeamState } from "../../contract/team.ts";
+import { type BotLook, type BotLookAnswer, type BotLookRequest, type BotLeadAnswer, type BotLeadRequest, type BotOrdersAnswer, type BotView, botClasses, botColors, type CategoriesAnswer, type ChooseCategoryRequest, type CreatedAnswer, type NameCategoryRequest, type NewCategoryAnswer, type OrderCategoriesRequest, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type StopTurnAnswer, type FailedCopy, type TeamState } from "../../contract/team.ts";
 import type { EmptyBoxRequest, NewMessageRequest, ReleasePairRequest, SavedMessageAnswer, SendAgainAnswer, SendAgainRequest } from "../../contract/queue.ts";
 import type { ConversationHolder, OldConversationsAnswer, StartBotRequest } from "../../contract/old-conversations.ts";
 import type { LeftOver, LiveTeam } from "../core/team/live.ts";
@@ -35,8 +35,17 @@ const undoAnswers = {
   notFound: failure(404, "change_not_found", "This change doesn't exist, or its bot was removed."),
   changed: failure(409, "change_not_newest", "The team changed after the page showed it. Nothing was undone."),
   categoryInUse: failure(409, "category_in_use", "This category has bots now, so its creation can't be undone. Remove it, or move them first."),
+  leadCircle: failure(409, "lead_circle", "This bot now leads the lead of before, directly or through others, so the change can't be undone."),
 } as const satisfies Readonly<Record<string, Answer>>;
 const beingRemoved = failure(409, "being_removed", "This bot is being removed.");
+const leadRefusals: Refusals<Exclude<ReturnType<LiveTeam["chooseLead"]>["kind"], "chosen">> = {
+  notFound: botNotFound,
+  beingRemoved,
+  changed: failure(409, "lead_changed", "The lead of this bot changed after the page showed it."),
+  leadNotFound: failure(409, "lead_not_found", "This lead isn't in the project of the bot anymore, or is being removed."),
+  itself: failure(409, "lead_itself", "A bot can't lead itself."),
+  circle: failure(409, "lead_circle", "This bot leads the one that you chose, directly or through others."),
+};
 export const terminalsUnavailable = failure(503, "terminals_unavailable", "The terminals didn't answer. Look at the state of the bot before you try again.");
 
 export const modelChanging = failure(409, "model_changing", "The model of this bot is being changed. Wait for its end.");
@@ -114,6 +123,11 @@ function lookIn(body: unknown): BotLookRequest | null {
 }
 
 type LiveBot = ReturnType<LiveTeam["bots"]>[number];
+function leadIn(body: unknown): BotLeadRequest | null {
+  const [version, { lead }] = [versionIn(body), fieldsOf(body)];
+  return version !== null && (lead === null || Number.isSafeInteger(lead)) ? { version, lead: lead === null ? null : Number(lead) } : null;
+}
+
 const knownLook = ({ class: savedClass, color }: Omit<LiveBot["look"], "version">): Omit<BotLook, "version"> => ({ class: oneOf(botClasses, savedClass), color: oneOf(botColors, color) });
 const shownLooks = ({ look, lookChange }: LiveBot): Pick<BotView, "look" | "lookChange"> => ({ look: { version: look.version, ...knownLook(look) }, lookChange: lookChange && { ...lookChange, before: knownLook(lookChange.before) } });
 
@@ -337,6 +351,12 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       const result = team.chooseLook(id, version, look);
       if (result.kind === "chosen") return { status: 200, body: { version: result.version } satisfies BotLookAnswer };
       return result.kind === "notFound" ? botNotFound : failure(409, "look_changed", "The class or the color of this bot changed after the page showed it.");
+    }),
+    botRoute("lead", (id, body) => {
+      const request = leadIn(body);
+      if (!request) return failures.invalidBody;
+      const result = team.chooseLead(id, request.version, request.lead);
+      return result.kind === "chosen" ? { status: 200, body: { version: result.version } satisfies BotLeadAnswer } : leadRefusals[result.kind];
     }),
     ...categoryRoutes(team),
     botRoute("seen", (id, body) => {

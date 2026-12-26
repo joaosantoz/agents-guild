@@ -80,6 +80,14 @@ export type BotDescriptionChange = { readonly id: number; readonly author: { rea
 // "before" is what the undo brings back, both at once. The undo sends the version of the look.
 export type BotLookChange = Omit<BotDescriptionChange, "before"> & { readonly before: Omit<BotLook, "version"> };
 
+// Who leads the bot, only to organize the team: it gives no permission. "bot" is null when it answers to the user. "removed" is the name of the lead that it lost by a removal, until somebody chooses again.
+export type BotLead = { readonly version: number; readonly bot: number | null; readonly removed: string | null };
+// "version" is the one that the page showed. An old one is refused with "lead_changed", and a circle with "lead_circle".
+export type BotLeadRequest = { readonly version: number; readonly lead: number | null };
+export type BotLeadAnswer = { readonly version: number };
+// "before" is the bot that the undo brings back as the lead, or null for none. The undo sends the version of the lead.
+export type BotLeadChange = Omit<BotDescriptionChange, "before"> & { readonly before: number | null };
+
 // Without a version, the text replaces any other. With an old one, it is refused with "description_changed".
 export type DescribeBotRequest = { readonly description: string; readonly version?: number };
 export type UndoChangeRequest = { readonly version: number };
@@ -97,6 +105,9 @@ export type BotView = {
   readonly look: BotLook;
   // The newest change that a bot made and the user can undo. A choice of the user, or the undo, ends it.
   readonly lookChange: BotLookChange | null;
+  readonly lead: BotLead;
+  // The newest change that a bot made and the user can undo. A choice of the user, the undo, or the removal of a lead that it has ends it.
+  readonly leadChange: BotLeadChange | null;
   readonly state: BotState;
   readonly address: string | null;
   // The user can still choose the conversation of the bot, on or off. False when a message begins to go to it.

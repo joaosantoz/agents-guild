@@ -1,4 +1,5 @@
 import type { CategoryStore } from "./categories.ts";
+import type { Lead, LeadStore } from "./leads.ts";
 import type { TeamChangeStore } from "./team-changes.ts";
 
 export type Project = {
@@ -20,6 +21,7 @@ export type Bot = {
   readonly description: string;
   readonly descriptionVersion: number;
   readonly look: SavedLook;
+  readonly lead: Lead;
   readonly isOn: boolean;
   readonly createdAtMilliseconds: number;
 };
@@ -65,7 +67,7 @@ export type CopyProblem =
 
 export type DailyCopy = { readonly kind: "alreadyMade" } | { readonly kind: "made"; readonly keptOldCopiesBecause: CopyProblem | null };
 
-export interface Store extends CategoryStore, TeamChangeStore {
+export interface Store extends CategoryStore, TeamChangeStore, LeadStore {
   projects(): readonly Project[];
   createProject(project: NewProject): { readonly kind: "created"; readonly id: number } | { readonly kind: "nameTaken" | "cardPrefixTaken" };
   bots(project: number): readonly Bot[];

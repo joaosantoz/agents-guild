@@ -90,6 +90,7 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   changeModel: `The change may have been saved. To know, run: ${guild} models BOT`,
   showTeam: "Try again.",
   describeBot: `The description may have been saved. To know, run: ${guild} team show`,
+  chooseLead: `The lead may have been saved. To know, run: ${guild} team show`,
   chooseLook: `The look may have been saved. To know, run: ${guild} team show`,
   changeCategories: `The categories may have been changed. To know, run: ${guild} team show`,
   giveResult: "The result may have been saved. It is safe to run the same command again.",
