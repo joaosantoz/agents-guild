@@ -48,14 +48,15 @@ sessions.forEach(({ name, skip, start }) => {
   });
 });
 
+function programAt(file: string, text: string): string {
+  writeFileSync(file, `#!/bin/sh\n${text}\n`);
+  chmodSync(file, 0o700);
+  return file;
+}
+
 test("a creation runs no hook and no file watcher of the repository, and a filter still brings its file", async (context) => {
   const session = fakeSession(context);
   const { git, path, place, root, worktrees } = fixture(session);
-  const programAt = (file: string, text: string) => {
-    writeFileSync(file, `#!/bin/sh\n${text}\n`);
-    chmodSync(file, 0o700);
-    return file;
-  };
   const markedBy = (name: string) => `touch '${session.folder}/ran-${name}'`;
   mkdirSync(`${path}/.git/hooks`, { recursive: true });
   ["post-checkout", "reference-transaction", "post-index-change"].forEach((name) => programAt(`${path}/.git/hooks/${name}`, markedBy(name)));
@@ -79,9 +80,10 @@ test("a creation runs no hook and no file watcher of the repository, and a filte
   assert.deepEqual([marks(), readFileSync(`${root}/a/one.bin`, "utf8")], [[], "content\n"]);
 });
 
+const answer = (exitCode: number) => ({ exitCode, output: "", errorOutput: " example\n" });
+
 test("a creation that fails says what was left, and none begins when the hooks can't be listed", async () => {
   const worktree = { repository: { machine: null, path: "/" }, branch: "a", baseCommit: "abc", path: "/a" };
-  const answer = (exitCode: number) => ({ exitCode, output: "", errorOutput: " example\n" });
   const added: boolean[] = [];
   const withList = (list: () => Promise<CommandResult>) =>
     createWorktrees({
