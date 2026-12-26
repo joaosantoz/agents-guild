@@ -16,14 +16,6 @@ export const kinds = {
   },
 } as const satisfies Record<string, { readonly title: string; readonly leftOut: readonly LeftOut[] }>;
 
-const isOfRealHc = (path: string) => /^(?:scripts\/real-hc(?:\.ts|\/.*)|\.github\/workflows\/real-hc\.yml)$/.test(path);
-const isApart = (path: string) => /^(?:docs|page-tests|scripts|\.github)\/|^[^/]+\.md$|^\.(?:gitignore|oxlintrc\.json)$/.test(path);
-
-// A path that nobody thought of runs the tests.
-export const isNeeded = (changed: readonly string[]): boolean => changed.some((path) => isOfRealHc(path) || !isApart(path));
-
-export const isNeededWithClaude = (changed: readonly string[]): boolean => isNeeded(changed.filter((path) => !path.startsWith("web/")));
-
 const count = (tests: readonly Test[], { file, name }: Test) => tests.filter((test) => test.file === file && test.name === name).length;
 
 const failuresOf = (tests: readonly Test[]) => tests.filter(({ result }) => result === "failed").map(({ file, name }) => `failed: ${file}: ${name}`);
