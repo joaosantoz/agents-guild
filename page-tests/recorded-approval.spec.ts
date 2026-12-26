@@ -96,6 +96,28 @@ test("an approval that waits says why, and is confirmed once, without the second
   expect(sent[0]?.body).toEqual({ version: 3, change: expect.any(Number) });
 });
 
+test("one that waits is beside the approval that still counts, and takes its place after the confirmation", async ({ page, team }) => {
+  const { project } = await withRecorder(team);
+  team.willAnswer("maple", "Can I start?", "Good.", record(3, 3, 3));
+  const sent = sentTo(page);
+  await team.open();
+  await talk(page, team, "ORC-1, what now?", "ORC-1 yes");
+  await team.approve(project, 1, 1);
+  await team.writeDetails(project, 1, "Twice a day", 2);
+  await talk(page, team, "write it down");
+  await openCard(page);
+  await expect(approvalOf(page)).toContainText(/Approved by you\.[\s\S]*maple recorded that you approved this\. It waits for you\./);
+  await expect(approvalOf(page)).toContainText("The card changed after you wrote this.");
+  await expect(approvalOf(page)).not.toContainText("It isn't sure");
+  await expect(button(page, "Take back the approval")).toBeEnabled();
+  await button(page, "Confirm").click();
+  await expect(approvalOf(page).getByRole("group", { name: "What you approved" })).toContainText("ORC-1 yes");
+  await expect(approvalOf(page).getByRole("group", { name: "What waits for you" })).toHaveCount(0);
+  await expect(button(page, "Take back the approval")).toHaveCount(0);
+  await expect(button(page, "Take back")).toBeEnabled();
+  expect(sent.map(({ action }) => action)).toEqual(["confirmApproval"]);
+});
+
 test("an approval that doesn't wait anymore says so, and shows the card as it is", async ({ page, team }) => {
   await withRecorder(team);
   team.willAnswer("maple", "Can I start?", record(1, 3, 2));
@@ -106,6 +128,40 @@ test("an approval that doesn't wait anymore says so, and shows the card as it is
   await button(page, "Confirm").click();
   await expect(approvalOf(page).getByRole("alert")).toHaveText("This approval doesn't wait for you anymore. The card shows what is there now.");
   await expect(cardOf(page).getByRole("alert")).toHaveCount(1);
+});
+
+test("a second click never takes the approval back while the board is still being read", async ({ page, team }) => {
+  await withRecorder(team);
+  team.willAnswer("maple", "Can I start?", record(1, 3, 2));
+  const sent = sentTo(page);
+  await team.open();
+  await talk(page, team, "ORC-1, what now?", "yes");
+  await openCard(page);
+  await expect(button(page, "Confirm")).toBeEnabled();
+  const { promise: held, resolve: goOn } = Promise.withResolvers<void>();
+  await page.route(/\/api\/board\/1\?done=/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await button(page, "Confirm").click();
+  await button(page, "Take back").click();
+  await page.waitForTimeout(300);
+  expect(sent.map(({ action }) => action)).toEqual(["confirmApproval"]);
+  goOn();
+  await expect(approvalOf(page)).toContainText("Approved by you.");
+});
+
+test("a confirmation is said only when the card shows it", async ({ page, team }) => {
+  await withRecorder(team);
+  team.willAnswer("maple", "Can I start?", record(1, 3, 2));
+  await team.open();
+  await talk(page, team, "ORC-1, what now?", "yes");
+  await openCard(page);
+  await expect(button(page, "Confirm")).toBeEnabled();
+  await page.route(/\/api\/board\/1\/cards\/1$/, (route) => route.abort());
+  await button(page, "Confirm").click();
+  await expect(cardOf(page).getByRole("alert")).toBeVisible();
+  await expect(approvalOf(page).getByRole("status").first()).toHaveText("");
 });
 
 test("an answer that arrives late leaves the focus where the user went", async ({ page, team }) => {

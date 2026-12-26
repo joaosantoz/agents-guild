@@ -115,7 +115,8 @@ export function teamOf(page: Page, folder: string, url: string) {
     turnOff: (bot: number) => post(`team/bots/${bot}/stop`),
     card: (project: number, title: string, bot: number | null = null) => post(`board/${project}/cards`, { id: randomUUID(), title, details: "", doneWhen: "", priority: null, cardKind: null, bot }),
     comment: (project: number, card: number, text: string) => post(`board/${project}/cards/${card}/comment`, { id: randomUUID(), text }),
-    writeDetails: (project: number, card: number, details: string) => post(`board/${project}/cards/${card}/edit`, { version: 1, details }),
+    approve: (project: number, card: number, version: number) => post(`board/${project}/cards/${card}/approve`, { version }),
+    writeDetails: (project: number, card: number, details: string, version = 1) => post(`board/${project}/cards/${card}/edit`, { version, details }),
     removeCard: (project: number, card: number, version: number) => post(`board/${project}/cards/${card}/remove`, { version }),
     // A card whose Check failed and needs the user. The run is written in the database, because no bot of these tests gives a result.
     failedCheck: async (project: number, bot: number, title: string, output: string): Promise<void> => {

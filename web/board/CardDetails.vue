@@ -108,26 +108,37 @@ async function sayApproval(): Promise<void> {
   approvalTitle.value?.focus({ preventScroll: true });
 }
 
-// "Take back" comes to the place of "Confirm", where a second click would undo the first.
+// A button of the approval can come under the pointer, with other words above it. The first half second takes no click.
 const shortestLook = 500;
-let confirmedAt = 0;
+let changedAt = 0;
+let isPressed = false;
+const takesNoClick = () => model.opened.value?.isSending || Date.now() - changedAt < shortestLook;
+
+// It is said when the card shows it. The answer of the server alone doesn't bring the new card.
+watch([() => (card.card.approval ? (recorded.value?.change ?? "other") : null), () => waiting.value?.change], ([approval], [before]) => {
+  changedAt = Date.now();
+  if (!isPressed || approval === before) return;
+  isPressed = false;
+  void sayApproval();
+});
 
 async function confirmApproval(change: number): Promise<void> {
+  if (takesNoClick()) return;
   isNotWaiting.value = false;
   saidApproval.value = "";
+  isPressed = true;
   const end = await model.confirmApproval(change);
   isNotWaiting.value = end === "notWaiting";
-  if (end !== "done") return;
-  confirmedAt = Date.now();
-  await sayApproval();
+  if (end !== "done") isPressed = false;
 }
 
 async function takeBack(): Promise<void> {
-  if (Date.now() - confirmedAt < shortestLook) return;
+  if (takesNoClick()) return;
   isNotWaiting.value = false;
   saidApproval.value = "";
+  isPressed = true;
   await model.decide("unapprove");
-  if (!card.card.approval) await sayApproval();
+  isPressed = false;
 }
 
 function remove(): void {
