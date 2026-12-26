@@ -125,7 +125,7 @@ test("the server refuses a request to a room without its form", () => {
 test("the page and the queue hear of a message that a bot writes by itself", async (context) => {
   const { rooms } = await inRoom(context);
   let changes = 0;
-  assert.equal(announcedRooms(rooms, () => (changes += 1)).writeAsBot({ session: 1, room: "big plans", text: "x", after: null }, 5).kind, "saved");
+  assert.equal(announcedRooms(rooms, () => (changes += 1), () => undefined).writeAsBot({ session: 1, room: "big plans", text: "x", after: null }, 5).kind, "saved");
   assert.equal(changes, 1);
 });
 

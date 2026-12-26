@@ -15,6 +15,9 @@ export type SavedImage = {
 
 export const mostImages = 5;
 
+// The images that the messages of a bot or a room have on this computer. "onlyHere": the ones that no other conversation or room shows. Only these are deleted when the bot or the room is removed.
+export type ImagesSpace = { readonly images: number; readonly bytes: number; readonly onlyHere: number };
+
 // An image of a message, in its order. A deleted one has no bytes anymore.
 export type ShownImage = SavedImage & { readonly isDeleted: boolean };
 

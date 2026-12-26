@@ -1,5 +1,5 @@
 import type { FileProblem } from "../ports/files.ts";
-import type { Image, ImageFiles, ImageStore } from "../ports/images.ts";
+import type { Image, ImageFiles, ImageOwner, ImagesSpace, ImageStore } from "../ports/images.ts";
 import { type Picture, pictureIn } from "./files.ts";
 
 export type ImageSaved = { readonly kind: "saved"; readonly image: Image } | { readonly kind: "notShown" | "pictureDamaged" | "tooManyPoints" | "idInUse" | "deleted" | "notSaved" };
@@ -11,6 +11,9 @@ export type Images = {
   readonly save: (id: string, bytes: Uint8Array) => Promise<ImageSaved>;
   readonly open: (id: string) => Promise<ImageOpened>;
   readonly delete: (id: string) => Promise<ImageDeleted>;
+  readonly spaceOf: (owner: ImageOwner) => ImagesSpace;
+  // Removes the files of the images that were deleted with a bot or a room. What fails is tried again at the next start.
+  readonly clean: () => Promise<void>;
 };
 
 export type ImagesOptions = {
@@ -103,13 +106,21 @@ export function createImages({ store, files, now, onError }: ImagesOptions): Ima
     await (isWhole ? files.finish(id) : files.removeUnfinished(id));
   }
 
+  async function removeDeleted(): Promise<void> {
+    const deleted = (await files.finished()).filter((id) => store.image(id)?.isDeleted);
+    for (const id of deleted) await inTurn(id, () => files.remove(id)).catch(onError);
+  }
+
+  const clean = () => removeDeleted().catch(onError);
+
   return {
     // A finished file without a line stays: the database can be an older copy, and the user can go back to the newer one.
     start: async () => {
       for (const id of await files.unfinished().catch(none)) await settle(id).catch(onError);
-      const deleted = (await files.finished().catch(none)).filter((id) => store.image(id)?.isDeleted);
-      for (const id of deleted) await files.remove(id).catch(onError);
+      await clean();
     },
+    clean,
+    spaceOf: store.spaceOf,
     save: (id, bytes) => inTurn(id, () => saveInTurn(id, bytes)),
     open: (id) => inTurn(id, () => openInTurn(id)),
     delete: (id) => inTurn(id, () => deleteInTurn(id)),
