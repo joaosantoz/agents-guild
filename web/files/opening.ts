@@ -1,14 +1,14 @@
 import type { FilePath } from "../formatted/path.ts";
 import type { lastChoice } from "../last-choice.ts";
-import type { Picture, ReadFile } from "./requests.ts";
-import { notPicture, type Refused } from "./texts.ts";
+import type { FilePlace, Picture, ReadFile } from "./requests.ts";
+import { canBeInFolder, notPicture, type Refused } from "./texts.ts";
 
 // `anchor` is what was clicked. The box of a refusal appears beside it, and the focus goes back to it. `among` has every picture of the same message.
 export type AskedFrom<Anchor> = { readonly bot: { readonly id: number; readonly name: string }; readonly file: FilePath; readonly anchor: Anchor; readonly among: readonly FilePath[] };
 // `id` is another one each time that a file is opened, and stays when it is read again.
-export type TextFrom<Anchor> = { readonly id: number; readonly asked: AskedFrom<Anchor>; readonly text: string; readonly readAtMilliseconds: number; readonly isReading: boolean; readonly problem: string | null };
-// `id` is another one each time that a picture is opened, and stays when the user goes to the next one. `file` is the one on the screen, and `shown` is null while it is read.
-export type PictureFrom<Anchor> = { readonly id: number; readonly asked: AskedFrom<Anchor>; readonly file: FilePath; readonly shown: Picture | null; readonly problem: string | null };
+export type TextFrom<Anchor> = { readonly id: number; readonly asked: AskedFrom<Anchor>; readonly text: string; readonly place: FilePlace; readonly readAtMilliseconds: number; readonly isReading: boolean; readonly problem: string | null };
+// `id` is another one each time that a picture is opened, and stays when the user goes to the next one. `file` is the one on the screen, and `shown` is null while it is read. `among` has the pictures of the message that are in the folder of its bot, and none when this one is in another folder.
+export type PictureFrom<Anchor> = { readonly id: number; readonly asked: AskedFrom<Anchor>; readonly file: FilePath; readonly among: readonly FilePath[]; readonly shown: Picture | null; readonly problem: string | null };
 export type NoteFrom<Anchor> = { readonly asked: AskedFrom<Anchor>; readonly refused: Refused | null };
 
 type Box<Value> = { value: Value };
@@ -16,6 +16,7 @@ type Tools = {
   readonly read: ReadFile;
   readonly after: (milliseconds: number, work: () => void) => () => void;
   readonly now: () => number;
+  readonly folderOf: (bot: number) => string | null;
   readonly box: <Value>(value: Value) => Box<Value>;
   readonly choices: Pick<typeof lastChoice, "choose" | "wait">;
 };
@@ -23,7 +24,7 @@ type Tools = {
 const millisecondsWithoutNote = 300;
 const nothing = (): void => {};
 
-export function createFiles<Anchor>({ read, after, now, box, choices }: Tools) {
+export function createFiles<Anchor>({ read, after, now, folderOf, box, choices }: Tools) {
   const text = box<TextFrom<Anchor> | null>(null);
   const picture = box<PictureFrom<Anchor> | null>(null);
   const note = box<NoteFrom<Anchor> | null>(null);
@@ -41,6 +42,12 @@ export function createFiles<Anchor>({ read, after, now, box, choices }: Tools) {
     hideNote();
   }
 
+  function amongOf({ bot, among }: AskedFrom<Anchor>, place: FilePlace): readonly FilePath[] {
+    if (place.bot !== bot.id) return [];
+    const folder = folderOf(bot.id);
+    return among.filter(({ path }) => canBeInFolder(path, folder));
+  }
+
   // The answer of a file that isn't wanted anymore is thrown away, because of another file, another place or a letter that began.
   async function open(asked: AskedFrom<Anchor>): Promise<void> {
     choices.choose();
@@ -51,8 +58,8 @@ export function createFiles<Anchor>({ read, after, now, box, choices }: Tools) {
     const answer = await choices.wait(read(asked.bot, asked.file.path));
     if (opening !== asked) return;
     forget();
-    if (answer?.kind === "text") text.value = { id: openings, asked, text: answer.text, readAtMilliseconds: now(), isReading: false, problem: null };
-    else if (answer?.kind === "picture") picture.value = { id: openings, asked, file: asked.file, shown: answer, problem: null };
+    if (answer?.kind === "text") text.value = { id: openings, asked, text: answer.text, place: answer.place, readAtMilliseconds: now(), isReading: false, problem: null };
+    else if (answer?.kind === "picture") picture.value = { id: openings, asked, file: asked.file, among: amongOf(asked, answer.place), shown: answer, problem: null };
     else if (answer) note.value = { asked, refused: answer };
   }
 
@@ -60,10 +67,11 @@ export function createFiles<Anchor>({ read, after, now, box, choices }: Tools) {
   async function turn(step: 1 | -1): Promise<void> {
     const before = picture.value;
     if (!before) return;
-    const { asked } = before;
-    const file = asked.among[asked.among.findIndex(({ path }) => path === before.file.path) + step];
+    const { asked, among } = before;
+    const at = among.findIndex(({ path }) => path === before.file.path);
+    const file = at < 0 ? undefined : among[at + step];
     if (!file) return;
-    const turned: PictureFrom<Anchor> = { id: before.id, asked, file, shown: null, problem: null };
+    const turned: PictureFrom<Anchor> = { id: before.id, asked, file, among, shown: null, problem: null };
     picture.value = turned;
     const answer = await read(asked.bot, file.path);
     if (picture.value !== turned) return;
@@ -78,7 +86,7 @@ export function createFiles<Anchor>({ read, after, now, box, choices }: Tools) {
     text.value = { ...before, isReading: true, problem: null };
     const answer = await read(asked.bot, asked.file.path);
     if (text.value?.asked !== asked) return;
-    if (answer.kind === "text") text.value = { ...before, text: answer.text, readAtMilliseconds: now(), isReading: false, problem: null };
+    if (answer.kind === "text") text.value = { ...before, text: answer.text, place: answer.place, readAtMilliseconds: now(), isReading: false, problem: null };
     else text.value = { ...before, problem: answer.kind === "refused" ? answer.message : "This file is a picture now." };
   }
 

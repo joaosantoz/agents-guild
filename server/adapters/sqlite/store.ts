@@ -35,7 +35,7 @@ const botOf = (row: Readonly<Record<string, unknown>>): Bot => ({
   createdAtMilliseconds: Number(row["created_ms"]),
 });
 
-export function createStore(database: DatabaseSync, teamFolder: string, copies: Pick<Store, "copyDaily" | "lastGoodCopy">, deliveries: Deliveries, rules: TeamRules, takeStartsBack: (bot: number, nowMilliseconds: number) => void): Store {
+export function createStore(database: DatabaseSync, teamFolder: string, copies: Pick<Store, "copyDaily" | "lastGoodCopy">, deliveries: Deliveries, rules: TeamRules, takeStartsBack: (bot: number, nowMilliseconds: number) => void, now: () => number): Store {
   const exists = (sql: string, ...values: readonly (string | number)[]) => database.prepare(sql).get(...values) !== undefined;
   const insert = (sql: string, ...values: readonly (string | number | null)[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
   const isNameTaken = (project: number, name: string, except: number) => exists("select 1 from bot where project = ? and name = ? and id <> ? and removed_ms is null", project, name, except);
@@ -122,8 +122,8 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
         return "removed";
       }),
 
-    ...createCategories(database),
-    ...createTeamChanges(database),
+    ...createCategories(database, now),
+    ...createTeamChanges(database, now),
     ...createMessages(database, deliveries, rules),
     ...copies,
   };

@@ -171,7 +171,7 @@ Work in the background ends with the terminal. The page lists it before the chan
 Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow three things. Only you can give them, and the page asks you to confirm first.
 
 - `Manage the board`: the bot approves the ideas of other bots and changes any card of the project.
-- `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started and make 20 starts in 24 hours, and the profile shows how many it used. After 3 failures in a row, only you can start that card.
+- `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started and make 40 starts in 24 hours, and the profile shows how many it used. After 3 failures in a row, only you can start that card.
 - `Turn other bots on and off`: the bot turns the other bots of its project on and off. It can turn one off in the middle of its work, and has to say why. It never turns on a bot that you turned off. The conversation, the profile and the Inbox show who turned a bot off, when and why. In the conversation and the Inbox, `Keep it off` makes the choice yours, and from then on only you turn that bot on.
 
 To take `Start cards` back, unmark it. The cards that this bot started and that still wait are cancelled, and the ones that run go on.
@@ -236,7 +236,7 @@ What a bot wrote appears formatted, in a conversation, in a room, and in the que
 
 In a conversation or a room, a path that a bot wrote, such as `docs/report.md` or `src/prices.ts:12`, has a line under it, and a click opens the file. A text opens beside the conversation, at its line, and a picture opens over the page. The picture also appears small below the paragraph that names it, up to 12 in each message. One with more than 16 million points or 5 MB shows its name, its size and the button `Show`. Both are only to look at: the page never changes a file, and shows HTML, SVG and scripts as text. A file `.md` opens formatted, with a button to see it as it was written. `Read again` brings what the file has now, because it doesn't change by itself.
 
-Only the files in the folder of the bot that wrote the message open. A click on any other path says why it doesn't open, and offers to copy it. In every folder, the page doesn't open a file whose name or folder begins with a dot, such as `.env`, or a common name of a key or a password, such as `server.pem`, `id_rsa` or `credentials.json`. This list isn't perfect: a secret in a file with a common name still opens. A text can have up to 1 MB. A picture is a PNG, a JPEG, a GIF or a WebP, up to 10 MB and 50 million points.
+A click opens a file in the folder of the bot that wrote the message, in the folder of another bot of the same project, or in a folder that you write in [`team.opensFolders`](#sharing-the-configuration-between-computers). For another folder, the bot has to write the whole path, and the page says whose folder it is and shows that path. A picture of another folder appears only after the click. A click on any other path says why it doesn't open, and offers to copy it. In every folder, the page doesn't open a file whose name or folder begins with a dot, such as `.env`, or a common name of a key or a password, such as `server.pem`, `id_rsa` or `credentials.json`. This list isn't perfect: a secret in a file with a common name still opens. A text can have up to 1 MB. A picture is a PNG, a JPEG, a GIF or a WebP, up to 10 MB and 50 million points.
 
 Enter sends what you wrote and Shift+Enter makes a new line. On a phone or tablet, Enter makes a new line and the button sends. A message that waits for the bot stays below the conversation, with the reason and the buttons to change that. The line above the field says what the bot is doing.
 
@@ -428,6 +428,14 @@ The local file wins, field by field, also inside `coder`, `agents` and `team`. A
 | `config.local.json`, out of the repository | `port`, and paths such as `team.folder`, `repositories` and an `hc` with a whole path |
 
 If you change `port` in the local file and the shared one has `allowedOrigins`, put `allowedOrigins` in the local file too. An option that opens access by the network is accepted only in the local file. This version has none, and the name `phone` is reserved: in `config.json` it stops the start. Neither file is a place for passwords or keys, and the app writes in neither.
+
+`team.opensFolders` is a list of other folders whose files the page can open when a bot names them, and it is accepted only in the local file. Everything in these folders can open, also the folder of a bot of another project. Without it, only the folders of the bots open:
+
+```json
+{ "team": { "opensFolders": ["/Users/ana/designs"] } }
+```
+
+Each folder has to exist and have its whole path. The server doesn't start if one is your home folder or a folder above it, touches the folder of the team or the one of the configuration, or has a name that begins with a dot. The error says which one in the list is wrong.
 
 Both files can be symbolic links. The app looks for the local file beside the link, and not beside the file that the link points to. If the link is the whole folder, `config.local.json` is inside the repository, so add it to `.gitignore`.
 
