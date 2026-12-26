@@ -46,6 +46,15 @@ test("who waits for the user comes first, and the others keep the order of the s
   assert.deepEqual(orderOf(viewOf([worked(3), worked(1), worked(2)]), [asks(2, 5)]), [2, 3, 1]);
 });
 
+test("a bot that set a reminder comes back, so it isn't one that had nothing more to do", () => {
+  const reminders = [{ id: 1, text: "Look", setAtMilliseconds: at(80), dueAtMilliseconds: at(470) }];
+  const own = { ...team, bots: team.bots.map((one) => (one.id === 1 ? { ...one, reminders } : one)) };
+  const rowsOf = (stop: AwayBot["stop"]) => nightOf(viewOf([worked(1, { stop })]), { team: own, inbox, waiting: [], order: [1], now: to })?.rows ?? [];
+  const [row] = rowsOf({ kind: "nothingToDo", sinceMilliseconds: at(90) });
+  assert.deepEqual([row?.parts.map(({ text }) => text.replaceAll("\u00a0", " ")), row?.lines], [["no card ended", "back at 07:30"], []]);
+  assert.match(rowsOf({ kind: "off", reason: "terminal closed", sinceMilliseconds: at(90) })[0]?.parts[1]?.text ?? "", /^fell at/);
+});
+
 test("a card that failed says how it ended, also when it ended later", () => {
   const failures = [
     { ...card(1, 100, "An old price"), kind: "failed", endedLaterAtMilliseconds: at(138) },
