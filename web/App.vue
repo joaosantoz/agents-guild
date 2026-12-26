@@ -23,7 +23,7 @@ import FileNote from "./files/FileNote.vue";
 import { provideFiles } from "./files/provided.ts";
 import { provideImages } from "./images/provided.ts";
 import Icon from "./Icon.vue";
-import { crashNeed, crashesOf, withoutCuts } from "./inbox/crashes.ts";
+import { crashNeed, crashesOf, shownInbox } from "./inbox/crashes.ts";
 import InboxSection from "./inbox/InboxSection.vue";
 import { keyOf, type Place, shownLines } from "./inbox/lines.ts";
 import { destinationOf, isIn, isNextKey, type LastOpened, type Need, nextOf, steadyNeeds } from "./inbox/needs.ts";
@@ -154,7 +154,7 @@ const notices = computed(() => [
 
 const questions = provideQuestions(ask, () => known.value?.id ?? null, () => bots.value);
 // A bot that a crash cut is in the line of the crash, and nowhere else.
-const seenInbox = computed(() => state.value?.inbox && withoutCuts(state.value.inbox));
+const seenInbox = computed(() => state.value?.inbox && shownInbox(state.value.inbox));
 const inboxLines = computed<readonly Line[]>(() => {
   const inbox = seenInbox.value;
   if (!inbox || !known.value) return [];

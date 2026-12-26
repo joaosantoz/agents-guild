@@ -16,7 +16,7 @@ import { useQuestions } from "../questions/models.ts";
 import { wantedText } from "../reply.ts";
 import { crashRequests, createCrashModel, type CrashState } from "./crash-model.ts";
 import { keyOfCrash } from "./crash-text.ts";
-import { crashesOf, cutRows, withoutCuts } from "./crashes.ts";
+import { crashesOf, cutRows, shownInbox } from "./crashes.ts";
 import CrashLine from "./CrashLine.vue";
 import InboxLine from "./InboxLine.vue";
 import { createNotices, type Notice } from "./new-items.ts";
@@ -60,7 +60,7 @@ watch(folderChanges.done, (done) => {
 });
 
 const noon = computed(() => new Date(now).setHours(12, 0, 0, 0));
-const known = computed(() => (inbox && team.kind === "ready" ? { inbox: withoutCuts(inbox), about: { team, rooms, now: noon.value, askedBy: questions.textOf } } : null));
+const known = computed(() => (inbox && team.kind === "ready" ? { inbox: shownInbox(inbox), about: { team, rooms, now: noon.value, askedBy: questions.textOf } } : null));
 const isLineOpen = computed(() => lines.value.some((line) => line.question === answering.value));
 const lines = computed(() => (known.value ? shownLines(known.value.inbox, known.value.about) : []));
 const count = computed(() => (known.value ? waitsIn(known.value.inbox) : 0));

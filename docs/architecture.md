@@ -2090,7 +2090,7 @@ The page makes the notices of the system with the `Notification` of the browser,
 
 `asks` and `needsUser` lines, the two of a Check and the three of a card that waits come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
 
-- **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. Stop on the page and Esc in the terminal count the same.
+- **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. The server counts Stop on the page and Esc in the terminal the same. The page leaves out the message of a Stop, by its reason `stopped by the user`, and keeps the line with the box and what waits for it.
 - **An interrupted message between two bots has no line**, because its author gets a notice from the app. Nobody gets that notice in a room, so a call interrupted there does have one.
 - **A message that failed or was interrupted in a room has its number in the room,** so the page can open the room at that message. In a conversation the number is null.
 - **Messages that the user gave up on, or whose bot was removed, have no line.**

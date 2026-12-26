@@ -1,6 +1,7 @@
 import type { Page, Route } from "@playwright/test";
+import type { InboxLineView } from "../contract/inbox.ts";
 import type { HeldBox, OpenDelivery } from "../contract/queue.ts";
-import { conversationOf, expect, openRow, test, type Team } from "./team.ts";
+import { conversationOf, expect, inbox, openInbox, openRow, test, type Team } from "./team.ts";
 
 const nothing = (): void => {};
 const accept = (route: Route): Promise<void> => route.fulfill({ status: 200, body: "" });
@@ -16,6 +17,7 @@ async function withQueue(page: Page, team: Team) {
   const bot = await team.bot(await team.project("website", "WEB"), "maple");
   const presses: { readonly path: string; readonly body: unknown }[] = [];
   let shown: { readonly box: HeldBox | null; readonly deliveries: readonly OpenDelivery[] } = { box: null, deliveries: [] };
+  let lines: readonly InboxLineView[] = [];
   let last = "";
   let push = nothing;
   let reply = accept;
@@ -25,7 +27,7 @@ async function withQueue(page: Page, team: Team) {
       const state = JSON.parse(last);
       const bots = state.team?.bots?.map((view: { readonly id: number }) => (view.id === bot ? { ...view, address: "t1", state: { kind: "ready" } } : view));
       const queue = { ...state.team?.queue, bots: [{ bot, waiting: shown.deliveries.length, ...shown, stoppedByFailures: null }] };
-      socket.send(JSON.stringify({ ...state, terminals: "connected", agents: [agent], team: { ...state.team, bots, queue } }));
+      socket.send(JSON.stringify({ ...state, terminals: "connected", agents: [agent], team: { ...state.team, bots, queue }, inbox: { ...state.inbox, lines } }));
     };
     server.onMessage((text) => {
       last = String(text);
@@ -44,6 +46,10 @@ async function withQueue(page: Page, team: Team) {
     presses,
     show: (next: Partial<typeof shown>) => {
       shown = { ...shown, ...next };
+      push();
+    },
+    list: (...next: readonly InboxLineView[]) => {
+      lines = next;
       push();
     },
     replyWith: (next: typeof reply) => void (reply = next),
@@ -78,7 +84,7 @@ test("a held box without a message that waits for it keeps its notice above", as
   const { show } = await withQueue(page, team);
   show({ box, deliveries: [inDoubt] });
   await expect(notices(page)).toHaveCount(1);
-  await expect(notices(page)).toContainText("Before you press this");
+  await expect(notices(page)).toContainText("The message box of maple may still have the message that wasn't confirmed.");
   await expect(page.locator(".waitingOne .needs")).toHaveCount(0);
 });
 
@@ -119,4 +125,42 @@ test("a message of a bot that the box holds stays open beside the sign of the ot
   show({ box: null, deliveries: [ofBot(deliveryOf(2)), ofBot(deliveryOf(3)), ofBot(deliveryOf(4))] });
   await expect(signs).toContainText("3 messages");
   await expect(page.locator(".waitingOne")).toHaveCount(0);
+});
+
+const stoppedBox: HeldBox = { ...box, because: "stopped" };
+const waitsForBox = deliveryOf(2, { text: "Start again, only the cart", waitsBecause: { kind: "boxMayHaveText", because: "stopped" } });
+const ended = (delivery: number, reason: string) => ({ delivery, room: null, message: null, reason, text: `Ended ${delivery}` });
+
+test("after a Stop the notice names the bot, and its button opens the terminal by the keyboard", async ({ page, team }) => {
+  await page.setViewportSize({ width: 420, height: 800 });
+  const { show } = await withQueue(page, team);
+  show({ box: stoppedBox, deliveries: [] });
+  await expect(notices(page).locator("p")).toHaveText(["The message box of maple may still have the stopped message.", 'Look at its terminal, erase what is there and close any open menu. Then press "The box is empty".']);
+  await expect(notices(page).getByRole("button")).toHaveText(["Open terminal", "The box is empty"]);
+  expect(await notices(page).evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  await notices(page).getByRole("button", { name: "Open the terminal of maple to look at its box" }).press("Enter");
+  await expect(page.getByRole("region", { name: "Terminals" })).toBeVisible();
+});
+
+test("the Inbox has the message that waits and not the one that the user stopped, in the whole width", async ({ page, team }) => {
+  const { bot, show, list } = await withQueue(page, team);
+  const line = { kind: "stopped", bot, sinceMilliseconds: Date.now(), inDoubt: [], box: stoppedBox, waiting: 1 } as const;
+  show({ box: stoppedBox, deliveries: [waitsForBox] });
+  list({ ...line, interrupted: [ended(1, "stopped by the user")] });
+  await openInbox(page);
+  const one = inbox(page).locator(".row");
+  await expect(one).toContainText("Start again, only the cart");
+  await expect(one.getByRole("listitem")).toHaveCount(0);
+  await expect(page).toHaveTitle("(1) agents-guild");
+  await expect(one.getByRole("button")).toHaveText(["Open terminal", "The box is empty", "Cancel…"]);
+  for (const width of [1440, 420]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [row, text, next, open, state, title] = await Promise.all([one, one.locator(".text"), one.locator(".details").last(), one.getByRole("button").first(), one.locator(".situation"), one.locator(".title")].map(async (part) => (await part.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }));
+    expect(text?.width, `the text at ${width}`).toBeGreaterThan((row?.width ?? 0) - 40);
+    expect(open?.x, `the buttons at ${width}`).toBe(text?.x);
+    expect(open?.y).toBeGreaterThan((next?.y ?? 0) + (next?.height ?? 0));
+    expect(Math.abs((state?.y ?? 0) - (title?.y ?? 99))).toBeLessThan(6);
+  }
+  list({ ...line, interrupted: [ended(1, "stopped by the user"), ended(3, "stopped")] });
+  await expect(one.getByRole("listitem")).toHaveText([/Ended 3.*Interrupted: stopped/s]);
 });

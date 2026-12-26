@@ -4,7 +4,7 @@ import type { InboxLineView, InboxView } from "../contract/inbox.ts";
 import type { BotView } from "../contract/team.ts";
 import { createCrashModel, crashRequests, type CrashState, lostAnswerText } from "../web/inbox/crash-model.ts";
 import { aboutCut, type Crash, crashNotice, crashText, crashTitle, type CutTurn, goesOnText, lostText, whatWasCut } from "../web/inbox/crash-text.ts";
-import { crashesOf, crashNeed, cutRows, withoutCuts } from "../web/inbox/crashes.ts";
+import { crashesOf, crashNeed, cutRows, shownInbox } from "../web/inbox/crashes.ts";
 import type { Known } from "../web/inbox/lines.ts";
 import { botsOf, destinationOf, isIn, nameOf } from "../web/inbox/needs.ts";
 import { waitsIn } from "../web/inbox/waits.ts";
@@ -25,12 +25,20 @@ const known: Known = { now, rooms: [], team: { kind: "ready", id: "team", projec
 
 test("what a crash has leaves the line of its bot, and what it doesn't have stays", () => {
   const crash = crashWith(ofUser(1), ofUser(2));
-  const seen = withoutCuts(inboxWith([stopped(1, [1]), stopped(2, [2, 7]), stopped(3, [], [9])], crash));
+  const seen = shownInbox(inboxWith([stopped(1, [1]), stopped(2, [2, 7]), stopped(3, [], [9])], crash));
   assert.deepEqual(seen.lines, [stopped(2, [7]), stopped(3, [], [9])]);
-  assert.deepEqual(withoutCuts(inboxWith([stopped(1, [1], [4])], crash)).lines, [stopped(1, [], [4])]);
+  assert.deepEqual(shownInbox(inboxWith([stopped(1, [1], [4])], crash)).lines, [stopped(1, [], [4])]);
   assert.equal(waitsIn(seen), 3);
   const plain = { lines: [stopped(1, [1])], areQuestionsKnown: true, botsWithNameOfUser: [] };
-  assert.equal(withoutCuts(plain), plain);
+  assert.equal(shownInbox(plain), plain);
+});
+
+test("a message that the user stopped on the page isn't in the Inbox, and one stopped in the terminal is", () => {
+  const line = { kind: "stopped", bot: 1, sinceMilliseconds: 1, inDoubt: [], box: { because: "stopped", address: "t1", createdAtMilliseconds: 1, seen: "x" }, waiting: 1 } as const;
+  const [onPage, inTerminal] = [{ ...ended(1), reason: "stopped by the user" }, { ...ended(2), reason: "stopped" }];
+  assert.deepEqual(shownInbox(inboxWith([{ ...line, interrupted: [onPage, inTerminal] }])).lines, [{ ...line, interrupted: [inTerminal] }]);
+  assert.deepEqual(shownInbox(inboxWith([{ ...line, interrupted: [onPage] }])).lines, [{ ...line, interrupted: [] }]);
+  assert.deepEqual(shownInbox(inboxWith([{ ...line, interrupted: [onPage], box: null }])).lines, []);
 });
 
 test("a crash counts once in each project that has a bot of it, and the newest is first", () => {

@@ -1,5 +1,6 @@
 import type { InboxLineView, InboxView } from "../../contract/inbox.ts";
 import type { BotView } from "../../contract/team.ts";
+import { stoppedByUser } from "../rooms/text.ts";
 import { changeBot } from "../team/requests.ts";
 import { aboutCut, type Crash, crashNotice, crashTitle, type CutTurn, keyOfCrash, staysText, whatWasCut } from "./crash-text.ts";
 import { type Action, endedItem, type Known, type Place } from "./lines.ts";
@@ -23,17 +24,16 @@ const cutsOf = ({ crashes = [] }: InboxView): ReadonlySet<number> => new Set(cra
 
 export const crashesOf = (inbox: InboxView | null): readonly Crash[] => (inbox?.crashes ?? []).filter(({ turns }) => turns.length).toSorted((first, second) => second.sinceMilliseconds - first.sinceMilliseconds);
 
-// What a crash has isn't repeated in the line of its bot, and a line with nothing else leaves.
-export function withoutCuts(inbox: InboxView): InboxView {
+// What a crash has isn't repeated in the line of its bot, and the user has nothing to decide about a message that they stopped on the page. A line with nothing else leaves.
+export function shownInbox(inbox: InboxView): InboxView {
   const cuts = cutsOf(inbox);
-  if (!cuts.size) return inbox;
   const lines = inbox.lines.flatMap((line): readonly InboxLineView[] => {
     if (line.kind !== "stopped") return [line];
-    const interrupted = line.interrupted.filter(({ delivery }) => !cuts.has(delivery));
+    const interrupted = line.interrupted.filter(({ delivery, reason }) => !cuts.has(delivery) && reason !== stoppedByUser);
     if (interrupted.length === line.interrupted.length) return [line];
     return interrupted.length || line.inDoubt.length || line.box ? [{ ...line, interrupted }] : [];
   });
-  return { ...inbox, lines };
+  return lines.length === inbox.lines.length && lines.every((line, index) => line === inbox.lines[index]) ? inbox : { ...inbox, lines };
 }
 
 // The message of the user keeps the buttons that it had in the line of its bot.
