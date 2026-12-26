@@ -379,7 +379,7 @@ A message to a bot, a room or a thread can have up to 5 files, with or without t
 
 After you send them, the files are above the text of the message, in their order. A text or a PDF is a small box with its name, its kind and its size. Click a text to open it beside the conversation, where `Delete…` asks first and then deletes it from this computer. The app doesn't open a PDF. A GIF doesn't move there. Click an image to open it large, with `Previous`, `Next` and `Real size`. `Delete…` asks first, then deletes the file from this computer. The message stays, with `Image deleted` in place of the image.
 
-The profile of a bot or a room shows how many images it has and their size. They stay on this computer until you delete them or remove the bot or the room, and the question before removing says how many go with it. The daily copy doesn't have them.
+The profile of a bot or a room shows how many files and images it has and their size. They stay on this computer until you delete them or remove the bot or the room, and the question before removing says how many go with it. The daily copy doesn't have them.
 
 Only Claude Code opens texts and PDF. Claude Code and [Droid](#droid-in-a-team) open the images. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
 

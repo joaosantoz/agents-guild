@@ -238,7 +238,7 @@ test("the profile of a bot and of a room says how many images it has, and the qu
     const profile = page.locator(".profile");
     await page.getByRole("button", { name: `${name}, profile` }).click();
     await expect(profile.getByRole("heading", { name, exact: true })).toBeVisible();
-    await expect(profile.getByRole("heading", { name: "Images" })).toHaveCount(0);
+    await expect(profile.getByRole("heading", { name: "Files and images" })).toHaveCount(0);
     await page.locator(".imageChooser").setInputFiles(Array.from({ length: count }, (_, index) => ({ name: `${index}.png`, mimeType: "image/png", buffer: png(200 + index, 100) })));
     await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
     await page.getByRole("button", { name: "Send" }).click();

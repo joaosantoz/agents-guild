@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { onUnmounted, shallowRef, watch } from "vue";
-import type { ImagesSpace } from "../../contract/images.ts";
+import type { AttachedSpace } from "../../contract/attached-files.ts";
 import type { Ask } from "../connection.ts";
 import { useSentImages } from "./provided.ts";
-import { type SpaceOwner, spaceOf, spaceText, stayText } from "./space.ts";
+import { countIn, type SpaceOwner, spaceOf, spaceText, stayText } from "./space.ts";
 
 const { owner, name, ask } = defineProps<{ readonly owner: SpaceOwner; readonly name: string; readonly ask: Ask }>();
 
-const { deleted } = useSentImages();
-const space = shallowRef<ImagesSpace | null>(null);
+const { deleted, unseenFiles } = useSentImages();
+const space = shallowRef<AttachedSpace | null>(null);
 let asked = 0;
 
 async function read(): Promise<void> {
@@ -17,16 +17,16 @@ async function read(): Promise<void> {
   const answer = await spaceOf(ask, owner);
   if (own === asked && answer) space.value = answer;
 }
-watch(deleted, read, { immediate: true });
+watch([deleted, unseenFiles], read, { immediate: true });
 onUnmounted(() => (asked += 1));
 </script>
 
 <template>
-  <template v-if="space?.images">
-    <h3>Images</h3>
+  <template v-if="space && countIn(space)">
+    <h3>Files and images</h3>
     <div class="part">
       <p>{{ spaceText(space) }}</p>
-      <p class="details">{{ stayText(space.images, name) }}</p>
+      <p class="details">{{ stayText(countIn(space), name) }}</p>
     </div>
   </template>
 </template>

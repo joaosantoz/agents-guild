@@ -6,7 +6,7 @@ import type { AgentRow } from "../agents/rows.ts";
 import { removalNote } from "../board/permissions.ts";
 import { boardRequests } from "../board/requests.ts";
 import type { Ask } from "../connection.ts";
-import { removedImagesText, spaceOf } from "../images/space.ts";
+import { removedPiecesText, spaceOf } from "../images/space.ts";
 import { lastChoice } from "../last-choice.ts";
 import { type AskedWork, askedWork } from "./background.ts";
 import { missingCode } from "./folder/text.ts";
@@ -90,7 +90,7 @@ export function provideTeamActions({ ask, team, rows, areAgentsLive }: Around): 
     show({ kind: "remove", bot });
     openCards.value = cards;
     startsNote.value = removalNote(permissions);
-    imagesNote.value = removedImagesText(space, "bot");
+    imagesNote.value = removedPiecesText(space, "bot");
   }
 
   // The state can show that it is done before the lost answer arrives, so this also runs for each new refusal.

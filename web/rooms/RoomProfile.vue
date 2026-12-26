@@ -4,7 +4,7 @@ import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import ImagesPart from "../images/ImagesPart.vue";
-import { removedImagesText, spaceOf } from "../images/space.ts";
+import { removedPiecesText, spaceOf } from "../images/space.ts";
 import { lastChoice } from "../last-choice.ts";
 import BotPicture from "../list/BotPicture.vue";
 import RoomPicture from "../list/RoomPicture.vue";
@@ -39,7 +39,7 @@ async function askToRemove(): Promise<void> {
   const isLast = lastChoice.hold();
   const space = await spaceOf(ask, { kind: "room", id: room.id });
   if (!isLast()) return;
-  imagesNote.value = removedImagesText(space, "room");
+  imagesNote.value = removedPiecesText(space, "room");
   isRemoving.value = true;
 }
 
