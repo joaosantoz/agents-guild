@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { closeSync, fsyncSync, linkSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { setImmediate } from "node:timers/promises";
 import { backup, DatabaseSync } from "node:sqlite";
+import { Worker } from "node:worker_threads";
 import type { CopyProblem, DailyCopy } from "../../core/ports/store.ts";
 import { removeBotCopy } from "./bot-copies.ts";
 import { entryAt, TeamDatabaseError } from "./files.ts";
-import { countsOf, requireIntact, tableWithFewerRows, textOf, type Counts } from "./rows.ts";
+import { countsOf, tableWithFewerRows, textOf, type Counts } from "./rows.ts";
 
 const daysKept = 7;
 const dailyName = /^team-\d{4}-\d{2}-\d{2}\.db$/;
@@ -34,23 +34,16 @@ function saveNames(folder: string): void {
   }
 }
 
-function contentOf(path: string): Content {
-  const database = new DatabaseSync(path, { readOnly: true });
-  try {
-    requireIntact(database);
-    return { team: textOf(database, "select id from team"), counts: countsOf(database) };
-  } finally {
-    database.close();
-  }
-}
+// A new copy is also marked as one, before it is checked.
+export type CopyToRead = { readonly path: string; readonly isNew: boolean };
 
-function markAsCopy(path: string): void {
-  const database = new DatabaseSync(path);
-  try {
-    database.exec("pragma journal_mode = delete; update team set is_copy = 1");
-  } finally {
-    database.close();
-  }
+function contentOf(copy: CopyToRead): Promise<Content> {
+  const { promise, resolve, reject } = Promise.withResolvers<Content>();
+  const reader = new Worker(new URL("copy-reader.ts", import.meta.url), { workerData: copy });
+  reader.once("message", resolve);
+  reader.once("error", reject);
+  reader.once("exit", () => reject(new Error("The check of the copy ended without an answer")));
+  return promise;
 }
 
 function hasSameBytes(path: string, other: string): boolean {
@@ -76,8 +69,7 @@ async function copyTo(database: DatabaseSync, folder: string, name: string, equa
   try {
     const before = countsOf(database);
     await copyWithItsOwnConnection(database, unfinished);
-    markAsCopy(unfinished);
-    const content = contentOf(unfinished);
+    const content = await contentOf({ path: unfinished, isNew: true });
     const table = tableWithFewerRows(content.counts, before);
     if (table) throw new TeamDatabaseError("copy", `The copy ${name} has fewer rows in ${table} than the database`);
     if (equals.some((equal) => hasSameBytes(unfinished, join(folder, equal)))) return content;
@@ -96,13 +88,7 @@ export async function copyBeforeMigration(database: DatabaseSync, folder: string
   await copyTo(database, folder, name, earlier);
 }
 
-function readContent(path: string): Content | null {
-  try {
-    return contentOf(path);
-  } catch {
-    return null;
-  }
-}
+const readContent = (path: string): Promise<Content | null> => contentOf({ path, isNew: false }).catch(() => null);
 
 function problemWith(file: string, content: Content | null, today: string, copy: Content): CopyProblem | null {
   if (!content) return { kind: "unreadable", file };
@@ -113,12 +99,11 @@ function problemWith(file: string, content: Content | null, today: string, copy:
 
 const newestFirst = (folder: string): readonly string[] => filesIn(folder, dailyName).toSorted().toReversed();
 
-// Reading a copy holds the whole server, so what waits goes on between two of them.
+// One at a time, so the copies of a week don't take the disk and the memory together.
 async function readEach(folder: string, files: readonly string[]): Promise<readonly { readonly file: string; readonly content: Content | null }[]> {
   const read: { readonly file: string; readonly content: Content | null }[] = [];
   for (const file of files) {
-    await setImmediate();
-    read.push({ file, content: readContent(join(folder, file)) });
+    read.push({ file, content: await readContent(join(folder, file)) });
   }
   return read;
 }
@@ -155,8 +140,10 @@ export async function copyDaily(database: DatabaseSync, folder: string, day: str
   return { kind: "made", keptOldCopiesBecause: await removeOldCopies(folder, today, copy) };
 }
 
-export function lastGoodCopy(database: DatabaseSync, folder: string, today: string): string | null {
+export async function lastGoodCopy(database: DatabaseSync, folder: string, today: string): Promise<string | null> {
   const team = textOf(database, "select id from team");
-  const file = newestFirst(folder).find((name) => name <= `team-${today}.db` && readContent(join(folder, name))?.team === team);
-  return file ? dayOfCopy(file) : null;
+  for (const file of newestFirst(folder).filter((name) => name <= `team-${today}.db`)) {
+    if ((await readContent(join(folder, file)))?.team === team) return dayOfCopy(file);
+  }
+  return null;
 }

@@ -6,6 +6,10 @@ import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import BoardColumns from "./BoardColumns.vue";
 import { byName } from "./epics.ts";
+import { keptTexts } from "../kept-page.ts";
+import { cardName } from "../kept-texts.ts";
+import UnsentText from "../UnsentText.vue";
+import { type RemovedText, removedTexts } from "./removed-texts.ts";
 import EpicsDialog from "./EpicsDialog.vue";
 import { createBoardModel } from "./model.ts";
 import NewCardDialog from "./NewCardDialog.vue";
@@ -38,6 +42,29 @@ watch(() => [chosenProject, isShown, mark] as const, () => {
   if (isShown && chosenProject !== null) void model.show(chosenProject);
 }, { immediate: true });
 
+// A text of a card that somebody removed has no other place in the page.
+const removed = shallowRef<{ readonly project: number; readonly texts: readonly RemovedText[] } | null>(null);
+watch(list, async (next) => {
+  const [own, ofProject] = [known.value?.id, project.value];
+  if (!next || own === undefined || ofProject === null) return;
+  const texts = await removedTexts(new Set(next.lines.map(({ number }) => number)), {
+    names: () => keptTexts.names(own, cardName(ofProject, "")),
+    read: (name) => keptTexts.read(own, name),
+    isRemoved: async (number) => {
+      const sent = await requests.card(ofProject, number);
+      return sent.kind === "refused" && sent.code === "card_not_found";
+    },
+  });
+  if (list.value === next) removed.value = { project: ofProject, texts };
+});
+const removedHere = computed(() => (removed.value?.project === project.value ? removed.value.texts : []));
+
+function discard(number: number): void {
+  if (!known.value || !removed.value) return;
+  keptTexts.keep(known.value.id, cardName(removed.value.project, number), null);
+  removed.value = { ...removed.value, texts: removed.value.texts.filter((one) => one.number !== number) };
+}
+
 // "Open in Board" comes with the project of its card, which can still be on its way.
 async function find({ number, isLast }: { readonly number: number; readonly isLast: () => boolean }): Promise<void> {
   if (chosenProject === null) return;
@@ -65,6 +92,7 @@ watch(() => wanted, (next) => next && void find(next), { immediate: true, flush:
     <p v-if="!known" class="problem" role="alert">The app can't read the team now.</p>
     <p v-else-if="!projects.length" class="empty">Create a project in Team, and then its cards.</p>
     <p v-if="listProblem" class="problem" role="alert">{{ listProblem }}</p>
+    <UnsentText v-for="one in removedHere" :key="one.number" :title="`${prefix}-${one.number} was removed, and this text of yours wasn't saved:`" :text="one.text" @discard="discard(one.number)" />
     <template v-if="list">
       <p v-if="!list.lines.length" class="empty">This project has no cards.</p>
       <p v-if="moveProblem" class="problem" role="alert">{{ moveProblem }}</p>

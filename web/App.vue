@@ -17,6 +17,7 @@ import { leaveThread, opened, type Showing, showConversationOf, showRoom, showTh
 import { existsIn, firstOf, openedAgain, savedOpened, saveOpened } from "./conversation/open.ts";
 import type { SavedText } from "./conversation/open.ts";
 import type { Target } from "./conversation/target.ts";
+import { keptTexts } from "./kept-page.ts";
 import { dropOldDrafts, type LiveOwners } from "./drafts.ts";
 import FileNote from "./files/FileNote.vue";
 import { provideFiles } from "./files/provided.ts";
@@ -228,7 +229,12 @@ const draftOwners = computed(() => {
   if (!team) return "null";
   return JSON.stringify({ team: team.id, bots: team.bots.map(({ id }) => id), rooms: state.value?.rooms?.map(({ id }) => id) ?? null } satisfies LiveOwners);
 });
-watch(draftOwners, (owners) => owners && dropOldDrafts(JSON.parse(owners), () => localStorage, Date.now()));
+watch(draftOwners, (owners) => {
+  if (!owners) return;
+  const live: LiveOwners | null = JSON.parse(owners);
+  dropOldDrafts(live, () => localStorage, Date.now());
+  keptTexts.dropOld(live?.team ?? null);
+});
 
 function show(next: ApplicationState): void {
   now.value = Date.now();

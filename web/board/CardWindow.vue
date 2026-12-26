@@ -4,13 +4,15 @@ import type { RoomView } from "../../contract/rooms.ts";
 import type { TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import Icon from "../Icon.vue";
+import { keptTexts } from "../kept-page.ts";
+import { cardName, cardTextIn } from "../kept-texts.ts";
 import { lastChoice } from "../last-choice.ts";
 import { closeAtOnce } from "../team/close-at-once.ts";
 import CardDetails from "./CardDetails.vue";
 import CardNote from "./CardNote.vue";
 import { type CardPlaceOnWay, nameOfCard, wayTo } from "./card-way.ts";
 import { byName } from "./epics.ts";
-import { type BoardModel, createBoardModel, hasWritten } from "./model.ts";
+import { type BoardModel, type CardTexts, createBoardModel, hasWritten } from "./model.ts";
 import { focusWork, linkAt, placeOfLink } from "./open-dialog.ts";
 import { boardRequests } from "./requests.ts";
 import { changeAnchor } from "./text.ts";
@@ -25,6 +27,11 @@ type Going = WantedCard & { readonly back: Step | null };
 
 const quietMilliseconds = 300;
 const requests = boardRequests(ask);
+const texts: CardTexts = {
+  read: (ofProject, number) => cardTextIn(keptTexts.read(team.id, cardName(ofProject, number))),
+  keep: (ofProject, number, text) => keptTexts.keep(team.id, cardName(ofProject, number), text),
+  now: Date.now,
+};
 // Each card has its own model, so an answer that arrives late never fills another card.
 const models = new Map<string, BoardModel>();
 const present = shallowRef<{ readonly card: CardPlaceOnWay; readonly model: BoardModel } | null>(null);
@@ -55,7 +62,7 @@ const botName = (id: number) => team.bots.find((bot) => bot.id === id)?.name ?? 
 const before = computed(() => (named.value && present.value ? wayTo(way.value, { ...present.value.card, ...left.value }, named.value) : way.value).at(-1) ?? null);
 
 function modelOf(one: CardPlaceOnWay): BoardModel {
-  const model = models.get(nameOfCard(one)) ?? createBoardModel(requests, () => crypto.randomUUID(), shallowRef);
+  const model = models.get(nameOfCard(one)) ?? createBoardModel(requests, () => crypto.randomUUID(), shallowRef, undefined, texts);
   models.set(nameOfCard(one), model);
   return model;
 }

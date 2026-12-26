@@ -4,6 +4,7 @@ import { cardPlaces, cardPriorities, cardTypes, type CardLabel, type CardPlace, 
 import type { QueueView } from "../../contract/queue.ts";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
+import CameBack from "../CameBack.vue";
 import type { Ask } from "../connection.ts";
 import { showConversationOf, showRoom, showThread } from "../conversation/chosen.ts";
 import StillPicture from "../list/StillPicture.vue";
@@ -12,7 +13,7 @@ import CheckSection from "./CheckSection.vue";
 import type { Field } from "./draft.ts";
 import { mentioned } from "./mentions.ts";
 import MentionText from "./MentionText.vue";
-import type { BoardModel, Opened } from "./model.ts";
+import type { BoardModel, KeptField, Opened } from "./model.ts";
 import { stepped } from "./moves.ts";
 import NamedCards from "./NamedCards.vue";
 import { appChecks, approvedText, notWaitingAnymore, placeOf, waitTexts } from "./recorded.ts";
@@ -58,7 +59,8 @@ function follow(label: CardLabel): void {
 
 watch(() => [askedFor.value, model.list.value] as const, () => void model.readLabels(allMentioned.value), { immediate: true });
 
-const theirs = (name: Field) => ({ title: card.card.title, details: card.card.details, doneWhen: card.card.doneWhen, priority: card.card.priority, cardKind: card.card.kind })[name] || "(empty)";
+const theirs = (name: Field) => ({ title: card.card.title, details: card.card.details, doneWhen: card.card.doneWhen, priority: card.card.priority, cardKind: card.card.kind })[name] ?? "";
+const cameBackAt = (name: KeptField): number | null => (card.cameBack.includes(name) ? (card.writtenAt[name] ?? null) : null);
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
 
 function chosen(event: Event, onCard: string): string {
@@ -165,14 +167,17 @@ function remove(): void {
         {{ fieldNames.title }}
         <input class="titleField" :value="card.draft.values.title" required maxlength="200" @input="model.write('title', valueIn($event))" />
       </label>
+      <CameBack v-if="cameBackAt('title') !== null" :at="cameBackAt('title') ?? 0" :now="card.nowMilliseconds" />
       <label class="wide">
         {{ fieldNames.details }}
         <textarea :value="card.draft.values.details" rows="6" @input="model.write('details', valueIn($event))"></textarea>
       </label>
+      <CameBack v-if="cameBackAt('details') !== null" :at="cameBackAt('details') ?? 0" :now="card.nowMilliseconds" />
       <label class="wide">
         {{ fieldNames.doneWhen }}
         <textarea class="short" :value="card.draft.values.doneWhen" rows="3" @input="model.write('doneWhen', valueIn($event))"></textarea>
       </label>
+      <CameBack v-if="cameBackAt('doneWhen') !== null" :at="cameBackAt('doneWhen') ?? 0" :now="card.nowMilliseconds" />
       <label>
         {{ fieldNames.priority }}
         <select :value="card.draft.values.priority ?? ''" @change="model.write('priority', (valueIn($event) || null) as CardPriority | null)">
@@ -190,8 +195,11 @@ function remove(): void {
     </fieldset>
     <NamedCards v-if="named.length" :key="card.number" :cards="named" @open="follow" />
     <div v-for="name in card.draft.changedUnder" :key="name" class="theirs">
-      <p>{{ fieldNames[name] }} changed while you were writing. Now on the card:</p>
-      <p class="text">{{ theirs(name) }}</p>
+      <p v-if="theirs(name) === ''">{{ fieldNames[name] }} changed after you began to write. Now it is empty on the card.</p>
+      <template v-else>
+        <p>{{ fieldNames[name] }} changed after you began to write. Now on the card:</p>
+        <p class="text">{{ theirs(name) }}</p>
+      </template>
       <button type="button" @click="model.useTheirs(name)">Use this</button>
     </div>
     <div class="actions">
@@ -293,6 +301,7 @@ function remove(): void {
         Comment
         <textarea class="short" :value="card.comment" :disabled="isLocked" rows="2" required @input="model.writeComment(valueIn($event))"></textarea>
       </label>
+      <CameBack v-if="cameBackAt('comment') !== null" :at="cameBackAt('comment') ?? 0" :now="card.nowMilliseconds" can-discard @discard="model.writeComment('')" />
       <div class="actions">
         <button type="submit" :disabled="isLocked">Add comment</button>
         <button type="button" :disabled="isLocked" @click="isRemoving = true">Remove card…</button>

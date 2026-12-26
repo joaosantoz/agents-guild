@@ -197,9 +197,9 @@ function identityOf(folder: string): string {
 
 const saveFolder = (database: DatabaseSync, folder: string) => void database.prepare("update team set folder = ?1 where folder is not ?1").run(folder);
 
-function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: number, { runs }: Pick<TeamRules, "runs">): void {
+function startCopy(database: DatabaseSync, isCopy: boolean, folder: string, nowMilliseconds: number, { runs }: Pick<TeamRules, "runs">): void {
   inTransaction(database, () => {
-    if (numberOf(database, "select is_copy from team") === 0) return saveFolder(database, folder);
+    if (!isCopy) return saveFolder(database, folder);
     const [old] = database.prepare("select id from team where folder = ?").all(folder);
     saveRestore(database, nowMilliseconds, old ? String(old["id"]) : null, endRuns(database, "team", null, runs.endWithRestore, nowMilliseconds));
     database.exec(`update mention set waits = 0, ${keepingFailed("(select delivery.id from delivery join message on message.room = delivery.room where message.id = mention.message and delivery.bot = mention.bot and delivery.state = 'waiting')")} where waits = 1`);
@@ -218,7 +218,15 @@ function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: numb
   });
 }
 
-async function openOwned(folder: string, now: () => number, migrations: readonly Migration[], rules: TeamRules): Promise<{ readonly database: DatabaseSync; readonly copies: string }> {
+function readingTable<Result>(table: string, path: string, copies: string, read: () => Result): Result {
+  try {
+    return read();
+  } catch (error) {
+    throw new TeamDatabaseError("unreadable", `the table "${table}" of ${path} has a value that can't be read: ${messageOf(error)}. To go back to a copy of ${copies}, follow "Going back to a copy of the team" in the README`);
+  }
+}
+
+async function openOwned(folder: string, now: () => number, migrations: readonly Migration[], rules: TeamRules): Promise<{ readonly database: DatabaseSync; readonly copies: string; readonly oldTeams: readonly OldTeam[] }> {
   const path = join(folder, "team.db");
   const copies = join(folder, "copies");
   preparePrivateFolder(copies);
@@ -230,8 +238,9 @@ async function openOwned(folder: string, now: () => number, migrations: readonly
   try {
     await migrateAll(database, version, migrations, copies, now());
     nameTeam(database);
-    startCopy(database, identityOf(folder), now(), rules);
-    return { database, copies };
+    const isCopy = readingTable("team", path, copies, () => numberOf(database, "select is_copy from team") !== 0);
+    startCopy(database, isCopy, identityOf(folder), now(), rules);
+    return { database, copies, oldTeams: readingTable("restore", path, copies, () => oldTeamsOf(database)) };
   } catch (error) {
     database.close();
     throw error;
@@ -254,7 +263,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
   preparePrivateFolder(botImages);
   const owner = becomeOwner(join(folder, "owner.db"));
   try {
-    const { database, copies } = await openOwned(folder, now, migrations, rules);
+    const { database, copies, oldTeams } = await openOwned(folder, now, migrations, rules);
     let lastCopy: Promise<unknown> = Promise.resolve();
     const copyInTurn = (day: string) => {
       const copy = lastCopy.then(() => copyDaily(database, copies, day));
@@ -289,7 +298,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       silences: deliveries.silences,
       pullRequests: deliveries.pullRequests,
       sendRecords: createSendRecordStore(database),
-      oldTeams: oldTeamsOf(database),
+      oldTeams,
       restores: createRestoreStore(database, deliveries.rooms),
       notes: createNoteStore(database),
       crashes: createCrashStore(database),

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Doing } from "../../core/ports/background.ts";
 import type { SilenceStore } from "../../core/ports/silences.ts";
-import { inTransaction } from "./rows.ts";
+import { inTransaction, isReadable } from "./rows.ts";
 
 type Rules = { readonly tellBots: (bots: readonly number[], text: string, nowMilliseconds: number) => void };
 
@@ -10,7 +10,7 @@ const steps: readonly (Doing | "thinking")[] = ["thinking", "command", "reading"
 export function createSilenceStore(database: DatabaseSync, { tellBots }: Rules): SilenceStore {
   return {
     all: () =>
-      database.prepare("select bot, progress, since_ms, doing from silence order by bot").all()
+      database.prepare(`select bot, progress, since_ms, doing from silence where ${isReadable("bot", "since_ms")} order by bot`).all()
         .map((row) => ({ bot: Number(row["bot"]), progress: String(row["progress"]), sinceMilliseconds: Number(row["since_ms"]), doing: steps.find((step) => step === row["doing"]) ?? null })),
 
     cardOf: (bot) => {

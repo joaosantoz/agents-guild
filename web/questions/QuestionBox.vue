@@ -9,12 +9,14 @@ import { ofClosing } from "../motion/arrivals.ts";
 import { inPlace } from "../motion/mover.ts";
 import { isByHand, mover, wayOf } from "../motion/page.ts";
 import type { Closing } from "../motion/useArrivals.ts";
+import CameBack from "../CameBack.vue";
+import UnsentText from "../UnsentText.vue";
 import AnsweredBox from "./AnsweredBox.vue";
 import AskedText from "./AskedText.vue";
 import { chosen, emptyChoice, isAnswered, isSentAtOnce, letterOf, optionOf, saidIn, withField, written } from "./choices.ts";
 import { useQuestions } from "./models.ts";
 import { counts } from "./presses.ts";
-import { changedText, footOf, hiddenText, howToAnswer, isTooLong, justAnswered, noticeOf, tooLongText } from "./text.ts";
+import { changedText, fromBeforeText, footOf, hiddenText, howToAnswer, isTooLong, justAnswered, noticeOf, tooLongText } from "./text.ts";
 
 // "answeredAt" is the time of the last answer that the conversation shows, and "lastMessageAt" the one of its last message.
 const { bot, now, isConnected, isAlone, answeredAt, lastMessageAt, closing } = defineProps<{ readonly bot: BotView; readonly now: number; readonly isConnected: boolean; readonly hasTerminal: boolean; readonly isAlone?: boolean; readonly answeredAt: number; readonly lastMessageAt: number; readonly closing?: Closing }>();
@@ -56,6 +58,7 @@ const notice = computed(() => {
   const isOld = lastMessageAt > ended.value.atMilliseconds && now - ended.value.atMilliseconds > shortestNotice;
   return isOld && !shown?.unsent ? null : shown;
 });
+const unsentBefore = computed(() => (isAlone ? [] : model.fromBefore.value.filter(({ request }) => request !== open.value?.request || content.value !== null)));
 const announced = computed(() => (!isAlone && open.value && parts.value[0] && !problem.value ? `${bot.name} asks: ${parts.value[0].question}` : ""));
 
 const root = useTemplateRef("root");
@@ -215,6 +218,16 @@ watch(() => open.value?.request, async () => {
   if (document.activeElement === document.body) toField();
 }, { flush: "pre" });
 
+function discardText(request: string): void {
+  model.change(request, draft.value.at, ({ options }) => ({ options, text: null }));
+  focusTitle();
+}
+
+function discardBefore(request: string): void {
+  model.discardBefore(request);
+  toField();
+}
+
 function discard(): void {
   model.forget();
   toField();
@@ -244,6 +257,7 @@ defineExpose({ focus: focusTitle });
         </div>
       </div>
     </div>
+    <UnsentText v-for="one in unsentBefore" :key="one.request" :title="fromBeforeText(bot.name, one, bot.questions.last)" :text="one.text" @discard="discardBefore(one.request)" />
     <AnsweredBox v-if="past && !(isAlone && open)" :past="past" />
     <section v-if="open && problem" class="permission questionBox" :aria-labelledby="`${id}-title`">
       <div class="asked"><h2 :id="`${id}-title`" ref="title" tabindex="-1">{{ bot.name }} asks you something</h2></div>
@@ -280,7 +294,7 @@ defineExpose({ focus: focusTitle });
           </li>
           <li :key="`${draft.at} other`">
             <button type="button" class="option" :class="{ isWritten: choice.text?.trim() }" :aria-expanded="choice.text !== null" :disabled="isLocked" @click="openField($event, open.request)"><span class="optionKey"><Icon name="write" /></span><span>Another answer</span></button>
-            <div v-if="choice.text !== null" class="otherAnswer"><textarea ref="field" :value="choice.text" :readonly="isLocked" rows="2" aria-label="Another answer" @input="write(open.request, $event)" @keydown="pressInField($event, open.request)"></textarea></div>
+            <div v-if="choice.text !== null" class="otherAnswer"><textarea ref="field" :value="choice.text" :readonly="isLocked" rows="2" aria-label="Another answer" @input="write(open.request, $event)" @keydown="pressInField($event, open.request)"></textarea><CameBack v-if="choice.text?.trim() && model.cameBackAt.value !== null" :at="model.cameBackAt.value" :now="now" is-answer :can-discard="!isLocked" @discard="discardText(open.request)" /></div>
           </li>
         </ul>
         <p v-if="hidden" class="aside problem">{{ hidden }}</p>

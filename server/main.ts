@@ -394,7 +394,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     models,
     enterProof: createEnterProof({ sessions: team.sessions, background, now: Date.now, after }),
     live: liveTeam, delivering, queue, keyHours,
-    laterTexts: followLaterTexts({ store: team.laterTexts, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The later texts of the bot ${bot} weren't read: ${problemOf(error)}`) }),
+    laterTexts: followLaterTexts({ store: team.laterTexts, awakeSince: wake.since, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The later texts of the bot ${bot} weren't read: ${problemOf(error)}`) }),
     results: followResults({ store: team.board, team: teamCommand, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: () => {
       queue.changed();
       checkRuns.look();
