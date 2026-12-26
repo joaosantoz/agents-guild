@@ -141,7 +141,7 @@ If another computer or the connection stops answering, the app doesn't send what
 
 The browser keeps what you write under a terminal, as plain text, until the server says that it was sent. If no answer comes, the box warns that the text may have been sent already, also after a reload. A text that nobody changes for 30 days is deleted.
 
-What you write to a bot of the team or to a room is kept in the same way until the server says that the message was saved. If the answer was lost, you can send it again, also after a reload, and the message is saved only once. When the page is open in two tabs, each one keeps its own text and a reload shows the last one written. Removing the bot or the room deletes its text. A text of another team, or of a team before a copy was restored, is deleted after 30 days without a change. If the browser refuses to keep a text, the page says so.
+What you write to a bot of the team or to a room is kept in the same way until the server says that the message was saved. If the answer was lost, you can send it again, also after a reload, and the message is saved only once. When the server takes more than 10 seconds to answer, the page says so, the text can be copied, and `Try again` sends it again. A comment on a card and a note of a project do the same. When the page is open in two tabs, each one keeps its own text and a reload shows the last one written. Removing the bot or the room deletes its text. A text of another team, or of a team before a copy was restored, is deleted after 30 days without a change. If the browser refuses to keep a text, the page says so.
 
 ### Reminders of a bot
 
@@ -397,7 +397,7 @@ The bot ends with a result:
 - **Not finished:** the card stays in Doing with the reason. `Try again` sends it once more, with the comments that you added.
 - **A question to you:** it appears in the card and in the [Inbox](#inbox). `Send answer` goes on with the same work. If the bot sends a newer result before you answer, you can't answer until its turn ends, and your text stays in the field.
 
-If the turn of the bot ends without a result, the app waits for its work in the background for up to one hour and then asks the bot for the result. After a second turn without one, the app asks you.
+If the turn of the bot ends without a result, the app waits for its work in the background for up to one hour and then asks the bot for the result. After a second turn without one, the app asks you. If the bot set [a reminder for itself](#reminders-of-a-bot) after it got the card, the app waits for the turn of that reminder first.
 
 You can move a card while its bot works. The card stays where you put it, and the result still appears in it. If you move a card that has a question to you, the question closes. The bot of a card can't change while it works.
 

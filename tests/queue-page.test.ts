@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import test from "node:test";
-import type { OpenDelivery, QueueView, WaitReason } from "../contract/queue.ts";
+import type { NewMessageRequest, OpenDelivery, QueueView, WaitReason } from "../contract/queue.ts";
 import { keptDraft } from "../web/drafts.ts";
 import { createLetter, type Letter, letterText } from "../web/team/letter.ts";
 import { boxNotice, cancelText, deliveryText, giveUpText, goOnText, heldDelivery, heldPairOf, heldText, hiddenText, pauseButtonOf, pauseText, sendAgainText, timeText, waitText } from "../web/team/queue-text.ts";
@@ -182,6 +182,63 @@ test("a message without an answer keeps its identifier and its text when it is t
   }
 });
 
+function silentLetter() {
+  const letters: Letter[] = [];
+  const answers: ((response: Response) => void)[] = [];
+  const asked: NewMessageRequest[] = [];
+  const timers = new Map<number, () => void>();
+  const kept = memory();
+  let ids = 0;
+  const letter = createLetter(
+    (_path, body) => {
+      asked.push(body as NewMessageRequest);
+      return new Promise((resolve) => answers.push(resolve));
+    },
+    { id: 1, project: 1 },
+    draftIn(kept),
+    () => `id ${(ids += 1)}`,
+    (next) => letters.push(next),
+    (milliseconds, work) => {
+      timers.set(milliseconds, work);
+      return () => void timers.delete(milliseconds);
+    },
+  );
+  const answer = async (index: number, response: Response) => {
+    answers[index]?.(response);
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  return { letter, asked, answer, letters, last: () => letters.at(-1), wait: (milliseconds = 10_000) => timers.get(milliseconds)?.() };
+}
+
+test("a message without an answer for 10 s can be tried again, and the first answer still counts", async () => {
+  const { letter, asked, answer, letters, last, wait } = silentLetter();
+  void letter.send("one");
+  assert.equal(letterText(last() ?? assert.fail()), "");
+  wait(1000);
+  assert.equal(letterText(last() ?? assert.fail()), "Saving…");
+  wait();
+  assert.deepEqual(last(), { kind: "unknown", reason: null });
+  void letter.send("one");
+  assert.deepEqual([last(), asked.map(({ request }) => request)], [{ kind: "sending", isLong: true }, ["id 1", "id 1"]]);
+  await answer(0, saved());
+  assert.deepEqual(last(), { kind: "saved" });
+  const { length } = letters;
+  await answer(1, failed(500));
+  assert.equal(letters.length, length);
+});
+
+test("a late answer empties a message that is edited as a new one only while nothing was written", async () => {
+  for (const [text, end] of [[null, "saved"], ["one more", "writing"]] as const) {
+    const { letter, answer, last, wait } = silentLetter();
+    void letter.send("one");
+    wait();
+    letter.writeAnother();
+    if (text) letter.write(text);
+    await answer(0, saved());
+    assert.equal(last()?.kind, end);
+  }
+});
+
 test("after a doubt, only an answer about the message itself proves that nothing was saved", async () => {
   for (const status of [401, 403, 404]) {
     const { letter, asked, last } = letterTo(new Error("lost"), failed(status), saved());
@@ -219,7 +276,7 @@ test("a second press while a message is saved, and an empty text, send nothing",
 });
 
 test("each answer to a message has its words", () => {
-  assert.match(letterText({ kind: "unknown", reason: null }), /doesn't know if the message was saved\. Try again/);
+  assert.match(letterText({ kind: "unknown", reason: null }), /^The server didn't answer\. It is safe to try again\.$/);
   assert.match(letterText({ kind: "saved" }), /^Saved\./);
   assert.equal(letterText({ kind: "refused", reason: "Example." }), "Example. Nothing was saved.");
 });

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import type { BoardListAnswer, CardAnswer, CardChangeView, CardDetailsView } from "../contract/board.ts";
-import { createBoardModel } from "../web/board/model.ts";
+import { createBoardModel, type Opened } from "../web/board/model.ts";
 import { boardRequests, type BoardRequests, type Sent } from "../web/board/requests.ts";
 import { changeText } from "../web/board/text.ts";
 
@@ -29,15 +29,14 @@ function board() {
   ) as unknown as { -readonly [Name in keyof BoardRequests]: BoardRequests[Name] };
   requests.check = async () => done({ check: null, place: { kind: "noBot" } });
   let identifiers = 0;
-  const timers = new Set<() => void>();
+  const timers = new Map<() => void, number>();
   const after = (milliseconds: number, work: () => void) => {
-    assert.equal(milliseconds, 5000);
-    timers.add(work);
+    timers.set(work, milliseconds);
     return () => void timers.delete(work);
   };
   const model = createBoardModel(requests, () => `id${(identifiers += 1)}`, (value) => ({ value }), after);
-  const later = () => {
-    for (const work of timers) work();
+  const later = (milliseconds: number) => {
+    for (const [work, wait] of timers) if (wait === milliseconds) work();
     return settle();
   };
   const last = (name: keyof BoardRequests) => calls.findLast((call) => call.name === name) ?? assert.fail(`no ${name}`);
@@ -115,7 +114,7 @@ test("the wait ends with a reading that fails, and after 5 s with one that has n
   await failed.last("card").answer({ kind: "noAnswer" });
   assert.deepEqual([failed.shown().isSending, failed.shown().readProblem], [false, "The card can't be read now."]);
   const silent = await commented();
-  await silent.later();
+  await silent.later(5000);
   assert.equal(silent.shown().isSending, false);
 });
 
@@ -288,10 +287,10 @@ test("that nobody knows if it was saved stays, and the failure to read goes when
   void model.comment();
   await last("comment").answer({ kind: "noAnswer" });
   await last("card").answer({ kind: "noAnswer" });
-  assert.match(shown().problem, /doesn't know if it was saved/);
+  assert.equal(shown().commentStep, "lost");
   assert.match(shown().readProblem, /can't be read/);
   await arrives({});
-  assert.deepEqual([/doesn't know/.test(shown().problem), shown().readProblem], [true, ""]);
+  assert.deepEqual([shown().commentStep, shown().readProblem], ["lost", ""]);
 });
 
 test("the reason stays until the approval is done, also with the card closed", async () => {
@@ -362,6 +361,42 @@ test("a comment sent again after no answer goes with the same identifier", async
   await last("card").answer(done<CardAnswer>({ card: card(1), history: [], work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 }));
   void model.comment();
   assert.deepEqual(sent("comment").map((given) => (given[2] as { id: string }).id), ["id1", "id1"]);
+});
+
+const noted = (shown: Opened) => [shown.comment, shown.commentStep, shown.isSending, shown.problem];
+
+async function unanswered() {
+  const world = await opened();
+  world.model.writeComment("hello");
+  void world.model.comment();
+  await world.later(1000);
+  assert.deepEqual(noted(world.shown()), ["hello", "saving", true, ""]);
+  await world.later(10_000);
+  assert.deepEqual(noted(world.shown()), ["hello", "lost", false, ""]);
+  return world;
+}
+
+test("a comment without an answer frees the card after 10 s, and the late answer of the first try ends the second", async () => {
+  const { model, calls, sent, shown } = await unanswered();
+  void model.comment();
+  assert.deepEqual(noted(shown()), ["hello", "saving", true, ""]);
+  const [first, second] = calls.filter(({ name }) => name === "comment");
+  assert.deepEqual(sent("comment").map((given) => (given[2] as { id: string }).id), ["id1", "id1"]);
+  await first?.answer(done(null));
+  assert.deepEqual([shown().comment, shown().commentStep], ["", "none"]);
+  model.writeComment("another");
+  await second?.answer({ kind: "noAnswer" });
+  assert.deepEqual([shown().comment, shown().commentStep], ["another", "none"]);
+});
+
+test("the late answer of a comment that was changed keeps the new text, and the buttons of another action", async () => {
+  const { model, last, shown } = await unanswered();
+  const first = last("comment");
+  model.writeComment("hello again");
+  assert.equal(shown().commentStep, "none");
+  void model.act("fix", { isFixed: true });
+  await first.answer(done(null));
+  assert.deepEqual(noted(shown()), ["hello again", "none", true, ""]);
 });
 
 test("an older read of the open card is ignored", async () => {

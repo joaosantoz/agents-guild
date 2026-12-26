@@ -10,6 +10,7 @@ import { answerOfRepeat, answerOfRules, type Ran, verdictOf } from "../scripts/p
 import { follow, mostTimesMissing } from "../scripts/proof/follow.ts";
 import { broken, requestOf } from "../scripts/proof/request.ts";
 import { problemInCode, runsOfReport } from "../scripts/proof/runs.ts";
+import { withoutMaintenance } from "./repositories.ts";
 import { endProcess, isAlive, processIn } from "./processes.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -130,7 +131,7 @@ function repository(context: TestContext) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
   };
-  const git = (...words: readonly string[]) => execFileSync("git", ["-c", "user.name=maple", "-c", "user.email=maple@example.com", "-c", "commit.gpgsign=false", ...words], { cwd: folder, stdio: "ignore" });
+  const git = (...words: readonly string[]) => execFileSync("git", [...withoutMaintenance, "-c", "user.name=maple", "-c", "user.email=maple@example.com", "-c", "commit.gpgsign=false", ...words], { cwd: folder, stdio: "ignore" });
   ["scripts/proof.ts", "scripts/proof", "package.json"].forEach((path) => cpSync(join(root, path), join(folder, path), { recursive: true }));
   symlinkSync(join(root, "node_modules"), join(folder, "node_modules"));
   write(".gitignore", "node_modules\n");

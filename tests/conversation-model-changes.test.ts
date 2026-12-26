@@ -15,6 +15,7 @@ async function place(context: TestContext) {
   const state = { change: async (): Promise<ConversationChange> => done() };
   const changed: { readonly folder: string; readonly conversation: string; readonly to: ChosenModel; readonly live: number }[] = [];
   const terminals = { live: (): readonly unknown[] => [] };
+  const waiting = new Set<{ readonly most: number; readonly resolve: () => void }>();
   const models: Models = {
     options,
     readOptions: async () => {
@@ -24,6 +25,7 @@ async function place(context: TestContext) {
     ask: async () => ({ kind: "accepted" }),
     changeIn: async (folder, conversation, to) => {
       changed.push({ folder, conversation, to, live: terminals.live().length });
+      waiting.forEach(({ most, resolve }) => changed.length >= most && resolve());
       return state.change();
     },
   };
@@ -32,7 +34,11 @@ async function place(context: TestContext) {
   await world.turnOn();
   world.files.add(`${world.folder}/ant conversation-1`);
   const choice = () => world.rows("select model, effort from bot where id = 1")[0];
-  return { ...world, state, changed, choice, reads: () => reads };
+  // Before each call the server reads real files, so nobody knows how long it takes.
+  const calls = async (most: number): Promise<void> => {
+    if (changed.length < most) await new Promise<void>((resolve) => void waiting.add({ most, resolve }));
+  };
+  return { ...world, state, changed, calls, choice, reads: () => reads };
 }
 
 test("the model changes in the conversation after the terminal ended and before the next one opens", async (context) => {
@@ -107,20 +113,17 @@ test("another agent that appears in the folder during the change stops the openi
   assert.deepEqual([seen().slice(0, 2), world.choice()], [[[sonnet, sonnet, opus, opus], 3], [null, null]]);
 });
 
-test("a server that stopped in the middle of the change does it again, and opens one terminal", async (context) => {
+test("a server that stopped in the middle of the change does it again, and opens one terminal", { timeout: 60_000 }, async (context) => {
   const world = await place(context);
   const { promise, resolve } = Promise.withResolvers<ConversationChange>();
   world.state.change = () => promise;
   world.ask(sonnet);
-  const calls = async (most: number) => {
-    for (let count = 0; count < 2000 && world.changed.length < most; count += 1) await new Promise((next) => setImmediate(next));
-  };
-  await calls(1);
+  await world.calls(1);
   assert.deepEqual([world.changed.length, world.terminals.opened.length, world.rows("select state from model_change")], [1, 1, [["opening"]]]);
   world.state.change = async () => done(sonnet);
   world.current().stop();
   const started = world.start();
-  await calls(2);
+  await world.calls(2);
   // Its database is closed, as after the end of a process.
   resolve(done());
   await started;

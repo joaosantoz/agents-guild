@@ -137,6 +137,34 @@ test("a menu pressed five times fast ends open, and one that closes doesn't take
   await expect(menu(page)).toHaveCount(0);
 });
 
+test("a second press on its button closes a menu, and so does a press outside, also where a press on a button takes the focus out", async ({ page, team }) => {
+  await withMaple(page, team);
+  // As in Safari: a press gives no focus to a button.
+  await page.evaluate(() => document.addEventListener("mousedown", (event) => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    (document.activeElement as HTMLElement | null)?.blur();
+  }));
+  for (let round = 0; round < 2; round += 1) {
+    await plus(page).click();
+    await expect(menu(page).getByRole("menuitem").first()).toBeFocused();
+    await plus(page).click();
+    await expect(plus(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(menu(page)).toHaveCount(0);
+    await expect(plus(page)).toBeFocused();
+  }
+  await plus(page).click();
+  await expect(menu(page).getByRole("menuitem").first()).toBeFocused();
+  // A press that begins on the button and ends outside changes nothing.
+  await plus(page).hover();
+  await page.mouse.down();
+  await page.mouse.move(700, 500);
+  await page.mouse.up();
+  await expect(menu(page).getByRole("menuitem").first()).toBeFocused();
+  await page.mouse.click(700, 500);
+  await expect(menu(page)).toHaveCount(0);
+});
+
 test("by the keyboard, and while the cursor is in a terminal, nothing moves", async ({ page, team }) => {
   await withMaple(page, team);
   const ofProfile = await watchFrames(page, "aside.profile, .top .menu, .conversation");

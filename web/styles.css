@@ -6291,19 +6291,38 @@ button.cap {
   }
 }
 
-.letterState {
+.letterState,
+.savingLine {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  margin-bottom: 8px;
+  margin-top: 4px;
 }
 
-.letterState:not(:has(button)):has(> p:empty) {
+.letterState:not(:has(button, .problem)):has(> p:empty),
+.savingLine:not(:has(button)):has(> p:empty) {
   display: none;
 }
 
-.letterState p {
+.letterState > p:empty,
+.savingLine > p:empty {
+  display: none;
+}
+
+.savingLine p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* The gap of the grid is already 8 px. */
+.roomComposer > .savingLine {
+  margin-top: -4px;
+}
+
+.letterState p,
+.savingLine .problem {
   flex: 1 1 240px;
 }
 

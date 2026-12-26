@@ -4,6 +4,7 @@ import { writeFileSync } from "node:fs";
 import test from "node:test";
 import type { CardAnswer } from "../contract/board.ts";
 import type { CheckAnswer } from "../contract/checks.ts";
+import { withoutMaintenance } from "./repositories.ts";
 import { until } from "./sessions.ts";
 import { rowsIn } from "./team-folders.ts";
 import { request, serve, skip, states, teamOf, within } from "./queue-team.ts";
@@ -59,7 +60,7 @@ test("real hc: a card that waits for another starts once when it is done, also w
 
 test("real hc: a bot says the worktree of its work, and the Check of the card runs there and not in its folder", { skip, timeout: 60_000 }, async (context) => {
   const { folder, server, path } = await teamOf(context, ["ant"]);
-  const git = (...words: readonly string[]) => execFileSync("git", ["-c", "user.name=Example", "-c", "user.email=example@example.com", ...words], { cwd: `${folder}/ant`, env: { PATH: process.env["PATH"], HOME: `${folder}/home` }, stdio: "ignore" });
+  const git = (...words: readonly string[]) => execFileSync("git", [...withoutMaintenance, "-c", "user.name=Example", "-c", "user.email=example@example.com", ...words], { cwd: `${folder}/ant`, env: { PATH: process.env["PATH"], HOME: `${folder}/home` }, stdio: "ignore" });
   git("init");
   git("commit", "--allow-empty", "-m", "example");
   git("worktree", "add", "-b", "side", `${folder}/tree`);
