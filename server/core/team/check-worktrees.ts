@@ -20,7 +20,6 @@ export type CheckWorktrees = ReturnType<typeof createCheckWorktrees>;
 
 const longestPath = 4096;
 const isPlain = (path: string): boolean => path.startsWith("/") && path.length <= longestPath && !/[\p{C}\p{Zl}\p{Zp}]/u.test(path);
-const contains = (folder: string, other: string): boolean => other === folder || other.startsWith(`${folder}/`);
 
 export function createCheckWorktrees({ links, runner, botFolders, teamFolder, onError }: CheckWorktreesOptions) {
   const realPathOf = (folder: string) => pathIn(runner.identityOf(folder) ?? ` ${folder}`);
@@ -35,7 +34,7 @@ export function createCheckWorktrees({ links, runner, botFolders, teamFolder, on
       if (!isPlain(folder)) return { kind: "badPath" };
       if (folder === repository) return { kind: "own" };
       if (areNested(folder, realPathOf(teamFolder))) return { kind: "worktreeWithTeamData" };
-      if (botFolders().map(realPathOf).some((other) => other !== repository && contains(folder, other))) return { kind: "worktreeOfOtherBot" };
+      if (botFolders().map(realPathOf).some((other) => other !== repository && areNested(folder, other))) return { kind: "worktreeOfOtherBot" };
       const isOfTheRepository = await links.areOfTheSame(repository, folder).catch((error: unknown) => {
         onError(error);
         return false;
