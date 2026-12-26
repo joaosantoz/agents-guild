@@ -227,7 +227,7 @@ test("the summary of a room has the beginning of its last message, which is alwa
   const last = () => shown.summaries()?.map(({ lastMessage, lastLine }) => [lastMessage, lastLine])[0];
   assert.deepEqual(last(), [0, null]);
   write(`${" \n".repeat(3000)}first\n\tline \u202e${"x".repeat(300)}`);
-  assert.deepEqual(last(), [1, { author: { kind: "user", name: null }, atMilliseconds: 2, text: `first line ${"x".repeat(189)}` }]);
+  assert.deepEqual(last(), [1, { author: { kind: "user", name: null }, atMilliseconds: 2, text: `first\nline ${"x".repeat(189)}` }]);
   sql("insert into message (project, author, author_bot, text, created_ms, room) values (1, 'bot', 2, 'of a bot', 9, 1)");
   const ofBot = [2, { author: { kind: "bot", bot: 2, name: "bay" }, atMilliseconds: 9, text: "of a bot" }];
   assert.deepEqual(last(), ofBot);
