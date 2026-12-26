@@ -79,6 +79,14 @@ export type SilentRun = {
   readonly marksOfOthers: readonly string[];
 };
 
+// A run that needs the user because its bot ended without a result. The bot asked nothing.
+export type SilentQuestion = Pick<SilentRun, "run" | "bot" | "session" | "startedAtMilliseconds" | "endedAtMilliseconds"> & {
+  readonly question: number;
+  readonly askedAtMilliseconds: number;
+  // The bot is in the turn of a message of another run.
+  readonly isOnOtherCard: boolean;
+};
+
 // What the server knows when a bot says that the user answered its question in the conversation.
 // `turn` is the delivery that goes on with the run. It is null while no message of the user reached the bot after the question.
 export type QuestionView = {
@@ -98,6 +106,9 @@ export type SilenceEffect = { readonly kind: "end"; readonly end: RunEnd } | { r
 
 export interface ResultStore {
   silentRuns(): readonly SilentRun[];
+  silentQuestions(): readonly SilentQuestion[];
+  // The run is open again, if this is still its question.
+  takeBackQuestion(question: SilentQuestion, nowMilliseconds: number): void;
   endSilence(run: SilentRun, decide: (run: SilentRun, card: CardView | null) => SilenceEffect, nowMilliseconds: number): void;
   giveResult<Refusal extends Refused>(result: NewResult, decide: (view: ResultView) => ResultToSave | Refusal, nowMilliseconds: number): { readonly kind: "saved" } | { readonly kind: "sessionEnded" } | Refusal;
   closeAnswered<Refusal extends Refused>(asked: AnsweredRun, decide: (view: QuestionView) => AnsweredToClose | Refusal, nowMilliseconds: number): { readonly kind: "closed" } | { readonly kind: "sessionEnded" } | Refusal;

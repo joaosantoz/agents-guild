@@ -1910,6 +1910,13 @@ The words are saved in `card_run` with the change of state, up to 10,000 charact
 | `nothing` | the bot wrote no reply |
 | `notReadable` | the conversation couldn't be read in 10 s, or doesn't have the message. The user is asked anyway |
 
+`core/team/silent-questions.ts` takes the question back when the bot works again. It looks every 5 s, and the run goes back to `open` in one of these cases:
+
+- The bot has been in a turn for 5 s, and the turn began after the question. A shorter turn would only make the line leave and come back. The turn of another card doesn't count.
+- A work of the run is running, and either it began after the question or the hour of the works hasn't passed. A work that outlasts its hour brings the question back and never takes it away again.
+
+`card_run.reopened_ms` has the hour, and the waits for the result count from it. If the bot ends again without a result, the question comes back with the new words, without another reminder. A question that the bot asked with `needs-user` never leaves this way.
+
 If the bot works again while its words are read, the run stays open. If another turn of the run ends in that time, or the user stops the bot, the server looks again.
 
 ### What the page sees of a run

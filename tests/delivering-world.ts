@@ -18,6 +18,7 @@ import { followLaterTexts, type LaterTexts } from "../server/core/team/later-tex
 import type { Follower } from "../server/core/team/follower.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { followReminders } from "../server/core/team/reminders.ts";
+import { followSilentQuestions } from "../server/core/team/silent-questions.ts";
 import { followResults } from "../server/core/team/result-turns.ts";
 import { labelsOf } from "../server/core/team/rules.ts";
 import { followLimitQuestions, type LimitQuestions } from "../server/core/team/limit-questions.ts";
@@ -108,6 +109,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   let laterTexts: LaterTexts | null = null;
   let results: Follower | null = null;
   let reminders: Follower | null = null;
+  let silentQuestions: Follower | null = null;
   let limitQuestions: LimitQuestions | null = null;
   let liveSessions: Sessions | null = null;
   const link = { isConnected: true };
@@ -239,6 +241,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     laterTexts = followLaterTexts({ store: team.laterTexts, awakeSince: () => awake.since, sessions, programs, background: { viewOf, isAtRest }, terminals: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`later ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     results = followResults({ store: team.board, team: "/t/bin/guild", sessions, programs, background: { isAtRest }, terminals: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`result ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     reminders = followReminders({ store: team.board, team: "/t/bin/guild", programs, awakeSince: () => awake.since, sessions, background: { isAtRest, viewOf }, terminals: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`reminder ${bot} ${error instanceof Error ? error.message : String(error)}`) });
+    silentQuestions = followSilentQuestions({ store: team.board, sessions, background: { isAtRest, viewOf }, terminals: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`silent ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     followWaits = () => followLongWaits({ sight, sessions, queue, terminals: shown, isConnected: () => link.isConnected, hasEnded: (bot) => {
       ended.asked += 1;
       return ended.look(bot);
@@ -250,6 +253,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     laterTexts?.stop();
     results?.stop();
     reminders?.stop();
+    silentQuestions?.stop();
     limitQuestions?.stop();
     keyHours?.save();
     await loop().stop();
@@ -294,7 +298,10 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     limitQuestions: () => limitQuestions ?? assert.fail(),
     sessions: () => liveSessions ?? assert.fail(),
     works, viewOf, followLater: () => (laterTexts ?? assert.fail()).start(),
-    followReminders: () => (reminders ?? assert.fail()).start(),
+    followReminders: () => {
+      (reminders ?? assert.fail()).start();
+      (silentQuestions ?? assert.fail()).start();
+    },
     followResults: () => (results ?? assert.fail()).start(),
     link, followWaits: () => (followWaits ?? assert.fail())(), team: opened, loop, released, changes: () => changes, lates: () => lates, queue: () => actions ?? assert.fail(), talk: (bot: number) => talk(placeOf(bot)),
     lookAtAll: async () => {

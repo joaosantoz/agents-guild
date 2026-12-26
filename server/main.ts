@@ -92,6 +92,7 @@ import type { Follower } from "./core/team/follower.ts";
 import { followLaterTexts, type LaterTexts } from "./core/team/later-texts.ts";
 import { type PullRequestWatchOptions, watchPullRequests } from "./core/team/pull-request-watch.ts";
 import { followReminders } from "./core/team/reminders.ts";
+import { followSilentQuestions } from "./core/team/silent-questions.ts";
 import { createGithubReader } from "./adapters/github/pull-requests.ts";
 import { placeOfToken } from "./adapters/github/token.ts";
 import { createResults } from "./core/team/run-results.ts";
@@ -191,7 +192,7 @@ type TeamParts = {
 };
 // `onNewToken` is for the program that started this server, which gives the token again after a restart.
 export type Development = { readonly token: string; readonly onListening: (port: number) => void; readonly onNewToken: (token: string) => void };
-type RunningTeam = { readonly ownReminders: ReminderClock; readonly isInTurn: (bot: number) => boolean; readonly hours: Hours; readonly silences: Silences; readonly botFolders: BotFolders; readonly workingTurns: WorkingTurns; readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly keyHours: Pick<KeyHours, "save">; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
+type RunningTeam = { readonly ownReminders: ReminderClock; readonly isInTurn: (bot: number) => boolean; readonly hours: Hours; readonly silences: Silences; readonly botFolders: BotFolders; readonly workingTurns: WorkingTurns; readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly keyHours: Pick<KeyHours, "save">; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly silentQuestions: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const antigravityKinds = ["antigravity", "agy"];
@@ -446,6 +447,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
       checkRuns.look();
     }, onError: (bot, error) => writeLog(`The results of the bot ${bot} weren't read: ${problemOf(error)}`) }),
     reminders: followReminders({ store: team.board, team: teamCommand, programs, awakeSince: wake.since, sessions: team.sessions, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The reminder of the bot ${bot} wasn't sent: ${problemOf(error)}`) }),
+    silentQuestions: followSilentQuestions({ store: team.board, sessions: team.sessions, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The app didn't see if the bot ${bot} works again: ${problemOf(error)}`) }),
     followLongWaits: () => followLongWaits({ sight, sessions: team.sessions, queue: team.queue, terminals: live, isConnected, hasEnded: background.hasEnded, now: Date.now, after, onTold: queue.changed, onLate: onChange, onError: (error) => writeLog(`The long waits of the queue weren't looked at: ${problemOf(error)}`) }),
   };
 }
@@ -709,6 +711,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam.results.start();
     runningTeam.checkRuns.look();
     runningTeam.reminders.start();
+    runningTeam.silentQuestions.start();
     runningTeam.wake.start();
     runningTeam.ownReminders.look();
     runningTeam.limitQuestions.start();
@@ -754,6 +757,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam?.laterTexts.stop();
     runningTeam?.results.stop();
     runningTeam?.reminders.stop();
+    runningTeam?.silentQuestions.stop();
     const checksEnded = runningTeam?.checkRuns.stop();
     const delivered = runningTeam?.delivering.stop();
     liveAgents.stop();
