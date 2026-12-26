@@ -159,3 +159,25 @@ for (const [name, change] of [
     assert.deepEqual([world.terminals.screensRead, world.terminals.sent, world.states()], [1, [], ["waiting"]]);
   });
 }
+
+test("an agent that can lose a message at any time has its screen read before each one, also while it is open", async (context) => {
+  const agent = { ...createClaude(["claude"]), looksBeforeEachMessage: true, hasOpenMenu: (screen: string) => screen !== emptyBox };
+  const world = await deliveringWorld(context, ["ant"], undefined, agent);
+  const address = world.terminalOf(1);
+  world.terminals.screens.set(address, emptyBox);
+  world.fromUser("one", 1);
+  await world.look(1);
+  assert.equal(world.terminals.sent.length, 1);
+  world.receives(1);
+  world.tell(1, { kind: "ended", how: "complete", reason: null, isTemporary: false });
+  world.status(1, "done");
+  world.terminals.screens.set(address, "> draft");
+  world.fromUser("two", 1);
+  await world.look(1);
+  await world.advance(60_000);
+  assert.deepEqual([world.terminals.sent.length, world.states()], [1, ["finished", "waiting"]]);
+  assert.deepEqual([stateIn(world), world.queue().whyWaits(2).get("ant")], ["asking", { kind: "boxMayHaveText", because: "typed text" }]);
+  world.terminals.screens.set(address, emptyBox);
+  await world.advance(6000);
+  assert.deepEqual([world.terminals.sent.length, world.states()], [2, ["finished", "sending"]]);
+});

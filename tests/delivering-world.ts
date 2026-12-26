@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import type { TeamAgent } from "../server/core/ports/agent.ts";
 import type { TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
 import { createFolders } from "../server/adapters/files/folders.ts";
@@ -66,7 +67,7 @@ class TypingTerminals extends FakeTerminals {
   }
 }
 
-export async function deliveringWorld(context: TestContext, names: readonly string[] = ["ant", "bay", "cod"], rules: TeamRules = deliveryRules) {
+export async function deliveringWorld(context: TestContext, names: readonly string[] = ["ant", "bay", "cod"], rules: TeamRules = deliveryRules, agent: TeamAgent = createClaude(["claude"])) {
   const folder = temporaryFolder(context);
   const clock = { now: 1_000_000_000 };
   const terminals = new TypingTerminals();
@@ -163,7 +164,6 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   async function start(): Promise<void> {
     team = await openTeam({ rules, folder: join(folder, "team"), now: () => clock.now });
     const { id, store, sessions, queue } = team;
-    const agent = createClaude(["claude"]);
     const real = createFolders();
     const realPath = (place: string) => {
       const answer = real.realPath(place);

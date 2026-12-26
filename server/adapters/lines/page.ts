@@ -5,6 +5,8 @@ import { inTurn } from "./turns.ts";
 
 export type PageFormat = {
   readonly uselessWhenLong: readonly Useless[];
+  // Left out, the time of a line is its "timestamp".
+  readonly timeOf?: (line: Fields) => number | null;
   readonly entriesOf: (line: Fields, atMilliseconds: number) => readonly Entry[];
 };
 
@@ -32,12 +34,12 @@ function countThatFits(pieces: readonly Piece[], used: number): number {
   return over === -1 ? pieces.length : over;
 }
 
-export function createPages({ uselessWhenLong, entriesOf }: PageFormat) {
+export function createPages({ uselessWhenLong, entriesOf, timeOf = timeIn }: PageFormat) {
   async function timeBefore(path: string, known: Point, offset: number): Promise<number> {
     const point = await pointInSameFile(path, known, offset);
     if (!point) return 0;
     const found = await inTurn("page", () => linesBefore(path, point, uselessWhenLong));
-    const time = found?.lines.map(({ text }) => timeIn(parsed(text))).findLast((other) => other !== null) ?? null;
+    const time = found?.lines.map(({ text }) => timeOf(parsed(text))).findLast((other) => other !== null) ?? null;
     if (time !== null || !found?.start) return time ?? 0;
     return timeBefore(path, point, found.start);
   }
@@ -47,7 +49,7 @@ export function createPages({ uselessWhenLong, entriesOf }: PageFormat) {
     let time: number | null = null;
     for (const { text, start } of lines) {
       const line = parsed(text);
-      time = timeIn(line) ?? time;
+      time = timeOf(line) ?? time;
       if (time === null && entriesOf(line, 0).length) time = await timeBefore(path, known, start);
       pieces.push({ start, entries: entriesOf(line, time ?? 0) });
     }
