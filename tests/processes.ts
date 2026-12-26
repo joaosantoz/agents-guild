@@ -6,7 +6,7 @@ type Kill = (id: number, signal: NodeJS.Signals) => unknown;
 const isProcess = (id: unknown): id is number => Number.isSafeInteger(id) && Number(id) > 0;
 
 // A program can end after it creates its file and before it writes its number, which leaves the file empty. "0" and "" are the same number.
-export const processIn = (text: string): number | null => (/^[1-9]\d*$/.test(text.trim()) && isProcess(Number(text)) ? Number(text) : null);
+export const processIn = (text: string): number | null => (/^\d+$/.test(text.trim()) && isProcess(Number(text)) ? Number(text) : null);
 
 export function endProcess(id: unknown, signal: NodeJS.Signals = "SIGTERM", kill: Kill = process.kill): void {
   assert.ok(isProcess(id), `${String(id)} isn't the number of a process, so nothing was ended`);
