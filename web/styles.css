@@ -1465,6 +1465,42 @@ dialog.opened {
     outline-offset: 2px;
   }
 
+  :scope.window > header h2:has(+ .lastComment) {
+    flex: none;
+  }
+
+  :scope.window > header .lastComment {
+    margin-right: auto;
+    font-size: 13px;
+    text-align: left;
+  }
+
+  /* The keys and the buttons take the whole first line. */
+  @media (max-width: 400px) {
+    :scope.window:has(> header > .lastComment) {
+      scroll-padding-top: 92px;
+    }
+
+    :scope.window > header:has(> .lastComment) {
+      flex-wrap: wrap;
+    }
+
+    :scope.window > header h2:has(+ .lastComment) {
+      flex: 1;
+    }
+
+    :scope.window > header .lastComment {
+      order: 1;
+      width: 100%;
+    }
+  }
+
+  @media (hover: none) {
+    :scope.window > header .lastComment {
+      min-height: 44px;
+    }
+  }
+
   :scope.window > header :is(.back, .toBoard) {
     display: inline-flex;
     flex: none;
@@ -1754,7 +1790,7 @@ dialog.opened {
     margin: 10px 0 18px;
   }
 
-  .history li {
+  .history > li {
     position: relative;
     margin: 0;
     padding: 0 0 12px 30px;
@@ -1762,24 +1798,31 @@ dialog.opened {
     line-height: 20px;
   }
 
-  .history li p {
+  .history > li > p {
     margin: 0;
   }
 
-  .history li > .picture {
+  .history > li > .picture {
     position: absolute;
     top: 0;
     left: 0;
   }
 
-  .history li .details {
+  .history > li > p > .details {
     margin-left: 4px;
     font-size: 12px;
   }
 
-  .history li .text {
+  .history > li > :is(.text, .formatted, .reasonOfBot) {
     margin-top: 2px;
     font-size: 14px;
+  }
+
+  /* The first line of the reason goes on after its name. */
+  .reasonOfBot > .text,
+  .reasonOfBot > .formatted,
+  .reasonOfBot > .formatted > p:first-child {
+    display: inline;
   }
 
   .epics li {
@@ -2113,7 +2156,7 @@ dialog.opened {
   align-items: center;
 }
 
-.history li + li {
+.history > li + li {
   margin-top: 10px;
 }
 
@@ -2243,7 +2286,7 @@ dialog.opened {
   margin: 0;
 }
 
-.usage .periods {
+:is(.usage, .search) .periods {
   display: inline-flex;
   gap: 2px;
   padding: 3px;
@@ -2251,7 +2294,7 @@ dialog.opened {
   background: var(--control);
 }
 
-.usage .periods button {
+:is(.usage, .search) .periods button {
   min-height: 30px;
   padding: 0 12px;
   border-radius: 15px;
@@ -2261,12 +2304,12 @@ dialog.opened {
 }
 
 @media (hover: hover) {
-  .usage .periods button:hover {
+  :is(.usage, .search) .periods button:hover {
     background: var(--hover);
   }
 }
 
-.usage .periods button[aria-pressed="true"] {
+:is(.usage, .search) .periods button[aria-pressed="true"] {
   background: var(--on);
   box-shadow: none;
   font-weight: 600;
@@ -2824,6 +2867,22 @@ dialog.opened {
   margin: 0 8px 8px;
 }
 
+.board .column > .lookingInDone:not(:empty) {
+  margin: 0 8px 8px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.board .column > .lookingInDone:empty {
+  margin: 0;
+}
+
+.board .column > .problem {
+  margin: 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
 .board .column > .link {
   margin: 10px 8px 6px;
   font-size: 13px;
@@ -3132,6 +3191,10 @@ dialog.search {
 .searchField input {
   flex: 1;
   min-width: 0;
+}
+
+.search .periods {
+  margin-top: 10px;
 }
 
 .search ul {
@@ -5007,11 +5070,11 @@ button.cap {
   stroke-width: 2.2;
 }
 
-.sign:is(:focus-visible, [aria-expanded="true"]) > .is-forward {
+.sign:is(:focus-visible, [aria-expanded="true"], :has(> :is(:focus-visible, [aria-expanded="true"]))) > .is-forward {
   opacity: 1;
 }
 
-.sign[aria-expanded="true"] > .is-forward {
+.sign:is([aria-expanded="true"], :has(> [aria-expanded="true"])) > .is-forward {
   rotate: 90deg;
 }
 
@@ -5032,12 +5095,156 @@ button.cap {
   }
 }
 
+/* The button is the whole line, below its words, and the key of the card is over it. */
+.sign.ofCard {
+  max-width: 100%;
+  text-align: center;
+  isolation: isolate;
+  cursor: pointer;
+}
+
+.sign.ofCard > * {
+  position: relative;
+  pointer-events: none;
+}
+
+.sign.ofCard > button {
+  pointer-events: auto;
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  min-height: 0;
+  padding: 0;
+  border-radius: inherit;
+  background: none;
+}
+
+.sign.ofCard > .is-forward {
+  position: absolute;
+}
+
+.sign.ofCard .mention {
+  pointer-events: auto;
+}
+
 .sign + .entry.between {
   margin-top: 8px;
 }
 
 .waitingList.ofSign > .waitingOne:first-child {
   margin-top: 8px;
+}
+
+/* A card that started, in the place of the text that the app wrote for the bot. */
+.entry.started {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 5px;
+  align-items: flex-end;
+}
+
+.entry.started.ofBot,
+.waitingOne.isStarted.ofBot {
+  align-items: flex-start;
+}
+
+.waitingOne.isStarted {
+  width: 100%;
+}
+
+.waitingOne.isStarted.ofBot {
+  align-self: flex-start;
+}
+
+.waitingOne.isStarted.ofBot > .details {
+  text-align: left;
+}
+
+.started.found,
+.waitingOne.isStarted.found {
+  outline: 0;
+}
+
+.found > .startedCard {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.startedCard {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 420px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--inside);
+  overflow-wrap: anywhere;
+}
+
+.startedKey {
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.startedCard .startedTitle {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--text);
+  background: none;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+  text-align: left;
+}
+
+@media (hover: hover) {
+  button.startedTitle:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.startedLast {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  justify-content: space-between;
+  margin-top: 4px;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.startedLast > p {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  min-width: 0;
+}
+
+.startedLast > .link {
+  margin-left: auto;
+  color: var(--quiet);
+  background: none;
+  font-size: 12px;
+}
+
+.startedText {
+  box-sizing: border-box;
+  max-height: 260px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  overflow-y: auto;
+  color: var(--quiet);
+  background: var(--control);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
 }
 
 /* Two or more in a row have one line around them. */
@@ -8318,6 +8525,12 @@ button.cap {
   margin: 0 auto;
   padding: 6px 2px 8px;
   border-radius: 14px;
+  text-align: center;
+}
+
+/* The state of a row of the list is narrow and at its right. */
+.tree .state {
+  max-width: none;
   text-align: center;
 }
 

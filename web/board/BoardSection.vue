@@ -76,9 +76,7 @@ async function find({ number, isLast }: { readonly number: number; readonly isLa
   if (chosenProject === null) return;
   await model.show(chosenProject);
   while (isLast() && list.value && !list.value.lines.some((line) => line.number === number)) {
-    const { length } = list.value.lines;
-    await model.showMoreDone();
-    if (list.value.lines.length === length) return;
+    if (!(await model.readOlderDone())) return;
   }
   await nextTick();
   if (isLast()) await columns.value?.showCard(number);

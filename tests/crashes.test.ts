@@ -543,3 +543,24 @@ test("the routes take only a list of cuts, and give what goes on", () => {
   for (const body of [null, {}, { cuts: 1 }, { cuts: ["1"] }, { cuts: [0] }, { cuts: Array.from({ length: 1001 }, () => 1) }]) assert.equal(post("go-on", "4", body).status, 400);
   assert.deepEqual([asked, post("done", "4").status, post("done", "5").status], [[[4, [1, 2]]], 204, 404]);
 });
+
+test("a crash right after the user closed another one has a list of its own", async (context) => {
+  const cut = await working(context, [1, 2]);
+  await cut.crash(1);
+  assert.equal(cut.page().close(1), "closed");
+  cut.clock.now += 10_000;
+  await cut.crash(2);
+  assert.deepEqual(cut.open().map(({ id, turns }) => [id, turns.map(({ bot }) => bot)]), [[2, [2]]]);
+});
+
+test("a click starts no card that the page didn't show, and none of a bot that is off", async (context) => {
+  const base = await started(context);
+  const cut = crashing(base, base.identityOf);
+  await cut.crash(1);
+  assert.deepEqual(cut.page().goOn(1, []), []);
+  assert.deepEqual(base.rows("select state from card_run order by id"), [["interrupted"]]);
+  cut.page();
+  base.team().sessions.turnOff(1, null, base.clock.now);
+  assert.deepEqual(cut.page().click(), []);
+  assert.deepEqual(base.rows("select state from card_run order by id"), [["interrupted"]]);
+});

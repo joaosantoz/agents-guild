@@ -3,6 +3,7 @@ import type { QuestionAnswerStore } from "../ports/question-answers.ts";
 import type { QueueStore, SavedAnswer, Sent, SentByBot } from "../ports/deliveries.ts";
 import type { ShownImage } from "../ports/images.ts";
 import type { SentReminder } from "../ports/own-reminders.ts";
+import type { CardMessage } from "../ports/works.ts";
 import type { ShownQuote } from "../ports/quotes.ts";
 import type { SessionStore } from "../ports/sessions.ts";
 import { longestWayOfStop } from "./turn-end.ts";
@@ -17,7 +18,7 @@ type StateOf = Pick<Sent, "state" | "waitCancelledAtMilliseconds">;
 type Written = Common & { readonly text: string; readonly cutFrom: number | null };
 
 export type PageEntry =
-  | (Written & { readonly kind: "message"; readonly author: Sent["author"]; readonly delivery: number; readonly message: number | null; readonly quote: ShownQuote | null; readonly images?: readonly ShownImage[]; readonly reminder?: SentReminder } & StateOf)
+  | (Written & { readonly kind: "message"; readonly author: Sent["author"]; readonly delivery: number; readonly message: number | null; readonly quote: ShownQuote | null; readonly images?: readonly ShownImage[]; readonly reminder?: SentReminder; readonly ofCard?: CardMessage; readonly enteredTurn?: true } & StateOf)
   | (Written & { readonly kind: "room"; readonly room: number; readonly roomName: string; readonly delivery: number } & StateOf)
   | (Written & { readonly kind: "typed" })
   | (Written & { readonly kind: "sent"; readonly message: number; readonly to: SentByBot["to"] })
@@ -107,11 +108,11 @@ export function createConversationReading({ sessions, queue, questionAnswers, tu
     return receivedIn(entry.text, (marks) => queue.sentWith(bot, marks)).map(({ text, sent }, index) => {
       const common = { id: index ? `${id}/${index}` : id, atMilliseconds, text, cutFrom: null };
       if (!sent) return { kind: "typed", ...common };
-      const { author, delivery, message, room, waitCancelledAtMilliseconds, reminder } = sent;
+      const { author, delivery, message, room, waitCancelledAtMilliseconds, reminder, ofCard } = sent;
       const state: StateOf = { state: sent.state, ...(waitCancelledAtMilliseconds !== undefined && { waitCancelledAtMilliseconds }) };
       if (room && sent.kind === "message") return { kind: "room", ...common, room: room.id, roomName: room.name, delivery, ...state };
       if (sent.kind === "goOn") return { kind: "message", ...common, author: { kind: "app" }, delivery, message: null, quote: null, ...state };
-      return { kind: "message", ...common, author, delivery, message, quote: null, ...(reminder && { reminder }), ...state };
+      return { kind: "message", ...common, author, delivery, message, quote: null, ...(reminder && { reminder }), ...(ofCard && { ofCard }), ...(entry.enteredTurn && { enteredTurn: true }), ...state };
     });
   }
 

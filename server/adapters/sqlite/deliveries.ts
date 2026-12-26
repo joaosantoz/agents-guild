@@ -2,11 +2,12 @@ import { join } from "node:path";
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { isDeepStrictEqual as isDeepEqual } from "node:util";
 import type { ImagesRefusal, LimitsOfAgents } from "../../core/ports/images.ts";
-import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, isTryAskedFor, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent, type SentByBot, type SentStretch, stopTexts } from "../../core/ports/deliveries.ts";
+import { type Author, type Change, type Choice, type Decide, type ChooseEarly, type DecideEarly, type Delivery, deliveryStates, type EarlyStep, type Held, isTryAskedFor, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent, type SentByBot, type SentStretch, stopTexts } from "../../core/ports/deliveries.ts";
 import { runStartTakenBack } from "../../core/ports/runs.ts";
 import type { AppOffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import type { LaterTextStore } from "../../core/ports/later-texts.ts";
+import { createEarlyTries } from "./early-tries.ts";
 import { createLaterLimits } from "./later-limits.ts";
 import { createLaterTextStore, saveLeftWorks } from "./later-texts.ts";
 import { createPullRequestLookStore } from "./pull-request-looks.ts";
@@ -20,6 +21,7 @@ import { createRoomTurnsStore } from "./room-turns.ts";
 import { shownRoom, shownRoomName } from "./threads.ts";
 import { createMessageImages, ImageNotCopied, type MessageImages, shownImages } from "./message-images.ts";
 import { createQuotes, type Quotes, shownQuotes } from "./quotes.ts";
+import { cardMessageColumns, cardMessageOf, joinCardMessage } from "./card-messages.ts";
 import { joinReminder, reminderColumns, sentReminderOf } from "./own-reminders.ts";
 import { inTransaction } from "./rows.ts";
 import { createUsageLimits, limitColumns, savedLimitOf, valuesOfLimit } from "./usage-limits.ts";
@@ -88,6 +90,7 @@ function sentOf(row: Row): Sent {
     room: row["room"] === null ? null : { id: Number(row["room"]), name: String(row["room_name"]) },
     parts: [row["command_text"], row["instructions_text"], row["notes_text"], row["cards_text"], row["quote_text"], row["images_text"]].map(textOrNull).join("") || null,
     ...sentReminderOf(row),
+    ...cardMessageOf(row),
     ...stateOf(row),
   };
 }
@@ -101,6 +104,18 @@ export const sentQueries = {
   sinceTime: "select id, text, created_ms from message where author_bot = ? and created_ms >= ? and created_ms < ? and room is null order by id",
 } as const;
 
+// What the app adds to the text is known only after the try is saved, so the transaction is taken back.
+class TooLong extends Error {}
+
+function unlessTooLong<Value>(run: () => Value): Value | null {
+  try {
+    return run();
+  } catch (error) {
+    if (error instanceof TooLong) return null;
+    throw error;
+  }
+}
+
 export function createDeliveries(database: DatabaseSync, rules: TeamRules, folder: string, imagesFolder = join(folder, "images")): Deliveries {
   const quotes = createQuotes(database, rules);
   const images = createMessageImages(database, imagesFolder);
@@ -109,6 +124,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   const notes = createNoteStore(database);
   const userCalls = createUserCalls(database, rules.user);
   const usageLimits = createUsageLimits(database);
+  const earlyTries = createEarlyTries(database);
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
   const insert = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
@@ -127,6 +143,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   function deliveryOf(row: Row): Delivery {
     const state = known(deliveryStates, row["state"]);
     if (!state) throw new Error(`The delivery ${String(row["id"])} has a state that isn't known`);
+    const early = state === "waiting" && row["author"] === "user" ? earlyTries.of(Number(row["id"])) : null;
     return {
       id: Number(row["id"]),
       room: numberOrNull(row["room"]),
@@ -140,6 +157,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       retries: { tries: Number(row["tries"]), nextAtMilliseconds: numberOrNull(row["next_ms"]), permanentFailures: Number(row["permanent_failures"]), unknownSinceMilliseconds: numberOrNull(row["unknown_ms"]) },
       limit: savedLimitOf(row),
       ...(row["continues"] !== null && { goesFirst: true }),
+      ...(early && { early }),
     };
   }
 
@@ -219,6 +237,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     }
     if (answer !== null && !hasEntered && (room === null || inRoom?.message)) userCalls.save(botOf(id), answer, { delivery: id }, nowMilliseconds);
     if (holds) write("update session set held = ? where id = ? and ended_ms is null", holds, session);
+    if (before.early) earlyTries.end(before.early.mark, "bot removed", nowMilliseconds);
     if (room !== null) rooms.follow(before, change, room);
     if (notice && room === null) saveNotice(notice, nowMilliseconds);
     if (state !== "waiting" && state !== "sending") endLongWait(id, nowMilliseconds);
@@ -228,7 +247,50 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     const resent = sendsAgain ? sendAgain(id, room) : null;
     if (resent?.kind === "called") laterTexts.moveGoOn(id, resent.delivery);
     if (endedAtMilliseconds !== null) laterTexts.endGoOn(id, nowMilliseconds);
+    followEntered(delivery, nowMilliseconds);
     return { ...change, resent, freed };
+  }
+
+  // It has no answer, notice or card of its own, so nothing else follows this change.
+  function saveEarly({ id, early }: Delivery, { delivery, outcome }: EarlyStep, nowMilliseconds: number): void {
+    if (!early) return;
+    if (delivery.early) return earlyTries.saveEntered(delivery.early);
+    const { state, session, marks, reason, arrivedAtMilliseconds, endedAtMilliseconds, retries } = delivery;
+    const mark = marks.at(-1);
+    saveMarks(delivery);
+    if (!mark) write("update mark set refused_ms = ? where text = ?", nowMilliseconds, early.mark);
+    write(
+      "update delivery set state = ?, session = ?, mark = ?, sending_ms = ?, reason = ?, reason_detail = ?, arrived_ms = ?, ended_ms = ?, next_ms = ? where id = ?",
+      state, session, mark?.text ?? null, mark?.sendingAtMilliseconds ?? null, reason && reasonTexts[reason.kind], reason?.detail ?? null, arrivedAtMilliseconds, endedAtMilliseconds, retries.nextAtMilliseconds, id,
+    );
+    if (outcome) earlyTries.end(early.mark, outcome, nowMilliseconds);
+    if (state !== "waiting") endLongWait(id, nowMilliseconds);
+    if (endedAtMilliseconds !== null) laterTexts.endGoOn(id, nowMilliseconds);
+  }
+
+  function followEntered(joined: Delivery, nowMilliseconds: number): void {
+    const entered = joined.endedAtMilliseconds !== null || joined.state === "sending" ? earlyTries.enteredWith(joined.id) : null;
+    const delivery = entered && deliveriesWhere("delivery.id = ?", entered.delivery)[0];
+    if (!entered || !delivery) return;
+    const step = rules.early.afterJoined(delivery, joined, entered.isInConversation, nowMilliseconds);
+    if (step) saveEarly(delivery, step, nowMilliseconds);
+  }
+
+  function earlyChoice(bot: number, choose: ChooseEarly, longest: number, nowMilliseconds: number) {
+    if (isChangingModel(bot) || earlyTries.openOf(bot)) return null;
+    const choice = choose(lineOf(bot, nowMilliseconds));
+    const session = choice?.joined.session ?? null;
+    if (!choice || session === null || earlyTries.isClosed(session) || !earlyTries.canEnter(choice.delivery.id, longest)) return null;
+    return { ...choice, session };
+  }
+
+  function changeEarly(bot: number, decide: DecideEarly, nowMilliseconds: number): EarlyStep | null {
+    const open = earlyTries.openOf(bot);
+    const [delivery] = open ? deliveriesWhere("delivery.id = ?", open.delivery) : [];
+    const [joined] = open ? deliveriesWhere("delivery.id = ?", open.joined) : [];
+    const step = delivery && joined ? decide(delivery, joined, nowMilliseconds) : null;
+    if (delivery && step) saveEarly(delivery, step, nowMilliseconds);
+    return step;
   }
 
   function freedBy(finished: Delivery, nowMilliseconds: number): readonly number[] {
@@ -283,7 +345,10 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   }
 
   function changeAll(where: string, value: number, decide: Decide, nowMilliseconds: number): readonly SavedChange[] {
-    return deliveriesWhere(where, value).flatMap((delivery) => {
+    return deliveriesWhere(where, value).flatMap((found) => {
+      // The change of the turn that it entered can have ended it just before.
+      const delivery = found.early ? deliveriesWhere("delivery.id = ?", found.id)[0] : found;
+      if (!delivery || (found.early && !delivery.early)) return [];
       const change = decide(delivery, nowMilliseconds);
       return change && !((change.sendsAgain || change.triesAgain) && isOfEndedRun(delivery.id)) ? [save(delivery, change, nowMilliseconds)] : [];
     });
@@ -363,7 +428,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       session: session ? { id: Number(session["id"]), held: known(helds, session["held"]) } : null,
       open: openIn(openOf(bot), numberOrNull(session?.["id"])),
       waiting,
-      lastTurns: all("select state, ended_ms from delivery where bot = ? and ended_ms is not null and state <> 'cancelled' order by ended_ms desc, id desc limit 2", bot).map((turn) => ({ hasFailed: turn["state"] === "failed", endedAtMilliseconds: Number(turn["ended_ms"]) })),
+      lastTurns: all("select state, ended_ms from delivery where bot = ? and ended_ms is not null and state <> 'cancelled' and not exists (select 1 from early_try where early_try.delivery = delivery.id and early_try.outcome = 'entered') order by ended_ms desc, id desc limit 2", bot).map((turn) => ({ hasFailed: turn["state"] === "failed", endedAtMilliseconds: Number(turn["ended_ms"]) })),
       wentOnAtMilliseconds: numberOrNull(row?.["went_on_ms"]),
       pairs: new Map(authors.map((author) => [author, pairWith(bot, author, nowMilliseconds)])),
       rooms: roomLines,
@@ -524,7 +589,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
       sentWith: (bot, marks) =>
         all(
-          `select mark.text as mark, mark.kind, mark.command_text, mark.instructions_text, mark.notes_text, mark.cards_text, mark.quote_text, mark.images_text, delivery.id as delivery, delivery.state, delivery.reason, delivery.limit_of, delivery.ended_ms, message.id as message, message.text, message.author, message.author_bot, bot.name, ${reminderColumns}, ${shownRoom} as room, ${shownRoomName} as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room ${joinReminder} where delivery.bot = ? and mark.text in (select value from json_each(?))`,
+          `select mark.text as mark, mark.kind, mark.command_text, mark.instructions_text, mark.notes_text, mark.cards_text, mark.quote_text, mark.images_text, delivery.id as delivery, delivery.state, delivery.reason, delivery.limit_of, delivery.ended_ms, message.id as message, message.text, message.author, message.author_bot, bot.name, ${reminderColumns}, ${cardMessageColumns}, ${shownRoom} as room, ${shownRoomName} as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room ${joinReminder} ${joinCardMessage} where delivery.bot = ? and mark.text in (select value from json_each(?))`,
           bot, JSON.stringify(marks),
         ).map(sentOf),
 
@@ -586,7 +651,37 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           return letter;
         }),
 
-      change: (delivery, decide, nowMilliseconds) => inTransaction(database, () => changeAll("delivery.id = ?", delivery, decide, nowMilliseconds)[0] ?? null),
+      change: (delivery, decide, nowMilliseconds, decideEarly) =>
+        inTransaction(database, () => {
+          const isJoined = decideEarly !== undefined && earlyTries.openOf(botOf(delivery))?.joined === delivery;
+          const change = changeAll("delivery.id = ?", delivery, decide, nowMilliseconds)[0] ?? null;
+          // Only now, because a message that began the next turn needs the place of this one.
+          if (isJoined) changeEarly(botOf(delivery), decideEarly, nowMilliseconds);
+          return change;
+        }),
+
+      sendsDuringWork: (bot) => one("select 1 from bot join project on project.id = bot.project where bot.id = ? and project.sends_during_work = 1", bot) !== undefined,
+
+      canGoEarly: (bot, choose, longest, nowMilliseconds) => earlyChoice(bot, choose, longest, nowMilliseconds)?.joined ?? null,
+
+      openEarly: (bot, mark, choose, nowMilliseconds, instructions = null, longest = Infinity) =>
+        unlessTooLong(() => inTransaction(database, () => {
+          const choice = earlyChoice(bot, choose, longest, nowMilliseconds);
+          if (!choice) return null;
+          const { delivery, joined, session } = choice;
+          earlyTries.open(delivery.id, bot, { mark, session, joined: joined.id, sendingAtMilliseconds: nowMilliseconds });
+          write("update delivery set reason = null, reason_detail = null, next_ms = null where id = ?", delivery.id);
+          const letter = letterOf({ ...delivery, session, marks: [{ text: mark, kind: "message", sendingAtMilliseconds: nowMilliseconds, arrivedAtMilliseconds: null }] }, instructions);
+          if (letter.text.length > longest) throw new TooLong();
+          return letter;
+        })),
+
+      changeEarly: (bot, decide, nowMilliseconds) => inTransaction(database, () => changeEarly(bot, decide, nowMilliseconds)),
+
+      isEarlyClosed: (bot) => {
+        const session = one("select id from session where bot = ? and ended_ms is null", bot);
+        return session !== undefined && earlyTries.isClosed(Number(session["id"]));
+      },
 
       busy: () => all("select distinct bot from delivery where ended_ms is null order by bot").map((row) => Number(row["bot"])),
 
@@ -646,9 +741,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
       listed: (bot, most) =>
         all(
-          `select delivery.*, message.author, message.author_bot, substr(message.text, 1, ${longestListed}) as text, message.created_ms, ${reminderColumns}, author.name as author_name, ${shownRoomName} as room_name, card.number as card_number, (select 1 from message_image where message_image.message = message.id limit 1) as images
-            from delivery join message on message.id = delivery.message left join bot as author on author.id = message.author_bot left join room on room.id = delivery.room
-              left join card_run on card_run.id = message.run and card_run.ended_ms is null left join card on card.id = card_run.card ${joinReminder}
+          `select delivery.*, message.author, message.author_bot, substr(message.text, 1, ${longestListed}) as text, message.created_ms, ${reminderColumns}, ${cardMessageColumns}, author.name as author_name, ${shownRoomName} as room_name, (select 1 from message_image where message_image.message = message.id limit 1) as images
+            from delivery join message on message.id = delivery.message left join bot as author on author.id = message.author_bot left join room on room.id = delivery.room ${joinReminder} ${joinCardMessage}
             where delivery.bot = ? and delivery.ended_ms is null order by delivery.state = 'waiting', message.author <> 'user', delivery.id limit ?`,
           bot, most,
         ).map((row) => ({
@@ -659,8 +753,9 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           text: String(row["text"]),
           ...(row["images"] !== null && { images: shownImages(database, [Number(row["message"])]).get(Number(row["message"])) ?? [] }),
           createdAtMilliseconds: Number(row["created_ms"]),
-          cardOfOpenRun: numberOrNull(row["card_number"]),
+          cardOfOpenRun: row["told_ended_ms"] === null ? numberOrNull(row["told_number"]) : null,
           ...sentReminderOf(row),
+          ...cardMessageOf(row),
         })),
 
       waitingOf: (message) =>

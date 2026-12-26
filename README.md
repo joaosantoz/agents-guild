@@ -357,13 +357,13 @@ The same happens after a direct message: the later text is in the conversation o
 
 In a server with a team, the `Board` button shows the cards of the [project](#projects) that you chose, in four columns: Backlog, To do, Doing and Done. Each card shows its title, bot and priority. An approved card also shows who approved it, and says so if it changed after that. Done shows the 20 cards that got there last, and `Show more` loads older ones.
 
-Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. A card named in a text opens over the page where you are, and closing it takes you back to the same point. From a card inside another one, the button with the arrow goes back. `Open in Board` shows the card in its column. A text that you didn't save stays with its card until the page reloads. Its history says who did what. It also says which bot started a run, if you didn't. The history of a card says when it entered or left an epic.
+Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. A card named in a text opens over the page where you are, and closing it takes you back to the same point. From a card inside another one, the button with the arrow goes back. `Open in Board` shows the card in its column. `Last comment`, beside the key, goes to the newest comment. What a bot writes in a comment or as a reason has the format of its messages. A text that you didn't save stays with its card until the page reloads. Its history says who did what. It also says which bot started a run, if you didn't. The history of a card says when it entered or left an epic.
 
 An open card has a row for each pull request that isn't merged, such as `PR #51 · waits for the review of maple · 40 min`. The number opens it, and the time counts from the last thing that a bot said. A pull request that [no bot told](#telling-a-bot-when-its-checks-end) has no row, and a card in Done shows none. With a token of GitHub, the row also says if the checks run, passed or failed, with up to three names of the ones that failed, and if the pull request conflicts with its base branch. When the work of the card would conflict with the one of another card in Doing, both cards say so, with the bot and the files. Only what is in commits is compared.
 
 Drag a card with a mouse or a pen to another column, or to another place in its column. An outline shows where it will land, and in a wide window the column that will receive the card has one too. There the names of the columns stay at the top while the page scrolls. `Esc`, or letting go outside of the columns, leaves it where it was. Near an edge the columns or the page scroll. With the keyboard, the arrows go from card to card and Alt with an arrow moves the card. An open card has the `Column` list and the `Move up` and `Move down` buttons. Done has no order of its own, because it shows the newest first.
 
-The filters above the columns narrow the cards by title or key, bot, priority and epic. The text filters when you stop typing, or as soon as you press Enter. The filters don't look at older cards of Done that you haven't loaded.
+The filters above the columns narrow the cards by title or key, bot, priority and epic. The text filters when you stop typing, or as soon as you press Enter. They look in the whole column of Done, and show the 20 newest cards that match, with a button for more.
 
 An epic is a name that groups cards of one project. `Epics` creates, renames and removes them, and shows how many cards of each one are done. Choose the epic of a card in the open card or in `New card`. A card is in one epic at most. Removing an epic removes no card. A bot with `manage the board` can do all this in its terminal, with `guild board`.
 
@@ -398,6 +398,8 @@ The app checks who wrote the message and where, not what it means. If a bot reco
 ## Starting a card
 
 Open a card that has a bot and press `Start`. The bot receives the title, the details, "done when" and the comments, and the card goes to Doing. Start also approves the texts, so if they or the comments changed while the card was open, the page asks you to read them first. A card that is fixed in its place is let go.
+
+In the conversation of the bot, a started card is a small box with its key, its title and who started it. The title opens the card, and `Text sent` shows what the bot received.
 
 The section `Work` of the open card says what happens, and the card in its column has the same in one line. If the bot is busy, the card waits, and `Cancel` puts it back where it was. After the bot receives it, what you change on the card doesn't reach the bot until the next start.
 
@@ -452,6 +454,8 @@ It needs a worktree for each card, in a repository of the [configuration](#confi
 In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. It starts with the project that you see, and a result of another project changes the page to that one. On macOS, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.
 
 Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was. The whole key of a card, such as `WEB-12` or `WEB 12`, brings that card first, also from another project. The number alone, such as `12`, brings the card of the project that you search.
+
+Below the field, `Messages` searches only conversations and rooms, and `Cards` only the cards and their comments. Bots and rooms by name are found only with `All`, which is chosen each time the popup opens.
 
 A message opens in its room or conversation, outlined, and a comment opens its card. The page looks for a message in the last conversation of the bot. If it isn't there, or the file of the conversation is gone, the page says so and shows the text that the app saved.
 

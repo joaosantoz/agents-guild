@@ -1,4 +1,5 @@
 import type { SentReminder } from "./reminders.ts";
+import type { CardMessage } from "./work.ts";
 import type { ShownImage } from "./images.ts";
 
 export type WaitReason =
@@ -49,10 +50,14 @@ export type OpenDelivery = {
   readonly tries: number;
   readonly nextTryAtMilliseconds: number | null;
   readonly waysOut: readonly WayOut[];
+  // Only while it waits: the message was already given to the agent, which works on another one. Null until the app knows that it entered that turn.
+  readonly duringWork?: { readonly enteredAtMilliseconds: number | null };
   readonly limit?: LimitOfDelivery;
   readonly card?: number;
   // A reminder that the bot set for itself.
   readonly reminder?: SentReminder;
+  // Absent when the app didn't write it for a card. `card` is only of a run that is open and can be cancelled here.
+  readonly ofCard?: CardMessage;
 };
 
 export type HeldBox = {

@@ -28,6 +28,7 @@ import { createFolders } from "./adapters/files/folders.ts";
 import { createConflictReader } from "./adapters/git/conflicts.ts";
 import { createWorktrees } from "./adapters/git/worktrees.ts";
 import { createTerminals } from "./adapters/hc/terminals.ts";
+import { fileOpenerOf } from "./adapters/desktop/opener.ts";
 import { createMacAwake } from "./adapters/macos/awake.ts";
 import { createPeers } from "./adapters/ps/peers.ts";
 import { createProcesses } from "./adapters/ps/processes.ts";
@@ -67,6 +68,7 @@ import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
 import { createConversation } from "./core/team/conversation.ts";
 import { createConversationAround } from "./core/team/conversation-around.ts";
 import { createOpenFile, longestPicture } from "./core/team/files.ts";
+import { createOpenOutside } from "./core/team/open-outside.ts";
 import { createImages } from "./core/team/images.ts";
 import { createImageRules, type ImageRules } from "./core/team/images-text.ts";
 import { createRoomMessages } from "./core/team/room-messages.ts";
@@ -81,7 +83,7 @@ import { createSetupWriting } from "./core/team/setup-writing.ts";
 import { createTeamSetup } from "./core/team/team-setup.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createEnterProof, type EnterProof } from "./core/team/enter-proof.ts";
-import { createDelivering, type Delivering } from "./core/team/delivering.ts";
+import { createDelivering, type Delivering, type DeliveringOptions } from "./core/team/delivering.ts";
 import { createOpeningMenus, type OpeningMenus } from "./core/team/opening-menus.ts";
 import { createStartQuestions, followStartQuestions } from "./core/team/start-questions.ts";
 import type { Follower } from "./core/team/follower.ts";
@@ -113,7 +115,8 @@ import { questionRoutes } from "./http/questions.ts";
 import { commandFileOf, inShell, permissionHookOf } from "./core/team/command-file.ts";
 import { CommandSocketError, openCommandSocket, socketPathOf } from "./http/command.ts";
 import { conversationRoute, sentStatesRoute } from "./http/conversation.ts";
-import { fileRoute } from "./http/files.ts";
+import { fileRoute, openFileRoute } from "./http/files.ts";
+import { attachedFileRoutes } from "./http/attached-files.ts";
 import { imageRoutes } from "./http/images.ts";
 import { messageRoutes } from "./http/messages.ts";
 import { readPage, type Page } from "./http/page.ts";
@@ -339,10 +342,16 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     delivering.lookAtAll();
   }, onError: (error) => writeLog(`The queue wasn't looked at after the computer woke, and tries again: ${problemOf(error)}`) });
   const sight = { team: team.id, live: sessions, programs, boxOf: messages.boxOf, isAtRest: background.isAtRest, rooms: rooms.sight, awakeSince: wake.since };
+  const asksUser: NonNullable<DeliveringOptions["asksUser"]> = (id, terminal) => {
+    const bot = team.sessions.bot(id);
+    const given = [id, bot?.session?.id ?? null, bot?.agent ?? "", terminal] as const;
+    return permissions.viewOf(...given).open !== null || questions.viewOf(...given).open !== null;
+  };
   const delivering: Delivering = createDelivering({
     ...sight,
     records: createSendRecords({ store: team.sendRecords, pageUse: pageUse.of, boxOf: messages.boxOf, now: Date.now, onError: (error) => writeLog(`The record of a send without proof wasn't saved: ${problemOf(error)}`) }),
     folders,
+    asksUser,
     lookForRest: background.lookForRest,
     stopAskedFor: team.turnStops.lastOf,
     box: { released: (session, terminal) => queue.boxReleased(session, terminal), held: messages.hold },
@@ -399,7 +408,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     },
     onError: (error) => writeLog(`The hours of the bots weren't saved: ${problemOf(error)}`),
   });
-  const liveTeam = createLiveTeam({ background, images, turnStops, reminders: team.ownReminders, said, models, permissions, questions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, now: Date.now, after });
+  const liveTeam = createLiveTeam({ background, images, turnStops, reminders: team.ownReminders, said, models, permissions, questions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, duringWorkOf: (bot, agent) => (programs.get(agent)?.conversations.earlyPlaceOf ? { isClosed: team.queue.isEarlyClosed(bot) } : null), now: Date.now, after });
   const silences = followSilences({
     store: team.silences, team: () => ({ bots: liveTeam.bots(), queue: queue.view() }), progressOf: background.progressOf, isConnected, now: Date.now, after, onTold: queue.changed, onChange: tellPage,
     onError: (error) => writeLog(`The bots that work in silence weren't looked at: ${problemOf(error)}`),
@@ -642,9 +651,9 @@ async function start(path: string, development: Development | null): Promise<voi
 
       ...(notesPage ? noteRoutes(notesPage) : []),
 
-      ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs }), createConversationAround({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []),
+      ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs }), createConversationAround({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp })), openFileRoute(createOpenOutside({ store: team.store, files, opener: fileOpenerOf(process.platform, process.env), openFolders: read.openFolders, foldersOfApp, now: Date.now }))] : []),
 
-      ...(images ? imageRoutes(images) : []),
+      ...(images ? [...imageRoutes(images), ...attachedFileRoutes(images)] : []),
 
       ...(search ? searchRoutes(search) : []),
 

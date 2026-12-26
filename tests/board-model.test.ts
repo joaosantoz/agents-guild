@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import type { BoardListAnswer, CardAnswer, CardChangeView, CardDetailsView } from "../contract/board.ts";
+import { everything } from "../contract/board-filter.ts";
+import type { BoardListAnswer, CardAnswer, CardChangeView, CardDetailsView, CardLineView, FilteredDoneAnswer } from "../contract/board.ts";
 import { createBoardModel, type Opened } from "../web/board/model.ts";
 import { boardRequests, type BoardRequests, type Sent } from "../web/board/requests.ts";
-import { changeText } from "../web/board/text.ts";
+import { changeText, lastCommentOf } from "../web/board/text.ts";
 
 const card = (number: number, changes: Partial<CardDetailsView> = {}): CardDetailsView => ({ project: 1, number, title: `card ${number}`, details: "", doneWhen: "", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, epic: null, version: 1, approval: null, ...changes });
 const lines: BoardListAnswer = { nowMilliseconds: 1, epics: [], lines: [], doneCount: 0, managers: [] };
@@ -19,7 +20,7 @@ type Call = { readonly name: keyof BoardRequests; readonly given: readonly unkno
 function board() {
   const calls: Call[] = [];
   const requests = Object.fromEntries(
-    (["list", "card", "labels", "create", "act", "comment"] as const).map((name) => [
+    (["list", "foundInDone", "card", "labels", "create", "act", "comment"] as const).map((name) => [
       name,
       (...given: unknown[]) =>
         new Promise((resolve) => {
@@ -233,6 +234,12 @@ test("the history says who did what, with the names of the bots", () => {
   assert.equal(changeText({ ...change, author: { kind: "bot", bot: 1 }, field: "approval", previous: null, value: "yes" }, botName), "ant approved it");
   assert.equal(changeText({ ...change, author: { kind: "app" }, field: "bot", previous: "1", value: null }, botName), "The app changed the bot from ant to nobody");
   assert.equal(changeText({ ...change, author: { kind: "user" }, field: "place", previous: "todo", value: "done" }, botName), "You moved it from To do to Done");
+});
+
+test("the last comment is the newest one, also when something else changed after it", () => {
+  const history = (["comment", "comment", "place"] as const).map((field, id) => ({ source: "change", reason: null, createdAtMilliseconds: 0, author: { kind: "user" }, previous: null, value: null, id, field }) as const);
+  assert.equal(lastCommentOf(history)?.id, 1);
+  assert.equal(lastCommentOf(history.slice(2)), null);
 });
 
 test("no screen of the page turns a text into HTML", () => {
@@ -668,4 +675,87 @@ test("a confirmation says how it ended, and the card is read again when nothing 
   await last("card").answer(done<CardAnswer>({ card: card(1), history: [], work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 }));
   await last("list").answer(done(lines));
   assert.deepEqual([await ended, shown().problem, shown().card.waitingApproval], ["notWaiting", "", undefined]);
+});
+
+const lineOf = (number: number): CardLineView => ({ project: 1, number, title: `card ${number}`, place: "done", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, epic: null, version: 1, approval: null, work: null });
+const foundIn = (matchCount: number, ...numbers: readonly number[]) => done<FilteredDoneAnswer>({ nowMilliseconds: 1, lines: numbers.map(lineOf), matchCount, doneCount: 400 });
+
+async function filtering() {
+  const world = board();
+  void world.model.show(1);
+  await world.last("list").answer(done({ ...lines, lines: [lineOf(400), lineOf(399)], doneCount: 400 }));
+  void world.model.filterDone({ ...everything, text: "card" });
+  const numbers = () => world.model.list.value?.lines.map(({ number }) => number);
+  const first = world.last("foundInDone");
+  return { ...world, first, numbers, found: () => world.model.foundInDone.value };
+}
+
+test("a filter looks in the whole column of Done, and what it finds comes after the cards that were loaded", async () => {
+  const { model, first, numbers, found, sent, last } = await filtering();
+  assert.deepEqual([found(), numbers()], [{ isLooking: true, matchCount: null, problem: "" }, [400, 399]]);
+  await first.answer(foundIn(30, 400, 20));
+  assert.deepEqual([found(), numbers()], [{ isLooking: false, matchCount: 30, problem: "" }, [400, 399, 20]]);
+  void model.showMoreDone();
+  assert.deepEqual(sent("foundInDone").map((given) => given[2]), [20, 40]);
+  await last("foundInDone").answer(foundIn(30, 400, 20, 19));
+  assert.deepEqual(numbers(), [400, 399, 20, 19]);
+  void model.filterDone(everything);
+  assert.deepEqual([found().matchCount, numbers(), sent("foundInDone").length], [null, [400, 399], 2]);
+});
+
+test("each Show more asks for 20 more than the page has, also when the list already had many that match", async () => {
+  const { model, first, sent } = await filtering();
+  await first.answer(foundIn(145, 400, 399));
+  void model.showMoreDone(65);
+  void model.showMoreDone(65);
+  assert.deepEqual(sent("foundInDone").map((given) => given[2]), [20, 85, 105]);
+});
+
+test("a card that the filter hides is looked for in the whole list, until there is nothing older", async () => {
+  const { model, first, sent, last } = await filtering();
+  await first.answer(foundIn(1, 20));
+  const more = model.readOlderDone();
+  assert.deepEqual([sent("foundInDone").length, sent("list").at(-1)], [1, [1, 70]]);
+  await last("list").answer(done({ ...lines, lines: [lineOf(400), lineOf(399), lineOf(20)], doneCount: 3 }));
+  assert.equal(await more, true);
+  const again = model.readOlderDone();
+  await last("list").answer(done({ ...lines, lines: [lineOf(400), lineOf(399), lineOf(20)], doneCount: 3 }));
+  assert.equal(await again, false);
+});
+
+test("a late answer never replaces the one of a newer filter, of no filter or of another project", async () => {
+  const { model, first, numbers, found, last } = await filtering();
+  void model.filterDone({ ...everything, text: "card 2" });
+  await first.answer(foundIn(30, 20));
+  assert.deepEqual([found().isLooking, numbers()], [true, [400, 399]]);
+  const second = last("foundInDone");
+  void model.filterDone(everything);
+  await second.answer(foundIn(1, 2));
+  assert.deepEqual([found().matchCount, numbers()], [null, [400, 399]]);
+  void model.filterDone({ ...everything, text: "card" });
+  const third = last("foundInDone");
+  void model.show(2);
+  await third.answer(foundIn(1, 2));
+  assert.deepEqual([found().matchCount, model.list.value], [null, null]);
+});
+
+test("a lost answer says so, another try takes it away, and an answer that comes after 10 s still counts", async () => {
+  const { model, first, found, last, later, numbers } = await filtering();
+  await first.answer({ kind: "noAnswer" });
+  assert.deepEqual(found(), { isLooking: false, matchCount: null, problem: "The older cards of Done can't be read now." });
+  void model.lookAgainInDone();
+  assert.deepEqual([found().isLooking, found().problem], [true, ""]);
+  await later(10_000);
+  assert.match(found().problem, /can't be read/);
+  await last("foundInDone").answer(foundIn(1, 20));
+  assert.deepEqual([found(), numbers()], [{ isLooking: false, matchCount: 1, problem: "" }, [400, 399, 20]]);
+});
+
+test("a change of the board looks again in Done, and keeps what was found until the answer", async () => {
+  const { model, first, found, last, sent, numbers } = await filtering();
+  await first.answer(foundIn(2, 400, 20));
+  void model.refresh();
+  assert.deepEqual([sent("foundInDone").length, found().isLooking, numbers()], [2, false, [400, 399, 20]]);
+  await last("list").answer(done({ ...lines, lines: [lineOf(400), { ...lineOf(20), place: "doing" as const }], doneCount: 399 }));
+  assert.deepEqual(numbers(), [400, 20]);
 });

@@ -1,6 +1,7 @@
 import type { ShownImage } from "./images.ts";
 import type { GivenAnswer } from "./question.ts";
 import type { SentReminder } from "./reminders.ts";
+import type { CardMessage } from "./work.ts";
 import type { ShownQuote } from "./quotes.ts";
 
 export type ConversationAuthor = { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
@@ -14,8 +15,9 @@ type Written = Common & { readonly text: string; readonly cutFrom: number | null
 
 export type Receiver = OfDelivery & { readonly bot: number; readonly name: string; readonly reason: string | null };
 
+// `enteredTurn` is of a message that the agent took while it worked on another one.
 export type ConversationEntry =
-  | (Written & OfDelivery & { readonly kind: "message"; readonly author: ConversationAuthor; readonly message: number | null; readonly quote: ShownQuote | null; readonly images?: readonly ShownImage[]; readonly reminder?: SentReminder })
+  | (Written & OfDelivery & { readonly kind: "message"; readonly author: ConversationAuthor; readonly message: number | null; readonly quote: ShownQuote | null; readonly images?: readonly ShownImage[]; readonly reminder?: SentReminder; readonly ofCard?: CardMessage; readonly enteredTurn?: true })
   | (Written & OfDelivery & { readonly kind: "room"; readonly room: number; readonly roomName: string })
   | (Written & { readonly kind: "typed" })
   // What this bot wrote to other bots. Each one has the state of its own delivery, the last if it was sent again.
