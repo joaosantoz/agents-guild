@@ -1,12 +1,12 @@
 import type { FileBot, FileCard, FileChange, FileRun, TeamFile } from "../ports/team-file.ts";
 import { type ImportedCard, type ImportedChange, type ImportedCounts, type ImportedRun, type ImportedTeam, importedKinds } from "../ports/team-import.ts";
-import { areNested } from "../ports/folders.ts";
+import { areNested, type FolderState } from "../ports/folders.ts";
 import { inOneLine } from "../ports/one-line.ts";
 import { comparedEpicName } from "./board.ts";
 import type { FileProblem } from "./file-readers.ts";
 import { comparedText } from "./notes.ts";
 
-export type FolderState = { readonly realPath: string; readonly kind: "folder" | "missing" | "notAFolder" };
+export type { FolderState };
 export type Known = { readonly agents: ReadonlySet<string>; readonly classes: ReadonlySet<string>; readonly colors: ReadonlySet<string> };
 export type ReportOptions = { readonly file: TeamFile; readonly folders: ReadonlyMap<string, FolderState>; readonly known: Known; readonly teamFolder: string };
 

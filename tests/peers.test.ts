@@ -209,7 +209,7 @@ test("a question of permission of a bot stays open when a program of another sen
   const store = { bots: () => [1, 2], bot: (bot: number) => ({ agent: "claude", session: session(bot) }) as never };
   const terminals = { read: async (address: { readonly terminal: string }) => terminal(Number(address.terminal.slice(1))) };
   const asked: (number | undefined)[] = [];
-  const permissions = createPermissions({ readers: new Map([["claude", createClaudePermissions(["claude"], "hook")]]), sessions: store, terminals, listed: () => [terminal(1), terminal(2)], newRequest: () => String(asked.length), now: Date.now, after: () => () => undefined, onChange: () => undefined, onError: (error) => assert.fail(String(error)) });
+  const permissions = createPermissions({ readers: new Map([["claude", createClaudePermissions(["claude"], "hook")]]), isOn: true, questions: { arrive: () => assert.fail("no question"), hungUp: () => undefined }, sessions: store, terminals, listed: () => [terminal(1), terminal(2)], newRequest: () => String(asked.length), now: Date.now, after: () => () => undefined, onChange: () => undefined, onError: (error) => assert.fail(String(error)) });
   // No question is in the terminals before the first request.
   permissions.terminalsChanged();
   const socket = await openCommandSocket({

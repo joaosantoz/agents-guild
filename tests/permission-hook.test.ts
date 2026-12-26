@@ -7,7 +7,7 @@ import test, { type TestContext } from "node:test";
 import { spawn } from "node:child_process";
 import { commandPath } from "../contract/command.ts";
 import { permissionPath } from "../contract/permission.ts";
-import type { Decision } from "../server/core/ports/permissions.ts";
+import type { HookReply } from "../server/core/ports/permissions.ts";
 import type { Permissions } from "../server/core/team/permissions.ts";
 import { permissionHookOf } from "../server/core/team/command-file.ts";
 import { createPeers } from "../server/adapters/ps/peers.ts";
@@ -18,7 +18,7 @@ import { client, start } from "./command-team.ts";
 import { until } from "./sessions.ts";
 import { temporaryFolder } from "./team-folders.ts";
 
-type Held = { process: number; readonly input: string | null; readonly reply: (decision: Decision | null) => void; hasEnded: boolean };
+type Held = { process: number; readonly input: string | null; readonly reply: (reply: HookReply) => void; hasEnded: boolean };
 
 async function socketIn(context: TestContext, isOn = true) {
   const folder = temporaryFolder(context);
@@ -57,6 +57,17 @@ test("the hook sends the exact text, waits, and writes only the decision", async
   assert.deepEqual([held.length, log], [2, ["guild permission", "guild permission"]]);
 });
 
+test("the answers of a question go in what the agent asked, and nothing else changes", async (context) => {
+  const { folder, log, waits } = await socketIn(context);
+  const asked = { questions: [{ question: "Which one? SECRET", later: [1, { a: null }] }], other: "é\u202e" };
+  const answers = { "Which one? SECRET": 'a "b"\nc', __proto__: "x" };
+  const { result } = start(folder, ["permission"], JSON.stringify({ tool_name: "AskUserQuestion", tool_input: asked }));
+  (await waits()).reply({ answers });
+  const { output, errors, code } = await result;
+  assert.deepEqual([JSON.parse(output), errors, code], [{ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow", updatedInput: { ...asked, answers } } } }, "", 0]);
+  assert.deepEqual(log, ["guild permission"]);
+});
+
 test("without a decision the hook writes nothing and ends well", async (context) => {
   const nothing = { code: 0, output: "", errors: "" };
   const { folder, waits, socket } = await socketIn(context);
@@ -77,7 +88,7 @@ test("without a decision the hook writes nothing and ends well", async (context)
 
 test("an answer that the hook doesn't know is no decision", async (context) => {
   const folder = temporaryFolder(context);
-  const answers = [[200, '{"decision":"maybe"}'], [200, "text"], [200, "{}"], [500, '{"decision":"allow"}']] as const;
+  const answers = [[200, '{"decision":"maybe"}'], [200, "text"], [200, "{}"], [200, '{"answers":{}}'], [200, '{"answers":{"a":1}}'], [200, '{"answers":["a"]}'], [500, '{"answers":{"a":"b"}}'], [500, '{"decision":"allow"}']] as const;
   let index = 0;
   const server = createServer((asked, response) => {
     const [status, body] = answers[index] ?? assert.fail();
@@ -120,8 +131,8 @@ test("the socket of the team only receives a request: it doesn't list, read or a
     return response.statusCode;
   };
   assert.equal(await send("GET", permissionPath, {}), 404);
-  for (const body of [{}, { input: 1 }, { request: randomUUID(), decision: "allow" }, { process: 1, input: "x" }]) assert.equal(await send("POST", permissionPath, body), 400);
-  for (const kind of ["permission", "allow", "answerPermission"]) assert.equal(await send("POST", commandPath, { action: { kind, request: randomUUID(), decision: "allow" } }), 400);
+  for (const body of [{}, { input: 1 }, { request: randomUUID(), decision: "allow" }, { request: randomUUID(), answers: { a: "b" } }, { process: 1, input: "x" }]) assert.equal(await send("POST", permissionPath, body), 400);
+  for (const kind of ["permission", "allow", "answerPermission", "question", "answerQuestion"]) assert.equal(await send("POST", commandPath, { action: { kind, request: randomUUID(), decision: "allow" } }), 400);
   assert.equal(held.length, 0);
 });
 

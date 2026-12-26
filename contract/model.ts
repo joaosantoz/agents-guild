@@ -11,7 +11,12 @@ type EndedChange =
   | { readonly kind: "refused"; readonly words: string | null }
   | { readonly kind: "failed"; readonly reason: "noAnswer" | "limitReached" | "agentError" | "notClosed" | "notOpened"; readonly words: string | null };
 
-export type ModelChange = { readonly id: number; readonly to: ModelAndEffort; readonly from: ModelAndEffort | null } & (
+// The bot that asked for a change, with its name of now, or the last one that it had. The reason is a text of that bot.
+// With "replacesUser", the choice of the user that the bot replaced is in "from".
+export type ModelChangeAuthor = { readonly bot: number; readonly name: string; readonly reason: string; readonly replacesUser: boolean };
+
+// "by" is null for a change of the user.
+export type ModelChange = { readonly id: number; readonly to: ModelAndEffort; readonly from: ModelAndEffort | null; readonly by: ModelChangeAuthor | null } & (
   | { readonly kind: "waiting"; readonly waitsFor: TurnWait | "start"; readonly askedAtMilliseconds: number }
   | { readonly kind: "changing" }
   | (EndedChange & { readonly endedAtMilliseconds: number })
@@ -27,6 +32,8 @@ export type BotModel = {
   readonly before: (ModelAndEffort & { readonly change: number }) | null;
   readonly change: ModelChange | null;
   readonly case: ModelCase;
+  // Until this hour no bot can change the model, because the user undid the last change. Null when that isn't so.
+  readonly heldUntilMilliseconds: number | null;
 };
 
 export type ModelOption = { readonly model: string; readonly efforts: readonly string[]; readonly defaultEffort: string | null };

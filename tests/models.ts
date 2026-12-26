@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { ModelView } from "../server/core/team/model-changes.ts";
 import type { deliveringWorld } from "./delivering-world.ts";
 
-export const noModel: ModelView = { now: { kind: "notKnown" }, chosen: null, before: null, change: null, case: { kind: "free" } };
+export const noModel: ModelView = { now: { kind: "notKnown" }, chosen: null, before: null, change: null, case: { kind: "free" }, heldUntilMilliseconds: null };
 
 // Closes the session of the bot as a change of model does, and opens the next one in the same conversation.
 export function changeModelOf(world: Pick<Awaited<ReturnType<typeof deliveringWorld>>, "team" | "clock" | "terminals" | "terminalOf" | "openBot">, bot: number): void {
@@ -22,4 +22,6 @@ export const noLook = { version: 1, class: null, color: null } as const;
 
 export const noPermissions = { place: "off", open: null, last: null } as const;
 
-export const nothingSaid = { images: "seen", turn: { kind: "none" }, lastMessage: null, unseenAnswer: null, permissions: noPermissions, command: null, canChooseConversation: false } as const;
+export const noQuestions = { place: "off", open: null, last: null } as const;
+
+export const nothingSaid = { images: "seen", turn: { kind: "none" }, lastMessage: null, unseenAnswer: null, permissions: noPermissions, questions: noQuestions, command: null, canChooseConversation: false } as const;

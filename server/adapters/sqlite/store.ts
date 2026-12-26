@@ -10,9 +10,12 @@ import { leaveCards } from "./board.ts";
 import { createCategories } from "./categories.ts";
 import { deleteImagesOf } from "./image-owners.ts";
 import { createMessages } from "./messages.ts";
+import { createOpenChanges } from "./open-changes.ts";
 import { inTransaction } from "./rows.ts";
 import { endRuns } from "./runs.ts";
 import { startAndStopBots } from "./sessions.ts";
+import { cancelWithoutPermission, changeModels } from "./bot-model-changes.ts";
+import { recordApprovals } from "./user-approvals.ts";
 import { createTeamChanges, isTooLong, organizeTheTeam } from "./team-changes.ts";
 
 function realFolder(folder: string): string | null {
@@ -51,6 +54,8 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
       }),
 
     bots: (project) => database.prepare("select * from bot where project = ? and removed_ms is null order by id").all(project).map(botOf),
+
+    removedBots: (project) => database.prepare("select name, folder from bot where project = ? and removed_ms is not null order by id").all(project).map((row) => ({ name: String(row["name"]), folder: String(row["folder"]) })),
 
     botsBeside: (session) =>
       database
@@ -91,7 +96,9 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
       inTransaction(database, () => {
         if (!exists("select 1 from bot where id = ? and removed_ms is null", id)) return { kind: "notFound" };
         const { changes } = database.prepare("update bot set class = coalesce(?, class), color = coalesce(?, color), look_version = look_version + 1 where id = ? and look_version = ?").run(chosenClass ?? null, color ?? null, id, version);
-        return changes ? { kind: "chosen", version: version + 1 } : { kind: "lookChanged" };
+        if (!changes) return { kind: "lookChanged" };
+        createOpenChanges(database, now).closeLooksOf(id);
+        return { kind: "chosen", version: version + 1 };
       }),
 
     folderOf: (bot) => {
@@ -110,7 +117,8 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
         if (!exists("select 1 from bot where id = ? and removed_ms is null", id)) return "notFound";
         if (exists("select 1 from delivery where bot = ? and state = 'sending'", id)) return "sending";
         takeStartsBack(id, nowMilliseconds);
-        database.prepare("delete from permission where bot = ? and name in (?, ?)").run(id, startAndStopBots, organizeTheTeam);
+        database.prepare("delete from permission where bot = ? and name in (?, ?, ?, ?)").run(id, startAndStopBots, organizeTheTeam, changeModels, recordApprovals);
+        cancelWithoutPermission(database, nowMilliseconds);
         deliveries.changeAll("delivery.bot = ? and delivery.ended_ms is null", id, rules.botRemoved, nowMilliseconds);
         database.prepare("update session set ended_ms = ? where bot = ? and ended_ms is null").run(nowMilliseconds, id);
         deleteImagesOf(database, { bot: id }, nowMilliseconds);

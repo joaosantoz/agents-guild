@@ -49,7 +49,7 @@ async function opened(context: TestContext, root: string, { files: changeFiles =
     return promise;
   };
   const save = (bytes: Uint8Array, id = one) => ask("POST", id, bytes);
-  const remove = (id = one) => ask("POST", `${id}/delete`, "{}", { ...valid, "Content-Type": "application/json" });
+  const remove = (id = one, body: unknown = {}) => ask("POST", `${id}/delete`, JSON.stringify(body), { ...valid, "Content-Type": "application/json" });
   const refused = async (answer: ReturnType<typeof ask>) => {
     const { status, code } = await answer;
     return [status, code];
@@ -154,6 +154,21 @@ test("a deleted image loses its file, keeps its line, says that it was deleted a
   assert.deepEqual(await refused(ask("GET", idOf(2))), [404, "image_not_found"]);
   await close();
   assert.deepEqual(rowsIn(`${root}/team/team.db`, "select id, deleted_ms from image"), [[one, 7]]);
+});
+
+test("an image that leaves a draft is deleted only if no message has it, and a wrong field deletes nothing", async (context) => {
+  const root = temporaryFolder(context);
+  const { save, remove, refused, names } = await opened(context, root);
+  for (const id of [one, idOf(2)]) await save(png(6, 4), id);
+  writeIn(`${root}/team/team.db`, `insert into project (id, name, card_prefix) values (1, 'one', 'ONE'); insert into message (id, project, author, text, created_ms) values (1, 1, 'user', 'look', 1); insert into message_image (message, position, image) values (1, 1, '${one}')`);
+  for (const onlyUnsent of ["true", 1, null]) assert.deepEqual(await refused(remove(one, { onlyUnsent })), [400, "invalid_body"]);
+  assert.deepEqual(await refused(remove(one, { onlyUnsent: true })), [409, "image_in_message"]);
+  assert.deepEqual(await refused(remove(idOf(3), { onlyUnsent: true })), [404, "image_not_found"]);
+  assert.deepEqual(names(), [one, idOf(2)]);
+  for (const _ of [1, 2]) assert.equal((await remove(idOf(2), { onlyUnsent: true })).status, 204);
+  assert.deepEqual(names(), [one]);
+  assert.equal((await remove(one, { onlyUnsent: false })).status, 204);
+  assert.deepEqual(names(), []);
 });
 
 test("an image whose file isn't there says so, and the same bytes put it back", async (context) => {

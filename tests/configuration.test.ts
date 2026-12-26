@@ -46,6 +46,7 @@ test("an invalid value is refused with the name of the field", () => {
   refuses({ team: { folder: "team" } }, "team.folder");
   refuses({ team: { folder: "/home/me/team", name: "one" } }, "team.name");
   ["yes", 1, null].forEach((answersPermissions) => refuses({ team: { folder: "/home/me/team", answersPermissions } }, "team.answersPermissions"));
+  ["yes", 1, null].forEach((answersQuestions) => refuses({ team: { folder: "/home/me/team", answersQuestions } }, "team.answersQuestions"));
   ["yes", 0, null].forEach((keepsAwake) => refuses({ team: { folder: "/home/me/team", keepsAwake } }, "team.keepsAwake"));
   refuses({ team: { folder: "/home/me/team", opensFolders: "/home/me/designs" } }, "team.opensFolders");
   refuses({ team: { folder: "/home/me/team", opensFolders: ["/home/me/designs", "~/designs"] } }, "team.opensFolders[1]");
@@ -113,7 +114,7 @@ test("each field of the local file takes the place of the shared one, inside an 
     coder: { url: "https://example.com", command: "local" },
     agents: { droid: ["droid"], devin: ["devin"], claude: ["claude"] },
     repositories: [{ ...repository, name: "mine" }],
-    team: { folder: "/local/team", user: "zoe", answersPermissions: false, keepsAwake: false },
+    team: { folder: "/local/team", user: "zoe", answersPermissions: false, answersQuestions: false, keepsAwake: false },
   });
 });
 
@@ -310,4 +311,20 @@ test("the folders that the page may open are accepted only in the local file, wi
   }
   write(local, { team: { folder: join(link, "team"), opensFolders: [join(designs, "team")] } });
   await stops(new RegExp(`^${escaped(`${local}: team.opensFolders[0]: is a folder of the data`)}`));
+});
+
+test("the file of team.setup is looked for beside the file that names it, and null in the local one turns it off", async (context) => {
+  const { folder, shared, local, stops } = placeOf(context);
+  const setupOf = async () => (await configurationAt(shared)).setup;
+  const team = { folder: "/team" };
+  write(shared, { ...smallest, team });
+  assert.equal(await setupOf(), null);
+  write(shared, { ...smallest, team: { ...team, setup: "setup/team.json" } });
+  assert.deepEqual(await setupOf(), { written: "setup/team.json", path: `${folder}/setup/team.json` });
+  write(local, { team: { setup: "/other/team.json" } });
+  assert.deepEqual(await setupOf(), { written: "/other/team.json", path: "/other/team.json" });
+  write(local, { team: { setup: null } });
+  assert.equal(await setupOf(), null);
+  write(local, { team: { setup: 3 } });
+  await stops(`${local}: team.setup: must be a text that isn't empty`);
 });

@@ -1,5 +1,6 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue, StatementSync } from "node:sqlite";
-import type { AcceptedWorks, BeforeClosing, ChangeEnd, ChangeStep, ChosenModel, FailureReason, ModelAndEffort, ModelStore, NewModelChange, SavedModelChange } from "../../core/ports/models.ts";
+import type { AcceptedWorks, BeforeClosing, ChangeEnd, ChangeStep, ChosenModel, FailureReason, ModelAndEffort, ModelState, ModelStore, NewModelChange, SavedModelChange } from "../../core/ports/models.ts";
+import { cancelIfUserChanged, cancelWithoutPermission, createBotModelChanges, lastChoice, undoneUntil } from "./bot-model-changes.ts";
 import { inTransaction } from "./rows.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -50,10 +51,12 @@ function changeOf(row: Row): SavedModelChange {
     askedAtMilliseconds: Number(row["asked_ms"]),
     stepAtMilliseconds: Number(row["step_ms"]),
     isHidden: row["hidden_ms"] !== null,
+    by: row["author"] === null ? null : { bot: Number(row["author"]), name: String(row["author_name"]), reason: String(row["author_reason"]), replacesUser: row["replaces_user"] === 1 },
     ...(step ? { kind: step } : { ...endIn(row), endedAtMilliseconds: Number(row["ended_ms"]) }),
   };
 }
 
+const rowsOfChanges = "select model_change.*, (select author_bot.name from bot as author_bot where author_bot.id = model_change.author) as author_name from model_change";
 const found = (row: Row | undefined) => (row ? changeOf(row) : null);
 
 // A restored copy cancels what was open. A choice that no bot had started with yet goes back.
@@ -82,7 +85,15 @@ export function createModelStore(database: DatabaseSync): ModelStore {
     return { isOn, hasOpenDelivery: open.length > 0, isInDoubt: open.some(({ state }) => state === "unconfirmed") || session?.["held"] === "unconfirmed message", held: textOrNull(session?.["held"]), session: id };
   }
 
-  const lastOf = (bot: number, where: string) => found(one(`select * from model_change where bot = ? and ${where} order by id desc limit 1`, bot));
+  const lastOf = (bot: number, where: string) => one(`${rowsOfChanges} where bot = ? and ${where} order by id desc limit 1`, bot);
+
+  // Most of the time the last change that ended is also the last one done and the last choice.
+  function endedOf(bot: number): Pick<ModelState, "last" | "lastDone" | "undoneUntilMilliseconds"> {
+    const last = lastOf(bot, "ended_ms is not null and state <> 'cancelled'");
+    const isDone = last?.["state"] === "done";
+    const choice = !last || isDone || last["author"] === null ? last : one(lastChoice, bot);
+    return { last: found(last), lastDone: found(!last || isDone ? last : lastOf(bot, "state = 'done'")), undoneUntilMilliseconds: undoneUntil(choice) };
+  }
 
   function insert({ request, bot, to, from, accepts, undoes }: NewModelChange, nowMilliseconds: number): number {
     const row = choiceIn(one("select model, effort from bot where id = ?", bot));
@@ -95,19 +106,21 @@ export function createModelStore(database: DatabaseSync): ModelStore {
   const goBack = (id: number) => change("update bot set (model, effort) = (select chosen_model, chosen_effort from model_change where id = ?1) where id = (select bot from model_change where id = ?1 and state = 'opening')", id);
 
   return {
+    ...createBotModelChanges(database),
+
     state: (bot) => {
       const row = one("select model, effort from bot where id = ? and removed_ms is null", bot);
       if (!row) return null;
       const used = one("select used_model, used_effort from session where bot = ? order by id desc limit 1", bot);
-      return { chosen: choiceIn(row), used: pairIn(used?.["used_model"], used?.["used_effort"]), open: lastOf(bot, "ended_ms is null"), last: lastOf(bot, "ended_ms is not null and state <> 'cancelled'"), lastDone: lastOf(bot, "state = 'done'") };
+      return { chosen: choiceIn(row), used: pairIn(used?.["used_model"], used?.["used_effort"]), open: found(lastOf(bot, "ended_ms is null")), ...endedOf(bot) };
     },
 
-    open: () => all("select model_change.* from model_change join bot on bot.id = model_change.bot where ended_ms is null and removed_ms is null order by model_change.id").map(changeOf),
+    open: () => all(`${rowsOfChanges} join bot on bot.id = model_change.bot where ended_ms is null and removed_ms is null order by model_change.id`).map(changeOf),
 
-    byId: (id) => found(one("select * from model_change where id = ?", id)),
+    byId: (id) => found(one(`${rowsOfChanges} where id = ?`, id)),
 
     byRequest: (request) => {
-      const row = one("select * from model_change where request = ?", request);
+      const row = one(`${rowsOfChanges} where request = ?`, request);
       if (!row) return null;
       const { id, bot, to, from, accepts } = changeOf(row);
       return { id, request, bot, to, from, accepts, undoes: numberOrNull(row["undoes"]) };
@@ -125,10 +138,12 @@ export function createModelStore(database: DatabaseSync): ModelStore {
     step: (id, from, to, canGo, nowMilliseconds) =>
       inTransaction(database, () => {
         const row = one("select bot from model_change where id = ? and state = ?", id, from);
-        if (!row) return false;
+        if (!row || (to !== "waiting" && cancelIfUserChanged(database, id, nowMilliseconds))) return false;
         const seen = before(Number(row["bot"]));
         if (!canGo(seen)) return false;
-        return change("update model_change set step_ms = case when state = ?1 then step_ms else ?2 end, state = ?1, closes = case when ?1 = 'closing' then ?3 else closes end where id = ?4", to, nowMilliseconds, seen.session, id) > 0;
+        const isTaken = change("update model_change set step_ms = case when state = ?1 then step_ms else ?2 end, state = ?1, closes = case when ?1 = 'closing' then ?3 else closes end where id = ?4", to, nowMilliseconds, seen.session, id) > 0;
+        if (to === "waiting") cancelWithoutPermission(database, nowMilliseconds);
+        return isTaken;
       }),
 
     answered: (id, nowMilliseconds) => void change("update model_change set answered_ms = ? where id = ? and ended_ms is null", nowMilliseconds, id),
@@ -155,7 +170,9 @@ export function createModelStore(database: DatabaseSync): ModelStore {
       inTransaction(database, () => {
         if (!one("select 1 from model_change where id = ? and state = 'opening' and closes is null and opens is null", id)) return false;
         goBack(id);
-        return change("update model_change set state = 'waiting', step_ms = ? where id = ?", nowMilliseconds, id) > 0;
+        change("update model_change set state = 'waiting', step_ms = ? where id = ?", nowMilliseconds, id);
+        cancelWithoutPermission(database, nowMilliseconds);
+        return true;
       }),
 
     end: (id, end, nowMilliseconds) =>

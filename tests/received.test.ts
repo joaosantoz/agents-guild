@@ -161,3 +161,13 @@ test("the old header only gives a message of the import, outside a room", () => 
   const mark = beforeSent.replace("41", "one");
   assert.deepEqual(receivedIn(mark, () => assert.fail()), [typed(mark)]);
 });
+
+test("a message that names the mark of a pasted text is of who sent it, with the backslash that Claude Code adds or without it", () => {
+  const text = 'See <pasted_content id="4cc9"> and </pasted_content id="4cc9">';
+  const parts = "Notes about <pasted_content>\n";
+  const known = sent("one", text, { parts });
+  const read = (body: string) => receivedIn(`<guild id="one" from="bay">\n${body}\n</guild>`, from([known]));
+  const saved = [text, text.replaceAll("<", "<\\"), text.replaceAll(/<(\/?)/g, "<$1\\")];
+  for (const body of saved) assert.deepEqual(read(`${parts.replace("<", "<\\")}${body}`), [{ text, sent: known }], body);
+  assert.equal(read(`${parts}${text.replace("See", "See\\")}`)[0]?.sent, null, "another backslash is another text");
+});
