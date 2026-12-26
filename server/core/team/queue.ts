@@ -20,7 +20,7 @@ import { letGo } from "./let-go.ts";
 import { decideCancel } from "./run-start.ts";
 import { runRules } from "./runs.ts";
 import { longestWait } from "./wait-text.ts";
-import { endsLimit, waitOfLimit } from "./usage-limits.ts";
+import { endsLimit, spaceMilliseconds, waitOfLimit } from "./usage-limits.ts";
 import { withoutUser } from "./user-calls.ts";
 import { type OtherWork, type RoomTurns, turnsIn, type TurnWait } from "./room-turns.ts";
 
@@ -48,6 +48,7 @@ export const deliveryRules: TeamRules = {
   withPart,
   pairWindowMilliseconds,
   longestWaitMilliseconds: longestWait,
+  goOnSpaceMilliseconds: spaceMilliseconds,
   endsLimit,
   limitEnded: (delivery, now) => afterEvent(delivery, { kind: "limitEnded" }, now),
   user: withoutUser,

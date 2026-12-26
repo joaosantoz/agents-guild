@@ -32,8 +32,16 @@ export type InboxLineView =
   // One for each agent, with the first of the bots that wait.
   | (LineOfBot & { readonly kind: "limit"; readonly agent: string; readonly bots: readonly number[]; readonly nextTryAtMilliseconds: number | null });
 
+export type CutTurnStays = "botOff" | "cardChanged" | "checkNotConfirmed" | "cardRefused";
+
+// The page sends the cuts that it showed, by their deliveries. The answer has the ones that go on now, without those that another request took.
+export type GoOnAfterCrashRequest = { readonly cuts: readonly number[] };
+export type GoOnAfterCrashAnswer = { readonly goesOn: readonly number[] };
+
 export type InboxView = {
   readonly lines: readonly InboxLineView[];
   readonly areQuestionsKnown: boolean;
   readonly botsWithNameOfUser: readonly number[];
+  // The turns that a crash cut and that one request continues. `stays` says why one can't go on now. One with a card has its title, and another one has the author and the first words of the message that was cut. `bot` is the name of the bot that wrote it. Absent without any. Their bots also have their own lines.
+  readonly crashes?: readonly { readonly crash: number; readonly sinceMilliseconds: number; readonly turns: readonly { readonly bot: number; readonly delivery: number; readonly card: number | null; readonly title: string | null; readonly message: { readonly author: "user" | "bot" | "app"; readonly bot: string | null; readonly firstWords: string } | null; readonly stays: CutTurnStays | null }[] }[];
 };

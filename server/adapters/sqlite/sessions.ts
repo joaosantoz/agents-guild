@@ -5,6 +5,7 @@ import { type BotStart, type BotStartRefusal, type BotStop, type KeptOff, starts
 import type { AppOffReason, BotSession, OffReason, SessionStore, ToldCommand } from "../../core/ports/sessions.ts";
 import type { Session } from "../../core/ports/terminals.ts";
 import type { Deliveries } from "./deliveries.ts";
+import { saveInCrash } from "./crashes.ts";
 import { inTransaction } from "./rows.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -196,10 +197,11 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
 
     locate: (session, { address, createdAtMilliseconds }) => void change("update session set address = ?, terminal_created_ms = ? where id = ? and ended_ms is null", formatAddress(address), createdAtMilliseconds, session),
 
-    end: (session, nowMilliseconds, offReason) =>
+    end: (session, nowMilliseconds, offReason, isLost = false) =>
       inTransaction(database, () => {
         const bot = one("select bot from session where id = ?", session)?.["bot"];
         change("update session set ended_ms = ? where id = ? and ended_ms is null", nowMilliseconds, session);
+        if (isLost) saveInCrash(database, session, nowMilliseconds);
         if (offReason && bot !== undefined) turnOff(Number(bot), offReason, nowMilliseconds);
       }),
 

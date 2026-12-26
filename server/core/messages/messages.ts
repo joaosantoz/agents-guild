@@ -221,7 +221,7 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
   async function type(terminal: Terminal, key: string, text: string): Promise<Outcome> {
     if (!canType(terminal)) return { kind: "waiting" };
     const possible = agents.filter((agent) => agent.isProgramOf(terminal));
-    const report = await terminals.send(terminal.session.address, typedText(possible, text), { onlyIfIdle: terminal.status?.state === "idle" }).catch((): SendReport => ({ kind: "unconfirmed" }));
+    const report = await terminals.send(terminal.session.address, typedText(possible, text), { onlyIfIdle: terminal.status?.state === "idle", createdAtMilliseconds: terminal.session.createdAtMilliseconds }).catch((): SendReport => ({ kind: "unconfirmed" }));
     if (report.kind === "started") return { kind: "sent" };
     if (report.kind === "refused") return report.reason === "notIdle" ? { kind: "waiting" } : refused(refusals[report.reason]);
     change(key, () => ({ isUnconfirmed: true }));

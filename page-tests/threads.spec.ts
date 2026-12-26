@@ -41,6 +41,8 @@ test("a thread opens in the place of the room, keeps its own text, and goes back
   await page.keyboard.press("Enter");
   await expect(threadField(page)).toHaveValue("for the thread");
   await page.reload();
+  await expect(threadField(page)).toHaveValue("for the thread");
+  await back(page).click();
   await expect(roomField(page)).toHaveValue("for the room");
   await link.click();
   await expect(threadField(page)).toHaveValue("for the thread");

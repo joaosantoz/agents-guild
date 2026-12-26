@@ -1,5 +1,6 @@
-import { type BoardAction, type BoardAnswer, cardPlaces, cardPriorities, cardTypes, type CommandCard, type CommandCardChange, type CommandCardLine, type CommandEpic, type CommandRecordedApproval } from "../../contract/board.ts";
-import { inputRule, isFromInput } from "./input.ts";
+import { type BoardAction, type BoardAnswer, cardPlaces, cardPriorities, cardTypes, type CommandCard, type CommandCardChange, type CommandCardLine, type CommandEpic, type CommandPullRequest, type CommandRecordedApproval } from "../../contract/board.ts";
+import { pullRequestText } from "./pull-request-words.ts";
+import { fromInput, inputRule } from "./input.ts";
 
 export const boardUsage = `Usage:
   guild board list [--column COLUMN] [--bot BOT] [--approved yes|no] [--epic "NAME"|--no-epic] [--newest]
@@ -28,14 +29,9 @@ record-approval says that the user approved the card in a message to you, or in 
 ${inputRule}
 `;
 
-type TextField = "details" | "doneWhen" | "reason" | "text";
-
-export type AskedOnBoard = { readonly action: BoardAction; readonly fieldFromInput: TextField | null };
-
 type Options = ReadonlyMap<string, string>;
 
 const flags = ["newest", "last", "no-bot", "no-priority", "no-type", "no-epic", "confirm"];
-const textOptions: Readonly<Record<string, TextField>> = { details: "details", "done-when": "doneWhen", reason: "reason" };
 const edited = ["title", "details", "done-when", "priority", "no-priority", "type", "no-type"];
 
 const known: Readonly<Record<string, readonly string[]>> = {
@@ -146,12 +142,12 @@ function changing(command: string, card: string, options: Options): BoardAction 
   return command === "approve" ? { kind: "approveCard", card, version, reason } : { kind: "unapproveCard", card, version, reason };
 }
 
-function commenting([card, text, ...others]: readonly string[]): AskedOnBoard | null {
+function commenting([card, text, ...others]: readonly string[]): BoardAction | null {
   if (card === undefined || others.length) return null;
-  return { action: { kind: "commentCard", card, text: text ?? "" }, fieldFromInput: isFromInput(text) ? "text" : null };
+  return { kind: "commentCard", card, text: text ?? fromInput };
 }
 
-export function boardActionOf([command = "", ...words]: readonly string[]): AskedOnBoard | null {
+export function boardActionOf([command = "", ...words]: readonly string[]): BoardAction | null {
   const allowed = Object.hasOwn(known, command) ? known[command] : undefined;
   if (!allowed) return null;
   if (command === "comment") return commenting(words);
@@ -159,13 +155,6 @@ export function boardActionOf([command = "", ...words]: readonly string[]): Aske
   const card = hasCard ? words[0] : "";
   const options = optionsOf(words.slice(hasCard ? 1 : 0), allowed);
   if (card === undefined || !options) return null;
-  const fromInput = Object.entries(textOptions).flatMap(([name, field]) => (options.get(name) === "-" ? [field] : []));
-  if (fromInput.length > 1) return null;
-  const action = actionWith(command, card, options);
-  return action && { action, fieldFromInput: fromInput[0] ?? null };
-}
-
-function actionWith(command: string, card: string, options: Options): BoardAction | null {
   if (command === "list") return listing(options);
   if (command === "create") return creation(options);
   if (command === "epics") return { kind: "listEpics" };
@@ -207,6 +196,7 @@ function deedOf(change: CommandCardChange): string {
   if (field === "check") return value === null ? "removed the Check" : `saved the Check ${quoted(value)}`;
   if (field === "wait") return value === null ? `stopped it from waiting for ${previous}` : `made it wait for ${value}`;
   if (field === "done_confirmation") return "confirmed that it is done";
+  if (field === "pull_request") return `${value} ${previous}${change.reviewer === undefined ? "" : `, for ${change.reviewer} to review`}`;
   if (field === "epic_removed") return `removed the epic ${quoted(previous)}, and the card left it`;
   if (field === "details" || field === "done_when") return `changed ${names[field] ?? field}`;
   return `changed ${names[field] ?? field} from ${quoted(previous)} to ${quoted(value)}`;
@@ -224,6 +214,10 @@ const recordLines = ({ recordedBy, message, writtenAtMilliseconds, words, questi
   ...block(words, "    "),
   ...(question ? [`  What ${question.author} wrote before it:`, ...block(question.text, "    ")] : ["  There was no question before it."]),
 ];
+
+const waitedText = (waitsFor: CommandPullRequest["waitsFor"]) => (waitsFor.step === "merge" ? "the merge" : `the ${waitsFor.step}${waitsFor.bot === null ? "" : ` of ${waitsFor.bot}`}`);
+
+const pullRequestLine = ({ link, last, waitsFor }: CommandPullRequest) => `  ${link}  ${last.action} by ${last.bot}, waits for ${waitedText(waitsFor)}`;
 
 function cardText(card: CommandCard): string {
   const { key, version, title, place, isFixed, bot, priority, type, epic, createdBy, ideaOf, approval, details, doneWhen, check, history } = card;
@@ -246,6 +240,7 @@ function cardText(card: CommandCard): string {
     ...(doneWhen === "" ? [] : ["Done when:", ...block(doneWhen, "  ")]),
     ...(check === null ? [] : [`Check ${check.id} of the user, a command that must end with 0:`, ...block(check.command, "  "), check.allowsWorktree ? "It looks at this folder, or at the worktree that you say with --worktree, if the message of the card shows it:" : "It looks only at this folder, and not at a worktree:", ...block(check.folder, "  ")]),
     ...(approval?.changedSince.length ? ["Changed since the approval:", ...approval.changedSince.flatMap(changedOf)] : []),
+    ...(card.pullRequests ? ["Open pull requests, by what the bots said:", ...card.pullRequests.map(pullRequestLine)] : []),
     "History, in UTC:",
     ...history.flatMap(historyOf),
   ].join("\n");
@@ -274,6 +269,7 @@ function answerText(answer: BoardAnswer): string {
   if (answer.kind === "card") return cardText(answer.card);
   if (answer.kind === "stale") return `The card changed after the version that you gave. Nothing was saved. Read it as it is now, and decide again.\n\n${cardText(answer.card)}`;
   if (answer.kind === "approvalRecorded") return recordedText(answer);
+  if (answer.kind === "pullRequestTold") return pullRequestText(answer);
   if (answer.kind === "commented") return `The comment on ${answer.key} is saved.`;
   if (answer.kind === "cardSaved") return answer.change === "unchanged" ? `${answer.key} is already like that, in version ${answer.version}. Nothing changed.` : `${answer.key} is ${answer.change}, in version ${answer.version}.`;
   if (answer.kind !== "cards") return epicText(answer);

@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
-import { type Conversations, type Entry, type Found, marksIn, type Reading } from "../../core/ports/conversations.ts";
+import { type Conversations, type Entry, firstArrived, type Found, marksIn, type Reading } from "../../core/ports/conversations.ts";
 import { type Fields, parsed } from "./fields.ts";
-import { findFirstLine, findLastLine, type Line, readFirstLine, readLines } from "./file.ts";
+import { findFirstLine, type Line, readFirstLine, readLines } from "./file.ts";
 import { createPages, type PageFormat, timeIn } from "./page.ts";
 import { type ConversationFile, createPlaces, type Places, type Placing, unlessMissing } from "./places.ts";
 import { inTurn } from "./turns.ts";
@@ -26,8 +26,10 @@ function positionOf(text: string | null): Position {
   return { offset: Number(offset), time: Number(time) };
 }
 
+// One wrong entry of the folder must not stop the search: a link without a target, a folder, or a file deleted after the list. A file that exists and can't be read is still an error.
 async function newestFirst(files: readonly ConversationFile[], sinceMilliseconds: number) {
-  const dated = await Promise.all(files.map(async (file) => ({ ...file, changed: (await stat(file.path)).mtimeMs })));
+  const seen = await Promise.all(files.map(async (file) => ({ file, state: await unlessMissing(stat(file.path), null) })));
+  const dated = seen.flatMap(({ file, state }) => (state?.isFile() ? [{ ...file, changed: state.mtimeMs }] : []));
   return dated.filter(({ changed }) => changed >= Math.floor(sinceMilliseconds / 1000) * 1000).toSorted((one, other) => other.changed - one.changed);
 }
 
@@ -39,13 +41,16 @@ export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, 
     return { conversation, position: `${start}:${arrivedAtMilliseconds}`, arrivedAtMilliseconds };
   };
 
+  // The user can quote the header later, in this conversation or in another one, so the message is the first text with the mark.
+  // A copy of a conversation has the same line with the same time, and the agent goes on in the one that changed last.
   const search = async (folder: string, mark: string, sinceMilliseconds: number, last?: string | null) => {
     const isProof = (text: string) => entriesOf(parsed(text), 0).some((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
+    const found: Found[] = [];
     for (const { conversation, path } of await newestFirst(await filesOf(folder, last), sinceMilliseconds)) {
-      const line = await findLastLine(path, mark, isProof);
-      if (line && !isSubagent(parsed((await readFirstLine(path)) ?? ""))) return foundAt(conversation, line);
+      const line = await findFirstLine(path, mark, isProof);
+      if (line && !isSubagent(parsed((await readFirstLine(path)) ?? ""))) found.push(foundAt(conversation, line));
     }
-    return null;
+    return firstArrived(found);
   };
 
   // The agent can show a receipt again, so only the first one tells the turn that gave the result.
@@ -57,7 +62,7 @@ export function conversationsIn({ fileOf, filesOf }: Places, { uselessWhenLong, 
       const line = await findFirstLine(path, receipt, isProof, isTooOld);
       if (line) found.push(foundAt(conversation, line));
     }
-    return found.toSorted((one, other) => one.arrivedAtMilliseconds - other.arrivedAtMilliseconds)[0] ?? null;
+    return firstArrived(found);
   };
 
   const exists = async (folder: string, conversation: string, looksAgain?: boolean) => {

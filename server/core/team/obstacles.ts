@@ -63,7 +63,7 @@ const letsOthersPass: readonly Obstacle["kind"][] = ["limitOfPair", "pairHeld", 
 const isFromUser = ({ author }: Delivery): number => Number(author.kind === "user");
 
 export function firstInLine(waiting: readonly Delivery[], obstacleFor: (delivery: Delivery) => Obstacle | null): { readonly delivery: Delivery; readonly obstacle: Obstacle | null } | null {
-  const inOrder = waiting.toSorted((one, other) => isFromUser(other) - isFromUser(one) || one.id - other.id);
+  const inOrder = waiting.toSorted((one, other) => Number(other.goesFirst ?? false) - Number(one.goesFirst ?? false) || isFromUser(other) - isFromUser(one) || one.id - other.id);
   return inOrder.map((delivery) => ({ delivery, obstacle: obstacleFor(delivery) })).find(({ obstacle }) => !obstacle || !letsOthersPass.includes(obstacle.kind)) ?? null;
 }
 

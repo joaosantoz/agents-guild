@@ -14,6 +14,7 @@ export const reasonTexts = {
   terminalNotFound: "the terminal wasn't found",
   machineNotFound: "the machine wasn't found",
   notIdle: "the agent wasn't idle",
+  imageNotCopied: "an image couldn't be copied for the bot. The disk may be full",
   noProof: "no proof that it arrived",
   markGone: "the conversation lost it",
   terminalEnded: "the terminal ended",
@@ -95,6 +96,8 @@ export type Delivery = {
   readonly endedAtMilliseconds: number | null;
   readonly retries: Retries;
   readonly limit: SavedLimit | null;
+  // It continues a turn that a crash cut, so what waited goes after it.
+  readonly goesFirst?: true;
 };
 
 export const isWaitingAtLimit = ({ state, limit, retries }: Delivery): boolean => state === "arrived" && limit !== null && retries.nextAtMilliseconds !== null;
@@ -151,7 +154,8 @@ export type Line = {
 
 export type Choice = { readonly claimed: Change | null; readonly holdsPairsWith: readonly number[]; readonly passes: readonly number[]; readonly startsCount: boolean };
 
-export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string };
+// With a problem, nothing may be typed, and the message has to go back to the queue.
+export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string; readonly problem?: { readonly reason: "imageNotCopied"; readonly error: unknown } };
 
 export type StartEnd = { readonly key: string; readonly isRemoved: boolean; readonly bot: string; readonly state: string; readonly reason: string | null; readonly waitsFor: string | null; readonly goesOnAfter: string | null; readonly endedRuns: readonly EndedRun[] };
 
@@ -190,6 +194,7 @@ export type DeliveryRules = QuoteRules & {
   readonly withPart: (text: string, part: string) => string | null;
   readonly pairWindowMilliseconds: number;
   readonly longestWaitMilliseconds: number;
+  readonly goOnSpaceMilliseconds: number;
   readonly endsLimit: (finished: Delivery, limit: AgentLimit, nowMilliseconds: number) => boolean;
   readonly limitEnded: Decide;
 };
@@ -242,6 +247,8 @@ export type LongWaitChanges = {
 export interface QueueStore {
   // A card started by a bot that lost the permission while its message was being sent, when the message is in the queue again. Says if there was one.
   giveUpLostStarts(nowMilliseconds: number): boolean;
+  // Of these marks, the ones of messages that began to be sent to this bot after the one of `mark`. When the order isn't known, the mark counts as later.
+  laterMarks(bot: number, mark: string, marks: readonly string[]): readonly string[];
   sentWith(bot: number, marks: readonly string[]): readonly Sent[];
   // Outside the rooms, in the order in which they were saved. Without what it sent while it was in another conversation.
   sentBy(bot: number, conversation: string, stretch: SentStretch): readonly SentByBot[];

@@ -123,10 +123,32 @@ test("the work that the run left in the background holds the reminder, for one h
   assert.deepEqual(parts(long), ["card", "reminder"]);
 });
 
+test("the sleep of the computer doesn't count in that hour, which begins again when it wakes", async (context) => {
+  const asleep = async (left: readonly string[]) => {
+    const world = await started(context, 1, { reminds: true });
+    world.works.startedAtMilliseconds = world.clock.now;
+    world.works.running.set(1, ["tests"]);
+    await world.ends(complete);
+    await world.advance(5 * 60_000);
+    world.clock.now += 8 * longestWorkWait;
+    world.awake.since = world.clock.now;
+    world.works.running.set(1, left);
+    return world;
+  };
+  const running = await asleep(["tests"]);
+  await running.advance(longestWorkWait - 20_000);
+  assert.deepEqual(parts(running), ["card"]);
+  await running.advance(quiet);
+  assert.deepEqual(parts(running), ["card", "reminder"]);
+  const over = await asleep([]);
+  await over.advance(quiet);
+  assert.deepEqual(parts(over), ["card", "reminder"]);
+});
+
 test("only a work of the run holds the reminder, and one that the view leaves out may be of the run", () => {
   const run = { sentAtMilliseconds: 100, endedAtMilliseconds: 200 };
   const still = { status: "done", statusChangedAtMilliseconds: 200, conversationChangedAtMilliseconds: 200 } as const;
-  const isTime = (changes: Partial<Parameters<typeof isTimeToRemind>[1]>) => isTimeToRemind(run, { isSameSession: true, still, view: { kind: "notKnown" }, now: 20_200, ...changes });
+  const isTime = (changes: Partial<Parameters<typeof isTimeToRemind>[1]>) => isTimeToRemind(run, { isSameSession: true, still, view: { kind: "notKnown" }, awakeSince: -Infinity, now: 20_200, ...changes });
   assert.deepEqual([isTime({ view: works(99) }), isTime({ view: works(100) }), isTime({ view: works(99, 2) }), isTime({})], [true, false, false, true]);
   assert.deepEqual([isTime({ now: 20_199 }), isTime({ still: { ...still, status: "working" } }), isTime({ still: { ...still, status: null } })], [false, false, false]);
   assert.equal(isTime({ now: 201, isSameSession: false }), true);

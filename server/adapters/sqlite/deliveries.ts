@@ -15,7 +15,7 @@ import { createRoomQueue, type RoomQueue, type Written } from "./room-queue.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import { createRoomTurnsStore } from "./room-turns.ts";
 import { shownRoom, shownRoomName } from "./threads.ts";
-import { createMessageImages, type MessageImages, shownImages } from "./message-images.ts";
+import { createMessageImages, ImageNotCopied, type MessageImages, shownImages } from "./message-images.ts";
 import { createQuotes, type Quotes, shownQuotes } from "./quotes.ts";
 import { inTransaction } from "./rows.ts";
 import { createUsageLimits, limitColumns, savedLimitOf, valuesOfLimit } from "./usage-limits.ts";
@@ -133,6 +133,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       endedAtMilliseconds: numberOrNull(row["ended_ms"]),
       retries: { tries: Number(row["tries"]), nextAtMilliseconds: numberOrNull(row["next_ms"]), permanentFailures: Number(row["permanent_failures"]), unknownSinceMilliseconds: numberOrNull(row["unknown_ms"]) },
       limit: savedLimitOf(row),
+      ...(row["continues"] !== null && { goesFirst: true }),
     };
   }
 
@@ -439,8 +440,15 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     const before = [line.open, ...line.waiting].find((delivery) => delivery?.id === claimed?.delivery.id);
     if (!claimed || !before) return null;
     save(before, claimed, nowMilliseconds);
+    // After a pause or a sleep, the times of many bots are over together. So each one that goes on moves the others.
+    write("update delivery set next_ms = max(coalesce(next_ms, 0), ?1) where continues is not null and state = 'waiting' and exists (select 1 from delivery as sent where sent.id = ?2 and sent.continues is not null)", nowMilliseconds + rules.goOnSpaceMilliseconds, before.id);
     if (before.limit || line.wasHeldByLimit) usageLimits.woke(bot, nowMilliseconds);
-    return letterOf(claimed.delivery, instructions);
+    try {
+      return letterOf(claimed.delivery, instructions);
+    } catch (error) {
+      if (!(error instanceof ImageNotCopied)) throw error;
+      return { delivery: claimed.delivery, message: 0, text: "", problem: { reason: "imageNotCopied", error: error.cause } };
+    }
   }
 
   function refusalOfImages(given: readonly string[], bots: readonly number[], seenBy: readonly string[]): ImagesRefusal | null {
@@ -472,6 +480,12 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     quotes,
     images,
     queue: {
+      laterMarks: (bot, mark, marks) =>
+        all(
+          "select mark.text from mark join delivery on delivery.id = mark.delivery where delivery.bot = ?1 and mark.text <> ?2 and mark.text in (select value from json_each(?3)) and mark.sending_ms >= coalesce((select sending_ms from mark where text = ?2), 0)",
+          bot, mark, JSON.stringify(marks),
+        ).map(({ text }) => String(text)),
+
       sentWith: (bot, marks) =>
         all(
           `select mark.text as mark, mark.kind, mark.command_text, mark.instructions_text, mark.notes_text, mark.cards_text, mark.quote_text, mark.images_text, delivery.id as delivery, delivery.state, delivery.reason, delivery.limit_of, delivery.ended_ms, message.id as message, message.text, message.author, message.author_bot, bot.name, ${shownRoom} as room, ${shownRoomName} as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))`,

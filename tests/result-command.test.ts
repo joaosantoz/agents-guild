@@ -4,6 +4,7 @@ import { receiptsIn } from "../server/core/ports/conversations.ts";
 import { createBoard } from "../server/core/team/board.ts";
 import { createRuns } from "../server/core/team/run-start.ts";
 import { resultActionOf as wordsOf, resultUsage } from "../server/command/result-words.ts";
+import { pullRequestUsage } from "../server/command/pull-request-words.ts";
 import { startUsage } from "../server/command/start-words.ts";
 import { resultActionOf } from "../server/http/result-command.ts";
 import { commandOf, receiptOfTests, runAs, sessions, start, teamIn } from "./command-team.ts";
@@ -58,7 +59,7 @@ test("a refused result saves nothing, says why, and never tells the number of th
 test("wrong words show how to use the command, without the number of the run", async (context) => {
   const { folder } = await teamIn(context);
   for (const words of [[], ["result"], ["result", "ONE-1", "done", "x"], ["result", "ONE-1", "--run", "0", "done", "x"], ["result", "ONE-1", "--run", "1", "finished", "x"], ["result", "ONE-1", "--run", "1", "done", "x", "y"]]) {
-    assert.deepEqual(await start(folder, ["card", ...words]).result, { code: 2, output: "", errors: `Here, guild is ${commandOf(folder)}\n${resultUsage}\n${startUsage}` }, words.join(" "));
+    assert.deepEqual(await start(folder, ["card", ...words]).result, { code: 2, output: "", errors: `Here, guild is ${commandOf(folder)}\n${resultUsage}\n${startUsage}\n${pullRequestUsage}` }, words.join(" "));
   }
 });
 
@@ -82,8 +83,8 @@ test("a worktree goes from the terminal to the server, and is refused with its r
 test("the words of a result can end with a worktree or another card, also when the text comes from a file", () => {
   const words = ["result", "ONE-1", "--run", "1", "done"];
   const asked = (...more: readonly string[]) => wordsOf([...words, ...more]);
-  assert.deepEqual([asked("x", "--worktree", "/a")?.action.worktree, asked("x", "--worktree", "/a")?.action.text, asked("x")?.action.worktree], ["/a", "x", null]);
-  assert.deepEqual([asked("--worktree", "/a")?.fieldFromInput, asked("--worktree", "/a")?.action.worktree], ["text", "/a"]);
-  assert.deepEqual([asked("x", "--card", "ONE-2")?.action.waitsFor, asked("x", "--card", "ONE-2")?.action.worktree, asked("--card", "ONE-2")?.fieldFromInput, asked("x")?.action.waitsFor], ["ONE-2", null, "text", null]);
+  assert.deepEqual([asked("x", "--worktree", "/a")?.worktree, asked("x", "--worktree", "/a")?.text, asked("x")?.worktree], ["/a", "x", null]);
+  assert.deepEqual([asked("--worktree", "/a")?.text, asked("--worktree", "/a")?.worktree], ["-", "/a"]);
+  assert.deepEqual([asked("x", "--card", "ONE-2")?.waitsFor, asked("x", "--card", "ONE-2")?.worktree, asked("--card", "ONE-2")?.text, asked("x")?.waitsFor], ["ONE-2", null, "-", null]);
   assert.deepEqual([asked("x", "--worktree"), asked("x", "y", "--worktree", "/a")], [null, null]);
 });

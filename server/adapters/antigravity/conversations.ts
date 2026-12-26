@@ -2,6 +2,7 @@ import { basename } from "node:path";
 import { type Conversations, type Entry, receiptsIn } from "../../core/ports/conversations.ts";
 import { conversationsIn, type Format } from "../lines/conversations.ts";
 import { type Fields, fieldsOf, textOf } from "../lines/fields.ts";
+import { timeOfText } from "../lines/page.ts";
 import type { ConversationFile } from "../lines/places.ts";
 import { createAntigravityPlaces } from "./places.ts";
 
@@ -71,10 +72,8 @@ const wholeSecond = /:\d\d(?:Z|[+-]\d\d:\d\d)$/;
 
 // Antigravity writes only the second. Its end is never before the moment when the terminal opened or the message was typed.
 function timeOf({ created_at }: Fields): number | null {
-  const text = textOf(created_at) ?? "";
-  const time = Date.parse(text);
-  if (Number.isNaN(time)) return null;
-  return wholeSecond.test(text) ? time + 999 : time;
+  const time = timeOfText(created_at);
+  return time !== null && wholeSecond.test(textOf(created_at) ?? "") ? time + 999 : time;
 }
 
 const format: Format = {

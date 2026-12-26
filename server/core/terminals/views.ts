@@ -1,8 +1,9 @@
-import { isKey } from "../messages/keys.ts";
+import { isKey, isOnlyMovement } from "../messages/keys.ts";
 import { parseAddress } from "../ports/address.ts";
 import { freshLinkMilliseconds } from "../ports/terminals.ts";
 import type { Links } from "./links.ts";
 import type { PageUse } from "./page-use.ts";
+import type { SendHolds } from "./send-holds.ts";
 import type { AttachOptions, Attachment, Session, Terminals, TerminalSize } from "../ports/terminals.ts";
 
 export { freshLinkMilliseconds, isKey };
@@ -18,7 +19,7 @@ export type Attach = (size: TerminalSize, onOutput: AttachOptions["onOutput"]) =
 
 export type View = () => Promise<Attach | null>;
 
-export function viewsOf({ read, attach }: Pick<Terminals, "read" | "attach">, onKeys: (session: Session, keys: string) => void, links: Pick<Links, "type">, use?: Pick<PageUse, "attached" | "typed">): (address: string, createdAt: string) => View | null {
+export function viewsOf({ read, attach }: Pick<Terminals, "read" | "attach">, onKeys: (session: Session, keys: string) => void, links: Pick<Links, "type">, use?: Pick<PageUse, "attached" | "typed">, isSending: SendHolds["isSending"] = () => false): (address: string, createdAt: string) => View | null {
   return (address, createdAt) => {
     const parsed = parseAddress(address);
     const createdAtMilliseconds = Number(createdAt);
@@ -35,7 +36,7 @@ export function viewsOf({ read, attach }: Pick<Terminals, "read" | "attach">, on
           if (isClosed) return;
           use?.typed(terminal.session, keys);
           onKeys(terminal.session, keys);
-          attachment.write(keys);
+          if (!isSending(terminal.session) || !isOnlyMovement(keys)) attachment.write(keys);
         };
         const write = (keys: string, lose: () => void) => (isKey(keys) ? links.type(parsed, () => send(keys), lose) : send(keys));
         const close = () => {

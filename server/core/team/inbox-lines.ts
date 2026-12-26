@@ -1,6 +1,7 @@
 import type { EndedBadly, InboxStore, PendingCheck, RunQuestion, SavedTroubles, UserCall } from "../ports/inbox.ts";
 import type { EndedWait, WaitingCard, WaitStore } from "../ports/card-waits.ts";
 import type { LiveAgent } from "../agents/view.ts";
+import { type Crashes, firstWordsOf, type Stays } from "./crashes.ts";
 import type { LiveBot } from "./live.ts";
 import type { WaitReason } from "./queue.ts";
 import { stateOfWaited } from "./card-waits.ts";
@@ -37,6 +38,7 @@ export type InboxView = {
   readonly lines: readonly InboxLine[];
   readonly areQuestionsKnown: boolean;
   readonly botsWithNameOfUser: readonly number[];
+  readonly crashes?: readonly { readonly crash: number; readonly sinceMilliseconds: number; readonly turns: readonly { readonly bot: number; readonly delivery: number; readonly card: number | null; readonly title: string | null; readonly message: { readonly author: "user" | "bot" | "app"; readonly bot: string | null; readonly firstWords: string } | null; readonly stays: Stays | null }[] }[];
 };
 
 export type Question = { readonly bot: number; readonly address: string; readonly sinceMilliseconds: number };
@@ -158,6 +160,7 @@ export function linesOf(given: Given): readonly InboxLine[] {
 export type InboxLinesOptions = {
   readonly store: Pick<InboxStore, "calls" | "questions" | "pendingChecks" | "troubles">;
   readonly waits: Pick<WaitStore, "waiting" | "endedWaits">;
+  readonly crashes?: Pick<Crashes, "open">;
   readonly user: { readonly name: string; readonly isUserName: (name: string) => boolean } | null;
   readonly isConnected: () => boolean;
   readonly agents: () => readonly Pick<LiveAgent, "address" | "statusChangedAtMilliseconds">[];
@@ -167,7 +170,7 @@ export type InboxLinesOptions = {
   readonly now: () => number;
 };
 
-export function createInboxLines({ store, waits, user, isConnected, agents, hasEnded, silences, willClose, now }: InboxLinesOptions): (team: TeamSeen) => InboxView {
+export function createInboxLines({ store, waits, crashes, user, isConnected, agents, hasEnded, silences, willClose, now }: InboxLinesOptions): (team: TeamSeen) => InboxView {
   let questions: readonly Question[] = [];
   let cuts: ReadonlyMap<string, string> = new Map();
 
@@ -194,10 +197,12 @@ export function createInboxLines({ store, waits, user, isConnected, agents, hasE
     };
     const lines = linesOf({ team, calls: store.calls(), runQuestions: store.questions(), pendingChecks: store.pendingChecks(), waiting: waits.waiting(null), endedWaits: waits.endedWaits(), troubles: store.troubles(now()), questions, areQuestionsKnown, shown, hasEnded, silences: silences?.() ?? [], willClose });
     cuts = cutsNow;
+    const cutTurns = crashes?.open().map(({ id, sinceMilliseconds, turns }) => ({ crash: id, sinceMilliseconds, turns: turns.map(({ bot, delivery, run, message, stays }) => ({ bot, delivery, card: run?.card.number ?? null, title: run?.title ?? null, message: run ? null : { author: message.author, bot: message.bot, firstWords: firstWordsOf(message.text) }, stays })) })) ?? [];
     return {
       lines,
       areQuestionsKnown,
       botsWithNameOfUser: user ? team.bots.filter(({ name }) => user.isUserName(name)).map(({ id }) => id) : [],
+      ...(cutTurns.length > 0 && { crashes: cutTurns }),
     };
   };
 }

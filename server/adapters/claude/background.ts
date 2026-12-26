@@ -7,6 +7,7 @@ import { endOfLines, linesAfter, pointInSameFile, startOfFile } from "../lines/f
 import { pointIn, textFor } from "../lines/page.ts";
 import { ending, unlessMissing } from "../lines/places.ts";
 import { inTurn } from "../lines/turns.ts";
+import { copyOfRequest, uselessInWorks } from "./long-lines.ts";
 import { type ClaudePlaces, createClaudePlaces } from "./places.ts";
 import { newsIn, turnAfter } from "./steps.ts";
 import { afterLine } from "./works.ts";
@@ -15,8 +16,6 @@ const settledMilliseconds = 1000;
 const longestModel = 200;
 const longestEffort = 20;
 const madeUpModel = "<synthetic>";
-const blob = `"type":"api-request-blob"`;
-const useless = [{ content: blob }];
 const telling = [`"tool_use"`, `"toolUseResult"`, "<task-notification>", `"task_status"`];
 const needed = [...telling, `"assistant"`, `"user"`, `"call-started"`, `"queued_command"`];
 
@@ -29,7 +28,7 @@ function usedIn(line: Fields): ModelAndEffort | null {
 
 type Read = { readonly text: string; readonly fields: Fields };
 
-const linesIn = (texts: readonly string[]): readonly Read[] => texts.filter((text) => !text.includes(blob) && needed.some((content) => text.includes(content))).map((text) => ({ text, fields: parsed(text) }));
+const linesIn = (texts: readonly string[]): readonly Read[] => texts.filter((text) => !text.includes(copyOfRequest) && needed.some((content) => text.includes(content))).map((text) => ({ text, fields: parsed(text) }));
 
 function lastUsedIn(lines: readonly Read[]): ModelAndEffort | null {
   for (const { fields } of lines.toReversed()) {
@@ -47,7 +46,7 @@ async function readStep(path: string, from: BackgroundReading): Promise<Backgrou
   const size = (await unlessMissing(stat(path), null))?.size ?? 0;
   if (size === point?.offset) return { kind: "read", reading: from, hasMore: false };
   return inTurn("background", async () => {
-    const part = point && (await linesAfter(path, point, useless));
+    const part = point && (await linesAfter(path, point, uselessInWorks));
     const end = part && (await pointInSameFile(path, point, part.end));
     const lines = linesIn(part?.lines.map(({ text }) => text) ?? []);
     const found = part && foundIn(lines, { calls: from.calls, works: from.works });

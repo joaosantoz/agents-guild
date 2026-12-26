@@ -236,3 +236,11 @@ test("claude: a page has the answer to a question with its exact words, also one
   assert.deepEqual(entries.flatMap((entry) => (entry.kind === "answered" ? [entry.parts] : [])), [[{ question: "Which color?", answer: "Red, or\nnot" }, { question: "Which size?", answer: null }]]);
   assert.ok(!(await readForward(conversations, folder)).some(({ kind }) => kind === "answered"));
 });
+
+test("claude: a page has the answer to a question in a line over 64 KB", async (context) => {
+  const { write, conversations, folder } = world(context, claude);
+  const [question, answer] = ["Which color?", `Red ${"x".repeat(70_000)}`];
+  write("one", [claude.received("ask"), resultOf({ questions: [{ question }], answers: { [question]: answer } })]);
+  const { entries } = await conversations.readPage(folder, "one", null, "back");
+  assert.deepEqual(entries.flatMap((entry) => (entry.kind === "answered" ? [entry.parts] : [])), [[{ question, answer }]]);
+});

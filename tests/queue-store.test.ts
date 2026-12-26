@@ -139,6 +139,32 @@ test("a refused mark stays in the database, and doesn't count as the last one af
   assert.deepEqual(rows("select text from mark where refused_ms is not null order by text"), [["one"], ["six"]]);
 });
 
+test("only the marks given later to the same bot are later, also of a try that was refused and of a message sent again", async (context) => {
+  const { fromUser, claim, change, arrive, end, queue, rows } = await team(context);
+  const finish = (delivery: number, mark: string, now: number) => {
+    arrive(delivery, mark, now);
+    end(delivery, mark, { kind: "finished", answer: "" }, now);
+  };
+  fromUser();
+  claim("older", hour);
+  finish(1, "older", hour);
+  fromUser("one", 2 * hour);
+  claim("one", 2 * hour);
+  finish(2, "one", 2 * hour);
+  fromUser("one", 3 * hour);
+  claim("refused", 3 * hour);
+  change(3, { kind: "sendAnswered", mark: "refused", report: { kind: "refused", reason: "notIdle" } }, 3 * hour);
+  claim("again", 4 * hour);
+  assert.deepEqual(rows("select text from mark order by sending_ms").flat(), ["older", "one", "refused", "again"]);
+  const all = ["unknown", "older", "one", "refused", "again"];
+  const later = (bot: number, mark: string) => queue.laterMarks(bot, mark, all).toSorted();
+  assert.deepEqual(later(1, "one"), ["again", "refused"]);
+  assert.deepEqual(later(1, "again"), []);
+  assert.deepEqual(queue.laterMarks(1, "one", ["older", "again"]), ["again"], "only the ones that were asked");
+  assert.deepEqual(later(2, "one"), [], "of another bot");
+  assert.deepEqual(later(1, "unknown"), ["again", "older", "one", "refused"], "without the time of the turn, the order isn't known");
+});
+
 test("a doubt of a terminal that ended doesn't stop the next one", async (context) => {
   const { fromUser, claim, change, sessions, queue } = await team(context);
   fromUser();
