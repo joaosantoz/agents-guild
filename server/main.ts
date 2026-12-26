@@ -58,6 +58,7 @@ import { announcedRooms, createRoomsPage } from "./core/team/rooms-page.ts";
 import { announcedNotes, createNotesPage } from "./core/team/notes-page.ts";
 import { createSearch } from "./core/team/search.ts";
 import { createTeamRestores } from "./core/team/restores.ts";
+import { createSetupWriting } from "./core/team/setup-writing.ts";
 import { createTeamSetup } from "./core/team/team-setup.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createEnterProof, type EnterProof } from "./core/team/enter-proof.ts";
@@ -114,6 +115,7 @@ import { taskRoutes } from "./http/tasks.ts";
 import { createInboxReader, inboxRoutes } from "./http/inbox.ts";
 import { roomRoutes } from "./http/rooms.ts";
 import { searchRoutes } from "./http/search.ts";
+import { setupWritingRoute } from "./http/setup-writing.ts";
 import { teamSetupRoute } from "./http/team-setup.ts";
 import { createTeamReader, knownLooks, teamRoutes } from "./http/team.ts";
 import { createTerminalSockets } from "./http/terminals.ts";
@@ -468,7 +470,7 @@ async function start(path: string, development: Development | null): Promise<voi
     port: development ? 0 : configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models), ...permissionRoutes(runningTeam.permissions), ...questionRoutes(runningTeam.questions)] : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(team ? [teamSetupRoute(createTeamSetup({ setup: read.setup, files: createSetupFiles(), store: team.store, models: team.models, home: homedir(), writersOf }))] : []), ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []), ...(waits ? waitRoutes(waits) : []), ...(boardPage ? [...boardRoutes(boardPage), ...botPermissionRoutes(boardPage), ...botStartRoutes(boardPage), ...botOperatorRoutes(boardPage), ...botOrganizerRoutes(boardPage), ...botModelChangerRoutes(boardPage), ...botRecorderRoutes(boardPage)] : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []), ...(images ? imageRoutes(images) : []), ...(search ? searchRoutes(search) : []), ...(usage ? [usageRoute(usage)] : []), ...(rooms && roomsPage && runningTeam ? roomRoutes(createRoomMessages(rooms, Date.now, runningTeam.images), roomsPage) : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models), ...permissionRoutes(runningTeam.permissions), ...questionRoutes(runningTeam.questions)] : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(team ? [teamSetupRoute(createTeamSetup({ setup: read.setup, files: createSetupFiles(), store: team.store, models: team.models, home: homedir(), writersOf })), setupWritingRoute(createSetupWriting({ files: createSetupFiles(), store: team.store, models: team.models, home: homedir() }))] : []), ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []), ...(waits ? waitRoutes(waits) : []), ...(boardPage ? [...boardRoutes(boardPage), ...botPermissionRoutes(boardPage), ...botStartRoutes(boardPage), ...botOperatorRoutes(boardPage), ...botOrganizerRoutes(boardPage), ...botModelChangerRoutes(boardPage), ...botRecorderRoutes(boardPage)] : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []), ...(images ? imageRoutes(images) : []), ...(search ? searchRoutes(search) : []), ...(usage ? [usageRoute(usage)] : []), ...(rooms && roomsPage && runningTeam ? roomRoutes(createRoomMessages(rooms, Date.now, runningTeam.images), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {

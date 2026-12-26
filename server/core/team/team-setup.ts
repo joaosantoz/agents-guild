@@ -25,7 +25,7 @@ function problemWithBytes(read: Exclude<SetupBytes, { readonly kind: "read" }>, 
   return { missing: `${written} doesn't exist.`, brokenLink: `${written} is a link to a file that doesn't exist.`, notAFile: `${written} isn't a file.`, tooLarge: `${written} has more than ${largestSetup / 1024 / 1024} MB.` }[read.kind];
 }
 
-function teamHere({ store, models }: Pick<TeamSetupParts, "store" | "models">): TeamHere {
+export function teamHere({ store, models }: Pick<TeamSetupParts, "store" | "models">): TeamHere {
   const categories = new Map(store.categories().map((each) => [each.project, each.categories]));
   const projects = store.projects().map(({ id, name, cardPrefix }) => ({ id, name, cardPrefix, categories: categories.get(id) ?? [] }));
   return {

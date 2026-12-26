@@ -2679,6 +2679,23 @@ A project is found by its name. A bot is the one with the same real folder, or e
 
 `folder` has the real path of the folder on this computer, and whether it exists. The order of the categories isn't compared.
 
+#### How the present team is written in this format
+
+`GET /api/team/setup/file` answers with the file in `text`, for a page to offer as a download. The page doesn't ask for it yet. The server saves nothing on the disk, because the folder of the configuration can be a repository. The route also works without `team.setup`.
+
+A folder inside the home of the user of the server is written with `~/`. The names, the descriptions and the other folders go as they are, so the user has to look at the file before publishing it.
+
+`botsLeftOut` has each bot that isn't in the file, with the reason in `because`:
+
+| Reason | What it means |
+| --- | --- |
+| `missing`, `notAFolder`, `unreadable` | The folder of the bot doesn't exist, isn't a folder or can't be read |
+| `isLink` | The path of the folder now goes through a link to another place. The app doesn't open a bot there either |
+| `notAccepted` | The reader of the format would refuse a value. `problems` says which, such as a control character in the description |
+| `projectLeftOut` | The project of the bot is in `projectsLeftOut`, because the reader would refuse its name or its prefix |
+
+Removed bots are in neither list. The server checks each project and each bot with the reader of the format, so one bad value doesn't make the whole file useless. If the file would have more than 1 MB, the answer is `setup_too_large`.
+
 ### How a team enters from a file
 
 `npm run import -- FILE [CONFIGURATION]` runs `server/import.ts`, with the server stopped. The server has no route for it, and the page has no button. The command takes the same lock as the server, `owner.db`, so only one of them has the team.
