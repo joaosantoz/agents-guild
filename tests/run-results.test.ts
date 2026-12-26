@@ -56,6 +56,18 @@ test("a message that began to be sent before the result, and that nobody saw arr
   }
 });
 
+test("the message in which the result was given is a quote, also when its arrival was seen late, and the text to go on with it isn't", async (context) => {
+  for (const [mark, outcome] of [["m1", "counted"], ["m9", dropReasons.open]] as const) {
+    const world = await started(context);
+    world.clock.now += 5000;
+    world.gives("done");
+    world.write(`update mark set arrived_ms = ${world.clock.now + 1} where text = 'm1'; insert into mark (text, delivery, kind, sending_ms, arrived_ms, place) values ('m9', 1, 'go on', ${world.clock.now + 1}, ${world.clock.now + 2}, 0)`);
+    await world.ends(headerOf(mark), reply("Ready"), complete);
+    await world.advance(20_000);
+    assert.deepEqual(world.outcomes(), [outcome], mark);
+  }
+});
+
 test("done takes the card to the end of Done after the turn ends, with the line of the run first and the move of the app after it", async (context) => {
   const world = await started(context, 2);
   world.ask({ kind: "move", place: "done", before: null }, 2);
