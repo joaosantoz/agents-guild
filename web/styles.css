@@ -3392,6 +3392,120 @@ button.seek {
   outline-offset: -2px;
 }
 
+.conversations {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pins {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  justify-content: center;
+  max-height: 60%;
+  margin: 0;
+  padding: 4px 8px 12px;
+  overflow: hidden auto;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--on) transparent;
+}
+
+button.pin {
+  --ring: var(--side);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-height: 0;
+  padding: 10px 0 8px;
+  border-radius: 16px;
+  background: none;
+  font-weight: 400;
+}
+
+@media (hover: hover) {
+  button.pin:hover {
+    --ring: color-mix(in srgb, var(--inside) 70%, var(--side));
+    background: var(--ring);
+  }
+}
+
+button.pin[aria-current] {
+  --ring: var(--chosen);
+  background: var(--ring);
+}
+
+button.pin:focus-visible {
+  outline-offset: -2px;
+}
+
+.pin .name,
+.pin .state {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0 4px;
+}
+
+.pin .name {
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.pins.isWide .name {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.pin .state {
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.pin.isBold .name,
+.pin.isBold .state {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.menu.pinMenu {
+  position: fixed;
+  z-index: 7;
+}
+
+.pinMenu p {
+  max-width: 250px;
+  padding: 4px 10px 8px;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.pinMenu [aria-disabled="true"] {
+  background: none;
+  color: var(--quiet);
+  cursor: default;
+}
+
+.pinRow {
+  margin-top: 8px;
+}
+
+.pinRow :is(.details, .problem) {
+  padding: 0 14px;
+}
+
+.pinRow .details,
+.pinRow .problem {
+  margin-top: 8px;
+}
+
 .rows {
   flex: 1;
   min-height: 0;
@@ -3401,12 +3515,12 @@ button.seek {
   scrollbar-color: var(--on) transparent;
 }
 
-.isLost .rows {
+.isLost :is(.pins, .rows) {
   opacity: 0.55;
 }
 
 @media (prefers-color-scheme: dark) {
-  .isLost .rows {
+  .isLost :is(.pins, .rows) {
     opacity: 0.8;
   }
 }
@@ -3871,8 +3985,16 @@ button.listRow.last {
   height: 40px;
 }
 
-.isSmall .rows {
+.isSmall :is(.pins, .rows) {
   scrollbar-width: none;
+}
+
+.isSmall .pins {
+  padding: 0 4px 8px;
+}
+
+.isSmall button.pin {
+  padding: 4px 0;
 }
 
 .isSmall .rows .listRow {

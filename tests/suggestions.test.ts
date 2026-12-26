@@ -68,6 +68,11 @@ test("the arrows go around, and taking a line gives its key and the part that it
   model.move(1);
   model.move(-1);
   assert.equal(model.shown.value.selected, 1);
+  // Past each end.
+  model.move(1);
+  assert.equal(model.shown.value.selected, 0);
+  model.move(-1);
+  assert.equal(model.shown.value.selected, 1);
   assert.deepEqual(model.take(1), { start: 4, end: 10, text: "WEB-2" });
   assert.deepEqual(names(), []);
   assert.equal(model.take(0), null);

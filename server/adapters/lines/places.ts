@@ -22,7 +22,7 @@ export const unlessMissing = <Value, Other>(work: Promise<Value>, other: Other):
   });
 
 // A folder that isn't there, or that can't be reached, has the conversations of its path as it is written.
-const realOf = (folder: string) =>
+export const realOf = (folder: string) =>
   unlessMissing(realpath(folder), folder).catch((error: unknown) => {
     if (isUnreachable(error)) return folder;
     throw error;

@@ -147,7 +147,7 @@ What you write to a bot of the team or to a room is kept in the same way until t
 
 A bot that waits for something outside the app, such as a build, can ask to be called later. It runs `guild reminder add 30 "Look at the build"` and ends its turn, and after 30 minutes the text arrives in its conversation as a message. The message says that the bot set the reminder itself and when.
 
-- A reminder goes once, from 15 minutes to 24 hours later. Each bot can have 3 waiting, with up to 1,000 characters each.
+- A reminder goes once, from 15 minutes to 24 hours later. Each bot can have 3 waiting, with up to 1,000 characters each. One whose hour came still counts while its message waits in the queue.
 - A bot sets, sees and cancels only its own reminders, with `guild reminder list` and `guild reminder cancel NUMBER`.
 - They survive a restart of the app. If the computer sleeps or the app is closed at the hour, the reminder goes when they return, and says how late it is.
 - The message waits in the queue as any other, so a bot that is off receives it when you turn it on. Removing a bot cancels its reminders.
@@ -253,6 +253,8 @@ A reload opens the same place, and each tab has its own. A new tab opens the las
 A category groups the bots of a project in the list. It changes nothing in the work of a bot, and a bot reads it only with `guild team show`. To make the first one, press `New` (+) and then `New category`. In the same dialog you name, order and remove the categories, and choose the one of each bot. The profile of a bot also has its category, under `In the list`.
 
 The bots without a category come last, under `No category`. While no bot of a project has one, its list has no such headings, and a category without bots is only in the dialog and in the profile. If you remove a category, its bots stay, without one.
+
+You can pin up to three bots of a project at the top of the list. Right-click a bot in the list and choose `Pin to the top`, or use the button in its profile, under `In the list`. A pinned bot leaves its place in the list, and `Unpin`, in the same two places, brings it back. The pins are saved in the server, so every browser shows the same ones.
 
 Press the heading of a category to close it. A closed one says how many bots it has, how many lines of the Inbox wait for you about them, and if one has an answer that you haven't seen. The app remembers what you closed in this browser.
 

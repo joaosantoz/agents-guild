@@ -144,6 +144,7 @@ test("the step of a turn changes at most once in a second, and the last one alwa
   const late = steady(early.shown, steps("Searching"), 2000);
   assert.deepEqual([first, early, late].map(({ shown, isPending }) => [shown.get(1)?.text, isPending]), [["Reading", false], ["Reading", true], ["Searching", false]]);
   assert.equal(steady(late.shown, new Map(), 2100).shown.size, 0);
+  assert.equal(steady(first.shown, steps("Reading"), 1400).isPending, false, "the same step waits for nothing");
 });
 
 const at = (month: number, day: number, hour = 9, year = 2026) => new Date(year, month, day, hour, 5).getTime();
@@ -151,6 +152,16 @@ const at = (month: number, day: number, hour = 9, year = 2026) => new Date(year,
 test("the days are counted by the calendar", () => {
   assert.deepEqual([at(4, 6, 0), at(4, 5, 23), at(4, 3), at(3, 29), at(3, 29, 9, 2025)].map((one) => dayText(one, now)), ["Today", "Yesterday", "Sunday", "Apr 29", "Apr 29, 2025"]);
   assert.deepEqual([hourText(at(4, 6, 0)), whenText(at(4, 6), now), whenText(at(4, 5), now)], ["00:05", "09:05", "Yesterday"]);
+});
+
+test("a day of 23 hours is still one day", (context) => {
+  const zone = process.env["TZ"];
+  context.after(() => {
+    if (zone === undefined) delete process.env["TZ"];
+    else process.env["TZ"] = zone;
+  });
+  process.env["TZ"] = "America/New_York";
+  assert.equal(dayText(new Date(2026, 2, 8, 0, 30).getTime(), new Date(2026, 2, 9, 0, 30).getTime()), "Yesterday");
 });
 
 test("the keys go from row to row and stop at the ends", () => {

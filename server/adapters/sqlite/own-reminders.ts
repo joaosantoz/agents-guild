@@ -1,5 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { OwnReminder, OwnReminderStore, ReminderCancelled, SentReminder } from "../../core/ports/own-reminders.ts";
+import { reasonTexts } from "../../core/ports/deliveries.ts";
 import { inTransaction } from "./rows.ts";
 
 type Row = Readonly<Record<string, unknown>>;
@@ -28,6 +29,9 @@ export const sentReminderOf = (row: Row): { readonly reminder?: SentReminder } =
 export const cancelRemindersOf = (database: DatabaseSync, bot: number, nowMilliseconds: number): void =>
   void database.prepare(`update own_reminder set cancelled_ms = ? where bot = ? and ${isWaiting}`).run(nowMilliseconds, bot);
 
+// The message that the hour put in the queue, and not one that the user sent again, which has a later time.
+const itsDelivery = "delivery join message on message.id = delivery.message join own_reminder on own_reminder.id = message.reminder and own_reminder.sent_ms = message.created_ms";
+
 // One that was due may have gone out after the copy was made, and nobody can tell.
 export const cancelDueReminders = (database: DatabaseSync, nowMilliseconds: number): void =>
   void database.prepare(`update own_reminder set cancelled_ms = ?1 where due_ms <= ?1 and ${isWaiting}`).run(nowMilliseconds);
@@ -42,12 +46,24 @@ export function createOwnReminderStore(database: DatabaseSync): OwnReminderStore
     return row ? Number(row["id"]) : null;
   }
 
-  const waitingOf = (bot: number) => all(`select * from own_reminder where bot = ? and ${isWaiting} order by due_ms, id`, bot).map(reminderOf);
+  // A message in doubt isn't here, or it could hold the bot for ever.
+  const waitingOf = (bot: number): readonly OwnReminder[] => [
+    ...all(`select own_reminder.* from ${itsDelivery} where delivery.bot = ? and delivery.state = 'waiting' order by own_reminder.due_ms, own_reminder.id`, bot).map((row) => ({ ...reminderOf(row), isInQueue: true as const })),
+    ...all(`select * from own_reminder where bot = ? and ${isWaiting} order by due_ms, id`, bot).map(reminderOf),
+  ];
 
-  function cancelOf(bot: number, reminder: number, nowMilliseconds: number): ReminderCancelled {
+  function cancelInQueue(bot: number, reminder: number, reason: string, nowMilliseconds: number): ReminderCancelled {
+    const row = one(`select delivery.id, delivery.state from ${itsDelivery} where delivery.bot = ? and own_reminder.id = ?`, bot, reminder);
+    if (row?.["state"] === "cancelled") return "alreadyCancelled";
+    if (row?.["state"] !== "waiting") return "alreadySent";
+    run("update delivery set state = 'cancelled', reason = ?, ended_ms = ?, next_ms = null where id = ?", reason, nowMilliseconds, Number(row["id"]));
+    return "cancelled";
+  }
+
+  function cancelOf(bot: number, reminder: number, reason: string, nowMilliseconds: number): ReminderCancelled {
     const row = one("select sent_ms, cancelled_ms from own_reminder where id = ? and bot = ?", reminder, bot);
     if (!row) return "notFound";
-    if (row["sent_ms"] !== null) return "alreadySent";
+    if (row["sent_ms"] !== null) return cancelInQueue(bot, reminder, reason, nowMilliseconds);
     if (row["cancelled_ms"] !== null) return "alreadyCancelled";
     run("update own_reminder set cancelled_ms = ? where id = ?", nowMilliseconds, reminder);
     return "cancelled";
@@ -75,10 +91,10 @@ export function createOwnReminderStore(database: DatabaseSync): OwnReminderStore
     cancelAsBot: (session, reminder, nowMilliseconds) =>
       inTransaction(database, () => {
         const bot = botOf(session);
-        return bot === null ? "sessionEnded" : cancelOf(bot, reminder, nowMilliseconds);
+        return bot === null ? "sessionEnded" : cancelOf(bot, reminder, reasonTexts.cancelledByAuthor, nowMilliseconds);
       }),
 
-    cancel: (bot, reminder, nowMilliseconds) => inTransaction(database, () => cancelOf(bot, reminder, nowMilliseconds)),
+    cancel: (bot, reminder, nowMilliseconds) => inTransaction(database, () => cancelOf(bot, reminder, reasonTexts.cancelledByUser, nowMilliseconds)),
 
     waiting: () => {
       const rows = all(`select own_reminder.* ${waitingOfTeam} order by due_ms, own_reminder.id`);
