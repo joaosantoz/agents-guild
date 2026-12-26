@@ -1,13 +1,11 @@
-import { realpathSync, statSync } from "node:fs";
-import { isAbsolute } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { areNested } from "../../core/ports/folders.ts";
 import { isValidName, normalName } from "../../core/ports/names.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import { type Bot, type NewBot, type NewProject, type Store } from "../../core/ports/store.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { leaveCards } from "./board.ts";
 import { createCategories } from "./categories.ts";
+import type { Creations } from "./creations.ts";
 import { deleteImagesOf } from "./image-owners.ts";
 import { createMessages } from "./messages.ts";
 import { createOpenChanges } from "./open-changes.ts";
@@ -16,12 +14,7 @@ import { endRuns } from "./runs.ts";
 import { startAndStopBots } from "./sessions.ts";
 import { cancelWithoutPermission, changeModels } from "./bot-model-changes.ts";
 import { recordApprovals } from "./user-approvals.ts";
-import { createTeamChanges, isTooLong, organizeTheTeam } from "./team-changes.ts";
-
-function realFolder(folder: string): string | null {
-  const isFolder = isAbsolute(folder) && statSync(folder, { throwIfNoEntry: false })?.isDirectory();
-  return isFolder ? realpathSync.native(folder) : null;
-}
+import { createTeamChanges, organizeTheTeam } from "./team-changes.ts";
 
 const nameIn = (value: unknown): string | null => (value === null ? null : String(value));
 
@@ -38,20 +31,14 @@ const botOf = (row: Readonly<Record<string, unknown>>): Bot => ({
   createdAtMilliseconds: Number(row["created_ms"]),
 });
 
-export function createStore(database: DatabaseSync, teamFolder: string, copies: Pick<Store, "copyDaily" | "lastGoodCopy">, deliveries: Deliveries, rules: TeamRules, takeStartsBack: (bot: number, nowMilliseconds: number) => void, now: () => number): Store {
+export function createStore(database: DatabaseSync, creations: Creations, copies: Pick<Store, "copyDaily" | "lastGoodCopy">, deliveries: Deliveries, rules: TeamRules, takeStartsBack: (bot: number, nowMilliseconds: number) => void, now: () => number): Store {
   const exists = (sql: string, ...values: readonly (string | number)[]) => database.prepare(sql).get(...values) !== undefined;
-  const insert = (sql: string, ...values: readonly (string | number | null)[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
   const isNameTaken = (project: number, name: string, except: number) => exists("select 1 from bot where project = ? and name = ? and id <> ? and removed_ms is null", project, name, except);
 
   return {
     projects: () => database.prepare("select id, name, card_prefix from project order by id").all().map((row) => ({ id: Number(row["id"]), name: String(row["name"]), cardPrefix: String(row["card_prefix"]) })),
 
-    createProject: ({ name, cardPrefix }: NewProject) =>
-      inTransaction(database, () => {
-        if (exists("select 1 from project where name = ?", name)) return { kind: "nameTaken" };
-        if (exists("select 1 from project where card_prefix = ?", cardPrefix)) return { kind: "cardPrefixTaken" };
-        return { kind: "created", id: insert("insert into project (name, card_prefix) values (?, ?)", name, cardPrefix) };
-      }),
+    createProject: (project: NewProject) => inTransaction(database, () => creations.createProject(project)),
 
     bots: (project) => database.prepare("select * from bot where project = ? and removed_ms is null order by id").all(project).map(botOf),
 
@@ -63,22 +50,7 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
         .all(session)
         .map(botOf),
 
-    createBot: ({ project, name: givenName, agent, folder, description, reusesFolder, class: chosenClass, color }: NewBot, nowMilliseconds) =>
-      inTransaction(database, () => {
-        const name = normalName(givenName);
-        if (!exists("select 1 from project where id = ?", project)) return { kind: "projectNotFound" };
-        if (!isValidName(name)) return { kind: "invalidName" };
-        if (deliveries.userCalls.isUserName(name)) return { kind: "nameOfUser" };
-        if (isNameTaken(project, name, 0)) return { kind: "nameTaken" };
-        if (isTooLong(description)) return { kind: "descriptionTooLong" };
-        const place = realFolder(folder);
-        if (place === null) return { kind: "folderNotFound" };
-        if (areNested(place, teamFolder)) return { kind: "folderOfTeam" };
-        if (exists("select 1 from bot where folder = ? and removed_ms is null", place)) return { kind: "folderTaken" };
-        if (database.prepare("select folder from bot where removed_ms is null").all().some((row) => areNested(place, String(row["folder"])))) return { kind: "folderOverlapsBot" };
-        if (!reusesFolder && exists("select 1 from bot where folder = ?", place)) return { kind: "folderOfRemovedBot" };
-        return { kind: "created", id: insert("insert into bot (project, name, agent, folder, description, created_ms, class, color) values (?, ?, ?, ?, ?, ?, ?, ?)", project, name, agent, place, description, nowMilliseconds, chosenClass ?? null, color ?? null) };
-      }),
+    createBot: (bot: NewBot, nowMilliseconds) => inTransaction(database, () => creations.createBot(bot, nowMilliseconds)),
 
     renameBot: (id, givenName) =>
       inTransaction(database, () => {
