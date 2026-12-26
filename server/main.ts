@@ -4,7 +4,10 @@ import { homedir } from "node:os";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAntigravity } from "./adapters/antigravity/agent.ts";
+import { createAntigravityBackground } from "./adapters/antigravity/background.ts";
 import { createAntigravityConversations } from "./adapters/antigravity/conversations.ts";
+import { createAntigravityModels } from "./adapters/antigravity/models.ts";
+import { createAntigravityPlaces } from "./adapters/antigravity/places.ts";
 import { createClaude } from "./adapters/claude/agent.ts";
 import { createClaudeBackground } from "./adapters/claude/background.ts";
 import { createClaudeModels } from "./adapters/claude/models.ts";
@@ -43,7 +46,7 @@ import { createTeamCommand } from "./core/team/command.ts";
 import { createModelChanges, type ModelChanges } from "./core/team/model-changes.ts";
 import { createMessages } from "./core/messages/messages.ts";
 import { deliveryRules } from "./core/team/queue.ts";
-import { isSameTerminal, workingSessions } from "./core/team/rules.ts";
+import { isSameTerminal, stoppedSessions, workingSessions } from "./core/team/rules.ts";
 import { createSaid } from "./core/team/said.ts";
 import { followLimitQuestions, type LimitQuestions } from "./core/team/limit-questions.ts";
 import { createLinks } from "./core/terminals/links.ts";
@@ -259,8 +262,10 @@ function programsOf(configured: readonly ConfiguredAgent[], hook: string | null,
   const background = createClaudeBackground(homedir(), places);
   const rest = createClaudeRest(homedir(), places);
   const claude = (command: readonly string[]) => ({ agent: createClaude(command, hook, answers), conversations, oldConversations, background, rest, models: createClaudeModels(command, process.env) });
-  const antigravityConversations = createAntigravityConversations(homedir());
-  const antigravity = (command: readonly string[]) => ({ agent: createAntigravity(command), conversations: antigravityConversations });
+  const antigravityPlaces = createAntigravityPlaces(homedir());
+  const antigravityConversations = createAntigravityConversations(homedir(), antigravityPlaces);
+  const antigravityBackground = createAntigravityBackground(antigravityPlaces);
+  const antigravity = (command: readonly string[]) => ({ agent: createAntigravity(command), conversations: antigravityConversations, background: antigravityBackground, models: createAntigravityModels(command, process.env) });
   const droidConversations = createDroidConversations(homedir());
   const droid = (command: readonly string[]) => ({ agent: createDroidBot(command), conversations: droidConversations });
   const creators = new Map<string, (command: readonly string[]) => TeamProgram>([[teamKind, claude], [droidKind, droid], ...antigravityKinds.map((kind) => [kind, antigravity] as const)]);
@@ -281,7 +286,7 @@ function usageSourcesOf(configured: readonly ConfiguredAgent[]): Parameters<type
 function createTeam({ folder, setup, team, teamCommand, permissionReaders, answers, checkRunner, checkWorktrees, terminals, agents, programs, menus, live, messages, pageUse, isConnected, onChange: tellPage, onImagesDeleted, keepUsage }: TeamParts): RunningTeam {
   const folders = createFolders();
   const said = createSaid({ store: team.said, sentWith: team.queue.sentWith, imagesOf: team.queue.imagesOf });
-  const background = followBackground({ store: team.background, programs, said, working: () => workingSessions(live(), team.id), now: Date.now, after, onChange: tellPage, onRest: (bot) => {
+  const background = followBackground({ store: team.background, programs, said, working: () => workingSessions(live(), team.id), stoppedSince: (session) => stoppedSessions(live(), team.id).get(session) ?? null, now: Date.now, after, onChange: tellPage, onRest: (bot) => {
     delivering.look(bot);
     onChange();
   }, onError: (bot, error) => writeLog(`The work in the background of the bot ${bot} isn't known: ${problemOf(error)}`) });

@@ -16,6 +16,7 @@ const waits: Readonly<Record<TurnWait | "start", string>> = {
   messageInDoubt: "when you solve the message that wasn't confirmed.",
   textInBox: "when its message box is empty.",
   turn: "when it finishes this turn.",
+  turnOrBackground: "when it stops. The app can't tell its turn from a work in the background, and one that never ends, such as a server, holds the change.",
   notKnownIfWorking: "when it is free.",
   background: "when its work in the background ends.",
   backgroundNotKnown: "when its work in the background ends, but the app can't see that work now.",

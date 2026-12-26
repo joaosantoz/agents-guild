@@ -1,4 +1,5 @@
 import type { ChangeModelAnswer, ChangeModelRequest, ModelOptionsAnswer, UndoModelRequest } from "../../../contract/model.ts";
+import type { ErrorAnswer } from "../../../contract/requests.ts";
 import type { Ask } from "../../connection.ts";
 import { postTo, type Sent } from "../requests.ts";
 
@@ -18,12 +19,16 @@ export const worksChangedText = texts[worksChanged] ?? "";
 const nothing = async (): Promise<null> => null;
 const answered = (response: Response) => response.json() as Promise<ChangeModelAnswer>;
 
-export async function readModels(ask: Ask, bot: number): Promise<ModelOptionsAnswer | null> {
+export type OptionsNotRead = { readonly reason: string | null };
+
+export async function readModels(ask: Ask, bot: number): Promise<ModelOptionsAnswer | OptionsNotRead> {
   try {
     const response = await ask(`/api/team/bots/${bot}/models`);
-    return response.ok ? ((await response.json()) as ModelOptionsAnswer) : null;
+    if (response.ok) return (await response.json()) as ModelOptionsAnswer;
+    const { error } = (await response.json()) as ErrorAnswer;
+    return { reason: error.code === "models_not_read" ? error.message : null };
   } catch {
-    return null;
+    return { reason: null };
   }
 }
 

@@ -41,7 +41,7 @@ test("the list says the model in use, what isn't known of it, and keeps the one 
 
 test("a change that waits says for what, and only the work in the background can be stopped to change now", () => {
   const waiting = (waitsFor: TurnWait | "start") => lineOf({ kind: "waiting", waitsFor, askedAtMilliseconds: at });
-  const all: readonly (TurnWait | "start")[] = ["start", "question", "permission", "messageInDoubt", "textInBox", "turn", "notKnownIfWorking", "background", "backgroundNotKnown"];
+  const all: readonly (TurnWait | "start")[] = ["start", "question", "permission", "messageInDoubt", "textInBox", "turn", "turnOrBackground", "notKnownIfWorking", "background", "backgroundNotKnown"];
   assert.equal(new Set(all.map((one) => waiting(one)?.text)).size, all.length);
   assert.deepEqual(waiting("turn"), { text: "Changes to moss-1, medium effort, when it finishes this turn.", tone: "active", actions: ["cancel"] });
   assert.deepEqual(all.filter((one) => waiting(one)?.actions.includes("changeNow")), ["background", "backgroundNotKnown"]);
@@ -140,8 +140,20 @@ test("a change without an answer keeps its identifier for the same choice, and o
   assert.deepEqual(asked.map(([path, body]) => [path, (body as { readonly request: string }).request]), [["/api/team/bots/1/model", "id 1"], ["/api/team/bots/1/model", "id 2"], ["/api/team/bots/1/model", "id 2"], ["/api/team/model-changes/7/undo", "id 3"]]);
 });
 
+const readRefused = (code: string) => readModels(async () => new Response(JSON.stringify({ error: { code, message: "Please log in" } }), { status: 503 }), 1);
+
 test("options that can't be read are none, and the page can ask again", async () => {
-  assert.equal(await readModels(async () => Promise.reject(new Error("away")), 1), null);
-  assert.equal(await readModels(async () => new Response("{}", { status: 503 }), 1), null);
+  assert.deepEqual(await readModels(async () => Promise.reject(new Error("away")), 1), { reason: null });
+  assert.deepEqual(await readModels(async () => new Response("{}", { status: 503 }), 1), { reason: null });
+  assert.deepEqual([await readRefused("models_not_read"), await readRefused("other")], [{ reason: "Please log in" }, { reason: null }]);
   assert.deepEqual(await readModels(async () => new Response(JSON.stringify(options)), 1), options);
+});
+
+test("a bot that doesn't tell its works changes only after it stops, and nothing is accepted for it", () => {
+  const silent = { kind: "notKnown", whenStopped: true } as const;
+  const { texts, accepted, stop } = plan(waits("turnOrBackground"), silent);
+  assert.match(texts.join(" "), /until both end\. One that never ends, such as a server, holds it\./);
+  assert.deepEqual([accepted, stop, plan({ kind: "free" }, silent).accepted], ["wait", null, "wait"]);
+  assert.equal(plan({ kind: "free" }, { kind: "notKnown" }).accepted, "stopNotKnown");
+  assert.equal(hasUnseenWork(none, silent), false);
 });
