@@ -2,7 +2,10 @@
 const hidden = "•••";
 
 const names = String.raw`(?:token|secret|password|passwd|api[_-]?key|authorization)[\w.-]{0,60}`;
-const value = String.raw`(?:\\"[^"]*"?|"(?:\\.|[^"\\])*"?|'[^']*'?|[^\s"'&;|,)}\]]+)`;
+// A value without quotes goes up to a space or to what ends a command or a field of an address. It can have quotes or a space after a backslash in its middle.
+const bare = String.raw`(?:\\[^"]|"[^"\s]*"|'[^'\s]*'|[^\s"'\\&;|])`;
+const quoted = String.raw`(?:\\"[^"]*"?|"(?:\\.|[^"\\])*"?|'[^']*'?)`;
+const value = String.raw`(?:${quoted}(?:\w${bare}*)?|${bare}+)`;
 
 // The value of "Authorization" can have the kind and the secret, in two words.
 const authorization = /(authorization\\?["']?\s{0,9}[:=]\s{0,9})(?:\\?["'])?[^"'\\]+/gi;
