@@ -84,6 +84,8 @@ test("the choice is off at first, and changes for the project by the keyboard, a
   const { project } = await openWith(page, team);
   await openProfile(page);
   await expect(page.locator(".ownMessages")).toContainText("Your messages wait for the end of the work.");
+  const starts = await page.locator("h3, .ownMessages p").filter({ hasText: /^Your messages/ }).evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(one).paddingLeft))));
+  expect(starts).toEqual([starts[0], starts[0]]);
   await page.getByRole("button", { name: /^Change it/ }).click();
   await expect(choice(page)).not.toBeChecked();
   await expect(choice(page)).toHaveAccessibleDescription("Your messages wait until the turn ends. This is for all the Claude Code bots of Orchard. What the bots write to each other always waits.");
@@ -109,6 +111,7 @@ test("with an older server, the page has no choice", async ({ page, team }) => {
   await openWith(page, team, { isOlder: true });
   await openProfile(page);
   await expect(page.locator(".ownMessages")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Your messages" })).toHaveCount(0);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("tab")).toHaveText(["Appearance"]);
   await expect(choice(page)).toHaveCount(0);

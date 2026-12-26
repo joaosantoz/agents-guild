@@ -7553,8 +7553,12 @@ button.cap {
 }
 
 .facts > .modelRow,
+.ownMessages {
+  padding: 0 12px;
+}
+
 .ownMessages p {
-  margin: 10px 0 0;
+  margin: 0 0 4px;
   font-size: 13px;
   line-height: 18px;
 }

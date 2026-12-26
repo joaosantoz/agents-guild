@@ -10,6 +10,7 @@ const warning = computed(() => closedWarning(bot, isOn));
 </script>
 
 <template>
+  <h3>Your messages</h3>
   <div class="ownMessages">
     <p v-if="warning">{{ warning }}</p>
     <p class="details">{{ isOn ? "Your messages enter during the work." : "Your messages wait for the end of the work." }} <button type="button" class="link" aria-label="Change it: when your messages reach a bot that works" @click="emit('change')">Change it</button></p>
