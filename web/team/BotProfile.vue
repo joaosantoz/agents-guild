@@ -9,6 +9,7 @@ import { useLook, useLooks } from "../bots/looks.ts";
 import type { BotRow } from "../list/bot-row.ts";
 import BotPicture from "../list/BotPicture.vue";
 import PinRow from "../list/PinRow.vue";
+import LeadRow from "../chart/LeadRow.vue";
 import CategoryRow from "../categories/CategoryRow.vue";
 import ImagesPart from "../images/ImagesPart.vue";
 import RemindersPart from "../reminders/RemindersPart.vue";
@@ -95,6 +96,7 @@ async function turnOn(): Promise<void> {
     <p class="part">{{ bot.description }}</p>
   </template>
   <ChangeLine :change="change" :of="`the job of ${bot.name}`" :problem="undoing.problem.value" :is-locked="!isConnected || undoing.isSlow.value" :undo="undoing.undo" :next="() => edit" />
+  <LeadRow :bot="bot" :bots="bots" :is-connected="isConnected" :now="now" :ask="ask" />
   <template v-if="!isWithoutWork">
     <h3 id="work-of-bot" tabindex="-1">In the background</h3>
     <p v-if="work.kind === 'text'" class="part">{{ work.text }}</p>

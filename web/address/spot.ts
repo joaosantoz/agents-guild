@@ -1,6 +1,6 @@
 import type { PageKind } from "../list/places.ts";
 
-type OfProject = Extract<PageKind, "rooms" | "board" | "notes" | "usage">;
+type OfProject = Extract<PageKind, "rooms" | "board" | "team" | "notes" | "usage">;
 
 // A place of the page that has its own address. `start` is the page without any of them.
 export type Spot =
@@ -12,7 +12,7 @@ export type Spot =
 
 const start: Spot = { kind: "start" };
 const number = "([1-9]\\d{0,14})";
-const [ofBot, ofRoom, ofProject] = [`^#bot/${number}$`, `^#room/${number}(?:/thread/${number})?$`, `^#(rooms|board|notes|usage)/${number}$`].map((text) => new RegExp(text)) as [RegExp, RegExp, RegExp];
+const [ofBot, ofRoom, ofProject] = [`^#bot/${number}$`, `^#room/${number}(?:/thread/${number})?$`, `^#(rooms|board|team|notes|usage)/${number}$`].map((text) => new RegExp(text)) as [RegExp, RegExp, RegExp];
 
 // The address can be written by anybody, so only a known word with whole numbers is a place.
 export function spotOf(hash: string): Spot {

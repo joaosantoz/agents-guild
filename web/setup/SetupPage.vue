@@ -10,12 +10,12 @@ import { setupRequests } from "./requests.ts";
 import SetupCards from "./SetupCards.vue";
 import SetupDifferences from "./SetupDifferences.vue";
 import SetupWriting from "./SetupWriting.vue";
-import { barText, changedText, countText, instructionsText, mistakesText, refusalText } from "./text.ts";
+import { barText, changedText, countText, instructionsText, leadLeftOutText, mistakesText, refusalText } from "./text.ts";
 
 const { team, isShown, isConnected, ask } = defineProps<{ readonly team: TeamView; readonly isShown: boolean; readonly isConnected: boolean; readonly ask: Ask }>();
 const emit = defineEmits<{ openProfile: [bot: number] }>();
 
-type Created = { readonly bots: readonly (CreateSetupAnswer["bots"][number] & { readonly folder: string })[]; readonly left: readonly SetupCard[] };
+type Created = { readonly bots: readonly (CreateSetupAnswer["bots"][number] & { readonly folder: string })[]; readonly left: readonly SetupCard[]; readonly leadsLeftOut: CreateSetupAnswer["leadsLeftOut"] };
 
 const requests = setupRequests(ask);
 const answer = shallowRef<TeamSetupAnswer | null>(null);
@@ -104,6 +104,7 @@ async function create(): Promise<void> {
   }
   created.value = {
     bots: asked.answer.bots.map((bot) => ({ ...bot, folder: shown.find((card) => isOf(card, bot))?.values.folder ?? "" })),
+    leadsLeftOut: asked.answer.leadsLeftOut,
     left: shown.filter((card) => !asked.answer.bots.some((bot) => isOf(card, bot))),
   };
   isSending.value = false;
@@ -126,6 +127,10 @@ async function create(): Promise<void> {
           <button type="button" class="small" :aria-label="`Open the profile of ${bot.name}`" @click="emit('openProfile', bot.id)">Open profile</button>
         </li>
       </ul>
+      <template v-if="created.leadsLeftOut.length">
+        <h3>Without their lead</h3>
+        <ul class="setupLeft"><li v-for="{ project, name, lead } in created.leadsLeftOut" :key="`${project}/${name}`"><strong>{{ name }}</strong><span class="quiet"> {{ leadLeftOutText(lead) }}</span></li></ul>
+      </template>
       <template v-if="created.left.length">
         <h3>Not created</h3>
         <ul class="setupLeft"><li v-for="{ key, values, stop } in created.left" :key="key"><strong>{{ values.name }}</strong><span class="quiet"> {{ stop ?? "It wasn't marked." }}</span></li></ul>
