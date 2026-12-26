@@ -10,6 +10,7 @@ import { boardActionOf } from "./board-command.ts";
 import { resultActionOf } from "./result-command.ts";
 import { startActionOf } from "./start-command.ts";
 import { startBotActionOf, stopActionOf } from "./stop-command.ts";
+import { modelActionOf } from "./model-command.ts";
 import { teamActionOf } from "./team-command.ts";
 import { noteActionOf } from "./note-command.ts";
 import { roomActionOf } from "./room-command.ts";
@@ -126,7 +127,7 @@ function actionOf(value: unknown): CommandAction | null {
   if (kind === "bots" || kind === "list") return { kind };
   if (kind === "listOfUser") return typeof fields["room"] === "string" || fields["room"] === null ? { kind, room: fields["room"] } : null;
   if (kind === "cancel") return isId(message) ? { kind, message } : null;
-  if (kind !== "message") return boardActionOf(fields) ?? resultActionOf(fields) ?? startActionOf(fields) ?? startBotActionOf(fields) ?? stopActionOf(fields) ?? teamActionOf(fields) ?? noteActionOf(fields) ?? roomActionOf(fields) ?? usageActionOf(value);
+  if (kind !== "message") return boardActionOf(fields) ?? resultActionOf(fields) ?? startActionOf(fields) ?? startBotActionOf(fields) ?? stopActionOf(fields) ?? modelActionOf(fields) ?? teamActionOf(fields) ?? noteActionOf(fields) ?? roomActionOf(fields) ?? usageActionOf(value);
   const isMessage = typeof text === "string" && Array.isArray(to) && to.length > 0 && to.every((name) => typeof name === "string");
   return isMessage ? { kind, to, text } : null;
 }

@@ -12,14 +12,14 @@ const now = new Date(2026, 11, 25, 12, 0).getTime();
 const at = new Date(2026, 11, 25, 10, 42).getTime();
 const reed: ModelAndEffort = { model: "reed-2", effort: "high" };
 const moss: ModelAndEffort = { model: "moss-1", effort: "medium" };
-const free: BotModel = { now: { kind: "answered", ...reed }, chosen: null, before: null, change: null, case: { kind: "free" } };
+const free: BotModel = { now: { kind: "answered", ...reed }, chosen: null, before: null, change: null, case: { kind: "free" }, heldUntilMilliseconds: null };
 const none: BackgroundView = { kind: "known", total: 0, works: [], keys: [] };
 const working = (...keys: readonly string[]): BackgroundView => ({ kind: "known", total: keys.length, works: keys.map((name) => ({ kind: "command", name, startedAtMilliseconds: 0 })), keys });
 const bot = (changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/work/maple", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, look: noLook, state: { kind: "ready" }, address: "t1", background: none, model: free, ...nothingSaid, oldTerminal: null, ...changes });
 const off = bot({ state: { kind: "off", reason: null } });
 
-type Part = ModelChange extends infer Kind ? (Kind extends ModelChange ? Omit<Kind, "id" | "to" | "from"> : never) : never;
-const changed = (part: Part, model: Partial<BotModel> = {}, from: ModelAndEffort | null = reed): BotModel => ({ ...free, ...model, change: { id: 7, to: moss, from, ...part } as ModelChange });
+type Part = ModelChange extends infer Kind ? (Kind extends ModelChange ? Omit<Kind, "id" | "to" | "from" | "by"> : never) : never;
+const changed = (part: Part, model: Partial<BotModel> = {}, from: ModelAndEffort | null = reed): BotModel => ({ ...free, ...model, change: { id: 7, to: moss, from, by: null, ...part } as ModelChange });
 const lineOf = (...parts: Parameters<typeof changed>) => changeLine(bot(), changed(...parts), now);
 const ended = { endedAtMilliseconds: at };
 const before = { ...reed, change: 7 };
@@ -50,7 +50,7 @@ test("a change that waits says for what, and only the work in the background can
 });
 
 test("the names of the models in the line are whole parts, and the text stays the same", () => {
-  const change = { id: 7, to: { model: "reed-2-long", effort: "low" }, from: reed, kind: "changing" } as const;
+  const change = { id: 7, to: { model: "reed-2-long", effort: "low" }, from: reed, by: null, kind: "changing" } as const;
   const text = "Not changed to reed-2-long, low effort. maple still uses reed-2, high effort.";
   const parts = partsOf(text, change);
   assert.deepEqual([parts.filter(({ isName }) => isName).map((part) => part.text), parts.map((part) => part.text).join("")], [["reed-2-long,", "reed-2,"], text]);

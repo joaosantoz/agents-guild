@@ -39,6 +39,7 @@ export function announced(store: BoardStore & ResultStore, onChange: () => void)
     setStarter: (...given) => telling(store.setStarter(...given)),
     setOperator: (...given) => telling(store.setOperator(...given)),
     setOrganizer: (...given) => telling(store.setOrganizer(...given)),
+    setModelChanger: (...given) => telling(store.setModelChanger(...given)),
     setRecorder: (...given) => telling(store.setRecorder(...given)),
     recordApproval: (...given) => telling(store.recordApproval(...given)),
     setManager: (...given) => telling(store.setManager(...given)),
@@ -150,10 +151,11 @@ export function createBoardPage({ store, team, works, waits, viewOf, onMessage, 
     setStarter: (project: number, bot: number, isStarter: boolean): StarterChange => (botsOf(project).some(({ id }) => id === bot) ? toldQueue(store.setStarter(bot, isStarter, now())) : { kind: "notFound" }),
     permissions: (bot: number) => {
       const saved = store.permissions(bot);
-      return saved && { isManager: saved.isManager, isStarter: saved.isStarter, isOperator: saved.isOperator, isOrganizer: saved.isOrganizer, isRecorder: saved.isRecorder, lastOrder: saved.lastOrder, starts: { ...startLimitsOf(saved, now()), waiting: saved.waiting, running: saved.openStarts - saved.waiting } };
+      return saved && { isManager: saved.isManager, isStarter: saved.isStarter, isOperator: saved.isOperator, isOrganizer: saved.isOrganizer, isModelChanger: saved.isModelChanger, isRecorder: saved.isRecorder, lastOrder: saved.lastOrder, starts: { ...startLimitsOf(saved, now()), waiting: saved.waiting, running: saved.openStarts - saved.waiting } };
     },
     setOperator: (project: number, bot: number, isOperator: boolean): OperatorChange => (botsOf(project).some(({ id }) => id === bot) ? store.setOperator(bot, isOperator, now()) : "notFound"),
     setOrganizer: (project: number, bot: number, isOrganizer: boolean): OperatorChange => (botsOf(project).some(({ id }) => id === bot) ? store.setOrganizer(bot, isOrganizer, now()) : "notFound"),
+    setModelChanger: (project: number, bot: number, isModelChanger: boolean): OperatorChange => (botsOf(project).some(({ id }) => id === bot) ? store.setModelChanger(bot, isModelChanger, now()) : "notFound"),
     setRecorder: (project: number, bot: number, isRecorder: boolean): OperatorChange => (botsOf(project).some(({ id }) => id === bot) ? store.setRecorder(bot, isRecorder, now()) : "notFound"),
     setManager: (project: number, bot: number, isManager: boolean): "changed" | "notFound" => (botsOf(project).some(({ id }) => id === bot) ? store.setManager(bot, isManager, now()) : "notFound"),
   };

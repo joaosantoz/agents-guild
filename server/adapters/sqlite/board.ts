@@ -16,6 +16,7 @@ import { endedState, joinedHistory, placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
 import { askUser as saveQuestion, cancelReminders, endQuestion, hasWaitingResult, openResult, questionOf, resultViewOf, saveEnding, type SavedResult, saveResult, silentRuns, waitingResults } from "./results.ts";
 import { startAndStopBots } from "./sessions.ts";
+import { cancelWithoutPermission, changeModels } from "./bot-model-changes.ts";
 import { organizeTheTeam } from "./team-changes.ts";
 import { createUserApprovals, recordApprovals } from "./user-approvals.ts";
 import { type NewRun, nextRun, openRunOf, type SavedRun, saveRun, savedRun, saveRunMessage } from "./runs.ts";
@@ -131,6 +132,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
       if (isGiven && saved["removing_ms"] !== null) return "botBeingRemoved";
       if (isGiven) run("insert into permission (bot, name, given_ms) values (?, ?, ?) on conflict do nothing", bot, name, nowMilliseconds);
       if (!isGiven) run("delete from permission where bot = ? and name = ?", bot, name);
+      if (!isGiven && name === changeModels) cancelWithoutPermission(database, nowMilliseconds);
       return "changed";
     });
 
@@ -640,11 +642,12 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
     permissions: (bot) => {
       if (!one("select 1 from bot where id = ? and removed_ms is null", bot)) return null;
       const waiting = all("select card from card_run where started_by = ? and ended_ms is null", bot).filter(({ card: started }) => openRunOf(database, Number(started))?.canCancel).length;
-      return { isManager: isAllowed(bot, manageBoard), isStarter: isAllowed(bot, startCards), isOperator: isAllowed(bot, startAndStopBots), isOrganizer: isAllowed(bot, organizeTheTeam), isRecorder: isAllowed(bot, recordApprovals), lastOrder: lastOrderOf(bot), ...startsOf(bot), waiting };
+      return { isManager: isAllowed(bot, manageBoard), isStarter: isAllowed(bot, startCards), isOperator: isAllowed(bot, startAndStopBots), isOrganizer: isAllowed(bot, organizeTheTeam), isModelChanger: isAllowed(bot, changeModels), isRecorder: isAllowed(bot, recordApprovals), lastOrder: lastOrderOf(bot), ...startsOf(bot), waiting };
     },
 
     setOperator: (bot, isOperator, nowMilliseconds) => setPermission(bot, startAndStopBots, isOperator, nowMilliseconds),
     setOrganizer: (bot, isOrganizer, nowMilliseconds) => setPermission(bot, organizeTheTeam, isOrganizer, nowMilliseconds),
+    setModelChanger: (bot, isModelChanger, nowMilliseconds) => setPermission(bot, changeModels, isModelChanger, nowMilliseconds),
 
     setRecorder: (bot, isRecorder, nowMilliseconds) => setPermission(bot, recordApprovals, isRecorder, nowMilliseconds),
 

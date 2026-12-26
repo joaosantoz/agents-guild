@@ -8,7 +8,7 @@ const now = new Date(2026, 4, 6, 13, 30).getTime();
 const starts = (changes: Partial<BotPermissionsAnswer["starts"]> = {}): BotPermissionsAnswer["starts"] => ({ open: 2, mostOpen: 8, inADay: 5, mostInADay: 40, nextStartAtMilliseconds: null, waiting: 0, running: 0, ...changes });
 const lines = (changes: Partial<BotPermissionsAnswer["starts"]>) => startsLines(starts(changes), now).map(({ text, isFull }) => [text.replaceAll("\u00a0", " "), isFull]);
 const names = (id: number) => ["", "ant", "bay"][id] ?? "a removed bot";
-const note = (isStarter: boolean, waiting: number) => removalNote({ kind: "done", answer: { isManager: false, isStarter, isOperator: false, isOrganizer: false, isRecorder: false, lastOrder: null, starts: starts({ waiting }) } });
+const note = (isStarter: boolean, waiting: number) => removalNote({ kind: "done", answer: { isManager: false, isStarter, isOperator: false, isOrganizer: false, isModelChanger: false, isRecorder: false, lastOrder: null, starts: starts({ waiting }) } });
 
 test("the profile says how much of each limit is used, and when the bot can start again", () => {
   const next = new Date(2026, 4, 6, 15, 40).getTime();

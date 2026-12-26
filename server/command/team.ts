@@ -76,6 +76,8 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   startCard: `The card may have been started. Before you start it again, run: ${guild} board show CARD`,
   startBot: `The bot may have been started. To know, run: ${guild} bots`,
   stopBot: `The bot may have been stopped. To know, run: ${guild} bots`,
+  showModels: "Try again.",
+  changeModel: `The change may have been saved. To know, run: ${guild} models BOT`,
   showTeam: "Try again.",
   describeBot: `The description may have been saved. To know, run: ${guild} team show`,
   chooseLook: `The look may have been saved. To know, run: ${guild} team show`,

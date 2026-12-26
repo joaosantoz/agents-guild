@@ -217,6 +217,8 @@ export type BotPermissionsAnswer = {
   readonly isOperator: boolean;
   // It may change the descriptions of the bots of its project.
   readonly isOrganizer: boolean;
+  // It may change the model of the other bots of its project.
+  readonly isModelChanger: boolean;
   // It may record on a card an approval that the user gave in a message.
   readonly isRecorder: boolean;
   // The last bot that it turned on or off, or null.
