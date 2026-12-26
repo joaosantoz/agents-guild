@@ -8,21 +8,21 @@
 /* The build settles these colors where they are declared, so a part with its own color-scheme declares them again. */
 :root,
 .terminal {
-  --page: light-dark(#fafafa, #101011);
-  --panel: light-dark(#ffffff, #1b1b1d);
-  --float: light-dark(#ffffff, #1b1b1d);
-  --control: light-dark(#eeeef0, #262629);
-  --hover: light-dark(#e3e3e6, #343438);
-  --on: light-dark(#d7d7db, #404045);
-  --line: light-dark(#e4e4e7, #2b2b2e);
-  --text: light-dark(#151517, #f0f0f1);
-  --quiet: light-dark(#58585e, #a2a2a8);
+  --page: light-dark(#fafafa, #1a1a1c);
+  --panel: light-dark(#ffffff, #252528);
+  --float: light-dark(#ffffff, #252528);
+  --control: light-dark(#eeeef0, #2f2f33);
+  --hover: light-dark(#e3e3e6, #3b3b40);
+  --on: light-dark(#d7d7db, #48484e);
+  --line: light-dark(#e4e4e7, #343438);
+  --text: light-dark(#151517, #d6d6da);
+  --quiet: light-dark(#58585e, #b0b0b6);
   --shadow: light-dark(#00000024, #00000080);
   --behind: light-dark(#00000052, #000000a6);
-  --side: light-dark(#f0f0f1, #0a0a0b);
-  --inside: light-dark(#ffffff, #1b1b1d);
-  --bubble: light-dark(#eeeef0, #1b1b1d);
-  --chosen: light-dark(#e3e3e6, #262629);
+  --side: light-dark(#f0f0f1, #141416);
+  --inside: light-dark(#ffffff, #252528);
+  --bubble: light-dark(#eeeef0, #252528);
+  --chosen: light-dark(#e3e3e6, #2f2f33);
   --on-bot: #121214;
   --shine: #ffffff;
   --edge: light-dark(#0000001a, #ffffff1a);
@@ -136,6 +136,19 @@ select {
   padding-right: 8px;
 }
 
+/* The gray of the browser is hard to read on the dark page. */
+@media (prefers-color-scheme: dark) {
+  ::placeholder {
+    color: var(--quiet);
+    opacity: 1;
+  }
+}
+
+.terminal ::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+
 @media (prefers-contrast: more) {
   input,
   select,
@@ -159,6 +172,16 @@ input[type="checkbox"] {
 :disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :disabled {
+    opacity: 0.65;
+  }
+}
+
+:where(.terminal) :disabled {
+  opacity: 0.65;
 }
 
 fieldset {
@@ -2855,6 +2878,12 @@ button.seek {
   opacity: 0.55;
 }
 
+@media (prefers-color-scheme: dark) {
+  .isLost .rows {
+    opacity: 0.8;
+  }
+}
+
 button.heading {
   display: flex;
   gap: 6px;
@@ -4609,6 +4638,12 @@ button.cap {
   opacity: 0.6;
 }
 
+@media (prefers-color-scheme: dark) {
+  .olds.isLocked li > button:disabled:not(:has(.now)) {
+    opacity: 0.8;
+  }
+}
+
 @media (hover: hover) {
   .olds li > button:enabled:hover {
     background: var(--hover);
@@ -4809,6 +4844,12 @@ button.cap {
   opacity: 0.55;
 }
 
+@media (prefers-color-scheme: dark) {
+  .isLost :is(.stand, .roomQueue) {
+    opacity: 0.8;
+  }
+}
+
 .letterState {
   display: flex;
   flex-wrap: wrap;
@@ -4997,6 +5038,12 @@ button.cap {
 
 .lookChoice > fieldset:disabled {
   opacity: 0.45;
+}
+
+@media (prefers-color-scheme: dark) {
+  .lookChoice > fieldset:disabled {
+    opacity: 0.65;
+  }
 }
 
 .lookChoice legend {
@@ -5265,6 +5312,12 @@ button.cap {
 .modelButton[aria-disabled="true"] {
   cursor: default;
   opacity: 0.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  .modelButton[aria-disabled="true"] {
+    opacity: 0.65;
+  }
 }
 
 .categoryRow .menu {
