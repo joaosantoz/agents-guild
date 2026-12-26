@@ -116,13 +116,15 @@ test("a wait that can't begin says why on the card and starts nothing", async (c
   }
 });
 
-test("an approval that a bot recorded lets the card go on, unless it waits for the user or the starter recorded it", async (context) => {
+test("an approval that a bot recorded lets the card go on, unless it waits for the user, the user took it back or the starter recorded it", async (context) => {
   const cases = [
-    { recorder: maple, text: "ONE-1 yes", why: null },
-    { recorder: maple, text: "yes", why: "the card has no approval" },
-    { recorder: biscuit, text: "ONE-1 yes", why: "the bot that started it recorded its approval" },
-  ];
-  for (const { recorder, text, why } of cases) {
+    { recorder: maple, text: "ONE-1 yes", ofUser: [], why: null },
+    { recorder: maple, text: "yes", ofUser: ["confirmApproval"], why: null },
+    { recorder: maple, text: "yes", ofUser: [], why: "the card has no approval" },
+    { recorder: maple, text: "yes", ofUser: ["confirmApproval", "unapprove"], why: "the card has no approval" },
+    { recorder: biscuit, text: "ONE-1 yes", ofUser: [], why: "the bot that started it recorded its approval" },
+  ] as const;
+  for (const { recorder, text, ofUser, why } of cases) {
     const its = await world(context, { isByBot: true });
     its.gives("waiting", "its design", { waitsFor: 2 });
     its.ask({ kind: "unapprove" });
@@ -133,9 +135,10 @@ test("an approval that a bot recorded lets the card go on, unless it waits for t
     its.write(`update delivery set state = 'finished', session = (select max(id) from session where bot = delivery.bot), mark = 'said', sending_ms = 1, arrived_ms = 2, ended_ms = 3 where message = ${message}`);
     assert.equal(its.team().board.setRecorder(recorder, true, 1), "changed");
     assert.equal(its.board().record(recorder, key(1), its.read(1).version, message).kind, "changed");
+    ofUser.forEach((kind) => its.ask(kind === "unapprove" ? { kind } : { kind, change: its.read(1).waitingApproval?.change ?? 0 }));
     await its.ends(reply("Later"), complete);
     its.ask(toDone, 2);
-    assert.deepEqual([its.reasons(), its.sentTo(maple).length], why ? [[`${runReasons.waitNotSaved}, ONE-2: ${why}`], 1] : [[], 2], `${recorder} ${text}`);
+    assert.deepEqual([its.reasons(), its.sentTo(maple).length], why ? [[`${runReasons.waitNotSaved}, ONE-2: ${why}`], 1] : [[], 2], `${recorder} ${text} ${ofUser.join(" ")}`);
   }
 });
 
