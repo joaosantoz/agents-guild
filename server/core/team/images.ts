@@ -1,0 +1,117 @@
+import type { FileProblem } from "../ports/files.ts";
+import type { Image, ImageFiles, ImageStore } from "../ports/images.ts";
+import { type Picture, pictureIn } from "./files.ts";
+
+export type ImageSaved = { readonly kind: "saved"; readonly image: Image } | { readonly kind: "notShown" | "pictureDamaged" | "tooManyPoints" | "idInUse" | "deleted" | "notSaved" };
+export type ImageOpened = Picture | { readonly kind: "notFound" | "deleted" | "notHere" | "unreadable" | "busy" };
+export type ImageDeleted = { readonly kind: "deleted" | "notFound" | "notDeleted" };
+
+export type Images = {
+  readonly start: () => Promise<void>;
+  readonly save: (id: string, bytes: Uint8Array) => Promise<ImageSaved>;
+  readonly open: (id: string) => Promise<ImageOpened>;
+  readonly delete: (id: string) => Promise<ImageDeleted>;
+};
+
+export type ImagesOptions = {
+  readonly store: ImageStore;
+  readonly files: ImageFiles;
+  readonly now: () => number;
+  readonly onError: (error: unknown) => void;
+};
+
+function problemOf(kind: FileProblem): "notHere" | "busy" | "unreadable" {
+  if (kind === "notFound" || kind === "folderGone") return "notHere";
+  return kind === "busy" ? "busy" : "unreadable";
+}
+
+export function createImages({ store, files, now, onError }: ImagesOptions): Images {
+  const turns = new Map<string, Promise<unknown>>();
+
+  // The page can repeat a request whose answer was lost while the first one is still being saved.
+  async function inTurn<Value>(id: string, work: () => Promise<Value>): Promise<Value> {
+    const turn = (turns.get(id) ?? Promise.resolve()).then(work, work);
+    turns.set(id, turn);
+    try {
+      return await turn;
+    } finally {
+      if (turns.get(id) === turn) turns.delete(id);
+    }
+  }
+
+  async function write(id: string, bytes: Uint8Array, addLine: () => void): Promise<void> {
+    try {
+      await files.writeUnfinished(id, bytes);
+      addLine();
+    } catch (error) {
+      await files.removeUnfinished(id).catch(onError);
+      throw error;
+    }
+    await files.finish(id);
+  }
+
+  async function saveInTurn(id: string, bytes: Uint8Array): Promise<ImageSaved> {
+    const picture = pictureIn(bytes);
+    if (picture.kind !== "picture") return picture;
+    const sha256 = files.sha256Of(bytes);
+    const row = store.image(id);
+    if (row?.isDeleted) return { kind: "deleted" };
+    if (row && row.sha256 !== sha256) return { kind: "idInUse" };
+    const image: Image = { id, type: picture.type, ...picture.size, bytes: bytes.length };
+    try {
+      if (!row) await write(id, bytes, () => store.add(image, sha256, now()));
+      if (row && !(await files.has(id))) await write(id, bytes, () => undefined);
+      return { kind: "saved", image };
+    } catch (error) {
+      onError(error);
+      return { kind: "notSaved" };
+    }
+  }
+
+  async function openInTurn(id: string): Promise<ImageOpened> {
+    const row = store.image(id);
+    if (!row) return { kind: "notFound" };
+    if (row.isDeleted) return { kind: "deleted" };
+    const file = await files.read(id);
+    if (file.kind !== "read") return { kind: problemOf(file.kind) };
+    const picture = pictureIn(file.bytes);
+    return picture.kind === "picture" ? picture : { kind: "unreadable" };
+  }
+
+  async function deleteInTurn(id: string): Promise<ImageDeleted> {
+    const row = store.image(id);
+    if (!row) return { kind: "notFound" };
+    if (!row.isDeleted) store.markDeleted(id, now());
+    try {
+      await files.remove(id);
+      return { kind: "deleted" };
+    } catch (error) {
+      onError(error);
+      return { kind: "notDeleted" };
+    }
+  }
+
+  const none = (error: unknown): readonly string[] => {
+    onError(error);
+    return [];
+  };
+
+  async function settle(id: string): Promise<void> {
+    const row = store.image(id);
+    const file = row && !row.isDeleted ? await files.readUnfinished(id) : null;
+    const isWhole = file?.kind === "read" && files.sha256Of(file.bytes) === row?.sha256;
+    await (isWhole ? files.finish(id) : files.removeUnfinished(id));
+  }
+
+  return {
+    // A finished file without a line stays: the database can be an older copy, and the user can go back to the newer one.
+    start: async () => {
+      for (const id of await files.unfinished().catch(none)) await settle(id).catch(onError);
+      const deleted = (await files.finished().catch(none)).filter((id) => store.image(id)?.isDeleted);
+      for (const id of deleted) await files.remove(id).catch(onError);
+    },
+    save: (id, bytes) => inTurn(id, () => saveInTurn(id, bytes)),
+    open: (id) => inTurn(id, () => openInTurn(id)),
+    delete: (id) => inTurn(id, () => deleteInTurn(id)),
+  };
+}

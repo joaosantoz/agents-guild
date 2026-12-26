@@ -27,6 +27,7 @@ export const follow = createMotions({
     const timer = setTimeout(work, milliseconds);
     return () => clearTimeout(timer);
   },
+  now: () => Number(document.timeline.currentTime ?? 0),
 });
 
 const seen = new WeakMap<Element, (isSeen: boolean) => void>();

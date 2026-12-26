@@ -129,7 +129,7 @@ test("only the page gives the permission, which leaves with the bot, and a resto
 });
 
 test("an update keeps the permissions and the descriptions, and gives the new permission to nobody", async (context) => {
-  const older = readMigrations().slice(0, 50);
+  const older = readMigrations().slice(0, 51);
   const { path, team, open } = await place(context, { migrations: older });
   await team().close();
   writeIn(path, "update bot set description = 'kept'");
