@@ -94,6 +94,7 @@ const refusals: Readonly<Record<Extract<SendReport, { kind: "refused" }>["reason
   terminalNotFound: "This terminal doesn't exist any more.",
   machineNotFound: "Herdr doesn't know the computer of this terminal.",
   notIdle: "The agent isn't idle.",
+  notWorking: "The agent isn't working.",
 };
 
 const screens = {

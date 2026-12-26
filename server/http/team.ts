@@ -306,6 +306,8 @@ export function createTeamReader(id: string, team: LiveTeam, queue: Pick<TeamQue
   };
 }
 
+const projectNotFound = failure(404, "project_not_found", "This project doesn't exist.");
+
 export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
   return [
     {
@@ -317,6 +319,15 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
         const result = team.createProject(project);
         if (result.kind === "created") return { status: 201, body: { id: result.id } satisfies CreatedAnswer };
         return result.kind === "nameTaken" ? projectNameTaken : cardPrefixTaken;
+      },
+    },
+    {
+      method: "POST",
+      pattern: "/api/team/projects/:id/sends-during-work",
+      answer: ({ parameters: { id = "" }, body }) => {
+        const { isOn } = fieldsOf(body);
+        if (typeof isOn !== "boolean") return failures.invalidBody;
+        return wholeNumber.test(id) && team.setSendsDuringWork(Number(id), isOn) === "changed" ? { status: 204 } : projectNotFound;
       },
     },
     {

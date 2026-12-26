@@ -211,6 +211,9 @@ test("a message is typed with the condition asked, and only the five errors are 
   assert.deepEqual(await report({ output: '{"started":false}' }), { kind: "unconfirmed" });
   assert.deepEqual(passed(), ["send", "--json", "--", "vm/t1", "-x\ny"]);
   assert.deepEqual(await report({ output: '{"started":null}' }), { kind: "unconfirmed" });
+  answers(session, { errorOutput: '{"error":{"kind":"status_mismatch"}}', code: 1 });
+  assert.deepEqual(await terminals.send(address, "x", { onlyIfIdle: false, onlyIfWorking: true, createdAtMilliseconds: 1 }), { kind: "refused", reason: "notWorking" });
+  assert.deepEqual(passed(), ["send", "--json", "--if=working", "--", "vm/t1", "x"]);
   const refusals = { blocked: "blocked", finished: "finished", not_found: "terminalNotFound", machine_unknown: "machineNotFound", status_mismatch: "notIdle" };
   for (const [kind, reason] of Object.entries(refusals)) assert.deepEqual(await report({ errorOutput: JSON.stringify({ error: { kind } }), code: 1 }), { kind: "refused", reason });
   for (const kind of ["unavailable", "config", "invalid_params", "something_new"]) assert.deepEqual(await report({ errorOutput: JSON.stringify({ error: { kind } }), code: 1 }), { kind: "unconfirmed" });
