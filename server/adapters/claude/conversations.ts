@@ -10,6 +10,7 @@ import { type ClaudePlaces, createClaudePlaces } from "./places.ts";
 import { doingOf, tools } from "./tools.ts";
 import { conversationsIn } from "../lines/conversations.ts";
 import { wordsOf } from "../lines/did.ts";
+import { blockSteps } from "../lines/step.ts";
 import { type Block, blocksOf, type Fields, fieldsOf, textIn, textOf } from "../lines/fields.ts";
 
 const command = /^\s*<(?:command-|local-command-)/;
@@ -108,6 +109,7 @@ export function createClaudeConversations(home: string, places: ClaudePlaces = c
     worksOf,
     receiptsOf,
     answersOf: answersIn,
+    steps: blockSteps(tools),
   });
   return { ...conversations, earlyPlaceOf: createEarlyPlaceOf(places, receivedText) };
 }

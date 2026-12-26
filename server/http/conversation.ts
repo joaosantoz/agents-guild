@@ -1,7 +1,8 @@
-import { type ConversationAnswer, mostSentAsked, type SentStatesAnswer } from "../../contract/conversation.ts";
+import { type ConversationAnswer, mostSentAsked, type SentStatesAnswer, type StepAnswer } from "../../contract/conversation.ts";
 import { mostRunsAsked, type RunStatesAnswer } from "../../contract/work.ts";
 import type { ReadConversation } from "../core/team/conversation.ts";
 import type { ReadAround } from "../core/team/conversation-around.ts";
+import type { OpenStep } from "../core/team/opened-step.ts";
 import { failure } from "./answers.ts";
 import type { Route } from "./routes.ts";
 
@@ -36,6 +37,29 @@ export function conversationRoute(read: ReadConversation, readAround: ReadAround
       const part = await (target ? readAround(Number(id), target) : read(Number(id), before ?? after, after === null ? "back" : "on")).catch(() => null);
       if (!part) return unreadable;
       return typeof part === "string" ? refusals[part] : { status: 200, body: part satisfies ConversationAnswer };
+    },
+  };
+}
+
+const wrongStep = failure(400, "wrong_step", "Give the id of a step and its time in milliseconds.");
+const stepRefusals = {
+  ...refusals,
+  notSupported: failure(409, "step_not_supported", "The app can't open the steps of this agent."),
+  stepNotFound: failure(404, "step_not_found", "This step isn't in the last conversation of the bot."),
+  tooLarge: failure(413, "step_too_large", "This step is too large to show."),
+};
+
+export function stepRoute(openStep: OpenStep): Route {
+  return {
+    method: "GET",
+    pattern: "/api/team/bots/:id/step",
+    answer: async ({ parameters: { id = "" }, query }) => {
+      const [step, at] = [query.get("step") ?? "", query.get("at")];
+      if (!isNumber(id)) return refusals.notFound;
+      if (!isNumber(at) || step.length > 200 || !/\/\d{1,6}$/.test(step)) return wrongStep;
+      const opened = await openStep(Number(id), { id: step, atMilliseconds: Number(at) }).catch(() => null);
+      if (!opened) return unreadable;
+      return typeof opened === "string" ? stepRefusals[opened] : { status: 200, body: opened satisfies StepAnswer };
     },
   };
 }

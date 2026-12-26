@@ -103,6 +103,12 @@ test("the value of a secret is hidden in the line, and what comes around it stay
     ["GITHUB_TOKEN=abc npm test", "GITHUB_TOKEN=••• npm test"],
     [`export DB_PASSWORD="a b" && run`, "export DB_PASSWORD=••• && run"],
     ["PASSWD='a b' x", "PASSWD=••• x"],
+    ["PASSWORD=ab,cd run", "PASSWORD=••• run"],
+    ["PASSWORD=ab]c)d}e run", "PASSWORD=••• run"],
+    [`PASSWORD=ab'cd'ef"g"h run`, "PASSWORD=••• run"],
+    [String.raw`PASSWORD=ab\ cd run`, "PASSWORD=••• run"],
+    ["PASSWORD='ab'cd,e run", "PASSWORD=••• run"],
+    [`curl -d "token=abc" -H "x: y"`, `curl -d "token=•••" -H "x: y"`],
     ["login --password abc --user maple", "login --password ••• --user maple"],
     ["login --api-key=abc x", "login --api-key=••• x"],
     [`curl -d '{"api_key": "a\\"b", "n": 1}'`, `curl -d '{"api_key": •••, "n": 1}'`],
@@ -124,6 +130,6 @@ test("the value of a secret is hidden in the line, and what comes around it stay
 
 test("a line made to be slow is searched at once", () => {
   const began = performance.now();
-  for (const part of ["--token", "token ", "//a:", "-", "authorization:", `"password":"\\`, "bearer ", "token="]) withoutSecrets(part.repeat(4000).slice(0, 4000));
+  for (const part of ["--token", "token ", "//a:", "-", "authorization:", `"password":"\\`, "bearer ", "token=", "token=a'", "token=\\a", `token="a"b`]) withoutSecrets(part.repeat(4000).slice(0, 4000));
   assert.ok(performance.now() - began < 1000);
 });
