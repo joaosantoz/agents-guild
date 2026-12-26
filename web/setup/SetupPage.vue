@@ -49,7 +49,7 @@ async function read(): Promise<void> {
   last += 1;
   const own = last;
   isReading.value = true;
-  const timer = setTimeout(() => (isSlow.value = true), 300);
+  const timer = setTimeout(() => (isSlow.value = own === last), 300);
   const asked = await requests.read();
   clearTimeout(timer);
   if (own !== last) return;
@@ -94,6 +94,7 @@ async function create(): Promise<void> {
   // A reading that began before the click would show the bots of the click again.
   last += 1;
   isReading.value = false;
+  isSlow.value = false;
   const asked = await requests.create(wanted);
   if (asked.kind === "refused") {
     notice.value = refusalText(asked.refusal);

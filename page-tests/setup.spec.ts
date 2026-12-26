@@ -95,6 +95,32 @@ test("a folder that disappeared creates nothing, and another reading shows why",
   await expect(setup(page).getByRole("listitem").filter({ hasText: "maple" })).toContainText("This folder isn't there.");
 });
 
+for (const when of ["after", "before"] as const) {
+  test(`a refused click ${when} the page says that it reads leaves nothing being read`, async ({ page, team }) => {
+    makeFolders(team, "maple");
+    write(team, [bot("maple")]);
+    await team.open();
+    await openSetup(page);
+    const create = setup(page).getByRole("button", { name: "Create 1 bot" });
+    await expect(create).toBeVisible();
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    await page.route("**/api/team/setup", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.route("**/api/team/setup/create", (route) => route.abort());
+    const reading = setup(page).getByText("Reading team.json…");
+    if (when === "before") await page.clock.install();
+    await setup(page).getByRole("button", { name: "Read again" }).click();
+    if (when === "after") await expect(reading).toBeVisible();
+    await create.click();
+    await expect(setup(page).getByRole("alert")).toBeVisible();
+    if (when === "before") await page.clock.runFor(400);
+    await expect(reading).toHaveCount(0);
+    release();
+  });
+}
+
 test("a lost answer says to read the file again", async ({ page, team }) => {
   makeFolders(team, "maple");
   write(team, [bot("maple")]);
