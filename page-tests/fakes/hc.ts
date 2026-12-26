@@ -21,6 +21,15 @@ const say = (terminal: string, state: string, program: object = {}) =>
 type Result = { readonly result: "done" | "not-finished" | "needs-user"; readonly text: string; readonly waitsFor?: string };
 // The agent turns another bot off with the command of the team.
 type Stop = { readonly turnsOff: string; readonly reason: string; readonly waitsFor?: string };
+// The agent writes to another bot with the command of the team.
+type Letter = { readonly writesTo: string; readonly text: string; readonly waitsFor?: string };
+
+function commandOf(answer: Result | Stop | Letter, received: string): readonly [command: string, given: readonly string[]] {
+  const command = `'${folder}/team/bin/guild'`;
+  if ("turnsOff" in answer) return [`${command} stop`, [answer.turnsOff, "--reason", answer.reason]];
+  if ("writesTo" in answer) return [`${command} message`, [answer.writesTo, answer.text]];
+  return [/^('.*' card result \S+ --run \d+) done/m.exec(received)?.[1] ?? "exit 1", [answer.result, answer.text]];
+}
 
 // The agent answers each message with the next of the answers that the test wrote for this bot.
 function send(address: string, text: string, isInTurn = false): void {
@@ -33,7 +42,7 @@ function send(address: string, text: string, isInTurn = false): void {
   const [model, effort] = argv.includes("--model") ? [after("--model"), after("--effort")] : ["claude-opus-5-6", "high"];
   const place = `${process.env.HOME}/.claude/projects/${cwd.replaceAll(/[^a-zA-Z0-9]/g, "-")}`;
   const number = linesOf(`${folder}/received-${bot}`).length - Number(isInTurn);
-  const answer: string | Result | Stop = JSON.parse(linesOf(`${folder}/answers-${bot}`)[number] ?? '"Done"');
+  const answer: string | Result | Stop | Letter = JSON.parse(linesOf(`${folder}/answers-${bot}`)[number] ?? '"Done"');
   const write = (type: string, message: object) =>
     appendFileSync(`${place}/${conversation}.jsonl`, `${JSON.stringify({ type, uuid: `${type}-${number}`, timestamp: new Date().toISOString(), sessionId: conversation, cwd, ...(type === "assistant" && { effort }), message: { role: type, ...message } })}\n`);
   if (!isInTurn) {
@@ -56,8 +65,7 @@ function send(address: string, text: string, isInTurn = false): void {
       if (existsSync(`${folder}/stopped`)) return;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
     }
-    const [, result = "exit 1"] = /^('.*' card result \S+ --run \d+) done/m.exec(text) ?? [];
-    const [command, given] = "turnsOff" in answer ? [`'${folder}/team/bin/guild' stop`, [answer.turnsOff, "--reason", answer.reason]] : [result, [answer.result, answer.text]];
+    const [command, given] = commandOf(answer, text);
     const { stdout, stderr } = spawnSync("/bin/sh", ["-c", `${command} "$@"`, "sh", ...given], { encoding: "utf8" });
     write("user", { content: [{ type: "tool_result", tool_use_id: "result", content: stdout + stderr }] });
   }

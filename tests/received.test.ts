@@ -117,3 +117,27 @@ test("a text of a room is shown without the notes that it carried", () => {
   const room = sent("plan", "@maple hello", { room: { id: 1, name: "plans" }, parts: notes });
   assert.deepEqual(receivedIn(withPart(text), from([room])), [{ text, sent: room }]);
 });
+
+const before = sent("imported-41", "hello\nwith <hc> and &lt;b>", { delivery: 41 });
+const beforeSent = '<hc from="t1c bay" message="41">hello\nwith &lt;hc> and &amp;lt;b></hc>';
+
+test("a message from before the import has its author, by the number of the old header", () => {
+  const read = [{ text: before.text, sent: before }];
+  for (const text of [beforeSent, `${beforeSent}\n`, beforeSent.replaceAll("\n", "\r\n"), beforeSent.replace(' message="41"', ' name="bay" message="41" written="12:30"')]) assert.deepEqual(receivedIn(text, from([before])), read);
+  assert.deepEqual(receivedIn(`first\n${beforeSent}\nlast`, from([before])), [typed("first"), ...read, typed("last")]);
+  assert.deepEqual(receivedIn(`${beforeSent}\n${helloSent}`, from([hello, before])).map((part) => part.sent), [before, hello]);
+});
+
+test("an old header with another text, another number or no number has no author", () => {
+  const changed = [beforeSent.replace("hello", "Hello"), beforeSent.replace("41", "42"), beforeSent.replace(' message="41"', ""), beforeSent.replace("</hc>", ""), beforeSent.replace("41", "041"), beforeSent.replace("hello", "hello</hc>")];
+  for (const text of changed) assert.deepEqual(receivedIn(text, from([before])), [typed(text)]);
+  assert.deepEqual(receivedIn(beforeSent, from([])), [typed(beforeSent)]);
+  assert.deepEqual(receivedIn(`${beforeSent}\n${beforeSent}`, from([before])), [{ text: before.text, sent: before }, typed(beforeSent)]);
+});
+
+test("the old header only gives a message of the import, outside a room", () => {
+  const room = { ...before, room: { id: 1, name: "plans" } };
+  assert.deepEqual(receivedIn(beforeSent, from([room])), [typed(beforeSent)]);
+  const mark = beforeSent.replace("41", "one");
+  assert.deepEqual(receivedIn(mark, () => assert.fail()), [typed(mark)]);
+});
