@@ -14,7 +14,7 @@ import { seenIn, type SightOptions } from "./seen.ts";
 import type { SendRecords } from "./send-records.ts";
 import type { Sessions, TeamProgram } from "./sessions.ts";
 import { isLastTurn } from "./turn.ts";
-import { hasStopped, isTurnOver } from "./turn-end.ts";
+import { hasStopped, isTurnOver, isEndOfStop } from "./turn-end.ts";
 import { createTurnReader, type ReadTurn } from "./turn-reader.ts";
 import { graceMilliseconds } from "./usage-limits.ts";
 
@@ -35,6 +35,8 @@ export type DeliveringOptions = SightOptions & {
   readonly records?: SendRecords;
   readonly folders: Pick<Folders, "digestOf">;
   readonly lookForRest?: (bot: number) => Promise<boolean>;
+  // When the user last pressed Stop on the page while the bot worked on this delivery.
+  readonly stopAskedFor?: (delivery: number) => number | null;
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly newMark: () => string;
@@ -70,7 +72,7 @@ function timeOfNextTry({ waiting, open, pairs }: Line, now: number): number | nu
 const isStillAtLimit = ({ turn, entries }: ReadTurn, { state }: Delivery, mark: string): boolean => state === "arrived" && turn.kind === "failed" && turn.limit !== undefined && !turn.hasGoneOn && isLastTurn(entries, mark);
 
 export function createDelivering(options: DeliveringOptions): Delivering {
-  const { sessions, queue, live, terminals, menus, folders, programs, boxOf, records, lookForRest, now, after, newMark, onError, onChange } = options;
+  const { sessions, queue, live, terminals, menus, folders, programs, boxOf, records, lookForRest, stopAskedFor, now, after, newMark, onError, onChange } = options;
   const reader = createTurnReader(now);
   const works = new Map<number, Work>();
   const readings = new Set<(error: Error) => void>();
@@ -126,6 +128,12 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     return now();
   }
 
+  // The time of the interruption in the conversation counts too, because the status can stay the same while a work in the background goes on.
+  function isStoppedOnPage(delivery: Delivery, read: ReadTurn | null, endedAtMilliseconds: number): boolean {
+    const interruptions = read?.entries.flatMap((entry) => (entry.kind === "ended" && entry.how === "interrupted" ? [entry.atMilliseconds] : [])) ?? [];
+    return isEndOfStop(stopAskedFor?.(delivery.id) ?? null, [endedAtMilliseconds, ...interruptions]);
+  }
+
   // The agent goes on only where it has the message. The first mark is the one of the message.
   async function knows({ bot, program }: Pick<Place, "bot" | "program">, { marks }: Delivery): Promise<boolean> {
     const [first] = marks;
@@ -161,7 +169,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     if (hasEnded && isTryAskedFor(delivery)) return moveToNextTerminal(place, delivery);
     if (hasEnded && read && isStillAtLimit(read, delivery, mark)) return waitForNextTerminal(place, delivery, mark, read);
     if (hasEnded) {
-      const change = tell(delivery, { kind: "terminalEnded", mark, turn: read?.turn ?? { kind: "absent" } });
+      const change = tell(delivery, { kind: "terminalEnded", mark, turn: read?.turn ?? { kind: "absent" }, isStoppedOnPage: isStoppedOnPage(delivery, read, now()) });
       return change?.delivery.state === "arrived" ? now() : null;
     }
     // The agent can ask what to do at its limit: that question doesn't hide how the turn ended.
@@ -177,7 +185,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     }
     const still = { status: asksAboutLimit ? "done" : status, statusChangedAtMilliseconds: terminal?.statusChangedAtMilliseconds ?? now(), conversationChangedAtMilliseconds: read.changedAtMilliseconds };
     if (!isTurnOver(read.turn, still, now())) return now() + soon;
-    if (tell(delivery, { kind: "turnRead", mark, turn: read.turn })) return now();
+    if (tell(delivery, { kind: "turnRead", mark, turn: read.turn, isStoppedOnPage: isStoppedOnPage(delivery, read, still.statusChangedAtMilliseconds) })) return now();
     const goesOnUntil = read.changedAtMilliseconds + graceMilliseconds;
     return delivery.limit && read.turn.kind === "failed" && read.turn.hasGoneOn && now() < goesOnUntil ? goesOnUntil : null;
   }

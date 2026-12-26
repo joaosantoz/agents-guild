@@ -35,8 +35,14 @@ export type BackgroundView = { readonly kind: "notKnown" } | { readonly kind: "k
 // The step of a turn. Never the command, the path or the content.
 export type BotDoing = "thinking" | "command" | "reading" | "editing" | "searching" | "web" | "message" | "tool";
 
+// "stop" names this turn, and is there only while the user can stop it.
 // "doing" is null when a turn runs and the app doesn't know in which step it is.
-export type BotTurn = { readonly kind: "none" | "notKnown" } | { readonly kind: "running"; readonly doing: BotDoing | null };
+export type BotTurn = { readonly kind: "none" | "notKnown" } | { readonly kind: "running"; readonly doing: BotDoing | null; readonly stop?: string };
+
+// The page sends the "stop" that it showed.
+export type StopTurnRequest = { readonly turn: string };
+// "ended" and "anotherTurn" pressed nothing. "unconfirmed" says that hc didn't answer after the key was asked for.
+export type StopTurnAnswer = { readonly kind: "pressed" | "unconfirmed" | "ended" | "anotherTurn" };
 
 // The beginning of the text, in one line of up to 200 characters. "self" is the bot of the conversation.
 export type LastMessage = {

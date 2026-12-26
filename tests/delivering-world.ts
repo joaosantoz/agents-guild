@@ -192,6 +192,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       ...sight, live, sessions, queue, terminals, menus, folders,
       records: createSendRecords({ store: team.sendRecords, pageUse: () => ({ visits: [], resizedAtMilliseconds: [], inputs: { wheel: { count: 1, firstAtMilliseconds: 7, lastAtMilliseconds: 7 } } }), boxOf: sight.boxOf, now: () => clock.now, onError: (error) => void recordErrors.push(error) }),
       lookForRest: (bot) => resting.look(bot),
+      stopAskedFor: team.turnStops.lastOf,
       now: () => clock.now,
       after,
       newMark: () => `m${(marks += 1)}`,

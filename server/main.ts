@@ -52,6 +52,8 @@ import { viewsOf } from "./core/terminals/views.ts";
 import { type BotFilesNotice, followBotFiles } from "./core/team/bot-files.ts";
 import { type CopyFollower, followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
 import { commandInstructions } from "./core/team/instructions.ts";
+import { createTurnStops } from "./core/team/turn-stops.ts";
+import { createWorkingTurns, type WorkingTurns } from "./core/team/working-turns.ts";
 import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
 import { createConversation } from "./core/team/conversation.ts";
 import { createOpenFile, longestPicture } from "./core/team/files.ts";
@@ -159,7 +161,7 @@ type TeamParts = {
   readonly keepUsage: (bot: number) => Promise<void>;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly botFolders: BotFolders; readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
+type RunningTeam = { readonly botFolders: BotFolders; readonly workingTurns: WorkingTurns; readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const antigravityKinds = ["antigravity", "agy"];
@@ -302,6 +304,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     records: createSendRecords({ store: team.sendRecords, pageUse: pageUse.of, boxOf: messages.boxOf, now: Date.now, onError: (error) => writeLog(`The record of a send without proof wasn't saved: ${problemOf(error)}`) }),
     folders,
     lookForRest: background.lookForRest,
+    stopAskedFor: team.turnStops.lastOf,
     live: sessions,
     sessions: team.sessions,
     queue: team.queue,
@@ -343,7 +346,10 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     onChange: tellPage,
     onError: (error) => writeLog(`A request for a permission wasn't read: ${codeOf(error) ?? "unknown error"}`),
   });
+  const workingTurns = createWorkingTurns(live, Date.now);
+  const turnStops = createTurnStops({ sessions: team.sessions, store: team.turnStops, programs, terminals: live, turns: workingTurns, background, permissions, questions, press: messages.stopTurn, now: Date.now, after });
   return {
+    workingTurns,
     botFolders: createBotFolders({ store: team.botFolders, sessions: team.sessions, live: sessions, programs, terminals, agents, oldTeams: team.oldTeams, folders, runner: checkRunner, keepUsage, onChange }),
     createFromSetup: (choice) => createFromSetup(choice).finally(onChange),
     images,
@@ -356,7 +362,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     background,
     models,
     enterProof: createEnterProof({ sessions: team.sessions, background, now: Date.now, after }),
-    live: createLiveTeam({ background, images, said, models, permissions, questions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, now: Date.now, after }), delivering, queue,
+    live: createLiveTeam({ background, images, turnStops, said, models, permissions, questions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, now: Date.now, after }), delivering, queue,
     laterTexts: followLaterTexts({ store: team.laterTexts, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The later texts of the bot ${bot} weren't read: ${problemOf(error)}`) }),
     results: followResults({ store: team.board, team: teamCommand, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: () => {
       queue.changed();
@@ -535,7 +541,7 @@ async function start(path: string, development: Development | null): Promise<voi
 
       ...(notesPage ? noteRoutes(notesPage) : []),
 
-      ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []),
+      ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []),
 
       ...(images ? imageRoutes(images) : []),
 
@@ -553,6 +559,7 @@ async function start(path: string, development: Development | null): Promise<voi
   });
   const terminalsChanged = () => {
     messages.terminalsChanged();
+    runningTeam?.workingTurns.changed();
     runningTeam?.background.terminalsChanged();
     runningTeam?.permissions.terminalsChanged();
     runningTeam?.questions.terminalsChanged();

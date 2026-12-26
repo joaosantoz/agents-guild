@@ -1,4 +1,5 @@
 import { type BoardAction, type BoardAnswer, cardPlaces, cardPriorities, cardTypes, type CommandCard, type CommandCardChange, type CommandCardLine, type CommandEpic, type CommandRecordedApproval } from "../../contract/board.ts";
+import { inputRule, isFromInput } from "./input.ts";
 
 export const boardUsage = `Usage:
   guild board list [--column COLUMN] [--bot BOT] [--approved yes|no] [--epic "NAME"|--no-epic] [--newest]
@@ -24,7 +25,7 @@ PRIORITY: ${cardPriorities.join(", ")}
 TYPE: ${cardTypes.join(", ")}
 V is the version that "guild board show CARD" gave you.
 record-approval says that the user approved the card in a message to you, or in a room of yours. It needs the permission to record approvals, which only the user gives, on the page. MESSAGE is the number that "guild message from-user" shows. The app copies the words. Ask about one card at a time, with its key.
-For a long text, write - in its place and give the file: --details - < FILE
+${inputRule}
 `;
 
 type TextField = "details" | "doneWhen" | "reason" | "text";
@@ -147,7 +148,7 @@ function changing(command: string, card: string, options: Options): BoardAction 
 
 function commenting([card, text, ...others]: readonly string[]): AskedOnBoard | null {
   if (card === undefined || others.length) return null;
-  return { action: { kind: "commentCard", card, text: text ?? "" }, fieldFromInput: text === undefined ? "text" : null };
+  return { action: { kind: "commentCard", card, text: text ?? "" }, fieldFromInput: isFromInput(text) ? "text" : null };
 }
 
 export function boardActionOf([command = "", ...words]: readonly string[]): AskedOnBoard | null {

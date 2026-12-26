@@ -103,14 +103,14 @@ test("a repeated command says which message has the text, and the number writes 
 test("the words of the command, and its wrong uses", () => {
   const writing = { room: "plans", after: null };
   assert.deepEqual(actionOf(["room", "write", "plans", "x"]), { kind: "writeInRoom", ...writing, text: "x" });
-  assert.deepEqual(actionOf(["room", "write", "plans"]), { kind: "readRoomText", ...writing });
+  [["room", "write", "plans"], ["room", "write", "plans", "-"]].forEach((words) => assert.deepEqual(actionOf(words), { kind: "readRoomText", ...writing }));
   assert.deepEqual(actionOf(["room", "write", "plans", "--after", "7"]), { kind: "readRoomText", room: "plans", after: 7 });
   assert.deepEqual(actionOf(["room", "write", "plans", "x", "--after", "7"]), { kind: "writeInRoom", room: "plans", text: "x", after: 7 });
   const intoRoom = { kind: "writeInRoom", room: "plans", text: "x", inRoom: true };
   assert.deepEqual([["--in-room"], ["--in-room", "--after", "7"], ["--after", "7", "--in-room"]].map((options) => actionOf(["room", "write", "plans", "x", ...options])), [{ ...intoRoom, after: null }, { ...intoRoom, after: 7 }, { ...intoRoom, after: 7 }]);
   assert.deepEqual(actionOf(["room", "write", "plans", "--in-room"]), { kind: "readRoomText", room: "plans", after: null, inRoom: true });
   [["--in-room", "x"], ["x", "--in-room", "--in-room"], ["x", "--in-room", "y"]].forEach((words) => assert.equal(actionOf(["room", "write", "plans", ...words]), null, words.join(" ")));
-  const wrong = [["room"], ["room", "other"], ["room", "list", "x"], ["room", "write"], ["room", "write", "plans", "a", "b"], ["room", "write", "plans", "--after"], ["room", "write", "plans", "x", "--after", "0"], ["room", "write", "plans", "x", "--after", "y"], ["room", "write", "plans", "-"], ["room", "write", "plans", "--help"], ["room", "write", "plans", "--after=7"], ["room", "write", "plans", "-f"]];
+  const wrong = [["room"], ["room", "other"], ["room", "list", "x"], ["room", "write"], ["room", "write", "plans", "a", "b"], ["room", "write", "plans", "--after"], ["room", "write", "plans", "x", "--after", "0"], ["room", "write", "plans", "x", "--after", "y"], ["room", "write", "plans", "--help"], ["room", "write", "plans", "--after=7"], ["room", "write", "plans", "-f"]];
   ["- one\n- two", "-5 degrees", "--help shows the options"].forEach((text) => assert.deepEqual(actionOf(["room", "write", "plans", text]), { kind: "writeInRoom", ...writing, text }));
   wrong.forEach((words) => assert.equal(actionOf(words), null, words.join(" ")));
 });

@@ -1,7 +1,7 @@
 import type { CancelView, CardView, CardWrite, StartView } from "./board.ts";
 import type { BotStartView } from "./bot-starts.ts";
 import type { NamedWait, WaitedCard } from "./card-waits.ts";
-import type { SavedChange } from "./deliveries.ts";
+import { reasonTexts, type SavedChange } from "./deliveries.ts";
 
 export const runReasons = {
   cancelledByUser: "cancelled by the user",
@@ -26,6 +26,7 @@ export type RunEnd =
   | { readonly state: "failed" | "interrupted" | "cancelled" | "not finished"; readonly reason: string; readonly by: "user" | "app" }
   | { readonly state: "done" | "not finished" | "waiting"; readonly text: string; readonly by: "bot" };
 
+export const runStoppedByUser: RunEnd = { state: "interrupted", reason: reasonTexts.stoppedByUser, by: "user" };
 export const runStartTakenBack: RunEnd = { state: "cancelled", reason: runReasons.startTakenBack, by: "app" };
 
 export const runCancelledByUser: RunEnd = { state: "cancelled", reason: runReasons.cancelledByUser, by: "user" };
