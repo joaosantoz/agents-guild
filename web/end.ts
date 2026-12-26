@@ -13,6 +13,7 @@ export function createEnd<Shown extends Area, Box extends { value: boolean }>(ar
   let moved = nowhere;
   let wasHidden = false;
   let width: number | null = null;
+  let height = 0;
   // Where the page itself scrolled the list, until the browser says it.
   let ownTop: number | null = null;
 
@@ -45,7 +46,8 @@ export function createEnd<Shown extends Area, Box extends { value: boolean }>(ar
     if (width !== null && element.clientWidth !== width) return;
     top = element.scrollTop;
     width = element.clientWidth;
-    isAtEnd = element.scrollHeight - element.scrollTop - element.clientHeight < nearTheEnd;
+    // A field that grows below the area takes its last lines away, and nobody scrolled. The new size takes the area to its end again.
+    isAtEnd = element.scrollHeight - element.scrollTop - Math.max(element.clientHeight, height) < nearTheEnd;
     if (isAtEnd) hasNewBelow.value = false;
     see(element);
     const isOwn = ownTop === element.scrollTop;
@@ -73,7 +75,10 @@ export function createEnd<Shown extends Area, Box extends { value: boolean }>(ar
       const isBack = wasHidden && Boolean(element?.clientHeight);
       wasHidden = !element?.clientHeight;
       const before = width;
-      if (element?.clientHeight) width = element.clientWidth;
+      if (element?.clientHeight) {
+        width = element.clientWidth;
+        height = element.clientHeight;
+      }
       if (isAtEnd) return toEnd();
       if (!element?.clientHeight) return;
       if (isBack) element.scrollTop = top;
