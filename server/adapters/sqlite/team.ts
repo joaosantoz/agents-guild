@@ -18,6 +18,7 @@ import type { RoomsPageStore } from "../../core/ports/rooms-page.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import type { ModelStore } from "../../core/ports/models.ts";
 import type { BotCopies } from "../../core/ports/bot-copies.ts";
+import type { CrashStore } from "../../core/ports/crashes.ts";
 import type { NoteStore } from "../../core/ports/notes.ts";
 import type { OldTeam, RestoreStore } from "../../core/ports/restores.ts";
 import type { SaidStore } from "../../core/ports/said.ts";
@@ -27,6 +28,7 @@ import type { SetupCreationStore } from "../../core/ports/setup-creation.ts";
 import type { BotFolderStore } from "../../core/ports/bot-folders.ts";
 import type { Store } from "../../core/ports/store.ts";
 import type { UsageStore } from "../../core/ports/usage.ts";
+import { createCrashStore } from "./crashes.ts";
 import { createBotCopies, removeUnfinishedBotCopies } from "./bot-copies.ts";
 import { createBackgroundStore } from "./background.ts";
 import { createBotFolderStore } from "./bot-folders.ts";
@@ -102,6 +104,7 @@ export type OpenTeam = {
   readonly oldTeams: readonly OldTeam[];
   readonly restores: RestoreStore;
   readonly notes: NoteStore;
+  readonly crashes: CrashStore;
   readonly turnStops: TurnStopStore;
   readonly botCopies: BotCopies;
   readonly inbox: InboxStore;
@@ -201,6 +204,8 @@ function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: numb
     database.exec("delete from permission where name in ('start cards', 'start and stop bots', 'organize the team', 'change models', 'record approvals')");
     database.prepare("update card_run set starter_told_ms = ? where started_by <> bot and starter_told_ms is null").run(nowMilliseconds);
     cancelModelChanges(database, nowMilliseconds);
+    // The user may have continued it after the copy.
+    database.prepare("update crash set closed_ms = ? where closed_ms is null").run(nowMilliseconds);
     forgetSaid(database);
     endAllWaits(database, nowMilliseconds);
     database.prepare("update team set id = ?, is_copy = 0").run(randomUUID());
@@ -280,6 +285,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       oldTeams: oldTeamsOf(database),
       restores: createRestoreStore(database, deliveries.rooms),
       notes: createNoteStore(database),
+      crashes: createCrashStore(database),
       inbox: createInboxStore(database, rules.longestWaitMilliseconds),
       images: createImageStore(database),
       imagesFolder: realpathSync.native(images),
