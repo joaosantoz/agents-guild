@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { ChangeFolderRequest, LookAtFolderAnswer } from "../contract/bot-folder.ts";
 import { createClaude } from "../server/adapters/claude/agent.ts";
 import { createCheckRunner } from "../server/adapters/checks/runner.ts";
+import { createPlaces } from "../server/adapters/lines/places.ts";
+import { createClaudeLimits } from "../server/adapters/claude/limits.ts";
+import { createClaudeUsage } from "../server/adapters/claude/usage.ts";
 import { createFolders } from "../server/adapters/files/folders.ts";
 import { createBoard } from "../server/core/team/board.ts";
 import { beginningsOf, type BotFolders, createBotFolders, type FolderConfirmed, type LookedAtFolder } from "../server/core/team/bot-folders.ts";
 import { createCardChecks } from "../server/core/team/card-checks.ts";
+import { createUsageReader } from "../server/core/team/usage-reading.ts";
 import { botFolderRoutes } from "../server/http/bot-folders.ts";
 import { parametersOf } from "../server/http/routes.ts";
 import { world } from "./team-world.ts";
@@ -388,4 +392,32 @@ test("the route says the reason of each other bot, and of which bot a refusal is
   ] });
   const refused = await routes({ change: async () => ({ kind: "botIsOn", bot: 5 }) })("/api/team/bots/3/folder", request);
   assert.deepEqual([codeOf(refused), (refused.body as { readonly error: { readonly bot: number } }).error.bot], ["409 bot_is_on", 5]);
+});
+
+test("a bot leaves a folder that can't be reached, and its conversation goes with it", { skip: process.getuid?.() === 0 }, async (context) => {
+  for (const target of ["ant", join("shut", "in"), "x".repeat(300)]) {
+    const { files, change, folderOf, told, ant, cat, team, folder } = await moved(context);
+    files.add(`${cat} ${first}`);
+    const usage = createUsageReader({ store: team.usage, sources: new Map([["claude", { files: createClaudeUsage(folder), readLimits: createClaudeLimits(folder) }]]), now: () => 1, after: () => () => undefined, onChange: () => undefined, onError: assert.fail });
+    told.beforeChange = () => usage.keepFilesOf(1);
+    const place = join(folder, ".claude", "projects", ant.replace(/[^a-zA-Z0-9]/g, "-"));
+    mkdirSync(place, { recursive: true });
+    writeFileSync(join(place, `${first}.jsonl`), `${JSON.stringify({ cwd: ant })}\n`);
+    mkdirSync(join(folder, "shut"));
+    symlinkSync(join(folder, target), ant);
+    chmodSync(join(folder, "shut"), 0);
+    try {
+      assert.deepEqual(await change(), { kind: "changed" }, target.slice(0, 10));
+    } finally {
+      chmodSync(join(folder, "shut"), 0o700);
+    }
+    assert.equal(folderOf(), cat);
+    assert.equal(team.usage.file(join(place, `${first}.jsonl`))?.bot, 1);
+  }
+});
+
+test("the conversations of a folder that fails in another way aren't looked for", async (context) => {
+  const { folder } = await world(context);
+  const places = createPlaces({ root: folder, folderName: () => "place" });
+  await assert.rejects(places.placeOf("a\0b"), { code: "ERR_INVALID_ARG_VALUE" });
 });

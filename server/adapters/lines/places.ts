@@ -1,5 +1,6 @@
 import { readdir, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { isUnreachable } from "../../core/ports/folders.ts";
 
 export type Placing = { readonly root: string; readonly folderName: (folder: string) => string };
 
@@ -20,8 +21,15 @@ export const unlessMissing = <Value, Other>(work: Promise<Value>, other: Other):
     throw error;
   });
 
+// A folder that isn't there, or that can't be reached, has the conversations of its path as it is written.
+const realOf = (folder: string) =>
+  unlessMissing(realpath(folder), folder).catch((error: unknown) => {
+    if (isUnreachable(error)) return folder;
+    throw error;
+  });
+
 export function createPlaces({ root, folderName }: Placing) {
-  const placeOf = async (folder: string) => join(root, folderName(await unlessMissing(realpath(folder), folder)));
+  const placeOf = async (folder: string) => join(root, folderName(await realOf(folder)));
 
   const fileOf = async (folder: string, conversation: string) => {
     if (basename(conversation) !== conversation) throw new Error("The name of the conversation isn't valid");
