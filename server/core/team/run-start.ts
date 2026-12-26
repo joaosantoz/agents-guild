@@ -6,6 +6,7 @@ import type { SavedCheck } from "../ports/card-checks.ts";
 import { type RunEnd, runReasons } from "../ports/runs.ts";
 import { stateOfCheck } from "./card-checks.ts";
 import { stateOfWaited } from "./card-waits.ts";
+import { failuresToSay } from "./run-counts.ts";
 import { runText } from "./run-text.ts";
 
 export type StartRequest = { readonly request: string; readonly version: number; readonly lastLine: LineKey; readonly check: number | null; readonly missing: string | null };
@@ -41,7 +42,7 @@ export function decideStart(view: StartView, { version, lastLine, check, missing
     ...(approval.kind === "write" ? approval.changes : []),
   ];
   const toRead = said.map((change) => ({ ...change, source: "change", id: 0, author: { kind: "user" }, reason: null, createdAtMilliseconds: 0 }) as const);
-  const text = runText({ team, key: `${cardPrefix}-${card.number}`, run: nextRun, card, history: [...history, ...toRead], nameOf, needsLastComment: missing !== null, lastCheck: view.lastCheck, allowsWorktree: view.check?.allowsWorktree ?? false });
+  const text = runText({ team, key: `${cardPrefix}-${card.number}`, run: nextRun, card, history: [...history, ...toRead], nameOf, needsLastComment: missing !== null, lastCheck: view.lastCheck, allowsWorktree: view.check?.allowsWorktree ?? false, failures: failuresToSay(view.endedRuns) });
   if (text === null) return { kind: "cardTooLong" };
   const write = written(card, changes, {
     card: waits ? valuesOf(card) : { ...valuesOf(card), place: "doing", isFixed: false },

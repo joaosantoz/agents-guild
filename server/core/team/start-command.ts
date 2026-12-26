@@ -1,6 +1,6 @@
 import type { BoardStore } from "../ports/board.ts";
-import { mostStartsInADay } from "../ports/bot-starts.ts";
-import { type BotStartRefusal, type BotStarts, mostFailuresInARow, mostOpenStarts, mostWaitsInARow } from "./bot-starts.ts";
+import { type BotStartRefusal, type BotStarts, mostOpenStarts } from "./bot-starts.ts";
+import { mostWaitsInARow } from "./run-counts.ts";
 
 export type StartAction = { readonly kind: "startCard"; readonly card: string; readonly version: number; readonly check: number | null };
 
@@ -9,7 +9,6 @@ export type StartAnswer = { readonly kind: "cardStarted"; readonly key: string; 
 const reasons = {
   mayNotStart: "Your bot doesn't have the permission to start cards, which only the user gives.",
   tooManyOpen: `You started ${mostOpenStarts} cards that haven't ended, which is the limit. When one of them ends, you can start another.`,
-  tooManyFailures: `This card failed ${mostFailuresInARow} times in a row. Only the user can start it now.`,
   tooManyWaits: `This card stopped ${mostWaitsInARow} times to wait for something, and was never done. Only the user can start it now.`,
   onlyUserStarts: "The user stopped this card or put it back in Backlog, so only the user starts it again.",
   asksUser: "This card has a question to the user, so it waits for the answer.",
@@ -26,8 +25,6 @@ const reasons = {
   cardTooLong: "This card is too long for one message, even without its comments.",
 } as const;
 
-const hourOf = (milliseconds: number): string => `${new Date(milliseconds).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-
 const refused = (reason: string): StartAnswer => ({ kind: "refused", reason: `${reason} Nothing was started.` });
 
 export function createStartCommand(store: Pick<BoardStore, "placeOf">, { start }: BotStarts, team: string) {
@@ -42,7 +39,6 @@ export function createStartCommand(store: Pick<BoardStore, "placeOf">, { start }
       if (refusal.kind === "checkChanged") return `The Check of this card isn't the one that you gave with --check. ${readAgain}`;
       if (refusal.kind === "botNotFound") return "The bot of this card isn't in the project.";
       if (refusal.kind === "botBeingRemoved") return `The bot ${nameOf(refusal.bot)} is being removed.`;
-      if (refusal.kind === "tooManyInADay") return `You started ${mostStartsInADay} cards in the last 24 hours, which is the limit. You can start another after ${hourOf(refusal.endsAtMilliseconds)}.`;
       return reasons[refusal.kind];
     }
 

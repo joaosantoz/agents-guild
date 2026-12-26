@@ -1,3 +1,4 @@
+import type { EndedRun } from "./bot-starts.ts";
 import type { OperatorChange } from "./bot-orders.ts";
 import type { Author } from "./deliveries.ts";
 import type { SavedCheck } from "./card-checks.ts";
@@ -109,6 +110,8 @@ export type StartView = CardView & {
   readonly botFolder: string | null;
   readonly lastCheck: LastCheck | null;
   readonly waitsFor: readonly WaitedCard[];
+  // The newest first.
+  readonly endedRuns: readonly EndedRun[];
 };
 
 export type RunStart = { readonly kind: "startRun"; readonly write: CardWrite; readonly bot: number; readonly check: number | null; readonly text: string; readonly waits: boolean };

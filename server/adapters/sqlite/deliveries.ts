@@ -20,7 +20,7 @@ import { createUsageLimits, limitColumns, savedLimitOf, valuesOfLimit } from "./
 import { createUserCalls, type UserCalls } from "./user-calls.ts";
 import type { RunEnd } from "../../core/ports/runs.ts";
 import { endedState } from "./history.ts";
-import { endRuns } from "./runs.ts";
+import { endedRunsOf, endRuns } from "./runs.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
 
@@ -235,12 +235,12 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
   function tellStarters(nowMilliseconds: number): void {
     all(
-      `select card_run.id, card_run.project, card_run.started_by, ${endedState} as state, card_run.reason, case card_run.is_wait when 1 then card_run.result_text end as waits_for,
+      `select card_run.id, card_run.card, card_run.project, card_run.started_by, ${endedState} as state, card_run.reason, case card_run.is_wait when 1 then card_run.result_text end as waits_for,
         (select waited.number from card_run as next join card_result on card_result.run = next.continues and card_result.outcome = 'counted' join card as waited on waited.id = card_result.waits_for where next.continues = card_run.id) as goes_on_after, project.card_prefix, card.number, card.removed_ms, bot.name
       from card_run join bot as starter on starter.id = card_run.started_by join bot on bot.id = card_run.bot join card on card.id = card_run.card join project on project.id = card_run.project
       where card_run.started_by <> card_run.bot and card_run.starter_told_ms is null and (card_run.ended_ms is not null or card_run.state = 'needs user') and starter.removed_ms is null and starter.removing_ms is null order by card_run.id`,
     ).forEach((row) => {
-      const end = { key: `${row["card_prefix"]}-${row["number"]}`, isRemoved: row["removed_ms"] !== null, bot: String(row["name"]), state: String(row["state"]), reason: textOrNull(row["reason"]), waitsFor: textOrNull(row["waits_for"]), goesOnAfter: row["goes_on_after"] === null ? null : `${row["card_prefix"]}-${row["goes_on_after"]}` };
+      const end = { key: `${row["card_prefix"]}-${row["number"]}`, isRemoved: row["removed_ms"] !== null, bot: String(row["name"]), state: String(row["state"]), reason: textOrNull(row["reason"]), waitsFor: textOrNull(row["waits_for"]), goesOnAfter: row["goes_on_after"] === null ? null : `${row["card_prefix"]}-${row["goes_on_after"]}`, endedRuns: endedRunsOf(database, Number(row["card"])) };
       writeAsApp(Number(row["project"]), Number(row["started_by"]), rules.textOfStartEnd(end, folder), nowMilliseconds);
       write("update card_run set starter_told_ms = ? where id = ?", nowMilliseconds, Number(row["id"]));
     });
