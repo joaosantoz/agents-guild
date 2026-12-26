@@ -15,7 +15,8 @@
   cursor: pointer;
 }
 
-[data-outside="whole"] {
+[data-outside="whole"],
+.formatted .outside [data-outside="whole"] {
   text-decoration: underline 2px var(--text);
   text-underline-offset: 3px;
 }
@@ -98,6 +99,7 @@
 /* The two texts are in the same place, so the button keeps its width. */
 .asPage {
   display: grid;
+  place-content: center;
   justify-items: center;
 }
 
