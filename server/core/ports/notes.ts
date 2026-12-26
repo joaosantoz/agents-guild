@@ -41,6 +41,8 @@ export type NoteChange = {
   // Only of an edit.
   readonly after: string | null;
   readonly atMilliseconds: number;
+  // Only of a removal that made the note a decision: the number of that decision, also when it was removed later.
+  readonly decidedAs?: number;
 };
 
 export type NoteChanges = { readonly kind: "changes"; readonly changes: readonly NoteChange[]; readonly left: number } | { readonly kind: "notFound" };

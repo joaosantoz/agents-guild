@@ -30,7 +30,12 @@ const changeOf = (row: Row): NoteChange => ({
   before: String(row["before"]),
   after: row["after"] === null ? null : String(row["after"]),
   atMilliseconds: Number(row["created_ms"]),
+  ...(row["decided_as"] !== null && { decidedAs: Number(row["decided_as"]) }),
 });
+
+// `decide` removes the note and writes the decision at the same time, with the same text.
+const decidedAs = `(select min(decision.id) from note as decision where note_change.kind = 'removed' and note_change.author = 'user' and decision.project = note_change.project and decision.is_decision = 1
+  and decision.id > note_change.note and decision.created_ms = note_change.created_ms and decision.text = note_change.before) as decided_as`;
 
 // The user changes any note, and a decision is only of the user.
 function problemWith(note: Row, { bot, mayOrganize }: Place): "decision" | "notYours" | null {
@@ -188,7 +193,7 @@ export function createNoteStore(database: DatabaseSync): NoteStore {
     changes: (project, before, most) => {
       if (!one("select 1 from project where id = ?", project)) return { kind: "notFound" };
       const [where, values] = ["note_change.project = ? and note_change.id < ?", [project, before ?? Number.MAX_SAFE_INTEGER]] as const;
-      const changes = all(`select note_change.*, bot.name, bot.removed_ms is not null as is_bot_removed from note_change left join bot on bot.id = note_change.author_bot where ${where} order by note_change.id desc limit ?`, ...values, most).map(changeOf);
+      const changes = all(`select note_change.*, bot.name, bot.removed_ms is not null as is_bot_removed, ${decidedAs} from note_change left join bot on bot.id = note_change.author_bot where ${where} order by note_change.id desc limit ?`, ...values, most).map(changeOf);
       return { kind: "changes", changes, left: Number(one(`select count(*) as count from note_change where ${where}`, ...values)?.["count"]) - changes.length };
     },
   };
