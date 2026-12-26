@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { graceAfterStart } from "../server/core/team/room-loop.ts";
-import { complete, deliveringWorld, failed } from "./delivering-world.ts";
+import { complete, deliveringWorld, failed, limited } from "./delivering-world.ts";
 import { writeInRoom } from "./room-messages.ts";
 
 const second = 1000;
@@ -241,15 +241,17 @@ test("send again on a try in doubt sends only the text to go on, once, also when
   assert.deepEqual([world.states(), world.sentTo("t1").length, world.errors], [["finished"], 3, []]);
 });
 
+async function askInRoom({ team, askRooms, clock, loop }: Awaited<ReturnType<typeof worldWith>>): Promise<void> {
+  team().rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1);
+  await askRooms();
+  clock.now += graceAfterStart;
+  writeInRoom(team().rooms, 1, "@ant delete the oldest line", clock.now);
+  loop().lookAtNew();
+  await askRooms();
+}
+
 test("send again on a try in doubt calls the bot of a room once", async (context) => {
-  const world = await tryInDoubt(context, async ({ team, askRooms, clock, loop }) => {
-    team().rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1);
-    await askRooms();
-    clock.now += graceAfterStart;
-    writeInRoom(team().rooms, 1, "@ant delete the oldest line", clock.now);
-    loop().lookAtNew();
-    await askRooms();
-  });
+  const world = await tryInDoubt(context, askInRoom);
   assert.equal(await world.queue().sendAgain(1), "called");
   await world.empty();
   assert.deepEqual([world.states(), world.sentTo("t1"), world.rows("select carried_by, waits from mention")], [["sending"], ["message", "go on", "go on"], [[1, 0]]]);
@@ -315,4 +317,41 @@ test("the bot that wrote a message hears that it arrived, and that only the try 
   await world.settle();
   const told = world.rows("select text from message where author = 'app'").flat();
   assert.deepEqual(told, ["Your message 1 to ant arrived, and the model failed. The app asked ant to go on, and that try is in doubt. The app doesn't try again by itself."]);
+});
+
+test("a bot that left the room gets no try, as it gets no message", async (context) => {
+  const world = await tryInDoubt(context, askInRoom);
+  world.write("delete from member where bot = 1");
+  assert.equal(await world.queue().sendAgain(1), "notMember");
+  await world.settle();
+  assert.deepEqual([world.states(), world.sentTo("t1").length], [["cancelled"], 2]);
+});
+
+test("the bot that wrote a message hears that it arrived, also when it goes out whole in another conversation", async (context) => {
+  const world = await tryInDoubt(context, ({ fromBot }) => void fromBot(2, 1));
+  world.write("update session set conversation = 'another' where bot = 1 and ended_ms is null");
+  assert.equal(await world.queue().sendAgain(1), "called");
+  const told = world.rows("select text from message where author = 'app' order by id desc limit 1").flat();
+  assert.deepEqual(told, ["Your message 1 to ant arrived, and the model failed. The conversation of ant isn't the same any more, so the user asked the app to send the message again. The app does it: don't write the message again."]);
+});
+
+test("a try that was asked for again waits behind a message that waits for a limit, when both go to the next terminal", async (context) => {
+  const world = await tryInDoubt(context);
+  await world.openAgain();
+  world.fromUser("another", 1);
+  await world.look(1);
+  world.receives(1);
+  await world.look(1);
+  world.tell(1, limited(world.clock.now + 60 * minute));
+  world.status(1, "error");
+  await world.look(1);
+  assert.deepEqual(world.states(), ["unconfirmed", "arrived"]);
+  world.terminals.finish(world.terminalOf(1), { reason: "killed", exitCode: null });
+  world.write(`update session set ended_ms = ${world.clock.now} where bot = 1 and ended_ms is null`);
+  await world.look(1);
+  assert.equal(await world.queue().sendAgain(1), "called");
+  world.openBot(1);
+  await world.look(1);
+  await world.advance(5 * second);
+  assert.deepEqual([world.states(), world.rows("select id from delivery where session = (select max(id) from session where bot = 1)"), world.errors], [["arrived", "arrived"], [[2]], []]);
 });

@@ -105,7 +105,7 @@ export type Notice = {
   readonly delivery: number;
   readonly kind: "unconfirmed" | "failed" | "interrupted" | "cancelled" | "thirdTry" | "arrivedLate";
   readonly reason: Reason | null;
-  // The message had arrived, and only the text to go on is in doubt.
+  // The message had arrived, and only the text to go on was in doubt.
   readonly isOfLaterTry?: boolean;
 };
 
@@ -257,6 +257,8 @@ export interface QueueStore {
   // `isHeld` says that something else needs the user first: the box of that session, or another delivery that didn't end.
   atLimit(): readonly AtLimit[];
   askToClose(bot: number, choose: (line: Line) => Change | null, nowMilliseconds: number): boolean;
+  // The bot of a call is still in its room.
+  canGoOn(delivery: number): boolean;
   botOf(delivery: number): number | null;
   waitingAfter(delivery: number): readonly { readonly delivery: number; readonly bot: number; readonly isFromUser: boolean }[];
   line(bot: number, nowMilliseconds: number): Line;

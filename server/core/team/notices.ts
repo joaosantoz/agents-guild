@@ -16,7 +16,7 @@ function kindOf(before: Delivery, after: Delivery, arrivedLate: boolean): Notice
 export function noticeOf(before: Delivery, after: Delivery, arrivedLate: boolean): Notice | null {
   const kind = kindOf(before, after, arrivedLate);
   if (!kind || after.author.kind !== "bot") return null;
-  const isOfLaterTry = kind === "unconfirmed" && after.marks.at(-1)?.kind === "goOn";
+  const isOfLaterTry = (kind === "unconfirmed" || after.reason?.kind === "sentAgain") && after.marks.at(-1)?.kind === "goOn";
   return { bot: after.author.bot, delivery: after.id, kind, reason: after.reason, ...(isOfLaterTry && { isOfLaterTry }) };
 }
 
@@ -68,6 +68,7 @@ export function textOfStartEnd({ key, isRemoved, bot, state, reason, waitsFor, g
 }
 
 export function textOfNotice({ kind, reason, isOfLaterTry = false }: Notice, message: number, to: string): string {
+  if (isOfLaterTry && kind === "cancelled") return `Your message ${message} to ${to} arrived, and the model failed. The conversation of ${to} isn't the same any more, so the user asked the app to send the message again. The app does it: don't write the message again.`;
   if (kind === "cancelled" && reason?.kind === "sentAgain") return `Your message ${message} to ${to} had no proof that it arrived, so the user asked the app to send it again. The app does it: don't write the message again.`;
   if (isOfLaterTry) return `Your message ${message} to ${to} arrived, and the model failed. The app asked ${to} to go on, and that try is in doubt. The app doesn't try again by itself.`;
   const why = reason && [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": ");

@@ -533,6 +533,11 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           return true;
         }),
 
+      canGoOn: (delivery) => {
+        const room = roomOf(delivery);
+        return room === null || rooms.membersOf(room).some(({ bot }) => bot === botOf(delivery));
+      },
+
       botOf: (delivery) => numberOrNull(one("select bot from delivery where id = ?", delivery)?.["bot"]),
 
       waitingAfter: (delivery) =>

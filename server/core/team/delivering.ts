@@ -1,6 +1,6 @@
 import { typedText } from "../ports/agent.ts";
 import type { Conversations } from "../ports/conversations.ts";
-import { type Delivery, isTryAskedFor, type Letter, type Line, type QueueStore, type SavedChange } from "../ports/deliveries.ts";
+import { type Delivery, isTryAskedFor, isWaitingAtLimit, type Letter, type Line, type QueueStore, type SavedChange } from "../ports/deliveries.ts";
 import type { Folders } from "../ports/folders.ts";
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Session, Terminal, Terminals } from "../ports/terminals.ts";
@@ -132,11 +132,11 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     return found !== null && found.conversation === last;
   }
 
-  // Its terminal ended, so the try goes in the next one.
+  // Its terminal ended, so the try goes in the next one, after a turn that is open there or that waits for a limit.
   async function moveToNextTerminal(place: Place, delivery: Delivery): Promise<number | null> {
     const { bot, terminal } = place;
     const { session } = bot;
-    const isBusy = queue.openOf(bot.id).some((open) => open.session === session?.id);
+    const isBusy = queue.openOf(bot.id).some((open) => open.session === session?.id || (open.id !== delivery.id && isWaitingAtLimit(open)));
     if (!session || session.id === delivery.session || isBusy || live.stateOf(bot.id, terminal)?.kind !== "ready") return null;
     const isKnown = await knows(place, delivery);
     tell(delivery, isKnown ? { kind: "moved", session: session.id } : { kind: "terminalEnded", mark: delivery.marks.at(-1)?.text ?? "", turn: { kind: "absent" } });
