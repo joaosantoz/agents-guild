@@ -209,5 +209,5 @@ test("the changes come in parts, the newest first, and each one says who did it"
   assert.deepEqual(asked, ["/api/notes/1/changes", "/api/notes/1/changes?before=8"]);
   assert.deepEqual([lists.at(-1)?.items.map(({ id }) => id), lists.at(-1)?.left], [[9, 8, 7], 0]);
   const biscuit = { kind: "bot", name: "biscuit", isRemoved: true } as const;
-  assert.deepEqual([changeTitle(change(9)), changeTitle({ ...change(8), kind: "removed", by: { ...biscuit, isRemoved: false } }), changeTitle({ ...change(7), kind: "restored", by: biscuit })], ["You edited the note 4", "biscuit removed the note 4", "biscuit (removed) brought back the note 4"]);
+  assert.deepEqual([changeTitle(change(9)), changeTitle({ ...change(8), kind: "removed", by: { ...biscuit, isRemoved: false } }), changeTitle({ ...change(7), kind: "restored", by: biscuit })], ["You edited note 4", "biscuit removed note 4", "biscuit (removed) brought back note 4"]);
 });

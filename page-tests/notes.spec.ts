@@ -13,7 +13,7 @@ test("the changes of the notes say who made them and what was there before", asy
   await notes.getByRole("button", { name: "Save note" }).click();
   await notes.getByRole("button", { name: "Remove the note 1" }).click();
   await page.getByRole("button", { name: "Remove note", exact: true }).click();
-  await expect(changes.getByRole("listitem")).toHaveText(/You removed the note 1 · \d\d:\d\d\s*The tests need <b>Node 24<\/b>/);
+  await expect(changes.getByRole("listitem")).toHaveText(/You removed note 1 · \d\d:\d\d\s*The tests need <b>Node 24<\/b>/);
 });
 
 test("closed, the changes aren't asked for, and an edit of a bot has the two texts", async ({ page, team }) => {
@@ -34,6 +34,6 @@ test("closed, the changes aren't asked for, and an edit of a bot has the two tex
   expect(asked).toBe(0);
   await notes.getByText("What changed").click();
   const lines = notes.getByRole("list", { name: "Changes of the notes" }).getByRole("listitem");
-  await expect(lines).toHaveText([/^maple brought back the note 2/, /^maple removed the note 2/, /^maple edited the note 1.*Before: The tests need Node 24.*After: The tests need Node 26/s]);
+  await expect(lines).toHaveText([/^maple brought back note 2/, /^maple removed note 2/, /^maple edited note 1.*Before: The tests need Node 24.*After: The tests need Node 26/s]);
   expect(await notes.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
 });

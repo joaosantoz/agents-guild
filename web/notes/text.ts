@@ -13,7 +13,7 @@ export function noteTitle({ author, editedBy, createdAtMilliseconds }: CommandNo
 
 const doings: Readonly<Record<NoteChangeView["kind"], string>> = { edited: "edited", removed: "removed", restored: "brought back" };
 
-export const changeTitle = ({ by, kind, note }: NoteChangeView): string => `${nameOf(by)} ${doings[kind]} the note ${note}`;
+export const changeTitle = ({ by, kind, note }: NoteChangeView): string => `${nameOf(by)} ${doings[kind]} note ${note}`;
 
 export const savedText = ({ kind, note }: SavedNoteAnswer): string => (kind === "saved" ? `Note ${note} is saved.` : `Note ${note} already says this, so nothing was saved.`);
 

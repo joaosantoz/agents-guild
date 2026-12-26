@@ -6231,6 +6231,10 @@ button.cap {
   left: 0;
 }
 
+.noteChanges .label {
+  color: var(--quiet);
+}
+
 .noteChanges li .text {
   margin-top: 2px;
   font-size: 14px;

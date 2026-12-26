@@ -26,8 +26,8 @@ watch(() => [version, isShown, isOpen.value] as const, () => {
         <BotPicture v-if="botOf(change.by) !== null" :bot="botOf(change.by) ?? 0" :size="20" />
         <p>{{ changeTitle(change) }} <span class="details">· {{ timeText(change.atMilliseconds, now) }}</span></p>
         <template v-if="change.after !== null">
-          <p class="text">Before: {{ change.before }}</p>
-          <p class="text">After: {{ change.after }}</p>
+          <p class="text"><span class="label">Before:</span> {{ change.before }}</p>
+          <p class="text"><span class="label">After:</span> {{ change.after }}</p>
         </template>
         <p v-else class="text">{{ change.before }}</p>
       </li>
