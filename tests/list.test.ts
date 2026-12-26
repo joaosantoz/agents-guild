@@ -164,7 +164,7 @@ const kinds = (...given: readonly [boolean, boolean]) => formChoices(...given).m
 
 test("a bot keeps its color, and the menu offers only what can be created", () => {
   assert.deepEqual([1, 7, 8, 12, 13].map(colorOfNumber), ["red", "pink", "orange", "stone", "red"]);
-  assert.deepEqual([kinds(true, true), kinds(true, false), kinds(false, false)], [["bot", "room", "category", "project", "task"], ["project", "task"], ["task"]]);
+  assert.deepEqual([kinds(true, true), kinds(true, false), kinds(false, false)], [["bot", "room", "category", "project", "setup", "task"], ["project", "setup", "task"], ["task"]]);
 });
 
 const nameOf = (id: number) => ["", "maple", "pebble"][id] ?? "";

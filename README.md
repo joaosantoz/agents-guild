@@ -436,7 +436,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
 | `agents` | command that starts each agent. The app knows Claude Code, Antigravity, Devin and Droid, by the name `claude`, `antigravity`, `devin` or `droid`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code and Antigravity work only in a team, not in "New task", and Droid works in both | required, with at least one |
 | `repositories` | where each repository is on the computer that runs the task, the folder for its worktrees and the branch where a task starts | no repositories |
-| `team` | folder of the database of the team. The server creates it and makes [one copy a day](#going-back-to-a-copy-of-the-team) in it. It refuses a folder that other users can open, and one that they could exchange because they can write in a folder above it. The error has the command that corrects it. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
+| `team` | folder of the database of the team. The server creates it and makes [one copy a day](#going-back-to-a-copy-of-the-team) in it. It refuses a folder that other users can open, and one that they could exchange because they can write in a folder above it. The error has the command that corrects it. Its path has at most 93 bytes. `setup` is the path of [a file with the projects and the bots](#creating-the-same-team-on-another-computer) of the team. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
 
@@ -488,6 +488,34 @@ EOF
 ```
 
 Whoever writes in these files chooses the programs that the app runs. The server doesn't start if another user of the computer can change `config.local.json`, its folder or the folder of any link on the way to it. For `config.json` it starts and warns in the terminal, because a repository cloned with `umask 002` lets the group write in every file. Both messages have the `chmod` that corrects it.
+
+### Creating the same team on another computer
+
+A JSON file can say which projects, categories and bots a team has, so you don't create each one again by hand. On the computer that has the team, open `Team from a file` in the `+` menu and press `Download team.json`. Read the file before you put it in a public repository, because names, descriptions and paths can be personal. A bot whose folder doesn't exist anymore stays out, and the page says so.
+
+On the other computer, put the path of the file in `team.setup` and start the server again. The path begins at the folder of the configuration file that has it, and in `config.local.json` `null` turns off the one of `config.json`:
+
+```json
+{ "team": { "setup": "team.json" } }
+```
+
+`Team from a file` then shows the bots that aren't there yet, each with its folder, agent, model and look. Only what you mark is created. The page can't create a bot whose folder doesn't exist, so make or clone the folders first. Bots enter off and without permissions, and a folder without an `AGENTS.md` gets a first one. For a bot that already exists, the page shows what differs from the file and changes nothing.
+
+[The architecture](docs/architecture.md#the-team-that-a-file-proposes) has the format of the file. It isn't the one that [`npm run import`](#bringing-a-team-from-a-file) reads.
+
+This file doesn't bring back the data of a computer that was erased:
+
+| What is lost | What to keep in another place |
+| --- | --- |
+| Which projects, categories and bots the team has | `team.json`, downloaded again after a change |
+| The configuration | `config.json`. Write `config.local.json` again, because it is only for that computer |
+| `AGENTS.md`, `MEMORY.md` and the other files in the folder of each bot | The folder, in a repository or a copy. A memory can have personal things |
+| Cards, epics, rooms, messages, notes, history, approvals, permissions and the count of tokens | A [copy of the team](#going-back-to-a-copy-of-the-team), `copies/team-DATE.db`. It has every message, so never put it in a shared repository. The permissions don't return with it |
+| Conversations of Claude Code, in `~/.claude/projects` | That folder. Without it, each bot begins a new conversation |
+| Worktrees, and work that wasn't pushed | Push the work |
+| Logins, such as the ones of Claude Code and GitHub | Nothing. Log in again |
+
+The daily copies are on the same disk as the team, so they are lost with it.
 
 ### Keeping the computer awake
 

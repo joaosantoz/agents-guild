@@ -57,6 +57,7 @@ import { savedText } from "./search/text.ts";
 import TaskForm from "./tasks/TaskForm.vue";
 import { focusChoice, provideOldModels } from "./old/models.ts";
 import { provideTeamActions } from "./team/actions.ts";
+import SetupPage from "./setup/SetupPage.vue";
 import BotForm from "./team/BotForm.vue";
 import BotProfile from "./team/BotProfile.vue";
 import ProjectForm from "./team/ProjectForm.vue";
@@ -425,6 +426,11 @@ async function showProfile(isShowing: boolean): Promise<void> {
   conversationSlide.go(way, isShowing ? profileOpens : profileCloses);
 }
 
+function openProfileOf(bot: number): void {
+  showBot(bot, null, null, { isToWrite: false });
+  void showProfile(true);
+}
+
 function toggleProfile(): void {
   void showProfile(shownSide.value !== "profile");
   files.closeText();
@@ -697,10 +703,12 @@ onUnmounted(() => {
           <p class="title">Make your first bot</p>
           <p>A bot has a name, a job and a folder. It works in its own terminal and asks you when it needs something.</p>
           <button type="button" class="main" @click="openForm('bot')">New bot</button>
+          <button type="button" @click="openForm('setup')">Team from a file</button>
         </template>
         <template v-else>
           <p class="title">Create a project, and then its bots.</p>
           <button type="button" class="main" @click="openForm('project')">New project</button>
+          <button type="button" @click="openForm('setup')">Team from a file</button>
         </template>
       </div>
       <FileNote v-if="fileNote" :note="fileNote" @again="fileNote && files.open(fileNote.asked)" @hide="files.hideNote" @leave="files.forget" />
@@ -710,9 +718,10 @@ onUnmounted(() => {
         <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedOnBoard" :ask="ask" @open-card="openCard" />
         <NotesSection v-if="usedPages.has('notes') && state.team" v-show="isShown('notes')" class="narrowPage" :team="state.team" :project="project" :mark="state.notes" :is-shown="isShown('notes')" :now="now" :ask="ask" />
         <UsageSection v-if="usedPages.has('usage') && state.team" v-show="isShown('usage')" class="narrowPage" :project="project" :mark="state.usage" :is-shown="isShown('usage')" :ask="ask" />
-        <div v-for="one in forms" v-show="isFormShown(one)" :key="`${one.form} ${one.project}`" class="narrowPage form">
+        <div v-for="one in forms" v-show="isFormShown(one)" :key="`${one.form} ${one.project}`" class="narrowPage form" :class="{ isWide: one.form === 'setup' }">
           <TaskForm v-if="one.form === 'task'" :ask="ask" :workspaces="state.workspaces" :now="now" @close="closeForm(one)" />
           <ProjectForm v-else-if="one.form === 'project'" :ask="ask" @created="(id, isLast) => projectCreated(one, id, isLast)" @close="closeForm(one)" />
+          <SetupPage v-else-if="one.form === 'setup' && known" :team="known" :is-shown="isFormShown(one)" :is-connected="isConnected" :ask="ask" @open-profile="openProfileOf" />
           <template v-for="ofForm in projects.filter(({ id }) => id === one.project)" :key="ofForm.id">
             <BotForm v-if="one.form === 'bot' && known" :project="ofForm" :agents="known.agents" :next-number="Math.max(0, ...bots.map(({ id }) => id)) + 1" :ask="ask" @close="(notice, created) => closeBotForm(one, notice, created)" />
             <RoomForm v-else-if="one.form === 'room'" :project="ofForm" :bots="bots" :requests="requestsOfRooms" @created="(id, isLast) => roomCreated(one, id, isLast)" @close="closeForm(one)" />

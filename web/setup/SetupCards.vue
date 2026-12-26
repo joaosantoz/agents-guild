@@ -1,0 +1,33 @@
+<script setup lang="ts">
+import type { BotClass, BotColor } from "../../contract/team.ts";
+import BotPicture from "../list/BotPicture.vue";
+import type { ProjectGroup } from "./choice.ts";
+import { lookText, modelText, removedText } from "./text.ts";
+
+defineProps<{ readonly projects: readonly ProjectGroup[]; readonly marked: ReadonlySet<string>; readonly isLocked: boolean }>();
+const emit = defineEmits<{ mark: [key: string, isMarked: boolean] }>();
+</script>
+
+<template>
+  <section v-for="project in projects" :key="project.name">
+    <h3>{{ project.name }}<span v-if="project.newPrefix" class="quiet"> new project, its cards are {{ project.newPrefix }}-1, {{ project.newPrefix }}-2…</span></h3>
+    <template v-for="{ category, isNew, cards } in project.groups" :key="category ?? ''">
+      <h4 v-if="category !== null">{{ category }}{{ isNew ? " · new category" : "" }}</h4>
+      <div class="setupCards">
+        <label v-for="{ key, values, stop, wasRemoved } in cards" :key="key" class="setupCard" :class="{ isStopped: stop, isOut: !marked.has(key) }">
+          <input type="checkbox" :checked="marked.has(key)" :disabled="isLocked || stop !== null" :aria-label="`Create ${values.name}`" @change="emit('mark', key, ($event.target as HTMLInputElement).checked)" />
+          <BotPicture :bot="0" :size="72" :look="{ class: (values.class ?? 'apprentice') as BotClass, color: (values.color ?? 'stone') as BotColor }" />
+          <strong>{{ values.name }}</strong>
+          <p :class="{ quiet: !values.description }">{{ values.description || "No description" }}</p>
+          <dl>
+            <dt>Folder</dt><dd>{{ values.folder }}</dd>
+            <dt>Agent</dt><dd>{{ values.agent }}</dd>
+            <dt>Model</dt><dd>{{ modelText(values.model) }}</dd>
+            <dt>Look</dt><dd>{{ lookText(values) }}</dd>
+          </dl>
+          <p v-if="stop ?? (wasRemoved ? removedText : null)" class="setupNote"><i aria-hidden="true">!</i><span>{{ stop ?? removedText }}</span></p>
+        </label>
+      </div>
+    </template>
+  </section>
+</template>
