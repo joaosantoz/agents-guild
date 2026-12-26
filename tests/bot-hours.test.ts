@@ -108,6 +108,27 @@ test("the sleep of the computer and the time without hc are of nobody", () => {
   assert.deepEqual([of(1).length, of(null).length], [3, 3]);
 });
 
+test("less than two minutes without hc are of nobody too", () => {
+  const { state, pass, work, look, of } = world();
+  work(1);
+  pass(5 * minute);
+  state.isConnected = false;
+  look();
+  pass(40 * second);
+  state.isConnected = true;
+  look();
+  pass(2 * minute);
+  assert.deepEqual([of(1), of(null)], [[[0, 300], [340, 420]], [[0, 300], [340, 420]]]);
+});
+
+test("a clock that goes back begins again, and no piece ends before it began", () => {
+  const { pass, work, sleep, of } = world();
+  work(1);
+  pass(5 * minute);
+  sleep(-10 * minute);
+  assert.deepEqual([of(1), of(null)], [[[0, 300], [-300, -300]], [[0, 300], [-300, -300]]]);
+});
+
 test("a failure of the database reaches only the log, and the next look goes on", () => {
   const { state, pass, work, of, errors } = world();
   state.fails = true;
