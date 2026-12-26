@@ -221,7 +221,49 @@ test("a piece is around the first word and never cuts a letter", () => {
     const [before = "", after = ""] = piece.text.split(" river ");
     assert.deepEqual([before.replaceAll(family, ""), after.replaceAll(accent, "")], ["", "z".repeat(size % 2)], String(size));
   }
-  assert.deepEqual(pieceOf(["a", "one\nriver\tRÍVER riverside", "river"], ["river"]), { text: "one river RÍVER riverside", matches: [[4, 9], [10, 15], [16, 25]], isCutBefore: false, isCutAfter: false });
+  assert.deepEqual(pieceOf(["a", "one\nriver\tRÍVER riverside", "river"], ["river"]), { text: "one\nriver RÍVER riverside", matches: [[4, 9], [10, 15], [16, 25]], isCutBefore: false, isCutAfter: false });
+});
+
+const marked = ({ text, matches }: ReturnType<typeof pieceOf>) => matches.map(([start, end]) => text.slice(start, end));
+
+test("a piece is where the most different words of the search are", () => {
+  const filler = "a bag of soil and a box of seeds. ".repeat(20);
+  const words = ["stock", "of", "seedlings"];
+  const piece = pieceOf([`${filler}the stock of seedlings changes every day. ${filler}`], words);
+  assert.match(piece.text, /the stock of seedlings changes every day/);
+  assert.deepEqual(marked(piece).filter((word) => word !== "of"), ["stock", "seedlings"]);
+  assert.deepEqual(marked(pieceOf([`${filler}all stock. ${filler}`], ["stock", "seedlings"])), ["stock"]);
+  assert.match(pieceOf(["the stock", `${filler}the stock of seedlings`], words).text, /stock of seedlings$/);
+});
+
+test("with the same words, a piece is where they are closest, and then the first one", () => {
+  const gap = "x ".repeat(200);
+  const near = pieceOf([`red one two blue ${gap}red blue first ${gap}red blue second`], ["red", "blue"]);
+  assert.match(near.text, /red blue first/);
+  assert.doesNotMatch(near.text, /one two|second/);
+  assert.match(pieceOf([`the lamp first ${gap}lamp second`], ["lamp"]).text, /^the lamp first/);
+  assert.match(pieceOf([`red ${gap}blue`], ["red", "blue"]).text, /^red/);
+  assert.deepEqual(marked(pieceOf([`red ${gap}reddish blue ${gap}`], ["blue", "red"])), ["reddish", "blue"]);
+});
+
+test("a piece keeps the line breaks, and its marks stay in their places", () => {
+  const piece = pieceOf(["# plan\r\n- red\tlamp\n\n| blue |"], ["red", "blue"]);
+  assert.deepEqual([piece.text, marked(piece)], ["# plan \n- red lamp\n\n| blue |", ["red", "blue"]]);
+});
+
+const timeOf = (length: number) => {
+  const text = "de ".repeat(length / 3);
+  return Math.min(...Array.from({ length: 5 }, () => {
+    const start = performance.now();
+    pieceOf([text], ["estoque", "de", "mudas"]);
+    return performance.now() - start;
+  }));
+};
+
+test("the time to choose a piece grows with the text, and not with the times that a word appears", () => {
+  timeOf(100_000);
+  const [small, large] = [timeOf(125_000), timeOf(1_000_000)];
+  assert.ok(large < small * 24, `8 times the text took ${(large / small).toFixed(1)} times as long`);
 });
 
 test("a restored copy never shows the text of the numbers that it uses again", async (context) => {
