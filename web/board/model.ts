@@ -51,6 +51,8 @@ const lastChangeOf = (history: readonly CardChangeView[]) => Math.max(0, ...hist
 const textsOf = ({ title, details, doneWhen }: CardDetailsView) => JSON.stringify([title, details, doneWhen]);
 const hasTextChanges = (draft: Draft) => touched(draft).some((name) => name === "title" || name === "details" || name === "doneWhen");
 
+export const hasWritten = ({ draft, comment, reason, answer, wait, missing, isSending }: Opened): boolean => isSending || touched(draft).length > 0 || [comment, reason, answer.text, wait.text, missing].some((text) => text.trim());
+
 const keyOf = (ofProject: number, number: number) => `${ofProject} ${number}`;
 
 function problemOf(sent: Sent<unknown>, stale: string): string {
@@ -79,6 +81,8 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   const list = box<BoardListAnswer | null>(null);
   const listProblem = box("");
   const opened = box<Opened | null>(null);
+  // Why the last card that was asked for didn't open.
+  const openProblem = box<"gone" | "unread" | null>(null);
   const openingNumber = box<number | null>(null);
   const newCard = box<NewCard>(emptyCard);
   const newProblem = box("");
@@ -92,7 +96,6 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   let labelRead = 0;
   const kept = new Map<string, CardNotes>();
   const newCards = new Map<number, NewCard>();
-  const leftOpen = new Map<number, number>();
   let doneShown = doneShownFirst;
   let listRead = 0;
   let newestListRead = Promise.resolve();
@@ -147,7 +150,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     if (opened.value) opened.value = { ...opened.value, isGone: sent.kind === "refused" && sent.code === "card_not_found", readProblem: sent.kind === "refused" ? sent.message : "The card can't be read now." };
     if (!opened.value) {
       openingNumber.value = null;
-      listProblem.value = sent.kind === "refused" ? sent.message : "The card can't be read now.";
+      openProblem.value = sent.kind === "refused" && sent.code === "card_not_found" ? "gone" : "unread";
     }
   }
 
@@ -188,7 +191,6 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   }
 
   function changeTo(next: number): void {
-    if (project.value !== null && openingNumber.value !== null && (opened.value || isLast())) leftOpen.set(project.value, openingNumber.value);
     close();
     if (project.value !== null) newCards.set(project.value, newCard.value);
     project.value = next;
@@ -201,12 +203,8 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     newProblem.value = "";
   }
 
-  function show(next: number, isLastChoice = alwaysLast): Promise<void> {
-    if (project.value === next) return refresh();
-    changeTo(next);
-    openingNumber.value = leftOpen.get(next) ?? null;
-    isLast = isLastChoice;
-    leftOpen.delete(next);
+  function show(next: number): Promise<void> {
+    if (project.value !== next) changeTo(next);
     return refresh();
   }
 
@@ -215,6 +213,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     if (ofProject === null) return Promise.resolve();
     close();
     openingNumber.value = number;
+    openProblem.value = null;
     isLast = isLastChoice;
     return readCard(ofProject, number);
   }
@@ -304,6 +303,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     list,
     listProblem,
     opened,
+    openProblem,
     newCard,
     newProblem,
     isCreating,
@@ -313,11 +313,8 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     readLabels,
 
     follow: async (ofProject: number, number: number, isLastChoice?: () => boolean): Promise<void> => {
-      if (project.value !== ofProject) {
-        changeTo(ofProject);
-        leftOpen.delete(ofProject);
-        void readList();
-      }
+      if (project.value !== ofProject) changeTo(ofProject);
+      void readList();
       await open(number, isLastChoice);
     },
     needsReading,

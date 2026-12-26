@@ -233,6 +233,7 @@ test("the shortcut closes a card as Esc does and goes on, does nothing over anot
   await expect(card).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
+  await openRow(page, "maple");
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Control+j");

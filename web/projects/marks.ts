@@ -1,7 +1,6 @@
 import type { InboxLineView, InboxView } from "../../contract/inbox.ts";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
-import type { Place } from "../inbox/lines.ts";
 import { asksUser } from "../inbox/waits.ts";
 
 type Bots = readonly Pick<BotView, "id" | "project">[];
@@ -20,10 +19,4 @@ export function inboxOf(inbox: InboxView | null, bots: Bots, project: number | n
 
 export function marksOf(project: number, inbox: InboxView | null, bots: Bots, newRooms: Rooms): Marks {
   return { waits: inboxOf(inbox, bots, project)?.lines.filter(asksUser).length ?? 0, hasNew: newRooms.some((room) => room.project === project) };
-}
-
-export function projectOfPlace(place: Place, bots: Bots, rooms: Rooms): number | null {
-  if (place.kind === "card") return place.project;
-  if (place.kind === "conversation") return bots.find(({ id }) => id === place.bot)?.project ?? null;
-  return place.kind === "room" ? (rooms.find(({ id }) => id === place.room)?.project ?? null) : null;
 }

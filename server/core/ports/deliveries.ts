@@ -229,8 +229,8 @@ export interface QueueStore {
   // A card started by a bot that lost the permission while its message was being sent, when the message is in the queue again. Says if there was one.
   giveUpLostStarts(nowMilliseconds: number): boolean;
   sentWith(bot: number, marks: readonly string[]): readonly Sent[];
-  // Outside the rooms, in the order in which they were saved.
-  sentBy(bot: number, stretch: SentStretch): readonly SentByBot[];
+  // Outside the rooms, in the order in which they were saved. Without what it sent while it was in another conversation.
+  sentBy(bot: number, conversation: string, stretch: SentStretch): readonly SentByBot[];
   // Of these messages, the ones that this bot sent outside the rooms.
   sentStates(bot: number, messages: readonly number[]): readonly Pick<SentByBot, "message" | "to">[];
   lastMessage(): number;

@@ -154,5 +154,6 @@ export interface BoardStore {
   setStarter(bot: number, isStarter: boolean, nowMilliseconds: number): StarterChange;
   // The permission to start and stop other bots.
   setOperator(bot: number, isOperator: boolean, nowMilliseconds: number): OperatorChange;
+  setOrganizer(bot: number, isOrganizer: boolean, nowMilliseconds: number): OperatorChange;
   setManager(bot: number, isManager: boolean, nowMilliseconds: number): "changed" | "notFound";
 }

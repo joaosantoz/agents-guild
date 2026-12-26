@@ -137,12 +137,13 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
 - **One rule lives in the page.** What the screen says of an agent, such as "Working" or "Finished, review", depends on the last turn that this browser saw, so it is a pure function in `web/agents`. It takes that turn and the time as arguments.
-- **The list shows the bots and the rooms of every project, and the page has one project,** the one of the open conversation. `web/projects` keeps which one. Board, Notes, Usage and the forms use it, and their own menu can change it until another conversation opens. The label of a card or a result of the search changes it through the same function. The browser keeps only the last conversation, to open the page there.
+- **The list shows the bots and the rooms of every project, and the page has one project,** the one of the open conversation. `web/projects` keeps which one. Board, Notes, Usage and the forms use it, and their own menu can change it until another conversation opens. `Open in Board`, in an open card, changes it through the same function. The browser keeps only the last conversation, to open the page there.
 - **A row of the list is a pure function** of the state of the bot, its agent and its lines of the Inbox, in `web/list/bot-row.ts`. The step of a turn changes at most once a second on the screen. A question, a problem and the end of a turn appear at once. A row with the same values as before isn't drawn again. With 30 bots and 30 rooms, a state in which every bot changed took 9 ms of the page, in a Chromium without a window in a container.
 - **The page paints a bot from two gray drawings of its class,** the body and the hat, so nine classes and twelve colors need 18 files. `web/bots/paint.ts` is a pure function from the gray pixels to the colored ones. It runs for a class and a color only when a bot with them appears on the screen, equal bots share the picture, and it leaves the memory with the last of them. The picture goes in a `<canvas>`.
 - **The movement of a bot never paints.** It changes only the position of the parts. The page gives the browser the whole sequence of a face once, in `web/list/BotPicture.vue`: the way until the end of a turn, and then a turn that repeats. `web/bots/loop.ts` works out both without the page. Only one movement at a time changes each part, because with two of them Chromium asks the page to work in every frame. A change of face goes on from where the bot is, and a blink that began ends. All the pictures of a bot count from the same moment, so they move together. Only the jump of a bot that asks has a clock of the page. Nothing moves in a picture outside the screen, in a hidden tab, with less movement or while the cursor is in a terminal.
 - **One loop moves what opens and closes,** in `web/motion`. `spring.ts` is a pure function that goes on from the place and the speed that the eye saw, so a menu closed in the middle turns around from there. Only `transform` and `opacity` change. The page never waits for a movement: what closes gets no clicks from that moment. Only a press of the mouse or of a finger moves something. With a key, or while the cursor is in a terminal, it changes at once, and with less movement it only fades. No frame is asked for when nothing moves, and a page that is hidden ends its movements.
 - **A new message comes out from behind the field,** in `web/motion/arrivals.ts`, which decides without the page. Only one new message at a time moves, and only for who is at the end of a conversation that was already open. A message of the user moves when it was sent by the hand. The conversation has its new place at once, and goes there from where it was seen, 160 px at most. When the user begins to scroll or to select a text, the movement ends. Nothing moves in a conversation with the box of a permission open, so its buttons stay under the mouse.
+- **The page has one open card,** in `web/board/CardWindow.vue`, over any page. Each card has its own model, apart from the one of the Board, so the page behind doesn't change and a late answer never fills another card. The way back is a list of cards in `card-way.ts`, and a card is in it once.
 - **A card is dragged with pointer events,** in `web/board/useCardDrag.ts`. `drag.ts` works out from the places of the columns where the card lands and which cards make room, without the page. The places are read when the drag begins, and again only after a scroll. The card in the hand is a popover, because the columns would cut it at their edge. Only letting go over a column sends the move. With `Esc`, a window that loses the focus or a pointer that the browser takes away, the card goes back and nothing is sent, because a card that enters Done can start another one. The board doesn't change under the hand: what arrives is drawn after the drag. The card is in its new place before the server answers, and the move has the version that the user saw. If the server refuses or doesn't answer, the page reads the board again and shows what is there.
 - **The last ten conversations and rooms that were open stay alive outside the page,** so a text or a request in progress isn't lost. Until the user comes back, they ask the server for nothing new and mark no message as seen.
 - Each port has one set of tests. For terminals, it runs against the false `hc` and against the real one in a private session, so the two can't drift apart unnoticed.
@@ -791,6 +792,24 @@ While [the model of the bot changes](#model-of-a-bot), a stop can't close the te
 
 There is no limit on how many bots a bot can stop, because a stop may be an emergency. A program can't lie about its bot in the command, but without a sandbox it can still [act as another by other paths](#how-a-bot-writes-to-another), so the permission doesn't hold a bot that looks for them.
 
+### A bot that organizes the team
+
+The description of a bot is what the others read about it, in `guild bots` and in the rooms. A bot with the permission `organize the team` can change the one of any bot of its project, also its own:
+
+| Command | Who can run it |
+| --- | --- |
+| `guild team show`, with the description of each bot and its version | any bot of the project |
+| `guild team describe BOT --version VERSION "TEXT"` | a bot with the permission |
+
+Only a request with the token and the origin of the page gives the permission, `POST /api/board/bots/:id/organizer`, and the page has no button for it yet. No command gives it, and no other permission includes it. It stays through a restart and an update, leaves with the bot, and a restored copy opens without it.
+
+One transaction reads that the session of the author is open, its permission, the bot in the same project and the version, and saves the change. An old version is refused, so of two changes at once only one is saved. The text of a bot becomes one line, without the characters that can't be seen, and has the same limit of 300 characters as the one of the page. It can't be empty.
+
+- **`team_change` keeps what bots changed,** with the author, the time and the text of before. That text is only for the page: no bot and no log receives it.
+- **The state of a bot brings `descriptionChange`, the newest change that is still open.** `POST /api/team/changes/ID/undo`, only of the page, brings the text of before back and closes the change. Then the one before it shows. The request has the version that the page showed. The transaction that writes the text also reads the version and that this is the newest open change, so two clicks undo once.
+- **A new text of the user closes all the open changes of that bot,** so an undo never takes back what the user wrote later.
+- **`POST /api/team/bots/ID/describe` takes the version that the page showed.** If a bot changed the description while the user was writing, the answer is `description_changed` and nothing is saved. The page doesn't send the version yet, and without it the text of the user replaces the one of the bot.
+
 ### A bot that turns another on
 
 `guild start BOT` needs the same permission. Why the bot is off decides if another one can turn it on:
@@ -1105,8 +1124,8 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **The database decides who wrote a message.** The mark must be of a delivery to this bot, and the text under the header must be the text of that delivery, apart from the kind of line break, spaces at its end, and [backticks around a path](#sending-a-message) that is alone in its line. Everything else that the agent received is shown as typed in the terminal. Someone who copies a real header and writes other words under it gets no author.
 - **A conversation from before an import has the header of the other app,** `<hc from="..." message="N">`. The import gives the mark `imported-N` to a delivery that had arrived, so the same rule finds its author. Both the bot and the text have to be the same, after the escapes of that app are undone. Any other text with that header is shown as typed.
 - **What a bot sent comes from the database, not from the title of its command.** Each message to other bots is one entry, `sent`, at the time when it was saved, with the present name of each receiver and the state of its last delivery. The step of the command stays, because nothing in the file says which message it saved. Texts to a room and answers aren't entries of this kind.
-- **A position has two halves, `POSITION@N`,** one of the file and one of what the bot sent. Before a part, `N` is the time of its first entry, and the part before it brings what was sent until then. After a part, `N` is the last message that was saved, so one that was sent since then comes once, also when the file has nothing new. The server reads the file first and the database after it. What was sent before the conversation began isn't shown. The database doesn't say in which conversation a bot wrote a message, so one that goes back to an older conversation also has there what it sent in the newer one.
-- **The page asks only for the states of what was sent and hasn't ended,** with `GET /api/team/bots/ID/sent?messages=1,2`, and up to 200 numbers. A message to a bot that is off can wait for days, and may have left the last part by then.
+- **A position has two halves, `POSITION@N`,** one of the file and one of what the bot sent. Before a part, `N` is the time of its first entry, and the part before it brings what was sent until then. After a part, `N` is the last message that was saved, so one that was sent since then comes once, also when the file has nothing new. The server reads the file first and the database after it. What was sent before the conversation began isn't shown. A message sent while a session of the bot was open in another conversation isn't shown either. A session keeps only its last conversation, so after a `/clear` what came before it is shown in neither of the two. What was sent before an import has no session, and is shown by its time.
+- **The page asks only for the states of what was sent and hasn't ended,** with `GET /api/team/bots/ID/sent?messages=1,2`, and up to 50 numbers in a request. It asks when the queue of a receiver changes in the state of the team, and not every 2 seconds. A message to a bot that is off can wait for days, and may have left the last part by then.
 - **The marks of a pasted text are taken out.** Claude Code 2.1.358 saved every text of ours with more than one line, and one of 900 characters in a single line, between `<pasted_content id="4cc9">` and `</pasted_content id="4cc9">`. Its reader removes the two lines when the number is the same and they have nothing else. If a message quotes these two lines with the number of the conversation itself, the page shows it as typed.
 - **The text of a room isn't checked.** The server puts it together when it sends it and doesn't keep it, so there is nothing to compare. When the mark is of a room delivery to this bot, the page gets the room and the state of the delivery, with the text exactly as the agent received it, header included. That entry has no author, because its words could be of someone who copied the header.
 - **The page formats what a bot wrote without a library.** `web/formatted/blocks.ts` turns the text into a tree with a closed list of kinds, and `FormattedText.vue` draws each kind with its own element. A room entry of a conversation isn't formatted, because its words can be of the user.
@@ -1285,7 +1304,7 @@ Every change says the `version` of the card that it read, except a comment and a
 | Take back an approval | the user. A bot with `manage the board` takes back only the ones that bots gave |
 | Create, rename or remove an epic, put a card in one or take it out | the user, and a bot with `manage the board` |
 | Start a card | the user, and a bot with `start cards`, within [its limits](#a-bot-that-starts-cards) |
-| Fix a card in its place, remove one, or give `manage the board`, `start cards` or `start and stop bots` | only the user |
+| Fix a card in its place, remove one, or give `manage the board`, `start cards`, `start and stop bots` or `organize the team` | only the user |
 | Save or remove [the Check of a card](#the-check-of-a-card), or move a card that has one to Done | only the user |
 | Change [the cards that a card waits for](#cards-that-wait-for-others), or confirm the Done of a bot | only the user |
 
@@ -1886,6 +1905,7 @@ erDiagram
   BOT |o--o{ CARD_CHANGE : makes
   BOT ||--o{ PERMISSION : has
   BOT ||--o{ BOT_ORDER : "is stopped by another in"
+  BOT ||--o{ TEAM_CHANGE : "is changed by another in"
   BOT ||--o{ USER_CALL : "calls the user in"
   DELIVERY |o--o{ USER_CALL : "asks in its answer"
   CARD_CHANGE |o--o| USER_CALL : "asks in a comment"
@@ -1929,6 +1949,7 @@ erDiagram
     text agent
     text folder
     text description "how the other bots see it"
+    int description_version "changes with the description"
     int removed_ms
     int went_on_ms "failures after it count"
     int off_by FK "the stop of another bot, or null"
@@ -2266,7 +2287,7 @@ erDiagram
   }
   PERMISSION {
     int bot PK
-    text name PK "manage the board, start cards, or start and stop bots"
+    text name PK "manage the board, start cards, start and stop bots, or organize the team"
   }
   BOT_ORDER {
     int id PK
@@ -2275,6 +2296,19 @@ erDiagram
     text kind "stop. start isn't used yet"
     text reason "of a stop"
     int created_ms
+  }
+  TEAM_CHANGE {
+    int id PK
+    int project FK "the same for both bots"
+    int author FK "the bot that made it"
+    text kind "description. The kinds of the categories aren't used yet"
+    int bot FK "the one that was changed"
+    int category "not used yet"
+    text before "what the undo brings back"
+    text after
+    int created_ms
+    int closed_ms
+    text closed_by "undo or user, null while it can be undone"
   }
   IMAGE {
     text id PK "chosen by the page"
