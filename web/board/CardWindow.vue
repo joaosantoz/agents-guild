@@ -17,7 +17,7 @@ import type { WantedCard } from "./wanted-card.ts";
 
 // The only open card of the page. Its reading of the board is its own, so the page behind stays as it is.
 const { team, mark, wanted, isConnected, ask, boardBehind } = defineProps<{ readonly team: TeamView; readonly mark: string | null; readonly wanted: WantedCard; readonly isConnected: boolean; readonly ask: Ask; readonly boardBehind: number | null }>();
-const emit = defineEmits<{ showInBoard: [card: CardPlaceOnWay] }>();
+const emit = defineEmits<{ showInBoard: [card: CardPlaceOnWay]; cover: [isOpen: boolean] }>();
 
 type Step = CardPlaceOnWay & { readonly scroll: number; readonly link: ReturnType<typeof placeOfLink> };
 type Going = WantedCard & { readonly back: Step | null };
@@ -191,6 +191,7 @@ watch(() => wanted, (next) => {
   // Another card from the page begins another way.
   void go({ ...next, back: null });
 }, { immediate: true });
+watch(isOpen, (isNowOpen) => emit("cover", isNowOpen), { flush: "sync" });
 watch(isOpen, (isNowOpen) => {
   if (isNowOpen) dialog.value?.showModal();
 }, { flush: "post" });

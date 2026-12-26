@@ -144,6 +144,14 @@ test("each entry says where its text came from, and who sent it", () => {
   assert.equal(said({ kind: "ended", id: "3", atMilliseconds: 0, how: "failed", reason: "limit" })?.text, "The turn failed. limit");
 });
 
+const text = (entry: ConversationEntry) => shownOf([entry], "maple", 0, "ORC").flatMap((shown) => (shown.kind === "said" ? [shown.text] : []));
+
+test("a Stop on the page says who stopped, and which card stopped with it", () => {
+  const ended = { kind: "ended", id: "3", atMilliseconds: 0, how: "interrupted", reason: null } as const;
+  assert.deepEqual([text(ended), text({ ...ended, stoppedByUser: { card: null } })], [["The turn was interrupted."], ["You stopped maple."]]);
+  assert.deepEqual(text({ ...ended, stoppedByUser: { card: 1 } }), ["You stopped maple. ORC-1 stopped too, and only you start it again."]);
+});
+
 test("only an entry with the number of a message can be quoted", () => {
   const entries = [{ ...message, message: 4 }, { kind: "reply", message: 5, ...common }, { kind: "reply", message: null, ...common }, { kind: "typed", ...common }, { kind: "room", ...common, room: 1, roomName: "launch", delivery: 1, state: "finished" }] as const;
   assert.deepEqual(entries.map((entry) => said(entry)?.message), [4, 5, null, null, null]);

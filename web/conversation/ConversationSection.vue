@@ -46,6 +46,7 @@ import { goesToStart, moveAfter } from "./scroll.ts";
 import { createSeen } from "./seen.ts";
 import { standOf } from "./stand.ts";
 import StandLine from "./StandLine.vue";
+import { lastStopOf } from "./stop.ts";
 import { entryOf, type Target } from "./target.ts";
 import type { Other } from "./between.ts";
 import { drawnOf, topOf } from "./drawn.ts";
@@ -69,7 +70,8 @@ const queue = computed((before?: BotQueue | null) => keepSame(before, team.queue
 const botName = computed(() => bot.name);
 const known = computed(() => conversation.value?.entries ?? []);
 const parted = computed(() => partedBy(known.value, queue.value));
-const entries = computed(() => shownOf(parted.value.entries, botName.value, noon));
+const ownPrefix = computed(() => team.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "");
+const entries = computed(() => shownOf(parted.value.entries, botName.value, noon, ownPrefix.value));
 const firstNew = ref<string | null>(null);
 const lines = computed(() => linesOf(entries.value, firstNew.value, noon));
 const rowsOfAll = computed((before?: readonly Row[]) => rowsOf(lines.value, before));
@@ -432,7 +434,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
     <div class="foot">
       <EndButton :is-far="isFar && !isChoosing" :has-new-below="hasNewBelow" @to-end="toEnd" @to-field="(isTouch(page) ? area : letter)?.focus()" />
       <p v-if="!isChoosing && old.problem.value" class="problem" role="alert">{{ old.problem.value.text }}</p>
-      <StandLine :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" :again="again" :is-whole="isChoosing && (isOff || (areAgentsLive && isWorking))" @again="chooseAgain" @turn-on="turnOn" @show-work="emit('showWork')" />
+      <StandLine :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" :again="again" :is-whole="isChoosing && (isOff || (areAgentsLive && isWorking))" :ask="ask" :is-connected="isConnected" :has-terminal="ownRow !== null" :last-stop="lastStopOf(known)" @again="chooseAgain" @turn-on="turnOn" @show-work="emit('showWork')" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
       <LetterForm ref="letter" :key="team.id" :team="team.id" :bot="bot" :project="project" :ask="ask" :is-connected="isConnected" />
     </div>
   </section>
