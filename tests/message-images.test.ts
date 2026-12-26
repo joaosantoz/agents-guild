@@ -260,6 +260,19 @@ test("removing a bot deletes the images that only its conversation shows, and re
   assert.deepEqual(await left(), [isGone, isGone, isGone, isGone, stays], "one that was never sent stays");
 });
 
+test("an image in two rooms goes away with the second one", async (context) => {
+  const { opened, writeInRoom, rooms, images } = await team(context);
+  rooms.createRoom({ project: 1, name: "ideas", members: [1] }, 1);
+  writeInRoom("look", [one], []);
+  assert.equal(rooms.saveMessage({ room: 2, text: "look", request: uuid(70), expected: [], images: [one], seenBy }, 20).kind, "saved");
+  assert.equal(images.spaceOf({ room: 1 }).onlyHere, 0);
+  const isDeleted = () => opened.images.image(one)?.isDeleted;
+  rooms.removeRoom(1, 30);
+  assert.equal(isDeleted(), false);
+  rooms.removeRoom(2, 40);
+  assert.equal(isDeleted(), true);
+});
+
 test("the list says how many images the last message had when it has no text", async (context) => {
   const { opened, queue, write, writeInRoom, claim, roomsPage } = await team(context);
   const said = createSaid({ store: opened.said, sentWith: queue.sentWith, imagesOf: queue.imagesOf });
