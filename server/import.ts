@@ -61,7 +61,7 @@ async function bring(file: ReadFile, read: ReadConfiguration): Promise<string> {
   if (problems.length > 0) throw refused(problems.slice(0, 20), problems.length);
   const known = { ...knownLooks, agents: new Set(agentsOf(read).filter(({ kind }) => isTeamKind(kind)).map(({ entry }) => entry)) };
   const imported = importedTeamOf(file, folders);
-  const team = await teamOf(chosen);
+  const team = await teamOf(chosen, []);
   try {
     const result = await team?.teamImport.bring(imported, async (saved) => {
       requireSameCounts(countsOfTeam(imported), saved);

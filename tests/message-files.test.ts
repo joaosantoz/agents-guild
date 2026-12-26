@@ -5,7 +5,7 @@ import test, { type TestContext } from "node:test";
 import { createFiles } from "../server/adapters/files/files.ts";
 import { createImageFiles } from "../server/adapters/files/images.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
-import { attachedInWords, mostImages } from "../server/core/ports/images.ts";
+import { attachedInWords, fileEndings, mostImages } from "../server/core/ports/images.ts";
 import { afterEvent } from "../server/core/team/delivery.ts";
 import { createImageRules, imagesPartOf } from "../server/core/team/images-text.ts";
 import { createImages } from "../server/core/team/images.ts";
@@ -36,7 +36,7 @@ const fileAt = (id: string, position: unknown) => ({ id, position });
 // maple and biscuit open files, pebble opened before the rule, willow opens only images and clay opens nothing.
 async function team(context: TestContext) {
   const folder = join(temporaryFolder(context), "team");
-  const opened = await openTeam({ rules: deliveryRules, folder, now: () => 1 });
+  const opened = await openTeam({ rules: { ...deliveryRules, filesSeenBy: agents.filesSeenBy }, folder, now: () => 1 });
   context.after(opened.close);
   const { store, sessions, queue, rooms } = opened;
   store.createProject({ name: "one", cardPrefix: "ONE" });
@@ -183,6 +183,23 @@ test("in a room each called bot has its own path, and one without the rule recei
   assert.ok(claim("c", 3).text.includes(`d.md" missing="you can't open files in this terminal"/>\n<guild-image missing="you can't open images in this terminal"/>`));
 });
 
+test("a bot that opens only images, and wasn't called, receives the image and only the name of the file", async (context) => {
+  const { inRoom, claim, pathOf } = await team(context);
+  assert.equal(inRoom.save({ room: 1, text: "look", expected: [], request: uuid(50), images: [notes, image], files: [notes] }).kind, "saved");
+  assert.equal(inRoom.save({ room: 1, text: "@willow read it", expected: [4], request: uuid(51) }).kind, "saved");
+  const { text: sent } = claim("a", 4);
+  assert.ok(sent.includes(`d.md" missing="you can't open files in this terminal"/>\n<guild-image file="${pathOf(4, `${image}.png`)}"/>`), sent);
+  assert.ok(!sent.includes(introductionOfFiles) && !existsSync(pathOf(4, `${notes}.md`)));
+});
+
+test("the state of a bot says if it takes files, apart from the images", () => {
+  const { viewOf } = createImageRules("/t", agents.seenBy, {}, agents.filesSeenBy);
+  const [open, before] = [{ readsImages: true }, { readsImages: false }];
+  assert.deepEqual([viewOf("claude", null), viewOf("claude", open), viewOf("claude", before)].map(({ files }) => files), ["seen", "seen", "afterOffAndOn"]);
+  assert.deepEqual([viewOf("looker", open), viewOf("plain", open)], [{ images: "seen", files: "agentCannot" }, { images: "agentCannot", files: "agentCannot" }]);
+  assert.deepEqual(createImageRules("/a&b", ["claude"], {}, ["claude"]).viewOf("claude", null), { images: "folderRefused", files: "folderRefused" });
+});
+
 test("a thread tells a bot that knows its first message how many images and files it has", async (context) => {
   const { inRoom, claim, end } = await team(context);
   inRoom.save({ room: 1, text: "look at this", expected: [], request: uuid(50), images: [notes, image, paper], files: [notes, paper] });
@@ -224,9 +241,13 @@ test("where one line fits, a message without text says what it has", () => {
 test("the files and the text fit together, also with the longest names", () => {
   const rules = createImageRules("/t/images/bots", agents.seenBy, {}, agents.filesSeenBy);
   const files = Array.from({ length: mostImages }, (_, index) => uuid(index));
-  const longest = Array.from({ length: 9000 }, (_, index) => longestText - index).find((length) => rules.problemWith({ text: "x".repeat(length), images: files, files }) === null) ?? 0;
-  const part = bytesOf(imagesPartOf(files.map((id) => ({ path: `/t/images/bots/12/${id}.md`, name: "&".repeat(120) }))));
-  assert.ok(longest > 0 && longest + part <= longestText);
+  const problemOf = (length: number) => rules.problemWith({ text: "x".repeat(length), images: files, files });
+  const limit = Number(/with its files the limit is (\d+)/.exec(problemOf(longestText) ?? "")?.[1]);
+  const longestEnding = Math.max(...fileEndings.map(({ length }) => length));
+  const part = bytesOf(imagesPartOf(files.map((id) => ({ path: `/t/images/bots/${Number.MAX_SAFE_INTEGER}/${id}.${"x".repeat(longestEnding)}`, name: '"'.repeat(120) }))));
+  assert.equal(limit, longestText - part);
+  assert.equal(problemOf(limit), null);
+  assert.notEqual(problemOf(limit + 1), null);
   assert.match(rules.problemWith({ text: "a", images: [...files, uuid(9)], files }) ?? "", /can have 5 images and files/);
   assert.match(createImageRules("/a&b", ["claude"], {}, ["claude"]).problemWith({ text: "a", images: [notes], files: [notes] }) ?? "", /a message with files can't have: " & < > \[ \] or \\\./);
 });

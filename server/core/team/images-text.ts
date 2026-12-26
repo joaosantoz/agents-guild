@@ -36,7 +36,7 @@ export type ImageRules = {
   readonly filesSeenBy: readonly string[];
   readonly limitsOfAgents: LimitsOfAgents;
   readonly folderOf: (bot: number) => string | null;
-  readonly viewOf: (agent: string, session: { readonly readsImages: boolean } | null) => ImagesView;
+  readonly viewOf: (agent: string, session: { readonly readsImages: boolean } | null) => { readonly images: ImagesView; readonly files: ImagesView };
   readonly problemWith: (message: MessageToCheck) => string | null;
 };
 
@@ -57,9 +57,12 @@ export function createImageRules(folder: string, agents: readonly string[], limi
     limitsOfAgents,
     folderOf: (bot) => (isAccepted ? `${folder}/${bot}` : null),
     viewOf: (agent, session) => {
-      if (!agents.includes(agent)) return "agentCannot";
-      if (!isAccepted) return "folderRefused";
-      return session && !session.readsImages ? "afterOffAndOn" : "seen";
+      const viewIn = (able: readonly string[]): ImagesView => {
+        if (!able.includes(agent)) return "agentCannot";
+        if (!isAccepted) return "folderRefused";
+        return session && !session.readsImages ? "afterOffAndOn" : "seen";
+      };
+      return { images: viewIn(agents), files: viewIn(filesSeenBy) };
     },
     problemWith: ({ text, quoted, images = [], files = [] }) => {
       const isOnlyImages = images.length > 0 && text.trim() === "";

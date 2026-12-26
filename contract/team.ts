@@ -144,6 +144,7 @@ export type BotView = {
   readonly permissions: BotPermissions;
   readonly questions: BotQuestions;
   readonly images: BotImages;
+  readonly files: BotImages;
   // Null when no terminal is open, or when it opened before the app gave this.
   readonly command: BotCommand | null;
   readonly oldTerminal: OldTerminalView | null;

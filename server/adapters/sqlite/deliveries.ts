@@ -120,7 +120,7 @@ function unlessTooLong<Value>(run: () => Value): Value | null {
 
 export function createDeliveries(database: DatabaseSync, rules: TeamRules, folder: string, imagesFolder = join(folder, "images")): Deliveries {
   const quotes = createQuotes(database, rules);
-  const images = createMessageImages(database, imagesFolder);
+  const images = createMessageImages(database, imagesFolder, rules.filesSeenBy);
   const rooms = createRoomQueue(database, rules.rooms, quotes, images);
   const turns = createRoomTurnsStore(database);
   const notes = createNoteStore(database);
