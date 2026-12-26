@@ -4,7 +4,7 @@ import type { CardConflictView, CardLabel, OpenPullRequestView } from "../../con
 import { elapsedText } from "../agents/rows.ts";
 import { longText } from "../list/time.ts";
 import CardKey from "./CardKey.vue";
-import { conflictFiles, turnText } from "./pull-requests.ts";
+import { checksLine, conflictFiles, turnText } from "./pull-requests.ts";
 import PullRequestLink from "./PullRequestLink.vue";
 import type { Names } from "./text.ts";
 
@@ -15,6 +15,7 @@ const now = ref(Date.now());
 const clock = setInterval(() => (now.value = Date.now()), 1000);
 onUnmounted(() => clearInterval(clock));
 
+const rows = computed(() => pullRequests.map((one) => ({ ...one, line: checksLine(one.checks, now.value) })));
 const inConflict = computed(() => conflicts.map((conflict) => {
   const key = `${prefix}-${conflict.card}`;
   return { ...conflict, key, label: labels.get(key), ...conflictFiles(conflict) };
@@ -35,8 +36,9 @@ watch(() => JSON.stringify([pullRequests, conflicts]), async () => {
 <template>
   <div ref="root" class="cardStanding">
     <ul v-if="pullRequests.length" role="list" aria-label="Pull requests">
-      <li v-for="one in pullRequests" :key="one.link">
+      <li v-for="one in rows" :key="one.link">
         <PullRequestLink :link="one.link" /> · {{ turnText(one, botName) }} <span class="quiet">· <span class="time" :title="longText(one.last.createdAtMilliseconds)">{{ elapsedText(now - one.last.createdAtMilliseconds) }}</span></span>
+        <p v-if="one.line" class="quiet"><span v-if="one.line.text" :class="{ failedChecks: one.line.isFailed }">{{ one.line.text }}<template v-for="({ name, href }, index) in one.line.failures" :key="index">{{ index ? ", " : "" }}<a v-if="href" class="pullRequest" :href="href" :title="href" target="_blank" rel="noopener noreferrer">{{ name }}</a><template v-else>{{ name }}</template></template>{{ one.line.more ? ` and ${one.line.more} more` : "" }}</span>{{ one.line.text && one.line.notes.length ? " · " : "" }}{{ one.line.notes.join(" · ") }}</p>
       </li>
     </ul>
     <template v-if="inConflict.length">

@@ -43,7 +43,23 @@ test("each open pull request has a row, with whose turn it is, and its number op
   await expect(requests).toHaveText([/^PR #51 · waits for the review of maple · 40 min$/, /^PR #52 · approved, waits for the merge · 5 min$/]);
   const number = requests.first().getByRole("link", { name: "PR #51" });
   for (const [name, value] of [["href", link(51)], ["title", link(51)], ["target", "_blank"], ["rel", "noopener noreferrer"]] as const) await expect(number).toHaveAttribute(name, value);
-  await expect(dialog.locator(".history > li").last()).toContainText("maple opened PR #51, for maple to review");
+  await expect(dialog.locator(".history > li").last()).toContainText(/maple opened PR #51, for maple to review \d\d:\d\d/);
+});
+
+test("a pull request has its checks below it, and the ones that failed open their pages", async ({ page, team }) => {
+  await page.setViewportSize({ width: 420, height: 800 });
+  const read = { kind: "read", state: "passed", failures: [], hasConflict: false, commit: "a", readAtMilliseconds: Date.now(), notReadNow: null };
+  const failures = ["test", "<b>lint</b>", "a-very-long-name-".repeat(9), "page", "build"].map((name, index) => ({ name, link: index ? null : "https://github.com/example/shop/runs/1" }));
+  const { requests, dialog } = await openCard(page, team, (bot) => ({
+    pullRequests: [{ ...request(51, bot, "review", 40), checks: { ...read, state: "failed", failures, hasConflict: true } }, { ...request(52, bot, "merge", 5), checks: { ...read, notReadNow: "noAnswer" } }, request(53, bot, "merge", 5)],
+  }));
+  const lines = requests.locator("p");
+  await expect(lines).toHaveText([/^Checks failed: test, <b>lint<\/b>, (a-very-long-name-)+ and 2 more · conflicts with its base branch$/, /^Checks passed · read at\s\d\d:\d\d$/]);
+  const failed = lines.first().getByRole("link");
+  await expect(failed).toHaveText(["test"]);
+  await expect(failed).toHaveAttribute("href", "https://github.com/example/shop/runs/1");
+  await expect(failed).toHaveAttribute("rel", "noopener noreferrer");
+  expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
 });
 
 test("a card without anything said has no row, and a card that is done has none", async ({ page, team }) => {
