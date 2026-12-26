@@ -22,6 +22,7 @@ import { followResults } from "../server/core/team/result-turns.ts";
 import { labelsOf } from "../server/core/team/rules.ts";
 import { followLimitQuestions, type LimitQuestions } from "../server/core/team/limit-questions.ts";
 import { followLongWaits, type LongWaits } from "../server/core/team/long-waits.ts";
+import { createSendRecords } from "../server/core/team/send-records.ts";
 import { createSessions, type Sessions } from "../server/core/team/sessions.ts";
 import { createTeamQueue, type TeamQueue } from "../server/core/team/team-queue.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
@@ -76,6 +77,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const shown = () => menus.shownIn(terminals.live());
   const talks = new Map<string, Entry[]>();
   const errors: string[] = [];
+  const recordErrors: unknown[] = [];
   const typed = new Set<string>();
   const uses = new Map<string, number>();
   const boxes: { of: DeliveringOptions["boxOf"]; release: (address: string, createdAtMilliseconds: number) => void } = { release: () => undefined, of: ({ address }) => ({ wasStopped: false, hasTypedText: typed.has(formatAddress(address)), uses: uses.get(formatAddress(address)) ?? 0 }) };
@@ -188,7 +190,9 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     const sight = { team: id, live, programs, isAtRest, rooms: rooms.sight, awakeSince: () => awake.since, boxOf: (session: Session) => boxes.of(session) };
     delivering = createDelivering({
       ...sight, live, sessions, queue, terminals, menus, folders,
+      records: createSendRecords({ store: team.sendRecords, pageUse: () => ({ visits: [], resizedAtMilliseconds: [], inputs: { wheel: { count: 1, firstAtMilliseconds: 7, lastAtMilliseconds: 7 } } }), boxOf: sight.boxOf, now: () => clock.now, onError: (error) => void recordErrors.push(error) }),
       lookForRest: (bot) => resting.look(bot),
+      stopAskedFor: team.turnStops.lastOf,
       now: () => clock.now,
       after,
       newMark: () => `m${(marks += 1)}`,
@@ -258,7 +262,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const status = (bot: number, state: State) => terminals.change(terminalOf(bot), { status: { state, program: "claude", blockedKind: null, message: null }, statusChangedAtMilliseconds: clock.now });
 
   return {
-    placeOf, menus, shown, after, awake, clock, resting, ended, terminals, conversations, errors, typed, uses, boxes, broken, during, files, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
+    placeOf, menus, shown, after, awake, clock, resting, ended, terminals, conversations, errors, recordErrors, typed, uses, boxes, broken, during, files, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
     askRooms: async () => {
       roomLoop?.ask();
       await settle();

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { formatAddress, parseAddress, type Address } from "../../core/ports/address.ts";
-import type { CommandResult, Following, NewTerminal, RemoteCommand, SendReport, Terminal, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
+import type { CommandResult, Following, NewTerminal, RemoteCommand, SendEnding, SendReport, Terminal, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
 import { attachTerminal } from "./attach.ts";
 import { HcError, type HcErrorKind, type HcOptions, jsonOf, runHc } from "./command.ts";
 import { createEventReader } from "./events.ts";
@@ -90,14 +90,25 @@ async function readTerminal(options: HcOptions, address: Address, signal: AbortS
   return terminal;
 }
 
+function answeredWith(answer: unknown): SendEnding {
+  const { started, turn, status } = fieldsOf(answer);
+  const state = textOf(status);
+  return { kind: "answered", started: typeof started === "boolean" ? started : null, turn: numberOf(turn), status: state !== null && /^[a-z_]{1,20}$/.test(state) ? state : null };
+}
+
+function failedWith(error: unknown): SendEnding {
+  const kind = error instanceof HcError ? error.kind : "unknown";
+  return kind === "timeout" ? { kind: "timeLimit" } : { kind: "failed", error: kind };
+}
+
 async function send(options: HcOptions, address: Address, text: string, onlyIfIdle: boolean): Promise<SendReport> {
   const condition = onlyIfIdle ? ["--if=idle"] : [];
   try {
     const answer = await runHc(options, ["send", "--json", ...condition, "--", formatAddress(address), text], sendTimeout);
-    return { kind: fieldsOf(answer).started === true ? "started" : "unconfirmed" };
+    return { kind: fieldsOf(answer).started === true ? "started" : "unconfirmed", ending: answeredWith(answer) };
   } catch (error) {
     const reason = error instanceof HcError ? refusals.get(error.kind) : undefined;
-    return reason ? { kind: "refused", reason } : { kind: "unconfirmed" };
+    return reason ? { kind: "refused", reason } : { kind: "unconfirmed", ending: failedWith(error) };
   }
 }
 
