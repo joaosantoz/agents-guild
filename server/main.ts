@@ -77,6 +77,9 @@ import { followLaterTexts, type LaterTexts } from "./core/team/later-texts.ts";
 import { followReminders } from "./core/team/reminders.ts";
 import { createResults } from "./core/team/run-results.ts";
 import { followResults } from "./core/team/result-turns.ts";
+import { followHours, type Hours } from "./core/team/hours.ts";
+import { createAway } from "./core/team/away.ts";
+import { awayRoutes } from "./http/away.ts";
 import { followLongWaits, type LongWaits } from "./core/team/long-waits.ts";
 import { createInboxLines } from "./core/team/inbox-lines.ts";
 import { createInbox } from "./core/team/inbox.ts";
@@ -158,7 +161,7 @@ type TeamParts = {
   readonly keepUsage: (bot: number) => Promise<void>;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly botFolders: BotFolders; readonly workingTurns: WorkingTurns; readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
+type RunningTeam = { readonly hours: Hours; readonly botFolders: BotFolders; readonly workingTurns: WorkingTurns; readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const antigravityKinds = ["antigravity", "agy"];
@@ -344,7 +347,16 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
   });
   const workingTurns = createWorkingTurns(live, Date.now);
   const turnStops = createTurnStops({ sessions: team.sessions, store: team.turnStops, programs, terminals: live, turns: workingTurns, background, permissions, questions, press: messages.stopTurn, now: Date.now, after });
+  const hours = followHours({
+    store: team.hours, isConnected, now: Date.now, after,
+    working: () => {
+      const inTurn = workingSessions(live(), team.id);
+      return inTurn.size ? team.background.openSessions().filter(({ id, bot }) => inTurn.has(id) && background.stepOf(bot, id).kind !== "onlyBackground").map(({ bot }) => bot) : [];
+    },
+    onError: (error) => writeLog(`The hours of the bots weren't saved: ${problemOf(error)}`),
+  });
   return {
+    hours,
     workingTurns,
     botFolders: createBotFolders({ store: team.botFolders, sessions: team.sessions, live: sessions, programs, terminals, agents, oldTeams: team.oldTeams, folders, runner: checkRunner, keepUsage, onChange }),
     createFromSetup: (choice) => createFromSetup(choice).finally(onChange),
@@ -524,6 +536,8 @@ async function start(path: string, development: Development | null): Promise<voi
 
       ...(inbox ? inboxRoutes(inbox) : []),
 
+      ...(team && runningTeam ? awayRoutes(createAway({ store: team.away, off: () => team.inbox.troubles(Date.now()).off, limits: () => runningTeam.queue.view().limits, now: Date.now })) : []),
+
       ...(team && runningTeam ? teamSetupRoutes(createTeamSetup({ setup: read.setup, files: createSetupFiles(), store: team.store, models: team.models, home: homedir(), writersOf }), runningTeam.createFromSetup) : []),
 
       ...(team ? [setupWritingRoute(createSetupWriting({ files: createSetupFiles(), store: team.store, models: team.models, home: homedir() }))] : []),
@@ -556,6 +570,7 @@ async function start(path: string, development: Development | null): Promise<voi
     messages.terminalsChanged();
     runningTeam?.workingTurns.changed();
     runningTeam?.background.terminalsChanged();
+    runningTeam?.hours.look();
     runningTeam?.permissions.terminalsChanged();
     runningTeam?.questions.terminalsChanged();
     source.changed();
@@ -590,6 +605,7 @@ async function start(path: string, development: Development | null): Promise<voi
   search?.start();
   usageReader?.start();
   longWaits = runningTeam?.followLongWaits() ?? null;
+  runningTeam?.hours.start();
   const botFiles = team && followBotFiles({ bots: () => team.store.projects().flatMap(({ id }) => team.store.bots(id)), files, copies: team.botCopies, now: Date.now, after, tell: (notice) => console.error(textOfFiles(notice)) });
   const copyDaily = async (day: string, { store }: OpenTeam) => {
     const copy = await store.copyDaily(day);
@@ -603,6 +619,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const stop = async () => {
     awake?.stop();
     longWaits?.stop();
+    runningTeam?.hours.stop();
     search?.stop();
     usageReader?.stop();
     runningTeam?.rooms.stop();
