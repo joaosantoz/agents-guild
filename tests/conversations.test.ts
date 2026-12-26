@@ -348,6 +348,14 @@ test("Droid: a Stop in a permission question ends the turn of the user, and the 
   assert.deepEqual(entries.at(-1), { kind: "ended", id: "m1/end", atMilliseconds: since + 5000, how: "interrupted", reason: "permission_rejected", isTemporary: false });
 });
 
+test("Droid: the lines of the hooks that run when the model changes begin no turn", async (context) => {
+  const hook = (name: string, matcher: string) => droidLine("user", [], { visibility: "user_only", hookEventName: name, hookMatcher: matcher, hookCommands: [{ command: "echo example" }], hookStatus: "completed", hookResults: [{ exitCode: 0, stdout: "example", stderr: "" }] });
+  const turn = [droid.received(header("one")), ...droid.reply("answer")];
+  const before = await entriesOf(context, droid, turn);
+  assert.deepEqual(before.map(({ kind }) => kind), ["received", "reply", "ended"]);
+  assert.deepEqual(await entriesOf(context, droid, [...turn, hook("SessionStart", "resume"), hook("SessionEnd", "other")]), before);
+});
+
 test("Droid: an ending without a time has the one of the line before, also in another reading", async (context) => {
   const { write, pathOf, conversations, folder } = filesOf(context, droid);
   write("one", [droid.received(header("one"))]);
