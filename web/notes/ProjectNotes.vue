@@ -3,6 +3,8 @@ import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue
 import type { CommandNote, NoteAuthor } from "../../contract/notes.ts";
 import type { BotView } from "../../contract/team.ts";
 import CameBack from "../CameBack.vue";
+import FormOthers from "../FormOthers.vue";
+import { noteName, noteTextIn } from "../kept-texts.ts";
 import type { Ask } from "../connection.ts";
 import BotPicture from "../list/BotPicture.vue";
 import { createSaving, isBeingSaved, lostText, type SavingStep } from "../saving.ts";
@@ -13,7 +15,12 @@ import { createNoteList, unreadList } from "./list.ts";
 import { noteRequests } from "./requests.ts";
 import { decisionText, noteTitle, removalText, savedText } from "./text.ts";
 
-const { project, draft, bots, version, isShown, ask } = defineProps<{ readonly project: number; readonly draft: { text: string; isDecision: boolean; cameBackAt: number | null }; readonly bots: readonly BotView[]; readonly version: string; readonly isShown: boolean; readonly now: number; readonly ask: Ask }>();
+const { team, project, draft, bots, version, isShown, ask } = defineProps<{ readonly team: string; readonly project: number; readonly draft: { text: string; isDecision: boolean; cameBackAt: number | null }; readonly bots: readonly BotView[]; readonly version: string; readonly isShown: boolean; readonly now: number; readonly ask: Ask }>();
+
+function textsIn(content: unknown) {
+  const kept = noteTextIn(content);
+  return kept && { texts: kept, writtenAt: kept.writtenAt };
+}
 
 const requests = noteRequests(ask, project);
 const list = shallowRef(unreadList);
@@ -112,6 +119,7 @@ watch(() => [version, isShown] as const, () => {
       </div>
       <SavingLine :step="step" :can-try="draft.text.trim() !== ''" @again="save" @to-field="field?.focus()" />
       <CameBack v-if="draft.cameBackAt !== null && !isSaving" :at="draft.cameBackAt" :now="now" can-discard @discard="discard" />
+      <FormOthers :team="team" :place="noteName(project)" :names="{ text: null }" :own="draft" :texts-in="textsIn" :now="now" @discarded="field?.focus()" />
     </fieldset>
     <div class="answer">
       <p v-if="refusal" class="problem" role="alert">{{ refusal }}</p>

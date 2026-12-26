@@ -2119,6 +2119,40 @@ dialog.opened {
   font-size: inherit;
 }
 
+.otherTab {
+  grid-column: 1 / -1;
+}
+
+/* The fields of a window have more space between them than a field and its lines. */
+.window fieldset > .otherTab {
+  margin-top: -14px;
+}
+
+.otherText {
+  max-height: 160px;
+  margin-top: 4px;
+  padding: 12px;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: var(--control);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.otherName {
+  color: var(--quiet);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.otherText > .text + .otherName {
+  margin-top: 8px;
+}
+
 /* The buttons of the board are over its first line. */
 .board > .unsentText {
   margin: 0 0 12px;

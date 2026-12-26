@@ -18,9 +18,9 @@ export type SeenDescription = Pick<Known, "descriptionVersion" | "descriptionCha
 const pause = 50;
 const mostPauses = 40;
 
-// Null when the text is still the one that was seen.
-export function conflictSince(seen: SeenDescription, present: Known, isNameSaved = false): Conflict | null {
-  if (present.descriptionVersion === seen.descriptionVersion) return null;
+// Null when the text is still the one that was seen, or when it is the one that the user wrote.
+export function conflictSince(seen: SeenDescription, present: Known, mine: string, isNameSaved = false): Conflict | null {
+  if (present.descriptionVersion === seen.descriptionVersion || present.description === mine) return null;
   const change = present.descriptionChange;
   const isOfBot = change !== null && change.id > (seen.descriptionChange?.id ?? 0);
   return { text: present.description, author: isOfBot ? change.author.name : null, isNameSaved };
@@ -41,7 +41,9 @@ export function createDetails({ bot, send, wait }: DetailsOptions) {
     seen = { ...seen, name: after.name };
     for (let pauses = 0; pauses < mostPauses && bot().descriptionVersion === last.descriptionVersion; pauses += 1) await wait(pause);
     const present = bot();
-    const conflict = conflictSince(last, present, isNameSaved);
+    // It was saved before, and its answer was lost.
+    if (present.descriptionVersion !== last.descriptionVersion && present.description === after.description) return { kind: "done" };
+    const conflict = conflictSince(last, present, after.description, isNameSaved);
     if (!conflict) return { kind: "refused", message };
     seen = { ...present, name: after.name };
     return { kind: "conflict", conflict };
