@@ -7,7 +7,7 @@ type Row = Readonly<Record<string, unknown>>;
 
 const isWaiting = "sent_ms is null and cancelled_ms is null";
 // A bot that is being removed gets nothing more, and it keeps its reminders if the removal doesn't end.
-const waitingOfTeam = `from own_reminder join bot on bot.id = own_reminder.bot where ${isWaiting} and bot.removed_ms is null and bot.removing_ms is null`;
+const waitingOfTeam = `from own_reminder join bot on bot.id = own_reminder.bot where ${isWaiting} and bot.removed_ms is null and bot.removing_ms is null and bot.archived_ms is null`;
 
 const reminderOf = (row: Row): OwnReminder => ({ id: Number(row["id"]), text: String(row["text"]), setAtMilliseconds: Number(row["set_ms"]), dueAtMilliseconds: Number(row["due_ms"]) });
 

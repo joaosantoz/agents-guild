@@ -1,3 +1,4 @@
+import type { ArchiveStore } from "./archives.ts";
 import type { CategoryStore } from "./categories.ts";
 import type { Lead, LeadStore } from "./leads.ts";
 import type { TeamChangeStore } from "./team-changes.ts";
@@ -27,6 +28,8 @@ export type Bot = {
   // Null when the user didn't pin it. The first one that was pinned has the lowest.
   readonly pinnedAtMilliseconds: number | null;
   readonly isOn: boolean;
+  // An archived bot is always off.
+  readonly archivedAtMilliseconds: number | null;
   readonly createdAtMilliseconds: number;
 };
 
@@ -45,7 +48,7 @@ export const longestDescription = 300;
 
 export const mostPinned = 3;
 
-export type Pinned = "pinned" | "tooManyPinned" | "beingRemoved" | "notFound";
+export type Pinned = "pinned" | "tooManyPinned" | "beingRemoved" | "botArchived" | "notFound";
 
 export type NewMessage = {
   readonly session: number;
@@ -63,6 +66,7 @@ export type BotMessage = {
 export type SavedMessage =
   | { readonly kind: "saved"; readonly message: number; readonly deliveries: BotMessage["deliveries"] }
   | { readonly kind: "botNotFound"; readonly name: string }
+  | { readonly kind: "botArchived"; readonly name: string }
   | { readonly kind: "sessionEnded" }
   | { readonly kind: "itself" };
 
@@ -75,7 +79,7 @@ export type CopyProblem =
 
 export type DailyCopy = { readonly kind: "alreadyMade" } | { readonly kind: "made"; readonly keptOldCopiesBecause: CopyProblem | null };
 
-export interface Store extends CategoryStore, TeamChangeStore, LeadStore {
+export interface Store extends CategoryStore, TeamChangeStore, LeadStore, ArchiveStore {
   projects(): readonly Project[];
   createProject(project: NewProject): { readonly kind: "created"; readonly id: number } | { readonly kind: "nameTaken" | "cardPrefixTaken" };
   setSendsDuringWork(project: number, isOn: boolean): "changed" | "notFound";

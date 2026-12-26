@@ -40,6 +40,9 @@ export const whyOff: Readonly<Record<AppOffReason, string>> = {
 export const textOfOff = (name: string, reason: AppOffReason): string => `The app turned ${name} off, because ${whyOff[reason]}. Your messages to ${name} wait until the user turns it on.`;
 
 // The reason is the text of another bot, so it goes only to the user.
+export const textOfArchived = (name: string, messages: readonly number[]): string =>
+  `The user archived ${name}, so it won't answer ${messages.length === 1 ? "your call" : "your calls"} in the room, in ${messages.length === 1 ? "the message" : "the messages"} ${messages.join(", ")}. Nobody can write to ${name} until the user brings it back.`;
+
 export const textOfStop = (name: string, author: string): string => `${author} stopped ${name}. Your messages to ${name} wait until it is turned on again.`;
 
 const howItEnded: Readonly<Record<string, string>> = {

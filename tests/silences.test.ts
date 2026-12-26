@@ -4,7 +4,7 @@ import type { Silence } from "../server/core/ports/silences.ts";
 import { createInboxLines } from "../server/core/team/inbox-lines.ts";
 import { followSilences, longestSilence, lookForSilenceEvery, type SilencesOptions, type TeamInSilence, textOfSilence } from "../server/core/team/silences.ts";
 import { place } from "./bot-start-world.ts";
-import { rowsIn } from "./team-folders.ts";
+import { rowsIn, writeIn } from "./team-folders.ts";
 
 type Seen = TeamInSilence["bots"][number];
 
@@ -159,6 +159,9 @@ test("the message goes to the bot that started the card of the turn that runs, a
   assert.equal(team().silences.cardOf(1), null);
   arrive(run);
   assert.deepEqual(team().silences.cardOf(1), { starter: 2, bot: "maple", card: "ONE-1" });
+  writeIn(path, "update bot set is_on = 0, pinned_ms = null, archived_ms = 5 where id = 2");
+  assert.equal(team().silences.cardOf(1), null);
+  writeIn(path, "update bot set archived_ms = null, is_on = 1 where id = 2");
   const silence = { bot: 1, progress: "p", sinceMilliseconds: 5, doing: "command" } as const;
   team().silences.save(silence, { bot: 2, text: "nothing new" }, 9);
   assert.deepEqual(rowsIn(path, "select delivery.bot, message.author, delivery.state from delivery join message on message.id = delivery.message where message.text = 'nothing new'"), [[2, "app", "waiting"]]);

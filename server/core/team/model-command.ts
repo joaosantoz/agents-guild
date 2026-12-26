@@ -28,6 +28,7 @@ const fixed = (name: string): Readonly<Record<Fixed, string>> => ({
   notFound: `There is no bot ${name} in this project.`,
   itself: "A bot can't change its own model.",
   beingRemoved: `${name} is being removed.`,
+  botArchived: `${name} is archived. Only the user can bring it back.`,
   modelChanging: `The model of ${name} is being changed. Try again in a minute.`,
   userWaits: `The user chose a model for ${name}, and that change still waits. No bot can replace it.`,
   chosenByUser: `The user chose the model that ${name} uses. To replace that choice, add --replaces-user and say why in the reason, which the user reads.`,

@@ -27,7 +27,7 @@ const messageOf = (row: Row): RestoredMessage => ({
   outcome: row["outcome"] === "cancelled" ? "cancelled" : "inDoubt",
   author: authorOf(row["author"]),
   authorName: textOrNull(row["author_name"]),
-  bot: { id: Number(row["bot"]), name: String(row["bot_name"]), isRemoved: row["is_removed"] === 1 },
+  bot: { id: Number(row["bot"]), name: String(row["bot_name"]), isRemoved: row["is_removed"] === 1, isArchived: row["is_archived"] === 1 },
   room: row["room_name"] === null ? null : { name: String(row["room_name"]), isRemoved: row["is_room_removed"] === 1, hasBot: row["is_member"] === 1 },
   text: String(row["text"]),
   createdAtMilliseconds: Number(row["created_ms"]),
@@ -55,7 +55,7 @@ export function createRestoreStore(database: DatabaseSync, rooms: Pick<RoomQueue
         `select restored_delivery.delivery, restored_delivery.outcome, latest.id <> delivery.id as is_sent_again, delivery.bot,
             latest.id <> delivery.id and exists (select 1 from restored_delivery as other where other.delivery = latest.id) as is_in_later_copy,
             message.author, author.name as author_name, substr(message.text, 1, ${longestListed}) as text, message.created_ms,
-            bot.name as bot_name, bot.removed_ms is not null or bot.removing_ms is not null as is_removed,
+            bot.name as bot_name, bot.removed_ms is not null or bot.removing_ms is not null as is_removed, bot.archived_ms is not null as is_archived,
             ${shownRoomName} as room_name, room.removed_ms is not null as is_room_removed, member.bot is not null as is_member,
             latest.state, latest.reason, latest.reason_detail
           from restored_delivery join delivery on delivery.id = restored_delivery.delivery
@@ -73,7 +73,7 @@ export function createRestoreStore(database: DatabaseSync, rooms: Pick<RoomQueue
     sendRestored: (delivery, nowMilliseconds) =>
       inTransaction(database, () => {
         const saved = one(
-          `select restored_delivery.sent_again, delivery.room, bot.removed_ms is not null or bot.removing_ms is not null as is_removed
+          `select restored_delivery.sent_again, delivery.room, bot.archived_ms, bot.removed_ms is not null or bot.removing_ms is not null as is_removed
             from restored_delivery join delivery on delivery.id = restored_delivery.delivery join bot on bot.id = delivery.bot
             where restored_delivery.delivery = ? and restored_delivery.outcome = 'cancelled'`,
           delivery,
@@ -81,6 +81,7 @@ export function createRestoreStore(database: DatabaseSync, rooms: Pick<RoomQueue
         if (!saved) return { kind: "notFound" };
         if (typeof saved["sent_again"] === "number") return { kind: "sent", delivery: saved["sent_again"] };
         if (saved["is_removed"] === 1) return { kind: "botRemoved" };
+        if (saved["archived_ms"] !== null) return { kind: "botArchived" };
         const called = saved["room"] === null ? null : rooms.sendRestored(delivery, Number(saved["room"]), nowMilliseconds);
         if (called && called.kind !== "called") return called;
         const added = called?.delivery ?? Number(run("insert into delivery (message, project, bot) select message, project, bot from delivery where id = ?", delivery).lastInsertRowid);

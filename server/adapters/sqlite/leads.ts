@@ -12,7 +12,7 @@ export function createLeadWrites(database: DatabaseSync) {
 
   function problemWithLead(bot: number, project: number, lead: number): "leadNotFound" | "itself" | "circle" | null {
     if (bot === lead) return "itself";
-    if (!one("select 1 from bot where id = ? and project = ? and removing_ms is null and removed_ms is null", lead, project)) return "leadNotFound";
+    if (!one("select 1 from bot where id = ? and project = ? and removing_ms is null and archived_ms is null and removed_ms is null", lead, project)) return "leadNotFound";
     return closesCircle(bot, lead) ? "circle" : null;
   }
 

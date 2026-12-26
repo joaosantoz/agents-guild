@@ -35,6 +35,7 @@ export type SessionBot = {
   readonly offReason: OffReason | null;
   readonly stoppedBy: StoppedBy | null;
   readonly removingSinceMilliseconds: number | null;
+  readonly archivedAtMilliseconds: number | null;
   readonly choice: ChosenModel | null;
   readonly session: BotSession | null;
 };
