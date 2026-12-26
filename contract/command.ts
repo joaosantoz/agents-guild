@@ -15,7 +15,13 @@ export type StartBotAction = { readonly kind: "startBot"; readonly bot: string }
 
 export type StopAction = { readonly kind: "stopBot"; readonly bot: string; readonly reason: string };
 
-export type TeamAction = { readonly kind: "showTeam" } | { readonly kind: "describeBot"; readonly bot: string; readonly version: number; readonly description: string };
+export type TeamAction = { readonly kind: "showTeam" } | { readonly kind: "describeBot"; readonly bot: string; readonly version: number; readonly description: string } | { readonly kind: "changeCategories"; readonly version: number; readonly change: CategoryChangeAction };
+
+export type CategoryChangeAction =
+  | { readonly kind: "move"; readonly bot: string; readonly category: string | null }
+  | { readonly kind: "create"; readonly name: string }
+  | { readonly kind: "rename"; readonly category: string; readonly name: string }
+  | { readonly kind: "order"; readonly categories: readonly string[] };
 
 export type CommandAction =
   | { readonly kind: "bots" }
@@ -67,7 +73,8 @@ export type CommandAnswer =
   | { readonly kind: "botStarted"; readonly bot: string; readonly now: "ready" | "waitsForUser" | "opening" | "off" | "notOpened" }
   // `isClosed` is false when the bot is off and its terminal didn't close yet.
   | { readonly kind: "botStopped"; readonly bot: string; readonly isClosed: boolean }
-  | { readonly kind: "team"; readonly bots: readonly { readonly name: string; readonly description: string; readonly version: number; readonly isCaller: boolean }[] }
+  | { readonly kind: "team"; readonly categories: readonly string[]; readonly categoriesVersion: number; readonly bots: readonly { readonly name: string; readonly category: string | null; readonly description: string; readonly version: number; readonly isCaller: boolean }[] }
+  | { readonly kind: "categoriesChanged"; readonly version: number }
   | { readonly kind: "botDescribed"; readonly bot: string; readonly version: number }
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "cardStarted"; readonly key: string; readonly bot: string; readonly version: number; readonly waits: boolean }

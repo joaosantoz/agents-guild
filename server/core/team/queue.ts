@@ -8,6 +8,7 @@ import { commandPartOf } from "./command-text.ts";
 import { textOfNotice, textOfOff, textOfStartEnd, textOfStop } from "./notices.ts";
 import { instructionsPartOf } from "./instructions-file.ts";
 import { mostNotes, notesPartOf } from "./notes-text.ts";
+import { imagesPartOf } from "./images-text.ts";
 import { quotePartOf } from "./quote-text.ts";
 import { goOnText, textToSend, withPart } from "./text.ts";
 import { firstInLine, nextDelivery, type Obstacle, obstacleOf, type Situation } from "./obstacles.ts";
@@ -38,6 +39,7 @@ export const deliveryRules: TeamRules = {
   textOfStartEnd: (end, folder) => textOfStartEnd(end, commandFileOf(folder)),
   textToSend,
   quotePartOf,
+  imagesPartOf,
   textToGoOn: (mark) => textToSend(goOnText, { mark, from: "app" }),
   notes: { mostRead: mostNotes, partOf: (notes, total, folder) => notesPartOf(notes, total, commandFileOf(folder)) },
   cards: { namedIn: cardsNamedIn, partOf: cardsPartOf },

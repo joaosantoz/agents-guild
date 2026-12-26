@@ -10,7 +10,8 @@ import { runReasons } from "../server/core/ports/runs.ts";
 import { createBoard } from "../server/core/team/board.ts";
 import { createBoardPage } from "../server/core/team/board-page.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
-import { type BotStartRequest, createBotStarts } from "../server/core/team/bot-starts.ts";
+import { type BotStartRequest, type BotStarts, createBotStarts } from "../server/core/team/bot-starts.ts";
+import { createStartCommand } from "../server/core/team/start-command.ts";
 import { botStartRoutes } from "../server/http/bot-starts.ts";
 import { startServer } from "../server/http/server.ts";
 import { changeText } from "../web/board/text.ts";
@@ -186,10 +187,10 @@ test("a bot has at most 8 open cards that it started, also after a restart", asy
   assert.equal(start(next).kind, "started");
 });
 
-test("a bot starts at most 20 cards in 24 hours, also after a restart and when the clock goes back", async (context) => {
+test("a bot starts at most 40 cards in 24 hours, also after a restart and when the clock goes back", async (context) => {
   const { clock, team, create, start, started, restart } = await place(context, { starters: [biscuit, cedar] });
   const first = clock.now;
-  Array.from({ length: 20 }).forEach(() => {
+  Array.from({ length: 40 }).forEach(() => {
     const run = started(create());
     clock.now += 1000;
     // Cancelled before the bot received it: it counts in the day.
@@ -207,6 +208,16 @@ test("a bot starts at most 20 cards in 24 hours, also after a restart and when t
   assert.equal(start(create(), cedar).kind, "started");
   clock.now = first + day;
   assert.equal(start(next).kind, "started");
+});
+
+test("the refusal of the start number 41 says the limit and the hour of the next one", () => {
+  const endsAtMilliseconds = Date.UTC(2026, 4, 7, 15, 40);
+  const store = { placeOf: () => ({ bot: biscuit, project: 1, cardPrefix: "ONE", bots: [] }) } as unknown as Parameters<typeof createStartCommand>[0];
+  const command = createStartCommand(store, { start: () => ({ kind: "tooManyInADay", endsAtMilliseconds }) } as unknown as BotStarts, "guild");
+  assert.deepEqual(command(1, { kind: "startCard", card: "ONE-1", version: 1, check: null }), {
+    kind: "refused",
+    reason: "You started 40 cards in the last 24 hours, which is the limit. You can start another after 2026-05-07 15:40 UTC. Nothing was started.",
+  });
 });
 
 test("after 3 failures in a row only the user starts the card, and a cancelled run neither counts nor clears", async (context) => {

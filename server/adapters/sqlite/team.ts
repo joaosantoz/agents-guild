@@ -85,6 +85,8 @@ export type OpenTeam = {
   readonly images: ImageStore;
   // The real path of the private folder of their files.
   readonly imagesFolder: string;
+  // Each bot has a folder here, by its number, with the images that it received.
+  readonly botImagesFolder: string;
   readonly search: SearchStore;
   readonly usage: UsageStore;
   readonly models: ModelStore;
@@ -212,6 +214,8 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
   preparePrivateFolder(folder);
   const images = join(folder, "images", "saved");
   preparePrivateFolder(images);
+  const botImages = join(folder, "images", "bots");
+  preparePrivateFolder(botImages);
   const owner = becomeOwner(join(folder, "owner.db"));
   try {
     const { database, copies } = await openOwned(folder, now, migrations, rules);
@@ -221,12 +225,12 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       lastCopy = copy.catch(() => undefined);
       return copy;
     };
-    const deliveries = createDeliveries(database, rules, folder);
+    const deliveries = createDeliveries(database, rules, folder, realpathSync.native(join(folder, "images")));
     const search = createSearchStore(database, folder);
     const board = createBoardStore(database, deliveries, rules.runs);
     return {
       id: textOf(database, "select id from team"),
-      store: createStore(database, realpathSync.native(folder), { copyDaily: copyInTurn, lastGoodCopy: (today) => lastGoodCopy(database, copies, today) }, deliveries, rules, board.takeStartsBack),
+      store: createStore(database, realpathSync.native(folder), { copyDaily: copyInTurn, lastGoodCopy: (today) => lastGoodCopy(database, copies, today) }, deliveries, rules, board.takeStartsBack, now),
       sessions: createSessionStore(database, deliveries, rules),
       background: createBackgroundStore(database),
       said: createSaidStore(database),
@@ -246,6 +250,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       inbox: createInboxStore(database, rules.longestWaitMilliseconds),
       images: createImageStore(database),
       imagesFolder: realpathSync.native(images),
+      botImagesFolder: realpathSync.native(botImages),
       search,
       usage: createUsageStore(database),
       models: createModelStore(database),

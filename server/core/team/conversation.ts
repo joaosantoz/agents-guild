@@ -1,5 +1,6 @@
 import type { Direction, Entry, Page } from "../ports/conversations.ts";
 import type { QueueStore, SavedAnswer, Sent, SentByBot } from "../ports/deliveries.ts";
+import type { ShownImage } from "../ports/images.ts";
 import type { ShownQuote } from "../ports/quotes.ts";
 import type { SessionStore } from "../ports/sessions.ts";
 import { receivedIn } from "./received.ts";
@@ -11,7 +12,7 @@ type StateOf = Pick<Sent, "state" | "waitCancelledAtMilliseconds">;
 type Written = Common & { readonly text: string; readonly cutFrom: number | null };
 
 export type PageEntry =
-  | (Written & { readonly kind: "message"; readonly author: Sent["author"]; readonly delivery: number; readonly message: number | null; readonly quote: ShownQuote | null } & StateOf)
+  | (Written & { readonly kind: "message"; readonly author: Sent["author"]; readonly delivery: number; readonly message: number | null; readonly quote: ShownQuote | null; readonly images?: readonly ShownImage[] } & StateOf)
   | (Written & { readonly kind: "room"; readonly room: number; readonly roomName: string; readonly delivery: number } & StateOf)
   | (Written & { readonly kind: "typed" })
   | (Written & { readonly kind: "sent"; readonly message: number; readonly to: SentByBot["to"] })
@@ -29,7 +30,7 @@ export type ConversationPart = {
 
 export type ConversationOptions = {
   readonly sessions: Pick<SessionStore, "bot" | "lastConversation">;
-  readonly queue: Pick<QueueStore, "sentWith" | "sentBy" | "lastMessage" | "answersOf" | "quotesOf">;
+  readonly queue: Pick<QueueStore, "sentWith" | "sentBy" | "lastMessage" | "answersOf" | "quotesOf" | "imagesOf">;
   readonly programs: ReadonlyMap<string, Pick<TeamProgram, "conversations">>;
 };
 
@@ -99,10 +100,15 @@ export function createConversation({ sessions, queue, programs }: ConversationOp
     });
   }
 
-  function withQuotes(entries: readonly PageEntry[]): readonly PageEntry[] {
+  function withQuotesAndImages(entries: readonly PageEntry[]): readonly PageEntry[] {
     const numbers = entries.flatMap((entry) => (entry.kind === "message" && entry.message !== null ? [entry.message] : []));
     const quotes = queue.quotesOf(numbers);
-    return entries.map((entry) => (entry.kind === "message" && entry.message !== null ? { ...entry, quote: quotes.get(entry.message) ?? null } : entry));
+    const images = queue.imagesOf(numbers);
+    return entries.map((entry) => {
+      if (entry.kind !== "message" || entry.message === null) return entry;
+      const own = images.get(entry.message);
+      return { ...entry, quote: quotes.get(entry.message) ?? null, ...(own && { images: own }) };
+    });
   }
 
   // Read after the file, so what the bot sent before the last entry is already saved.
@@ -132,7 +138,7 @@ export function createConversation({ sessions, queue, programs }: ConversationOp
     const answers = answersIn(entries, id);
     const { sent, begins, last } = sentAround(page, id, conversation, startsAgain ? null : known, direction);
     return {
-      entries: withinLimit(inOrder(withQuotes(entries.flatMap((entry) => viewOf(entry, id, answers))), sent.map(viewOfSent))),
+      entries: withinLimit(inOrder(withQuotesAndImages(entries.flatMap((entry) => viewOf(entry, id, answers))), sent.map(viewOfSent))),
       older: older && textOf({ conversation, position: older, sent: begins }),
       newer: textOf({ conversation, position: newer, sent: last }),
       hasNewer,

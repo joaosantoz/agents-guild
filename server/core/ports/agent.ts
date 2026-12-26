@@ -19,11 +19,13 @@ export interface TeamAgent extends Agent {
   readonly instructionFiles: readonly { readonly name: string; readonly text: string }[];
   // False when the command of the configuration already gives a text of its own to the agent.
   readonly takesText: boolean;
+  // It can open an image, and takes a folder that it reads without asking.
+  readonly readsImages: boolean;
   // True when the screen can lose a message at any time, not only after the conversation opened again. Then nothing is typed while "hasOpenMenu" is true.
   readonly looksBeforeEachMessage?: boolean;
   // "text" goes to the agent beside its instructions, and isn't a message.
-  beginCommand(conversation: string, choice?: ChosenModel | null, text?: string | null): readonly string[];
+  beginCommand(conversation: string, choice?: ChosenModel | null, text?: string | null, images?: string | null): readonly string[];
   // Says if this screen has the question about a limit, with nothing chosen yet.
   isLimitQuestion?(screen: string): boolean;
-  resumeCommand(conversation: string, choice?: ChosenModel | null, text?: string | null): readonly string[];
+  resumeCommand(conversation: string, choice?: ChosenModel | null, text?: string | null, images?: string | null): readonly string[];
 }

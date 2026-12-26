@@ -21,6 +21,7 @@ const tool = (name: string, input: object): Block => ({ start: { type: "tool_use
 // "asks: touch a" makes it run that command, "subagent asks: touch a" makes a subagent run it, and "background asks: touch a" makes it go on without waiting. The command also has a word that the conversation of the user doesn't.
 // "write to biscuit" makes it run the last command "guild" that it received, and the message says how many times the service received the text about it, in the system and in the messages.
 // "which word?" makes it say the word of the first "the word is ..." that the service received with this request.
+// The mark of an image makes it open the first one, and it says when the image itself came back.
 // "take 3 s" makes the answer take that long. "with a subagent: 3" starts a subagent whose answer takes 3 s.
 function blockFor(messages: readonly { readonly role: string; readonly content: unknown }[], hasTools: boolean): Block {
   const last = JSON.stringify(messages.findLast(({ role }) => role === "user")?.content ?? "");
@@ -30,6 +31,9 @@ function blockFor(messages: readonly { readonly role: string; readonly content: 
   if (hasTools && seconds && !last.includes('"tool_result"')) return tool("Agent", { description: "Made-up subagent", prompt: `answer after ${seconds} s`, subagent_type: "general-purpose", run_in_background: true });
   const [, who, asked] = /(subagent |background )?asks: ([\w ./#-]+)/.exec(last) ?? [];
   if (hasTools && asked && !last.includes('"tool_result"')) return who === "subagent " ? tool("Agent", { description: "Made-up subagent", prompt: `asks: ${asked}`, subagent_type: "general-purpose" }) : tool("Bash", { command: `${asked} # ${madeUpSecret}`, description: "Made-up words", ...(who ? { run_in_background: true } : {}) });
+  const image = /<guild-image file=\\"([^"\\]+)\\"/.exec(last)?.[1];
+  if (hasTools && image && !last.includes('"tool_result"')) return tool("Read", { file_path: image });
+  if (last.includes('"tool_result"') && last.includes('"type":"image"')) return plain("I received an image");
   const [, held] = /in the turn: (sleep \d+)/.exec(last) ?? [];
   if (hasTools && held && !last.includes('"tool_result"')) return tool("Bash", { command: held, description: `Made-up ${held}` });
   const [, result] = /\\n('[^']+' card result \S+ --run \d+ done) /.exec(last) ?? [];

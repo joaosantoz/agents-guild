@@ -85,14 +85,13 @@ test("a card that is already open follows its changes after another choice", asy
   assert.equal(model.opened.value?.card.title, "changed");
 });
 
-test("a card that was open comes back with its project after another choice", async () => {
-  const { choice, model, arrives } = follows();
+test("a project that comes back doesn't open the card that was open before", async () => {
+  const { model, arrives } = follows();
   await arrives();
-  choice.choose();
   void model.show(2);
   void model.show(1);
   await arrives();
-  assert.equal(model.opened.value?.number, 3);
+  assert.equal(model.opened.value, null);
 });
 
 test("a card that was dropped doesn't stop the next one", async () => {
@@ -121,8 +120,8 @@ test("what arrives after the user began to write opens nothing and takes no focu
   assert.equal(lastChoice.canTakeFocus(), true);
   const { choice, model, arrives } = follows();
   await arrives();
-  void model.show(2);
-  void model.show(1, choice.hold());
+  model.close();
+  void model.follow(1, 3, choice.hold());
   choice.write();
   await arrives();
   assert.equal(model.opened.value, null);

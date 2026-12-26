@@ -1,1 +1,1 @@
-export type ShownQuote = { readonly message: number; readonly author: { readonly kind: "user" | "app"; readonly name: null } | { readonly kind: "bot"; readonly name: string }; readonly start: string };
+export type ShownQuote = { readonly message: number; readonly author: { readonly kind: "user" | "app"; readonly name: null } | { readonly kind: "bot"; readonly name: string }; readonly start: string; readonly images?: number };

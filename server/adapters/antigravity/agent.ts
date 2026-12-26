@@ -27,6 +27,7 @@ export function createAntigravity(command: readonly string[]): TeamAgent {
     returnsMessageAfterStop: "no",
     instructionFiles: [],
     takesText: false,
+    readsImages: false,
     looksBeforeEachMessage: true,
     startCommand: (prompt) => [...command, "--prompt-interactive", prompt],
     // Antigravity refuses an id that it didn't make. The app learns the one it made from the mark of the first message.

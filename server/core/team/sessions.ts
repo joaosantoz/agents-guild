@@ -32,6 +32,8 @@ export type SessionsOptions = {
   readonly folders: Pick<Folders, "realPath" | "digestOf" | "textOf">;
   // The whole path of the command "guild".
   readonly command?: string;
+  // The folder with the images of a bot, or null when its path can't be in a rule.
+  readonly imagesOf?: (bot: number) => string | null;
   readonly agents: readonly Agent[];
   readonly programs: ReadonlyMap<string, TeamProgram>;
   readonly background?: Pick<BackgroundFollower, "prepare">;
@@ -77,7 +79,7 @@ export type Sessions = {
   readonly closeOldTerminal: (bot: number, session: Session) => Promise<"closed" | "notOldTerminal" | "notFound">;
 };
 
-export function createSessions({ team, oldTeams = [], store, sessions, models, terminals, folders, command, agents, programs, background, now, newConversation }: SessionsOptions): Sessions {
+export function createSessions({ team, oldTeams = [], store, sessions, models, terminals, folders, command, imagesOf, agents, programs, background, now, newConversation }: SessionsOptions): Sessions {
   const startedAtMilliseconds = now();
   const doubts = new Map<number, number>();
   const problems = new Map<number, Problem>();
@@ -148,11 +150,12 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     const conversation = resumed ?? newConversation();
     const [digest, told] = await Promise.all([folders.digestOf(bot.folder, instructionsFile), commandFor(bot, agent)]);
     const text = told?.kind === "given" ? told.text : null;
+    const images = agent.readsImages ? (imagesOf?.(bot.id) ?? null) : null;
     const followWork = await background?.prepare(bot, conversation);
     // The last look, because Claude Code lets two programs write in the same conversation, and one of them loses its part.
     const holder = isChosen && (isChoice || !sessions.wasReady(bot.id, conversation)) ? await choices.holderOf(bot, conversation) : null;
     if (holder) return { kind: "conversationOpen", ...holder };
-    const session = begin(bot.id, conversation, now(), digest ?? unreadAtStart, isChosen, { command: told, isNew: resumed === null });
+    const session = begin(bot.id, conversation, now(), digest ?? unreadAtStart, isChosen, { command: told, isNew: resumed === null, readsImages: images !== null });
     if (typeof session !== "number") return session;
     followWork?.(session);
     const opening = await terminals.open({
@@ -160,7 +163,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
       name: terminalName(team, bot.id),
       directory: bot.folder,
       labels: labelsOf(team, session),
-      command: resumed === null ? agent.beginCommand(conversation, bot.choice, text) : agent.resumeCommand(resumed, bot.choice, text),
+      command: resumed === null ? agent.beginCommand(conversation, bot.choice, text, images) : agent.resumeCommand(resumed, bot.choice, text, images),
     }).catch((error: unknown) => (error instanceof TerminalsError && error.nothingHappened ? "nothingOpened" : "unconfirmed"));
     if (opening === "nothingOpened") {
       sessions.end(session, now(), null);

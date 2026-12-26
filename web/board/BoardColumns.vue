@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, useTemplateRef, watch } from "vue";
 import { type BoardListAnswer, type CardLineView, cardPlaces, cardPriorities, type EpicView } from "../../contract/board.ts";
-import { lastChoice } from "../last-choice.ts";
 import { keepSame, keepSameList, keepSameSet } from "../same.ts";
 import ColumnCards from "./ColumnCards.vue";
 import { progress } from "./epics.ts";
@@ -12,6 +11,8 @@ import { type Names, placeNames } from "./text.ts";
 import { useCardDrag } from "./useCardDrag.ts";
 
 const { model, list, epics, prefix, bots, botName } = defineProps<{ readonly model: BoardModel; readonly list: BoardListAnswer; readonly epics: readonly EpicView[]; readonly prefix: string; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names; readonly limited: ReadonlyMap<number, string> }>();
+
+const emit = defineEmits<{ open: [number: number] }>();
 
 const directions: Readonly<Record<string, Direction>> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
@@ -71,16 +72,18 @@ async function showEpic(epic: number): Promise<void> {
   epicSelect.value?.focus();
 }
 
-defineExpose({ showEpic });
+async function showCard(number: number): Promise<void> {
+  if (!visible.value.has(number)) clear();
+  await nextTick();
+  cardOf(number)?.scrollIntoView({ block: "center", inline: "nearest" });
+  cardOf(number)?.focus({ preventScroll: true });
+}
+
+defineExpose({ showEpic, showCard });
 
 const cardOf = (number: number) => area.value?.querySelector<HTMLButtonElement>(`[data-card="${number}"]`);
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
 const idIn = (value: string) => (value === "any" || value === "none" ? value : Number(value));
-
-function open(number: number): void {
-  lastChoice.choose();
-  void model.open(number, lastChoice.hold());
-}
 
 async function move(number: number, target: Move | null, seen: number | null = null): Promise<void> {
   if (!target) return;
@@ -133,7 +136,7 @@ function press(event: KeyboardEvent, number: number): void {
       <section v-for="{ place, all, lines, count } in columns" :key="place" :aria-label="placeNames[place]" :data-place="place" class="column">
         <h3>{{ placeNames[place] }} <span>({{ count }})</span></h3>
         <p v-if="!lines.length" class="empty">No cards.</p>
-        <ColumnCards :lines="all" :visible="visible" :prefix="prefix" :bot-name="botName" :epic-names="epicNames" :limited="limited" @open="open" @press="press" @take="take" />
+        <ColumnCards :lines="all" :visible="visible" :prefix="prefix" :bot-name="botName" :epic-names="epicNames" :limited="limited" @open="(number) => emit('open', number)" @press="press" @take="take" />
         <button v-if="place === 'done' && doneLeft > 0" type="button" class="link" @click="model.showMoreDone()">Show more ({{ doneLeft }} older)</button>
       </section>
       <div ref="outline" class="outline" hidden aria-hidden="true"></div>
