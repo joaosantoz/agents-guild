@@ -1,4 +1,4 @@
-import { type BotLook, type BotLookAnswer, type BotLookRequest, type BotOrdersAnswer, botClasses, botColors, type CategoriesAnswer, type ChooseCategoryRequest, type CreatedAnswer, type NameCategoryRequest, type NewCategoryAnswer, type OrderCategoriesRequest, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type FailedCopy, type TeamState } from "../../contract/team.ts";
+import { type BotLook, type BotLookAnswer, type BotLookRequest, type BotOrdersAnswer, type BotView, botClasses, botColors, type CategoriesAnswer, type ChooseCategoryRequest, type CreatedAnswer, type NameCategoryRequest, type NewCategoryAnswer, type OrderCategoriesRequest, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type FailedCopy, type TeamState } from "../../contract/team.ts";
 import type { EmptyBoxRequest, NewMessageRequest, ReleasePairRequest, SavedMessageAnswer, SendAgainAnswer, SendAgainRequest } from "../../contract/queue.ts";
 import type { ConversationHolder, OldConversationsAnswer, StartBotRequest } from "../../contract/old-conversations.ts";
 import type { LeftOver, LiveTeam } from "../core/team/live.ts";
@@ -110,7 +110,9 @@ function lookIn(body: unknown): BotLookRequest | null {
   return look && Object.keys(look).length && Number.isSafeInteger(version) ? { version: Number(version), ...look } : null;
 }
 
-const shownLook = ({ version, class: savedClass, color }: ReturnType<LiveTeam["bots"]>[number]["look"]): BotLook => ({ version, class: oneOf(botClasses, savedClass), color: oneOf(botColors, color) });
+type LiveBot = ReturnType<LiveTeam["bots"]>[number];
+const knownLook = ({ class: savedClass, color }: Omit<LiveBot["look"], "version">): Omit<BotLook, "version"> => ({ class: oneOf(botClasses, savedClass), color: oneOf(botColors, color) });
+const shownLooks = ({ look, lookChange }: LiveBot): Pick<BotView, "look" | "lookChange"> => ({ look: { version: look.version, ...knownLook(look) }, lookChange: lookChange && { ...lookChange, before: knownLook(lookChange.before) } });
 
 function botOf(body: unknown): NewBotRequest | null {
   const fields = fieldsOf(body);
@@ -273,7 +275,7 @@ export function createTeamReader(id: string, team: LiveTeam, queue: Pick<TeamQue
   let isFailing = false;
   return () => {
     try {
-      const state: TeamState = { kind: "ready", id, projects: team.projects(), categories: team.categories(), categoryChanges: team.categoryChanges(), agents, bots: team.bots().map((bot) => ({ ...bot, look: shownLook(bot.look) })), leftOver: team.leftOver(), queue: queue.view(), restores: restores.list(), failedCopy: failedCopy(), isGuildClosed: isGuildClosed() };
+      const state: TeamState = { kind: "ready", id, projects: team.projects(), categories: team.categories(), categoryChanges: team.categoryChanges(), agents, bots: team.bots().map((bot) => ({ ...bot, ...shownLooks(bot) })), leftOver: team.leftOver(), queue: queue.view(), restores: restores.list(), failedCopy: failedCopy(), isGuildClosed: isGuildClosed() };
       isFailing = false;
       return state;
     } catch (error) {

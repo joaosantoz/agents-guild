@@ -110,7 +110,7 @@ import { taskRoutes } from "./http/tasks.ts";
 import { createInboxReader, inboxRoutes } from "./http/inbox.ts";
 import { roomRoutes } from "./http/rooms.ts";
 import { searchRoutes } from "./http/search.ts";
-import { createTeamReader, teamRoutes } from "./http/team.ts";
+import { createTeamReader, knownLooks, teamRoutes } from "./http/team.ts";
 import { createTerminalSockets } from "./http/terminals.ts";
 
 type Agent = ReturnType<typeof createDroid>;
@@ -429,7 +429,7 @@ async function start(path: string, development: Development | null): Promise<voi
     (await openCommandSocket({
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
-      command: createTeamCommand({ wait: (milliseconds) => new Promise((resolve) => void after(milliseconds, resolve)), team: teamCommand, store: team.store, board, notes, rooms, starts: createBotStarts(board, Date.now, checkRunner.identityOf, teamCommand), usage: createUsageCommand({ usage, store: team.usage, now: Date.now }), worktrees: checkWorktrees, results: createResults({ store: board, team: teamCommand, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { live: runningTeam.live, queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
+      command: createTeamCommand({ wait: (milliseconds) => new Promise((resolve) => void after(milliseconds, resolve)), team: teamCommand, store: team.store, board, notes, rooms, starts: createBotStarts(board, Date.now, checkRunner.identityOf, teamCommand), looks: knownLooks, usage: createUsageCommand({ usage, store: team.usage, now: Date.now }), worktrees: checkWorktrees, results: createResults({ store: board, team: teamCommand, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { live: runningTeam.live, queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
       peers: createPeers(),
       callerOf: createCallers({ sessions: team.sessions, terminals }),
       permissions: runningTeam ? runningTeam.permissions : null,
