@@ -1,8 +1,11 @@
 import { holdLine } from "./holding.ts";
 import { type Box, findRead, type Look } from "./reading-line.ts";
 
-// The hour changes its place with the width, and the others aren't what is read.
-const besideText = ".hour, .hidden, .inRoom > .picture";
+// Where the text of a message is. The hour, the names and the states around it aren't what is read, and the hour changes
+// its place with the width.
+const messages = ".said, .between";
+const texts = ".bubble, .betweenShort, .between > .formatted";
+const besideText = ".quoted, .hidden";
 
 const boxIn = ({ top, height }: DOMRect): Box | null => (height ? { top, height } : null);
 
@@ -16,7 +19,10 @@ function inPage(): Look<Node> {
       return boxIn(range.getBoundingClientRect());
     },
     // A drawing has no text, and its lines aren't parts of a message.
-    partsOf: (place) => (place instanceof SVGElement ? [] : place.childNodes),
+    partsOf: (place) => {
+      if (place instanceof SVGElement) return [];
+      return place instanceof Element && place.matches(messages) ? place.querySelectorAll(texts) : place.childNodes;
+    },
     lettersOf: (place) => (place instanceof Text ? place.length : 0),
     letterBox: (place, letter) => {
       if (!(place instanceof Text) || letter >= place.length) return null;
