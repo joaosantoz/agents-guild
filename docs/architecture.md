@@ -399,7 +399,7 @@ The app sends nothing to a terminal whose box may have text that it doesn't know
 | Held because | Released by |
 | --- | --- |
 | a message is "not confirmed" | proof that it arrived, the user, or a new terminal |
-| the agent was stopped, with the Stop button or with Esc or Ctrl+C typed in our terminal. The agent may put the stopped message back in the box | the user, or a new terminal |
+| the agent was stopped, with the Stop button or with Esc or Ctrl+C typed in our terminal. The agent may put the stopped message back in the box | [a box that is seen empty](#the-box-after-a-stop), the user, or a new terminal |
 | our terminal may have typed text or an open menu | [a turn that begins with the Enter](#what-an-enter-releases), the user, or a new terminal |
 
 The user releases it with one button, "The box is empty", after looking at the terminal. The same button covers text that was typed and erased, which the app can't tell from text that is still there.
@@ -409,6 +409,29 @@ The app doesn't see text typed, or a Stop made, in Herdr or in another window. F
 For a terminal outside the team, this is only in memory. After the server starts, it doesn't know what happened to the terminals that already existed, so it asks about the box once for each one, before its first message. A terminal is new only if the server saw Herdr create it, so one that was created while its computer wasn't connected is asked about too. The clocks of the two machines aren't compared.
 
 The rules above have a cost for the user: an agent opened by hand inside a shell, as Herdr does, can be watched and typed into, but has no message box. If that agent ends, its shell stays at the same address and would run the message.
+
+### The box after a Stop
+
+A bot of the team with Claude Code can receive the next message of the user after a Stop without a click. The queue reads the screen, and sends only when all of this is true:
+
+- The session is held only as `stopped`, `hc` says `idle`, and no delivery is open in it. The turn of a message has then ended in the conversation. A turn that the app didn't send has only the status.
+- The page typed no text in the terminal since the Stop. After a restart of the server, only the screen says so.
+- The next message to go is one that the user wrote, before or after the Stop. With only messages of bots or of the app in the queue, also the text of a card or a reminder, the bot stays stopped. After the turn of the user, they go as always. The transaction of the send looks at who is next again.
+- Two readings of the screen show the empty box and no menu. The first one is at least 1 second after `idle`, and the second one at least 1 second after it. The state, the turn, the terminal and the keys are the same in both. The second one is the last thing before the send, which goes with `--if idle`.
+
+In any other case the bot asks, as before, and nothing is erased. A reading that isn't an empty box is not repeated until the terminal changes or another message arrives. A bot that isn't held by a Stop, or has nothing of the user to receive, has no reading.
+
+The release is saved in the transaction that saves `sending`, with its reason in `mark.released_box`. If `hc` then types nothing, the session is held again, and the queue tries again from the first reading after 5 seconds. If the server stops between the two, the message comes back in doubt and isn't sent again.
+
+We pressed Stop in Claude Code 2.1.358 with `hc` 0.1.23 and a made-up API, 5 times in each case, and read the box 1, 3 and 10 seconds later.
+
+| Stop during | The box after it |
+| --- | --- |
+| the wait for the first word | the whole message, or `[Pasted text #2 +39 lines]`, or `[Image #1]` and the text |
+| the answer being written, a tool, or a turn that work in the background began | empty |
+| any of them, with a draft that wasn't sent | the draft |
+
+A draft with only spaces looks empty, so its spaces go before the message. Text typed in another window between the last reading and the send isn't seen. The adapter says how an empty box looks with `hasEmptyBox`, and an agent without it asks after each Stop.
 
 ### What an Enter releases
 
@@ -476,7 +499,7 @@ A bot of the team has its own Stop, for the turn that the page shows. It presses
 | 409 `stop_not_offered` | a question is open, or the agent has no safe Stop. Nothing was pressed |
 | 503 `terminals_unavailable` | the terminal couldn't be read. Nothing was pressed |
 
-`turn_stop` keeps each Stop with the delivery of that turn and the run of its card, and is saved before the key. If it can't be saved, no key goes. When the turn ends without finishing up to 30 seconds after the Stop, that delivery is `stopped by the user`. A later end isn't explained by a Stop that the agent ignored, and an Esc typed in the terminal stays `stopped`. A turn that a work in the background began has no delivery. If a run waits for that work, the Stop ends the run too, and no reminder goes. The run of a card ends as `interrupted` by the user, so no bot starts it again alone. In the conversation, an interruption up to 30 seconds after a Stop has `stoppedByUser`, with the number of the card that stopped with it. The queue holds the session as after any [interrupted turn](#queue-of-the-team), and nothing is erased from the box.
+`turn_stop` keeps each Stop with the delivery of that turn and the run of its card, and is saved before the key. If it can't be saved, no key goes. When the turn ends without finishing up to 30 seconds after the Stop, that delivery is `stopped by the user`. A later end isn't explained by a Stop that the agent ignored, and an Esc typed in the terminal stays `stopped`. A turn that a work in the background began has no delivery. If a run waits for that work, the Stop ends the run too, and no reminder goes. The run of a card ends as `interrupted` by the user, so no bot starts it again alone. In the conversation, an interruption up to 30 seconds after a Stop has `stoppedByUser`, with the number of the card that stopped with it. The queue holds the session as after any [interrupted turn](#queue-of-the-team), and nothing is erased from the box. [The box after a Stop](#the-box-after-a-stop) says when the next message goes by itself.
 
 In the page, `web/conversation/stop.ts` decides what the line above the message field says, without the page. The button is a new one for each turn, so a click that began on a turn never ends on the next one. It appears after 1 second of a turn, in a place that is kept from the start. The focus goes to the message field when the button leaves, and an Enter that is still held doesn't send what is there. If the turn goes on 5 seconds after the answer, or if there is no answer in 15 seconds, the page says that it doesn't know if the bot stopped, and the button can be pressed again.
 
@@ -603,7 +626,18 @@ The model in use comes from the last answer in the conversation, read together w
 - **The first answer after a new model reads the whole conversation without the cache,** [as documented](https://code.claude.com/docs/en/prompt-caching). It can cost more.
 - **A bot changes the model of another only with a permission of the user,** and [inside limits](#a-bot-that-changes-the-model-of-another).
 - **Two bots of the same agent that wait for the same model at once share one question.**
-- **Devin and Droid aren't supported,** and the state of their bots says so.
+- **Devin isn't supported,** and the state of its bots says so.
+
+**Droid keeps the model in the conversation,** and Droid 1.41.0 ignores another one in `--settings` when it opens that conversation again. So the core has two ways, and the adapter of each agent says which one it uses: Claude Code gets options in the command that opens it, and Droid has a step in `opening`, after the terminal ended and before the next one opens. Two programs never write in the same conversation.
+
+- **The step runs `droid acp`,** the server of the [Agent Client Protocol](https://agentclientprotocol.com/protocol/session-config-options) in Droid. It loads the conversation, sets the model and then the effort, and compares what Droid answers with the choice. No model is asked, and the settings of the user don't change. The MCP servers and the hooks `SessionStart` and `SessionEnd` run, as when a conversation opens in the terminal. Each hook leaves a line without text in the conversation, which isn't a message and begins no turn.
+- **It has 30 seconds.** The app closes the input of the process, ends it by its number after 2 more seconds, and waits for its end. If the change failed or stopped in the middle, the app sets the model of before, which has 15 seconds. The bot then opens with it, and the page says why. The same return happens when the change worked and the new terminal didn't open. If it fails too, the conversation can have either model.
+- **The folder is looked at again after the step.** If another agent opened there meanwhile, no terminal opens and the page says it. The change stays in `opening`, and the next look repeats the step.
+- **It can be repeated.** A server that stopped in this step does it again with the same model, so `opening` needs no other step.
+- **A new conversation** has no place for a model before its first message. It begins with `--settings` and a small file in the folder `droid-models` of the team, with only the model and the effort.
+- **The list comes from the same protocol,** in about 4 seconds, when somebody opens the choice or a bot asks for it. It is kept for 10 minutes, and never read by a timer or when the page opens.
+- **The question** is `droid exec` in an empty temporary folder, with reading as its only tool. Droid keeps each question as a conversation, so the app deletes the folder of conversations with that temporary name. After an answer 429, Droid 1.41.0 goes on trying, and the page only says that no answer came.
+- **The model in use isn't read from the conversation.** After a change it is the one that Droid confirmed. One that the user chose in the terminal isn't seen.
 
 ## Queue of the team
 
@@ -684,10 +718,10 @@ sequenceDiagram
 | `page.inputs` | how many inputs of each kind the page sent since the terminal opened, with the time of the first and of the last: `key`, `mouseButton`, `mouseMove`, `wheel`, `focus` and `reply`, which is an automatic answer of the terminal |
 | `box` | if the app knew of typed text or of a stopped message in the box when the command ended. It doesn't read the screen for it |
 
-`page` and `box` are of the moment when the command ended. The use of the page is only in memory, for the last 200 terminals that it used, so it begins again with the server. When the server starts again before the proof, `record` is null. A send to a bot that is being removed leaves no row. The page doesn't show any of this. To read it, with the time when the session opened:
+`page` and `box` are of the moment when the command ended. The use of the page is only in memory, for the last 200 terminals that it used, so it begins again with the server. When the server starts again before the proof, `record` is null. A send to a bot that is being removed leaves no row. The page doesn't show any of this. To read it, with the time when the session opened and why a box held by a Stop was released:
 
 ```sh
-sqlite3 -readonly TEAM_FOLDER/team.db "select unproved_send.delivery, delivery.state, session.opened_ms, mark.sending_ms, unproved_send.record from unproved_send join mark on mark.text = unproved_send.mark join delivery on delivery.id = unproved_send.delivery left join session on session.id = delivery.session order by unproved_send.id"
+sqlite3 -readonly TEAM_FOLDER/team.db "select unproved_send.delivery, delivery.state, session.opened_ms, mark.sending_ms, mark.released_box, unproved_send.record from unproved_send join mark on mark.text = unproved_send.mark join delivery on delivery.id = unproved_send.delivery left join session on session.id = delivery.session order by unproved_send.id"
 ```
 
 ### When the plan reaches its limit
@@ -903,6 +937,7 @@ A socket path can have 103 bytes. A longer `team.folder` is refused before the d
 - The message goes to the conversation that is open when it leaves the queue. A pause, a limit and a bot that is off hold it as any other message.
 - **In the turn of a reminder, a name that the bot writes in a room calls nobody.** No message of the user or of a bot began that turn, so its depth is already at [the limit of three answers](#how-a-room-calls-its-bots). Otherwise two bots could go on calling each other without the user, one reminder after another. `guild message` still arrives, and the bot that receives it calls nobody either.
 - Removing a bot cancels the reminders that wait. While the removal isn't finished, none is sent.
+- **When a copy is put back, the reminders whose hour has passed are cancelled,** in the transaction that cancels the messages that waited. They may have gone out after the copy was made. One that was due while the server was off is cancelled too, because the copy can't tell the two apart. The ones for later stay.
 
 The state of the page has the reminders that wait in `reminders` of each bot. A message that was one has `reminder` in the queue and in the conversation, with the text of the bot apart from what the app adds. `POST /api/team/bots/ID/reminders/NUMBER/cancel` answers `cancelled`, `alreadyCancelled` or `alreadySent`.
 
@@ -1310,7 +1345,7 @@ A wait ends without a text in these cases:
 - **While that message waits, the agent can still go on by itself.** Then its text enters, and the message is cancelled in the same transaction.
 - **A decision of the user ends the wait, and cancels a message that still waits:** a Stop after the limit, a bot that was turned off, or another conversation. So does another message that reached the conversation first.
 - **No message is made while the bot has another one open or a run of a card without a result.** The reminder of the run, or that other message, makes the bot go on.
-- **When the message ends without an answer,** because it failed or was cancelled, the wait ends without a text.
+- **When the message ends without an answer,** because it failed or was cancelled, the wait ends without a text. After a crash, the wait opens again only if the user [goes on with that turn](#going-on-after-a-crash). Then the new answer enters the room.
 - **At a limit that ends in days, the question of Claude Code stays open,** and [the app closes it](#the-question-about-a-limit) as it does for a message, also when a message of the user waits or a run of a card is open. `later_limit` has the last refusal of each bot. A delivery at a limit comes before it, so only one of the two asks for the close.
 - **The page has the hour in `laterLimit`,** because no message has it, until the bot goes on.
 
@@ -1559,6 +1594,11 @@ The change, its rows in `card_change` and the new version are one transaction, w
 The order of a column is a whole number for each card. A move writes again only the numbers that change: from the last to the first place of a column with 200 cards, the median was 6 ms and the slowest of 50 moves took 17 ms, on a busy computer.
 
 In a server with a team, the page reads and changes the board through routes under `/api/board`. The server takes every request to them as the user's, so it asks for the token and the origin of the page. The command of the bots has neither. Any program that has the token can call these routes, even to give `manage the board`. A card or a comment sent twice with the same identifier is written once. The server keeps the last 1,000 identifiers, and a restart of the server forgets them.
+
+`GET /api/board/PROJECT/done` answers a filter in the whole column of Done, also in the cards that the page hasn't loaded. It takes `text`, `bot`, `priority` and `epic`, and `shown`, which is 20 without it. `bot` and `epic` are a number, `any` or `none`. The answer has the newest cards that match in `lines`, how many match in `matchCount`, and how many cards are in Done in `doneCount`.
+
+- **The rule of the filter is `cardFilter`, in `contract/board-filter.ts`,** for the page and the server, so a word, an accent or a key finds the same cards in every column.
+- **The filter reads the number, title, bot, priority and epic** of the cards in Done, and never their long texts. Only the cards in the answer are read as the list reads them.
 
 The state of the page carries a mark of the board, made of a number that grows with every change of a card or an epic, and the list of permissions. When the mark changes, the page reads again what it shows. The server reads the database for the mark only while a page is open, and reads it once for many writes close together.
 
@@ -2092,7 +2132,8 @@ The page makes the notices of the system with the `Notification` of the browser,
 
 `asks` and `needsUser` lines, the two of a Check and the three of a card that waits come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
 
-- **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. Stop on the page and Esc in the terminal count the same.
+- **A message stopped with Stop on the page has no line,** because the user chose it. If another message waits for the message box that this Stop holds, the line has only the box, with the hour of the first message that waits.
+- **A message stopped with Esc in the terminal has a line only while another message waits for the box that it holds.** Saying that the box is empty closes it for good.
 - **An interrupted message between two bots has no line**, because its author gets a notice from the app. Nobody gets that notice in a room, so a call interrupted there does have one.
 - **A message that failed or was interrupted in a room has its number in the room,** so the page can open the room at that message. In a conversation the number is null.
 - **Messages that the user gave up on, or whose bot was removed, have no line.**
@@ -2555,6 +2596,7 @@ erDiagram
     text quote_text "the quote of a direct message"
     text images_text "the images of a direct message"
     int has_first_message "1 if it carried the first message of a thread"
+    text released_box "why a box held by a Stop was released"
     int sending_ms
     int arrived_ms
     int refused_ms "hc typed nothing"
@@ -3112,6 +3154,7 @@ These facts come from the names of the fields and the numbers of 455 files of Cl
 - **A conversation that the user opened by hand in the folder of a bot counts in that bot,** because it spends the same limit. One opened in a subfolder doesn't count.
 - **A file stays with the bot that had the folder when the file was first read.** A new bot in the folder of a removed one begins without its numbers. A removed bot stays in the sums.
 - **Claude Code counts more than this sum.** In the 8 largest conversations, its own total had 5% to 10% more output and 3% to 36% more cache read. The reason isn't known. That total has no day, so the app can't use it for the periods.
+
 For Antigravity 1.6.4, these facts come from the real program with a made-up service, each seen once:
 
 | Fact | Rule |
@@ -3163,7 +3206,7 @@ Claude Code saves the last limits that it received in `~/.claude.json`, in the f
 
 ## Search
 
-`GET /api/search/PROJECT?text=WORDS` finds bots and rooms by name, and messages, cards and comments by their text. It gives up to 20 results, bots and rooms first and then the newest texts, and `hasMore` says if there are others. When the text is the whole key of a card, with a hyphen or a space, or only its number, that card comes before all of them. It is read from `team.db` by its number, in any project for a key and only in the searched one for a number, and the result has the project when it isn't the one that was searched. The answer has the same `text` as the request, so the page can drop an answer that arrives after it asked for something else.
+`GET /api/search/PROJECT?text=WORDS` finds bots and rooms by name, and messages, cards and comments by their text. It gives up to 20 results, bots and rooms first and then the newest texts, and `hasMore` says if there are others. When the text is the whole key of a card, with a hyphen or a space, or only its number, that card comes before all of them. It is read from `team.db` by its number, in any project for a key and only in the searched one for a number, and the result has the project when it isn't the one that was searched. With `only=messages` it finds only the messages of conversations and rooms, and with `only=cards` only cards and their comments. The 20 results are then all of that choice, and names of bots and rooms don't come. The answer has the same `text` and `only` as the request, so the page can drop an answer that arrives after it asked for something else.
 
 The index is in `search.db`, apart from `team.db`. Triggers in `team.db` would run in the transaction that saves each message, so a damaged index would refuse the message. With one in place, saving failed with `constraint failed`, and `pragma quick_check` still answered `ok`. The daily copy counts the rows of each table to find lost data, and the internal tables of an index lose rows in normal use.
 

@@ -455,13 +455,23 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     return { delivery, message: Number(row?.["id"]), text };
   }
 
-  function claim(bot: number, { claimed, holdsPairsWith, passes, startsCount }: Choice, line: Line, instructions: string | null, nowMilliseconds: number): Letter | null {
+  const letBoxGo = (session: number) => write("update session set held = null where id = ?", session);
+
+  function settleStops(session: number): void {
+    write("update delivery set inbox_done_ms = ended_ms where session = ? and state = 'interrupted' and reason in (?, ?) and inbox_done_ms is null", session, ...stopTexts);
+  }
+
+  function claim(bot: number, { claimed, holdsPairsWith, passes, startsCount, releasesBox }: Choice, line: Line, instructions: string | null, nowMilliseconds: number): Letter | null {
     holdsPairsWith.forEach((other) => write("insert into pair_hold (first_bot, second_bot, held_ms) values (?, ?, ?)", ...pairOf(bot, other), nowMilliseconds));
     if (startsCount) write("update team set counting_since_ms = ? where counting_since_ms is null", nowMilliseconds);
     passes.forEach((delivery) => rooms.pass(delivery, nowMilliseconds));
     const before = [line.open, ...line.waiting].find((delivery) => delivery?.id === claimed?.delivery.id);
     if (!claimed || !before) return null;
     save(before, claimed, nowMilliseconds);
+    if (releasesBox) {
+      letBoxGo(Number(claimed.delivery.session));
+      write("update mark set released_box = 'seen empty after a stop' where text = ?", claimed.delivery.marks.at(-1)?.text ?? "");
+    }
     // After a pause or a sleep, the times of many bots are over together. So each one that goes on moves the others.
     write("update delivery set next_ms = max(coalesce(next_ms, 0), ?1) where continues is not null and state = 'waiting' and exists (select 1 from delivery as sent where sent.id = ?2 and sent.continues is not null)", nowMilliseconds + rules.goOnSpaceMilliseconds, before.id);
     if (before.limit || line.wasHeldByLimit) usageLimits.woke(bot, nowMilliseconds);
@@ -688,9 +698,10 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       goOn: (bot, lastFailureAtMilliseconds) => write("update bot set went_on_ms = max(coalesce(went_on_ms, 0), ?) where id = ?", lastFailureAtMilliseconds, bot),
       emptyBox: (session) =>
         inTransaction(database, () => {
-          write("update session set held = null where id = ?", session);
-          write("update delivery set inbox_done_ms = ended_ms where session = ? and state = 'interrupted' and reason in (?, ?) and inbox_done_ms is null", session, ...stopTexts);
+          letBoxGo(session);
+          settleStops(session);
         }),
+      settleStops,
       releasePair: (bot, other, heldAtMilliseconds, nowMilliseconds) => Number(database.prepare("update pair_hold set released_ms = ? where first_bot = ? and second_bot = ? and held_ms = ? and released_ms is null").run(nowMilliseconds, ...pairOf(bot, other), heldAtMilliseconds).changes) > 0,
     },
   };

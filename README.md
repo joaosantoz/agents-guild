@@ -85,9 +85,9 @@ A bot can use Droid with the same `"droid": ["droid"]` in `agents` that "New tas
 - Droid asks for a login when it has none, and asks if you trust a folder that it doesn't know. The bot then shows "Needs you" and the question. Answer in its terminal, because the app never answers for you.
 - Droid makes the id of a conversation at the first message. If the bot turns off before the app sent it one, it begins a new conversation the next time, and what you typed in the terminal stays only in the old one.
 - Before each message, the app reads the screen and types only if the message box is empty. With an open menu, a permission, a text in the box or a screen that the app doesn't know, the message waits and the page says why. A new version of Droid can change that screen. If you type in the terminal between that look and the message, both texts can go out together.
-- After a Stop, the next message waits until you say that the box is empty. The app doesn't erase what is there.
+- After a Stop, your next message goes by itself when the app sees that the message box of the agent is empty. If there is text in it, or in doubt, it waits until you say that the box is empty. The app doesn't erase what is there.
 
-You answer permissions in the terminal. The page doesn't show the tokens, the limits or the work in the background of this agent, and can't choose its model. A conversation that began outside the app can't be chosen.
+You answer permissions in the terminal. The page doesn't show the tokens, the limits or the work in the background of this agent. You can [choose its model](#model-of-a-bot). A conversation that began outside the app can't be chosen.
 
 Droid opens the images of a message without asking, also with every action on approval. It takes PNG, JPEG and GIF of up to 5 MB. With another type or size, nothing is sent, the page says why, and the message stays in the field. Droid makes a large image smaller before the model sees it. When it can't, the conversation says that the image wasn't opened.
 
@@ -202,7 +202,18 @@ A change never stops a turn. While the bot works, has a question or a permission
 
 Work in the background ends with the terminal. The page lists it before the change, and you choose between stopping it and waiting for it. If the app can't tell whether there is any, the page says so. With Antigravity the app can't tell this work from a turn, so a change waits until both end. A command that never ends, such as a server, holds it.
 
-`Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. Devin and Droid don't tell their model, so the page can't change it.
+`Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. Devin doesn't tell its model, so the page can't change it.
+
+With Droid, the list comes from the program when you open the choice, in about 4 seconds, and has your custom models too. It can have models that your account can't use: the app asks the model first, and says when it is refused.
+
+Opening the list and changing the model start the MCP servers and the `SessionStart` and `SessionEnd` hooks that you configured in Droid. After a change, each of these hooks leaves a line in the conversation of Droid, and the page doesn't show it.
+
+With Droid, the app doesn't know:
+
+- the model that a bot uses before its first change here, nor one that you choose with `/model` in the terminal;
+- if there is work in the background. The page says so and asks before each change, also for `Undo`.
+
+When the new model is of another company, Droid 1.41.0 gives it the earlier conversation as text. The conversation on the page stays whole. If the command of Droid in the configuration has `--settings`, the page can't change the model. The change was tested with Droid 1.41.0 and made-up models, and the effort only without an answer of a real model.
 
 ### What a bot can do
 
@@ -255,7 +266,7 @@ A bot gets a line when it:
 
 - calls you by the name in `team.user`, in an answer or in a comment on a card
 - has a question open in its terminal
-- has a message that failed, was interrupted or isn't confirmed
+- has a message that failed, was interrupted or isn't confirmed. One that you stopped with `Stop` on the page isn't listed
 - was turned off by the app, or was held with another bot because the two wrote too much to each other
 - has messages that can't go out for more than 15 minutes
 - works on a turn whose conversation has nothing new for 20 minutes. The app only tells it: a long command is normal, and nothing is stopped. When another bot started its card, that bot gets a message too. This works with the agents whose [work in the background](docs/architecture.md#work-in-the-background) the app knows
@@ -670,7 +681,7 @@ The app never goes back by itself. To do it:
 
 4. Start the server. For a copy with a name that begins with `before-`, start the older version of the app: the present one would change the database again.
 
-What was written after the copy isn't in it. The messages that waited are cancelled, because they may have gone out already, and the page lists them so you can send each one again. A card that a bot was working on is cancelled too. No bot can start cards until you give that permission again, and each Check has to be confirmed again. A bot that was on in the copy opens its terminal again. If its old terminal is still open, the page asks you to close that one first.
+What was written after the copy isn't in it. The messages that waited are cancelled, because they may have gone out already, and the page lists them so you can send each one again. For the same reason, a [reminder of a bot](#reminders-of-a-bot) whose hour has passed is cancelled, also if it never went, and the page doesn't list it. The reminders for later still go. A card that a bot was working on is cancelled too. No bot can start cards until you give that permission again, and each Check has to be confirmed again. A bot that was on in the copy opens its terminal again. If its old terminal is still open, the page asks you to close that one first.
 
 To undo it, stop the server, move the files `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and move the ones in `before-going-back-...` to their place.
 

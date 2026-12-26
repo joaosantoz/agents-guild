@@ -31,13 +31,23 @@ export function endAllWaits(database: DatabaseSync, nowMilliseconds: number): vo
   database.exec("delete from later_limit");
 }
 
+// After a crash cut a message to go on, the one in its place is of the user, also when it is sent again. No rule of the app cancels it.
+const isOfUser = (delivery: string): string => `exists (select 1 from message where message.id = ${delivery}.message and message.author = 'user')`;
+
+// The conversation already has a message to go on. The agent doesn't go on by itself anymore, so only the end of that message ends its waits.
+const isPastWaiting = (delivery: string): string => `(${delivery}.state <> 'waiting' or ${isOfUser(delivery)})`;
+
+// The crash that cut the message to go on ended its waits, at the same moment. The one that goes on in its place opens them again. The limit was over before that, so the bot isn't at it anymore.
+export const takeUpGoOn = (database: DatabaseSync, cut: number, next: number): void =>
+  void database.prepare("update left_work set goes_on = ?1, done_ms = null, refused_ms = null where goes_on = ?2 and done_ms = (select ended_ms from delivery where id = ?2)").run(next, cut);
+
 export function waitingLaterTexts(database: DatabaseSync): readonly LaterWait[] {
   return database
     .prepare(
       `select delivery.id, delivery.bot, bot.agent, bot.folder, delivery.session, session.ended_ms, session.conversation, delivery.mark, delivery.sending_ms,
           json_group_array(left_work.key) as works, json_group_array(left_work.key) filter (where left_work.done_ms is null) as open,
           json_group_array(left_work.key) filter (where left_work.done_ms is null and left_work.goes_on is not null) as asked,
-          json_group_array(left_work.key) filter (where left_work.done_ms is null and exists (select 1 from delivery as next where next.id = left_work.goes_on and next.state <> 'waiting')) as sent,
+          json_group_array(left_work.key) filter (where left_work.done_ms is null and exists (select 1 from delivery as next where next.id = left_work.goes_on and ${isPastWaiting("next")})) as sent,
           exists (select 1 from session as present where present.bot = bot.id and present.ended_ms is null and present.held = 'stopped') as is_held,
           (select max(asked_ms) from turn_stop where turn_stop.bot = bot.id) as last_stop,
           (select turn from later_answer where later_answer.delivery = delivery.id order by later_answer.id desc limit 1) as last_turn
@@ -66,10 +76,15 @@ export function waitingLaterTexts(database: DatabaseSync): readonly LaterWait[] 
     }));
 }
 
+// Without the ones that only wait for a message of the user to leave the queue, because nothing is read for them.
+export const laterTextsBeingRead = (database: DatabaseSync): readonly LaterWait[] =>
+  waitingLaterTexts(database).filter(({ delivery }) =>
+    database.prepare(`select 1 from left_work where delivery = ? and done_ms is null and not exists (select 1 from delivery as next where next.id = left_work.goes_on and next.state = 'waiting' and ${isOfUser("next")})`).get(delivery) !== undefined);
+
 export type SavedLaterTexts = LaterTextStore & {
   // Says if the answer to a message to go on entered the room of the answer that it continues.
   readonly enter: (goesOn: number, answer: { readonly text: string; readonly works: readonly Work[] }, nowMilliseconds: number) => boolean;
-  // Cancels the message to go on that was made for a conversation that the bot left.
+  // Cancels the message to go on that the app made for a conversation that the bot left. One of the user only stops being tied to the room.
   readonly cancelOfOldConversation: (bot: number, nowMilliseconds: number) => void;
   readonly moveGoOn: (from: number, to: number) => void;
   readonly endGoOn: (goesOn: number, nowMilliseconds: number) => void;
@@ -114,7 +129,7 @@ export function createLaterTextStore(database: DatabaseSync, { rooms, userCalls,
 
   const sentIn = ({ delivery }: Settled): readonly string[] =>
     database
-      .prepare("select left_work.key from left_work join delivery on delivery.id = left_work.goes_on where left_work.delivery = ? and left_work.done_ms is null and delivery.state <> 'waiting'")
+      .prepare(`select left_work.key from left_work join delivery on delivery.id = left_work.goes_on where left_work.delivery = ? and left_work.done_ms is null and ${isPastWaiting("delivery")}`)
       .all(delivery)
       .map((row) => String(row["key"]));
 
@@ -125,6 +140,8 @@ export function createLaterTextStore(database: DatabaseSync, { rooms, userCalls,
         or exists (select 1 from card_run where bot = ?1 and ended_ms is null and state = 'open' and not exists (select 1 from run_wait where run_wait.run = card_run.id and let_go_ms is null))`,
       bot,
     ) !== undefined;
+
+  const endGoOn = (goesOn: number, nowMilliseconds: number): void => void database.prepare("update left_work set done_ms = ? where goes_on = ? and done_ms is null").run(nowMilliseconds, goesOn);
 
   const botOf = (delivery: number): number => Number(one("select bot from delivery where id = ?", delivery)?.["bot"]);
 
@@ -180,13 +197,13 @@ export function createLaterTextStore(database: DatabaseSync, { rooms, userCalls,
     cancelOfOldConversation: (bot, nowMilliseconds) =>
       database
         .prepare(
-          `select distinct next.id from delivery as next join left_work on left_work.goes_on = next.id join session as present on present.bot = next.bot and present.ended_ms is null where next.bot = ? and next.state = 'waiting' and present.conversation is not left_work.goes_on_conversation`,
+          `select distinct next.id, ${isOfUser("next")} as is_of_user from delivery as next join left_work on left_work.goes_on = next.id join session as present on present.bot = next.bot and present.ended_ms is null where next.bot = ? and next.state = 'waiting' and present.conversation is not left_work.goes_on_conversation`,
         )
         .all(bot)
-        .forEach((row) => cancelGoOn(Number(row["id"]), nowMilliseconds)),
+        .forEach((row) => (row["is_of_user"] === 1 ? endGoOn : cancelGoOn)(Number(row["id"]), nowMilliseconds)),
 
     moveGoOn: (from, to) => void database.prepare("update left_work set goes_on = ? where goes_on = ? and done_ms is null").run(to, from),
 
-    endGoOn: (goesOn, nowMilliseconds) => void database.prepare("update left_work set done_ms = ? where goes_on = ? and done_ms is null").run(nowMilliseconds, goesOn),
+    endGoOn,
   };
 }

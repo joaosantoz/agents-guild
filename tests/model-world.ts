@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { TestContext } from "node:test";
 import { claudeModels } from "../server/adapters/claude/models.ts";
-import type { AcceptedWorks, ChosenModel, ModelOption, OptionsRead, QuestionAnswer } from "../server/core/ports/models.ts";
+import type { AcceptedWorks, ChosenModel, ModelOption, Models, OptionsRead, QuestionAnswer } from "../server/core/ports/models.ts";
 import type { ReportedStatus } from "../server/core/ports/terminals.ts";
 import type { BackgroundView } from "../server/core/team/background.ts";
 import { createModelChanges, type ModelChanges } from "../server/core/team/model-changes.ts";
@@ -19,8 +19,8 @@ export const wait: AcceptedWorks = { kind: "wait" };
 export const optionsIn = (command: readonly string[] = []) => command.slice(3);
 export const asOptions = ({ model, effort }: ChosenModel) => ["--model", model, "--effort", effort];
 
-export async function modelWorld(context: TestContext) {
-  const place = await world(context);
+export async function modelWorld(context: TestContext, given: Models | null = null) {
+  const place = await world(context, undefined, undefined, undefined, given);
   const { terminals, clock } = place;
   const timers = new Set<{ readonly at: number; readonly run: () => void }>();
   const box = { wasStopped: false, hasTypedText: false, uses: 0 };
@@ -55,7 +55,7 @@ export async function modelWorld(context: TestContext) {
     live = opened.sessions;
     changes = createModelChanges({
       models: opened.team.models, sessions: opened.team.sessions, live: { ...opened.sessions, look: followed(opened.sessions.look), turnOn: followed(opened.sessions.turnOn), closeOfChange: followed(opened.sessions.closeOfChange) }, terminals, listed: () => (listing.isEmpty ? [] : terminals.live()), boxOf: () => ({ ...box }), now: () => clock.now,
-      programs: new Map([["claude", { agent: { name: "claude" } as never, conversations: {} as never, models: { get options() {
+      programs: new Map([["claude", { agent: { name: "claude" } as never, conversations: {} as never, models: given ?? { get options() {
         return list.options;
       }, readOptions: async () => (await list.readOptions?.()) ?? { kind: "read" }, ask: async (choice) => {
         asked.push(choice);
