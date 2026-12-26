@@ -65,6 +65,11 @@ test("without a free descriptor the command doesn't start, and the server goes o
   assert.equal(answerWithoutDescriptors('import { runHc } from "SERVER/adapters/hc/command.ts";', body), "not_started");
 });
 
+test("whoever starts hc without a free descriptor and listens to nothing doesn't stop the server", () => {
+  const body = 'startHc({ command: "/bin/echo", environment: {} }, [], "ignore").output.resume().on("end", () => (answer = "empty"));';
+  assert.equal(answerWithoutDescriptors('import { startHc } from "SERVER/adapters/hc/command.ts";', body), "empty");
+});
+
 test("without a free descriptor hc events ends, is tried again after the usual pause, and the server goes on", () => {
   const body = `const waits = [];
     const terminals = { ...createTerminals({ command: "/bin/echo", environment: {} }), machines: () => new Promise(() => undefined) };
