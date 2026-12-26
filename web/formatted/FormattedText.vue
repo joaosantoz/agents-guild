@@ -5,6 +5,7 @@ import { mentioned } from "../board/mentions.ts";
 import MentionText from "../board/MentionText.vue";
 import MessagePictures from "../files/MessagePictures.vue";
 import { useFiles } from "../files/provided.ts";
+import InlineButton from "../InlineButton.vue";
 import { shortened } from "./address.ts";
 import { type Block, type Item, readFormatted } from "./blocks.ts";
 import CodeBlock from "./CodeBlock.vue";
@@ -29,12 +30,12 @@ function drawText(written: string, isInLink: boolean): VNodeChild {
   return hasMention ? h(MentionText, { text: written, prefixes, labels, onOpen: open }) : written;
 }
 
-function openFile(file: FilePath, anchor: EventTarget | null): void {
-  if (bot !== null && anchor instanceof HTMLElement) void files?.open({ bot: { id: bot, name: botName }, file, anchor, among: pictures.value?.all ?? [] });
+function openFile(file: FilePath, anchor: HTMLElement): void {
+  if (bot !== null) void files?.open({ bot: { id: bot, name: botName }, file, anchor, among: pictures.value?.all ?? [] });
 }
 
 function drawPath({ file, written, parts }: Extract<Part, { readonly kind: "path" }>): VNodeChild {
-  const button = h("button", { type: "button", class: "path", "aria-label": `Open ${file.path}${file.line === null ? "" : `, line ${file.line}`}`, onClick: ({ currentTarget }: MouseEvent) => openFile(file, currentTarget) }, drawParts(parts, true));
+  const button = h(InlineButton, { class: "path", "aria-label": `Open ${file.path}${file.line === null ? "" : `, line ${file.line}`}`, onPress: (anchor: HTMLElement) => openFile(file, anchor) }, () => drawParts(parts, true));
   return h("span", { class: "outside" }, written === null ? button : [button, " ", h("span", { class: "address" }, written)]);
 }
 

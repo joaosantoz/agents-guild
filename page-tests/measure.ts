@@ -35,7 +35,7 @@ function measureInPage(): Defect[] {
   // A name holds nothing that depends on the order of the elements, so a change elsewhere keeps it.
   const nameOf = (element: Element): string => {
     const own = (one: Element) => [one.tagName.toLowerCase(), ...[...one.classList].toSorted()].join(".");
-    const label = element.getAttribute("aria-label") ?? (element.matches("button, summary, a, .mention") ? words(element.textContent).slice(0, 40) : "");
+    const label = element.getAttribute("aria-label") ?? (element.matches("button, summary, a, .inlineButton") ? words(element.textContent).slice(0, 40) : "");
     const place = parentsOf(element).find((parent) => parent.matches("dialog, section, nav, header, form, article, li, details, [class]") && parent !== document.body);
     return `${own(element)}${label ? ` "${label}"` : ""}${place ? ` in ${own(place)}` : ""}`;
   };
@@ -115,8 +115,8 @@ function measureInPage(): Defect[] {
   const isInSentence = ({ parentElement: parent }: Element): boolean => parent !== null && (textOf(parent).length > 0 || (parent.matches("span.outside") && isInSentence(parent)));
   const controls = "button, summary, select, [role='button'], input[type='button'], input[type='submit'], input[type='reset'], input[type='checkbox'], input[type='radio'], a[href]";
   for (const element of elements.filter((one) => one.matches(controls))) {
-    // The key of a card is a link in a sentence.
-    if (element.matches("a, .mention, button.path") && isInSentence(element)) continue;
+    // A mark inside a sentence, such as the key of a card or a path, is as a link in it.
+    if (element.matches("a, .inlineButton") && isInSentence(element)) continue;
     // A click on the label of a box marks it, so the label is its target.
     const { width, height } = ((element.matches("input") && element.closest("label")) || element).getBoundingClientRect();
     // A box of 23.99 px is a box of 24 px.

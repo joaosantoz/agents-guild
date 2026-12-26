@@ -3,15 +3,18 @@ import type { CategoryChangeAction, CommandAnswer, TeamAction } from "../../cont
 export const teamUsage = `Usage:
   guild team show
   guild team describe BOT --version VERSION "TEXT"
+  guild team look BOT --version VERSION [--class CLASS] [--color COLOR]
   guild team move BOT "CATEGORY" --version VERSION
   guild team move BOT --none --version VERSION
   guild team category create "NAME" --version VERSION
   guild team category rename "CATEGORY" "NAME" --version VERSION
   guild team category order "CATEGORY" "CATEGORY" --version VERSION
 
-show gives the categories of the project in their order, and the description of each bot, with their versions.
+show gives the categories of the project in their order, and the description and the look of each bot, with their versions. It also gives the classes and the colors that exist.
 The others need the permission to organize the team, which only the user gives, on the page.
-describe changes what the other bots read about BOT. Its VERSION is the one of the description. The others use the version of the categories.
+describe changes what the other bots read about BOT. Its VERSION is the one of the description.
+look changes the class, the color or both. What you leave out stays, and its VERSION is the one of the look.
+The others use the version of the categories.
 order takes the name of every category.
 `;
 
@@ -25,17 +28,28 @@ function categoryChangeOf([command, first, second, ...others]: readonly string[]
   return first === "order" ? { kind: "order", categories: [second, ...others] } : null;
 }
 
+function lookOf([bot, ...options]: readonly string[]): TeamAction | null {
+  const pairs = Array.from({ length: Math.ceil(options.length / 2) }, (_pair, index) => [options[index * 2] ?? "", options[index * 2 + 1] ?? ""] as const);
+  const given = new Map(pairs);
+  const [version, chosenClass, color] = ["--version", "--class", "--color"].map((option) => given.get(option));
+  const isWhole = given.size === pairs.length && pairs.every(([option, value]) => ["--version", "--class", "--color"].includes(option) && value !== "");
+  if (!bot || !isWhole || !isVersion(version) || (chosenClass ?? color) === undefined) return null;
+  return { kind: "chooseLook", bot, version: Number(version), ...(chosenClass !== undefined && { class: chosenClass }), ...(color !== undefined && { color }) };
+}
+
 export function teamActionOf(words: readonly string[]): TeamAction | null {
   const [command, bot, option, version, description, ...others] = words;
   if (command === "show") return bot === undefined ? { kind: "showTeam" } : null;
   if (command === "describe") return bot && option === "--version" && isVersion(version) && description !== undefined && !others.length ? { kind: "describeBot", bot, version: Number(version), description } : null;
+  if (command === "look") return lookOf(words.slice(1));
   const change = words.at(-2) === "--version" && isVersion(words.at(-1)) ? categoryChangeOf(words.slice(0, -2)) : null;
   return change && { kind: "changeCategories", version: Number(words.at(-1)), change };
 }
 
-export function teamText(answer: Extract<CommandAnswer, { readonly kind: "team" | "botDescribed" | "categoriesChanged" }>): string {
+export function teamText(answer: Extract<CommandAnswer, { readonly kind: "team" | "botDescribed" | "lookChosen" | "categoriesChanged" }>): string {
   if (answer.kind === "botDescribed") return `The description of ${answer.bot} is saved. Its version is ${answer.version}. The user sees the change, and can undo it.`;
+  if (answer.kind === "lookChosen") return `The look of ${answer.bot} is saved. Its version is ${answer.version}. The user sees the change, and can undo it.`;
   if (answer.kind === "categoriesChanged") return `The categories are saved. Their version is ${answer.version}. The user sees the change, and can undo it.`;
-  const bots = answer.bots.map(({ name, category, description, version, isCaller }) => `${name}${isCaller ? " (you)" : ""}  version ${version}  ${category === null ? "without a category" : `in "${category}"`}  ${description.replaceAll(/\s+/g, " ") || "(no description)"}`);
-  return [`Categories, version ${answer.categoriesVersion}: ${answer.categories.map((name) => `"${name}"`).join(", ") || "none"}`, ...bots].join("\n");
+  const bots = answer.bots.map(({ name, category, description, version, look, isCaller }) => `${name}${isCaller ? " (you)" : ""}  version ${version}  ${category === null ? "without a category" : `in "${category}"`}  look version ${look.version}, class ${look.class ?? "not chosen"}, color ${look.color ?? "not chosen"}  ${description.replaceAll(/\s+/g, " ") || "(no description)"}`);
+  return [`Categories, version ${answer.categoriesVersion}: ${answer.categories.map((name) => `"${name}"`).join(", ") || "none"}`, `Classes: ${answer.classes.join(", ")}`, `Colors: ${answer.colors.join(", ")}`, ...bots].join("\n");
 }
