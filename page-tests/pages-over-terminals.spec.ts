@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 import { conversationOf, expect, inbox, inboxButton, openRow, roomsPage, row, type Team, test } from "./team.ts";
 
 const names = ["maple", "pebble", "walnut", "clover"] as const;
@@ -80,6 +80,40 @@ test("a form, the button of the page, and Back also bring back the terminals", a
   await page.goBack();
   await areBack(page, 2);
 });
+
+const lateForms = [
+  { kind: "New room", button: "Create room", address: "rooms", fill: { Name: "ideas" } },
+  { kind: "New project", button: "Create project", address: "projects", fill: { Project: "Ideas", "Prefix of its cards": "IDE" } },
+  { kind: "New bot", button: "Create bot", address: "bots", fill: { Name: "acorn", Folder: "/home/me/bots/acorn" } },
+];
+
+for (const { kind, button, address, fill } of lateForms) {
+  test(`${kind}: an answer that arrives while the user goes on with the keyboard doesn't give the keys to a terminal`, async ({ page, team }) => {
+    await withTerminals(page, team, 2);
+    await page.locator(".terminal").nth(1).locator("textarea").focus();
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.getByRole("menuitem", { name: kind }).click();
+    await expect(title(page, kind)).toBeVisible();
+    const answer = Promise.withResolvers<void>();
+    const isCreation = (request: Request) => request.method() === "POST" && request.url().endsWith(`/${address}`);
+    await page.route(new RegExp(`/${address}$`), async (route) => {
+      if (!isCreation(route.request())) return route.continue();
+      await answer.promise;
+      await route.fulfill({ status: 201, json: { id: 99, instructions: "written" } });
+    });
+    const form = page.getByRole("main").locator("form").filter({ has: page.getByRole("button", { name: button }) });
+    for (const [label, text] of Object.entries(fill)) await form.getByLabel(label).fill(text);
+    const sent = page.waitForRequest(isCreation);
+    await form.getByRole("button", { name: button }).click();
+    await sent;
+    await page.keyboard.press("Tab");
+    answer.resolve();
+    await areBack(page, 2);
+    // A terminal takes the focus right after it is drawn.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await expect(page.locator(".terminal textarea:focus")).toHaveCount(0);
+  });
+}
 
 test("a conversation that is chosen in a page is seen, and the terminals come back with their button", async ({ page, team }) => {
   await withTerminals(page, team, 2);
