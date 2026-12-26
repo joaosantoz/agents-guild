@@ -16,7 +16,7 @@ const asked = { request: randomUUID(), model: "claude-opus-5-6", effort: "high",
 const unused = () => assert.fail("not used");
 
 function routes(changes: Partial<ModelChanges> = {}) {
-  const all = modelRoutes({ viewOf: unused, optionsOf: unused, change: unused, undo: unused, cancel: unused, hide: unused, turnOn: unused, turnOff: unused, startAsBot: unused, stopAsBot: unused, remove: unused, start: unused, stop: unused, ...changes });
+  const all = modelRoutes({ viewOf: unused, optionsOf: unused, change: unused, changeAsBot: unused, modelsFor: unused, undo: unused, cancel: unused, hide: unused, turnOn: unused, turnOff: unused, startAsBot: unused, stopAsBot: unused, remove: unused, start: unused, stop: unused, ...changes });
   return async (method: "GET" | "POST", path: string, body: unknown = null) => {
     for (const route of all) {
       const parameters = route.method === method ? parametersOf(route.pattern, path) : null;
@@ -58,7 +58,7 @@ test("cancel and close say what happened", async () => {
   assert.deepEqual(await Promise.all([1, 2, 3].map(async (id) => codeOf(await send("POST", `/api/team/model-changes/${id}/close`)))), ["204 undefined", "409 change_replaced", "404 change_not_found"]);
 });
 
-test("a bot has no way to change a model: not by its command, not by its socket, also with manage the board", async (context) => {
+test("without its permission a bot has no way to change a model: not by its command, not by its socket, also with manage the board", async (context) => {
   const team = await teamIn(context);
   writeIn(team.path, sessions);
   const post = (path: string, body: unknown) => new Promise<number>((resolve, reject) => {
@@ -67,7 +67,7 @@ test("a bot has no way to change a model: not by its command, not by its socket,
   });
   for (const isManager of [false, true]) {
     team.board.setManager(1, isManager, 1);
-    for (const words of [["model", "claude-opus-5-6"], ["bots", "model", "ant", "claude-opus-5-6"], ["undo", "1"]]) assert.notEqual((await runAs(team, "t1", words)).code, 0);
+    for (const words of [["model", "claude-opus-5-6"], ["bots", "model", "ant", "claude-opus-5-6"], ["undo", "1"], ["model", "bay", "--model", asked.model, "--effort", asked.effort, "--reason", "Example"]]) assert.notEqual((await runAs(team, "t1", words)).code, 0);
     for (const path of ["/api/team/bots/1/model", "/api/team/bots/1/models", "/api/team/model-changes/1/undo", "/api/team/model-changes/1/cancel"]) assert.equal(await post(path, asked), 404);
     for (const kind of ["model", "changeModel", "undoModel", "cancelModel"]) assert.equal(await post(commandPath, { action: { kind, bot: 1, ...asked } }), 400);
   }

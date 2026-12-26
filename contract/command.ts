@@ -15,6 +15,10 @@ export type StartBotAction = { readonly kind: "startBot"; readonly bot: string }
 
 export type StopAction = { readonly kind: "stopBot"; readonly bot: string; readonly reason: string };
 
+export type ModelAction =
+  | { readonly kind: "showModels"; readonly bot: string }
+  | { readonly kind: "changeModel"; readonly bot: string; readonly model: string; readonly effort: string; readonly reason: string; readonly replacesUser: boolean };
+
 export type TeamAction = { readonly kind: "showTeam" } | { readonly kind: "describeBot"; readonly bot: string; readonly version: number; readonly description: string } | { readonly kind: "changeCategories"; readonly version: number; readonly change: CategoryChangeAction };
 
 export type CategoryChangeAction =
@@ -33,6 +37,7 @@ export type CommandAction =
   | StartAction
   | StartBotAction
   | StopAction
+  | ModelAction
   | TeamAction
   | NoteAction
   | RoomAction
@@ -73,6 +78,9 @@ export type CommandAnswer =
   | { readonly kind: "botStarted"; readonly bot: string; readonly now: "ready" | "waitsForUser" | "opening" | "off" | "notOpened" }
   // `isClosed` is false when the bot is off and its terminal didn't close yet.
   | { readonly kind: "botStopped"; readonly bot: string; readonly isClosed: boolean }
+  | { readonly kind: "models"; readonly text: string }
+  // Saved, and done later by the server. `isOn` is false when it waits for the start of the bot.
+  | { readonly kind: "modelAsked"; readonly bot: string; readonly model: string; readonly effort: string; readonly isOn: boolean }
   | { readonly kind: "team"; readonly categories: readonly string[]; readonly categoriesVersion: number; readonly bots: readonly { readonly name: string; readonly category: string | null; readonly description: string; readonly version: number; readonly isCaller: boolean }[] }
   | { readonly kind: "categoriesChanged"; readonly version: number }
   | { readonly kind: "botDescribed"; readonly bot: string; readonly version: number }

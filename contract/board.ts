@@ -195,6 +195,8 @@ export type BotPermissionsAnswer = {
   readonly isOperator: boolean;
   // It may change the descriptions of the bots of its project.
   readonly isOrganizer: boolean;
+  // It may change the model of the other bots of its project.
+  readonly isModelChanger: boolean;
   // The last bot that it turned on or off, or null.
   readonly lastOrder: { readonly kind: "start" | "stop"; readonly on: { readonly bot: number; readonly name: string }; readonly atMilliseconds: number } | null;
   readonly starts: { readonly open: number; readonly mostOpen: number; readonly inADay: number; readonly mostInADay: number; readonly nextStartAtMilliseconds: number | null; readonly waiting: number; readonly running: number };

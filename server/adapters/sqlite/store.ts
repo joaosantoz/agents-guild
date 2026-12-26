@@ -13,6 +13,7 @@ import { createMessages } from "./messages.ts";
 import { inTransaction } from "./rows.ts";
 import { endRuns } from "./runs.ts";
 import { startAndStopBots } from "./sessions.ts";
+import { cancelWithoutPermission, changeModels } from "./bot-model-changes.ts";
 import { createTeamChanges, isTooLong, organizeTheTeam } from "./team-changes.ts";
 
 function realFolder(folder: string): string | null {
@@ -110,7 +111,8 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
         if (!exists("select 1 from bot where id = ? and removed_ms is null", id)) return "notFound";
         if (exists("select 1 from delivery where bot = ? and state = 'sending'", id)) return "sending";
         takeStartsBack(id, nowMilliseconds);
-        database.prepare("delete from permission where bot = ? and name in (?, ?)").run(id, startAndStopBots, organizeTheTeam);
+        database.prepare("delete from permission where bot = ? and name in (?, ?, ?)").run(id, startAndStopBots, organizeTheTeam, changeModels);
+        cancelWithoutPermission(database, nowMilliseconds);
         deliveries.changeAll("delivery.bot = ? and delivery.ended_ms is null", id, rules.botRemoved, nowMilliseconds);
         database.prepare("update session set ended_ms = ? where bot = ? and ended_ms is null").run(nowMilliseconds, id);
         deleteImagesOf(database, { bot: id }, nowMilliseconds);
