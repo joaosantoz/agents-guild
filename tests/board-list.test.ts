@@ -72,7 +72,7 @@ test("a filter looks at the whole column of Done, and gives the newest cards tha
   const { inDone, read, page } = await world(context);
   assert.deepEqual(inDone({ text: "changed" }, 1), [[2], 2, 5]);
   assert.deepEqual(read, { cards: 1, works: [[2]] });
-  assert.deepEqual([inDone({ text: "changed" }), inDone({ text: " CHÁNGED later" }), inDone({ text: "one-4" }), inDone({ text: "nothing" })], [[[2, 1], 2, 5], [[1], 1, 5], [[4], 1, 5], [[], 0, 5]]);
+  assert.deepEqual([inDone({ text: "changed" }), inDone({ text: " CHÁNGED later " }), inDone({ text: "one-4" }), inDone({ text: "nothing" })], [[[2, 1], 2, 5], [[1], 1, 5], [[4], 1, 5], [[], 0, 5]]);
   assert.deepEqual([inDone({}), inDone({ text: "one-8" }), inDone({ text: "one-6" }), inDone({}, 20, 2)], [[[2, 3, 5, 4, 1], 5, 5], [[], 0, 5], [[], 0, 5], [[1], 1, 1]]);
   assert.equal(page.filterDone(9, 20, () => () => true), null);
 });
