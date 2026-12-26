@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
-import { constants, setPriority } from "node:os";
+import { constants } from "node:os";
 import type { CheckEnd, CheckProcess } from "../../core/ports/checks.ts";
 import { createEnding, oursIn } from "./ending.ts";
 import { linesOf } from "./lines.ts";
+import { lowerPriorityTo } from "./priority.ts";
 import { type Program, readPrograms } from "./table.ts";
 
 export type KeeperRequest = { readonly command: string; readonly folder: string; readonly limitMilliseconds: number; readonly graceMilliseconds: number };
@@ -73,6 +74,6 @@ async function keep(words: AsyncIterator<string>, server: number): Promise<void>
 
 const words = linesOf(process.stdin);
 process.stdout.on("error", () => undefined);
-setPriority(priority);
+lowerPriorityTo(priority);
 await keep(words, process.ppid);
 process.exit();

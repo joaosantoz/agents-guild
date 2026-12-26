@@ -25,12 +25,12 @@ import { rowsIn, withDatabase, writeIn } from "./team-folders.ts";
 const bot = (name: string, changes: object = {}) => ({ project: "one", name, category: null, description: "", agent: "claude", folder: `~/${name}`, model: null, class: null, color: null, ...changes });
 const one = { name: "one", cardPrefix: "ONE", categories: [] as readonly string[] };
 const two = { name: "two", cardPrefix: "TWO", categories: ["Builders", "Helpers"] };
-const conversations = { exists: () => assert.fail(), find: () => assert.fail(), read: () => assert.fail(), readPage: () => assert.fail() };
+const conversations = { exists: () => assert.fail(), find: () => assert.fail(), read: () => assert.fail(), readPage: () => assert.fail(), positionOf: () => assert.fail() };
 const models = { options: [{ model: "large", efforts: ["high"], defaultEffort: null }], ask: () => assert.fail("no model is asked") };
 const programs: ReadonlyMap<string, TeamProgram> = new Map([["claude", { agent: createClaude(["claude"]), conversations, models }]]);
 
 // The team has maple, biscuit and cedar, each one in the folder of its name.
-async function here(context: TestContext) {
+async function here(context: TestContext, used = programs) {
   const world = await place(context, { starters: [] });
   const root = realpathSync(join(world.path, "../.."));
   const file = join(root, "setup.json");
@@ -38,7 +38,7 @@ async function here(context: TestContext) {
   const routes = () => {
     const { store, models: saved, setupCreation } = world.team();
     const writeInstructions = createInstructionsWriter({ folders: createFolders(), programs, instructionsOf: (name) => `# ${name}\n` });
-    const create = createSetupCreation({ setup, files: createSetupFiles(), home: root, programs, store: setupCreation, writeInstructions, newRequest: () => crypto.randomUUID(), now: () => 7 });
+    const create = createSetupCreation({ setup, files: createSetupFiles(), home: root, programs: used, store: setupCreation, writeInstructions, newRequest: () => crypto.randomUUID(), now: () => 7 });
     return teamSetupRoutes(createTeamSetup({ setup, files: createSetupFiles(), store, models: saved, home: root, writersOf: async () => null }), create);
   };
   const shown = async () => {
@@ -198,6 +198,24 @@ test("the folder of a removed bot needs the user to know it", async (context) =>
   assert.deepEqual(chosen.bots.map(({ reusesFolder }) => reusesFolder), [true]);
   await refuses({ ...chosen, bots: chosen.bots.map((each) => ({ ...each, reusesFolder: false })) }, "folder_of_removed_bot", part("walnut"));
   assert.equal((await send(chosen)).status, 201);
+});
+
+test("a list of models that the agent has to give is asked for before the bot is created", async (context) => {
+  const given: { options: typeof models.options | null } = { options: null };
+  let isWorking = false;
+  const asking = { ...models, get options() {
+    return given.options;
+  }, readOptions: async () => {
+    if (!isWorking) return { kind: "notRead", words: null } as const;
+    given.options = models.options;
+    return { kind: "read" } as const;
+  } };
+  const { folders, write, choice, refuses, send } = await here(context, new Map([["claude", { agent: createClaude(["claude"]), conversations, models: asking }]]));
+  folders("oak");
+  write([bot("oak", { model: { name: "large", effort: "high" } })]);
+  await refuses(await choice(), "models_not_read", part("oak"));
+  isWorking = true;
+  assert.equal((await send(await choice())).status, 201);
 });
 
 test("an agent or a model that isn't here, and a prefix of another project, are refused", async (context) => {

@@ -1,10 +1,8 @@
 import type { InboxLineView, InboxView } from "../../contract/inbox.ts";
-import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
 import { waitsIn } from "../inbox/waits.ts";
 
 type Bots = readonly Pick<BotView, "id" | "project">[];
-type Rooms = readonly Pick<RoomView, "id" | "project" | "lastMessage">[];
 
 export type Marks = { readonly waits: number; readonly hasNew: boolean };
 
@@ -18,6 +16,6 @@ export function inboxOf(inbox: InboxView | null, bots: Bots, project: number | n
   return inbox && { ...inbox, lines: inbox.lines.filter(isOwn), ...(crashes && { crashes }) };
 }
 
-export function marksOf(project: number, inbox: InboxView | null, bots: Bots, newRooms: Rooms): Marks {
-  return { waits: waitsIn(inboxOf(inbox, bots, project)), hasNew: newRooms.some((room) => room.project === project) };
+export function marksOf(project: number, inbox: InboxView | null, bots: readonly Pick<BotView, "id" | "project" | "unseenAnswer">[]): Marks {
+  return { waits: waitsIn(inboxOf(inbox, bots, project)), hasNew: bots.some((bot) => bot.project === project && bot.unseenAnswer !== null) };
 }

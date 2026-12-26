@@ -115,8 +115,8 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `claude`, `antigravity` and `droid` for the team, `devin`, `droid` |
 | Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `antigravity`, `devin`, `droid` |
 | Old conversations | the conversations that began in a folder, with their last message, and which program has one of them open. It is optional: a bot of an agent without it always begins a new one | `claude` |
-| Background | the end of a conversation before its session opens, which work began and ended since a position, and the conversations created after a time. It is optional: an agent without it is shown as not known | `claude` |
-| Models | the models and efforts that an agent offers, and if the service accepts one of them. It is optional: the model of an agent without it can't change | `claude` |
+| Background | the end of a conversation before its session opens, which work began and ended since a position, and the conversations created after a time. It is optional: an agent without it is shown as not known | `claude`, `antigravity` |
+| Models | the models and efforts that an agent offers, which may have to be asked for, and if the service accepts one of them. It is optional: the model of an agent without it can't change | `claude`, `antigravity` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree, and read what a task changed, only when someone asks | `git`, which runs through the port of terminals |
 | Bot copies | if the files of the bots of a day were already copied, and save them | `node:sqlite`, beside the copies of the database |
@@ -135,14 +135,14 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **Git runs no hook and no file watcher of the repository,** neither when it reads what a task changed nor when it creates the worktree of a task. `core.hooksPath` doesn't turn off a hook that has a name in the configuration, so each one is turned off by its name. The creation leaves the filters on, because git-lfs brings its files with one. A filter is a program of the configuration too, so a task is only for a repository that you trust.
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
-- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. For these two, the folder of the bot tells where the files are. Claude Code can also have the last conversation of a bot [in the place of an older folder](#terminal-of-a-bot). Another adapter can give a function for that. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The readings of the [work in the background](#work-in-the-background) and of the [tokens](#tokens-and-limits) go after both.
+- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It also runs the short question of an agent about a model. For these two, the folder of the bot tells where the files are. Claude Code can also have the last conversation of a bot [in the place of an older folder](#terminal-of-a-bot). Another adapter can give a function for that. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The readings of the [work in the background](#work-in-the-background) and of the [tokens](#tokens-and-limits) go after both.
 - **`adapters/antigravity` learns the conversation from the first message.** Antigravity 1.6.4 refuses an id that it didn't make, so a new conversation opens without one. The files don't say the folder of the bot, but `history.jsonl` has the folder and the id of each message. The adapter reads the last 8 MB of it and searches the mark only in conversations of that folder. If two of them have the mark, it answers that none was found, and the delivery waits for the user.
 - **`adapters/droid` has one agent for tasks and one for the team.** Droid 1.41.0 also makes its own id, at the first message, and the mark of that message tells the app which conversation it is. Only the agent of the team looks at the message box.
 - **`adapters/devin` also uses `node:sqlite`,** because Devin keeps its conversations in a database. It opens the file only for reading, on each request, and closes it at the end.
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
 - **One rule lives in the page.** What the screen says of an agent, such as "Working" or "Finished, review", depends on the last turn that this browser saw, so it is a pure function in `web/agents`. It takes that turn and the time as arguments.
-- **The list shows the bots and the rooms of every project, and the page has one project,** the one of the open conversation. `web/projects` keeps which one. Board, Notes, Usage and the forms use it, and their own menu can change it until another conversation opens. `Open in Board`, in an open card, changes it through the same function. The browser keeps only the last conversation, to open the page there.
+- **The list shows the bots of every project, and the number of rooms with something new, and the page has one project,** the one of the open conversation. `web/projects` keeps which one. Rooms, Board, Notes, Usage and the forms use it, and their own menu can change it until another conversation opens. `Open in Board`, in an open card, changes it through the same function. The browser keeps only the last conversation, to open the page there.
 - **Each place of the page has an address after the `#`,** in `web/address`. `spot.ts` accepts only a known word with whole numbers, such as `#bot/3` or `#room/2/thread/7`, and anything else opens the last conversation. `steps.ts` writes the history of the browser: a choice of the user makes a step, and a change that comes from the server takes the place of the one that is there. A card or a form is a second step with the same address, which leaves when it closes. The page takes the token out of the address before it reads a place, and never writes over an address with a token.
 - **A row of the list is a pure function** of the state of the bot, its agent and its lines of the Inbox, in `web/list/bot-row.ts`. The step of a turn changes at most once a second on the screen. A question, a problem and the end of a turn appear at once. A row with the same values as before isn't drawn again. With 30 bots and 30 rooms, a state in which every bot changed took 9 ms of the page, in a Chromium without a window in a container.
 - **The page paints a bot from two gray drawings of its class,** the body and the hat, so ten classes and twelve colors need 20 files. `web/bots/paint.ts` is a pure function from the gray pixels to the colored ones. It runs for a class and a color only when a bot with them appears on the screen, equal bots share the picture, and it leaves the memory with the last of them. The picture goes in a `<canvas>`.
@@ -581,7 +581,9 @@ stateDiagram-v2
 
 Each step is saved in `model_change` before it happens, with at most one open change for each bot. A server that starts again goes on from the saved step. A terminal that this change closed never turns the bot off, as one closed by the user does, also when `hc` closes it after the change gave up.
 
-**The model is asked first.** Claude Code opens with a model that doesn't exist, and only the first message fails. It can also answer with another model when the account has no access to the chosen one. So the server first runs `claude -p` with that model, in an empty temporary folder, without tools, hooks or instructions, and with low effort. This spends about 500 tokens. Only an answer of exactly that model accepts it. The answers 400, 403 and 404, and an answer of another model, refuse it. In both cases, and when the question fails, the bot was never stopped. This command runs in the environment of the server, so the server must find `claude` and its login there.
+**The model is asked first.** With Claude Code this is needed because it opens with a model that doesn't exist, and only the first message fails. It can also answer with another model when the account has no access to the chosen one. So the server first runs `claude -p` with that model, in an empty temporary folder, without tools, hooks or instructions, and with low effort. This spends about 500 tokens. Only an answer of exactly that model accepts it. The answers 400, 403 and 404, and an answer of another model, refuse it. In both cases, and when the question fails, the bot was never stopped. This command runs in the environment of the server, so the server must find `claude` and its login there.
+
+Antigravity 1.6.4 opens with another model when the chosen one doesn't exist, and says nothing. `agy -p` refuses it, so the server asks that way, with the chosen effort. At a limit of the account, `agy` keeps trying and the question ends after 30 seconds without an answer. Each question leaves a conversation in its data. It isn't in `history.jsonl`, so no bot gets it.
 
 **What holds a change** is what holds a message: an open delivery, a message in doubt, text in the box, a key in the last 2 seconds, a question or a permission in the terminal, or a turn. A pause of the team doesn't. A bot with many messages waiting may take several of them before the change finds it stopped. [Work in the background](#work-in-the-background) also holds it, because closing Claude Code ends that work. The user can accept to stop the works that the page listed, and only those: a new one holds the change again. All of this is read again right before the terminal closes. If something changed, the terminal stays open and the change waits. A server that stopped before the terminal closed, or an `hc` that didn't close it, makes the server read everything again before each new try. A good answer about the model is kept for 5 minutes, so the wait doesn't ask again each time.
 
@@ -595,8 +597,9 @@ Each step is saved in `model_change` before it happens, with at most one open ch
 
 The model in use comes from the last answer in the conversation, read together with the work in the background. Before the first answer the app knows only what it chose. The answers of subagents don't count. The page can say that the user changed the model in the terminal, but only after the bot answers with it.
 
-- **The list is written in the adapter,** with full names. With an alias, an answer of another model of the same family would look right. A new model needs a new version of the app.
-- **A smaller window isn't noticed.** All the models in the list are documented with 1 million tokens. If one accepts less because of a setting of the computer, Claude Code compacts a long conversation by itself, and the app doesn't warn.
+- **The list of Claude Code is written in the adapter,** with full names. With an alias, an answer of another model of the same family would look right. A new model needs a new version of the app.
+- **Antigravity is asked for its list,** with `agy models`, because the list can depend on the account. The server asks when somebody opens the choice, never at its start, waits up to 15 seconds and keeps the list until it ends. After a failure the page shows the reason and the next opening asks again. A model without an effort in its name isn't offered. Until the list is read, only the undo is there, because the agent is asked about that model anyway.
+- **A smaller window isn't noticed.** All the models in the list of Claude Code are documented with 1 million tokens. If one accepts less because of a setting of the computer, Claude Code compacts a long conversation by itself, and the app doesn't warn.
 - **The first answer after a new model reads the whole conversation without the cache,** [as documented](https://code.claude.com/docs/en/prompt-caching). It can cost more.
 - **A bot changes the model of another only with a permission of the user,** and [inside limits](#a-bot-that-changes-the-model-of-another).
 - **Two bots of the same agent that wait for the same model at once share one question.**
@@ -888,6 +891,20 @@ A bot runs `bin/guild` in its terminal, and the command sends one request to `te
 The command had the name `team` before. At each start, the server looks for the `bin/team` that it wrote in the folder and replaces it with a file that sends nothing, ends with code 1 and gives the whole path of `bin/guild`. It never ends with 3, because no message can have been saved. Only `bin/team permission` goes on to `bin/guild`: a terminal that was open during the update still has that line in its hook. A new folder doesn't receive the file, and a `bin/team` that the app didn't write stays as it is.
 
 A socket path can have 103 bytes. A longer `team.folder` is refused before the database is created.
+
+### A reminder that a bot sets for itself
+
+`guild reminder add MINUTES TEXT` saves one row in `own_reminder`, with the hour when it was set and the hour when it is due. The bot comes from the terminal, [as in a message](#how-a-bot-writes-to-another), so no request can name another bot.
+
+- **The same text that already waits answers with its number and saves nothing.** A bot can repeat the command after a lost answer.
+- **One transaction takes the reminder and puts its message in the queue.** It writes the message and the delivery, and fills `sent_ms`. If the server stops in the middle, the reminder is still waiting. A clock that goes back can't send it again, because `sent_ms` is already there.
+- **One timer serves all the reminders.** `core/team/own-reminders.ts` waits for the next one that is due, for at most 1 minute at a time, because a timer doesn't count the time that the computer sleeps and the clock can change. Without a reminder there is no timer. If the database fails, it tries again after 30 s.
+- **The author of the message is the app.** The text says that the bot set the reminder and when, that the user didn't ask for it, and that it gives no permission. From 5 minutes late on, it also says how late. `message.reminder` points to the reminder, also in a message that the user sends again.
+- The message goes to the conversation that is open when it leaves the queue. A pause, a limit and a bot that is off hold it as any other message.
+- **In the turn of a reminder, a name that the bot writes in a room calls nobody.** No message of the user or of a bot began that turn, so its depth is already at [the limit of three answers](#how-a-room-calls-its-bots). Otherwise two bots could go on calling each other without the user, one reminder after another. `guild message` still arrives, and the bot that receives it calls nobody either.
+- Removing a bot cancels the reminders that wait. While the removal isn't finished, none is sent.
+
+The state of the page has the reminders that wait in `reminders` of each bot. A message that was one has `reminder` in the queue and in the conversation, with the text of the bot apart from what the app adds. `POST /api/team/bots/ID/reminders/NUMBER/cancel` answers `cancelled`, `alreadyCancelled` or `alreadySent`.
 
 ### A bot that stops another
 
@@ -1330,7 +1347,8 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **One entry can hold several messages,** because a stopped message may go out together with the next one. Each message keeps its own author and state, and the text between them is shown as typed.
 - **The page asks for new text every 2 seconds** while a conversation is open and the tab is visible. No event tells it that the file grew.
 - **A state or a reading that says the same draws no message again.** Each one brings new objects, so the page compares what the messages read from them: the entries, the queue and the name of the bot. Without this, a long conversation is drawn again about once a second.
-- **To open at a message, the page reads back until the entry of that delivery appears,** up to ten parts. A question of a bot is at the last answer before the next text that the bot received. The search covers only the last conversation, so it finds nothing from before a `/clear`.
+- **`around=DELIVERY&what=message`, `around=DELIVERY&what=answer` or `sent=MESSAGE` gives the part around one text,** also far from the end. The server takes its time from the database, finds that time in the file by halves, with a few small reads, and reads half of a part to each side. Lines can be out of order and a clock can be wrong, so it checks that the text is there. If it isn't, the server looks for the mark in the whole file, outside the turns of the queue. `found` is the entry of the text. It is null, with the last part, when the conversation doesn't have it, such as after a `/clear`. A file that can't be read is an error. The message of an answer comes in place of it when the end of its turn is too far to know which text was the last. What a bot sent, and a message brought by an import, are found only by their time.
+- **To open at a message, the page still reads back until the entry of that delivery appears,** up to ten parts. A question of a bot is at the last answer before the next text that the bot received. The search covers only the last conversation, so it finds nothing from before a `/clear`.
 - **A position has a digest of the 4 KB before it.** If the file was cut or replaced, the digest is different: the server sends the last part again and says that it started again. After `/clear`, the position belongs to another conversation, and the same happens. For Devin the position has the number and the time of a message.
 - **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, from the newest to the oldest, and gives the whole size beside a text that was cut.
 - **The parts read back are the entries that the queue reads forward.** A test compares them for each agent, also while the conversation grows.
@@ -1351,6 +1369,8 @@ A `Stop` hook of Claude Code runs after the end that the conversation shows. Wit
 The work can still end between that reading and the Enter, and Claude Code then begins a turn by itself. In 62 sends, 42 just before the end and 20 in the turn that it began, each message arrived once and got its own answer.
 
 The server looks every 5 seconds at the conversation file of each open session and reads only what was added.
+
+The files of Antigravity 1.6.4 don't say when a work ends, so its adapter has `tellsWorks: false`. `hc` said `working` until the end of a command, of a subagent and of both together, and also in the turn that Antigravity then begins by itself. So the server knows that there is no work when `hc` has said `idle` or `done` for 2 seconds. In any other state it isn't known. A change of model then waits for the bot to stop, also when the user accepted to stop a work that isn't known.
 
 | What happened | What Claude Code writes |
 | --- | --- |
@@ -1757,7 +1777,7 @@ The page reads the board again when its mark in the state changes. The mark coun
 
 The page starts, cancels and answers with three routes under `/api/board/:project/cards/:number`, only with the token and the origin of the page: `start`, `cancel` and `answer`. The identifier of `start` and `answer` has to be a UUID, and any other is a 400.
 
-A bot gives its result with `guild card result CARD --run RUN`. The request takes [the same way as a message](#how-a-bot-writes-to-another). A refusal never says the number of the run, because the bot could then use a run that it didn't receive. If the answer of the server is lost, the bot can run the command again, since the last result of the turn is the one that counts.
+A bot gives its result with `guild card result CARD --run RUN`. The request takes [the same way as a message](#how-a-bot-writes-to-another). A refusal says no number of a run, because the bot could then use a run that it didn't receive. The one exception: when the run has ended and the same bot has another open run of the same card, the refusal says its number. Until the message of that run leaves the queue, its result is still refused, and the refusal says so. If the answer of the server is lost, the bot can run the command again, since the last result of the turn is the one that counts.
 
 The question that removes a bot lists its cards with an open run, at most five. It reads the board before it opens, and says so when it can't.
 
@@ -2289,6 +2309,8 @@ erDiagram
   CRASH |o--o{ SESSION : ends
   DELIVERY |o--o| DELIVERY : continues
   BOT ||--o{ TURN_STOP : "is stopped by the user in"
+  BOT ||--o{ OWN_REMINDER : "sets for itself"
+  OWN_REMINDER |o--o{ MESSAGE : "is sent in"
   SESSION ||--o{ TURN_STOP : "has its turn stopped in"
   DELIVERY |o--o{ TURN_STOP : "is stopped in"
   CARD_RUN |o--o{ TURN_STOP : "is stopped in"
@@ -2451,6 +2473,7 @@ erDiagram
     int quoted FK "the message it replies to"
     int run FK "of the messages of a run"
     text run_part "card, answer, reminder or check"
+    int reminder FK "that the bot set for itself"
   }
   DELIVERY {
     int id PK
@@ -2714,6 +2737,15 @@ erDiagram
     text kind "stop. start isn't used yet"
     text reason "of a stop"
     int created_ms
+  }
+  OWN_REMINDER {
+    int id PK
+    int bot FK
+    text text "up to 1,000 characters"
+    int set_ms
+    int due_ms
+    int sent_ms "when its message entered the queue"
+    int cancelled_ms
   }
   TURN_STOP {
     int id PK

@@ -16,6 +16,7 @@ const reasons: Readonly<Record<Exclude<TurnWait, "background" | "backgroundNotKn
   messageInDoubt: (name) => `The app doesn't know if ${name} received a message. The change waits until you solve it in its conversation.`,
   textInBox: (name) => `The message box of ${name} may have text. The change waits until it is empty.`,
   turn: (name) => `${name} is working. The change waits until it finishes this turn.`,
+  turnOrBackground: (name) => `${name} is working. The app can't tell its turn from a work in the background, so the change waits until both end. One that never ends, such as a server, holds it.`,
   notKnownIfWorking: (name) => `The app doesn't know if ${name} is working now. The change waits until it is free.`,
 };
 
@@ -25,10 +26,10 @@ export function planOf({ name, background }: BotView, { case: present }: BotMode
   if (present.kind === "off") return { ...simple, texts: [`${name} is off. It begins with this model when you turn it on.`] };
   const waitsFor = present.kind === "waits" ? present.waitsFor : null;
   const reason = waitsFor === null || waitsFor === "background" || waitsFor === "backgroundNotKnown" ? null : reasons[waitsFor](name);
-  if (background.kind === "notKnown") {
+  if (background.kind === "notKnown" && !background.whenStopped) {
     return { ...simple, texts: [...(reason ? [reason] : []), `The app doesn't know if ${name} has work in the background. If it has, the change stops it.`], accepted: "stopNotKnown" };
   }
-  if (background.total) {
+  if (background.kind === "known" && background.total) {
     const [works, it, end] = background.total === 1 ? ["this work", "it", "it ends"] : ["these works", "them", "they end"];
     const isTurn = waitsFor === "turn";
     return {
@@ -45,7 +46,7 @@ export function planOf({ name, background }: BotView, { case: present }: BotMode
 
 // The user accepts only the works that were on the screen for a while, and never one that appeared under the mouse.
 export function hasUnseenWork(seen: BackgroundView, present: BackgroundView): boolean {
-  if (present.kind === "notKnown") return seen.kind === "known";
+  if (present.kind === "notKnown") return seen.kind === "known" && !present.whenStopped;
   const keys = new Set(seen.kind === "known" ? seen.keys : []);
   return present.keys.some((key) => !keys.has(key));
 }

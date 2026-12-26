@@ -30,9 +30,9 @@ async function changing(context: TestContext) {
     await place.ready();
   };
   const states = () => place.rows("select author, state from model_change order by id");
-  const command = createModelCommand({ models: { changeAsBot: (asked) => place.current().changeAsBot(asked), modelsFor: (session, name) => place.current().modelsFor(session, name) }, team: "/t/bin/guild" });
-  const show = (name = "ant", session = 102) => {
-    const answer = command(session, { kind: "showModels", bot: name });
+  const command = createModelCommand({ models: { changeAsBot: (asked) => place.current().changeAsBot(asked), modelsFor: (session, name) => place.current().modelsFor(session, name), readOptionsFor: (session, name) => place.current().readOptionsFor(session, name) }, team: "/t/bin/guild" });
+  const show = async (name = "ant", session = 102) => {
+    const answer = await command(session, { kind: "showModels", bot: name });
     return answer?.kind === "models" ? answer.text : assert.fail(JSON.stringify(answer));
   };
   return { ...place, byBot, done, states, command, show };
@@ -343,31 +343,31 @@ test("two bots that wait for the same model at once ask it only once", async (co
 
 test("the command shows the models, who made the last change and its result, and never the reason", async (context) => {
   const place = await changing(context);
-  assert.match(place.show(), /^ant uses claude-opus-5-6 with the effort high\.\nModels, with their efforts:\n(?: {2}claude-\S+: low, medium, high, xhigh, max\n?){4}$/);
+  assert.match(await place.show(), /^ant uses claude-opus-5-6 with the effort high\.\nModels, with their efforts:\n(?: {2}claude-\S+: low, medium, high, xhigh, max\n?){4}$/);
   place.answers.of = async () => ({ kind: "refused", words: "no access" });
   place.byBot();
   await place.done();
   place.current().hide(1);
-  assert.match(place.show("ant", 103), /\nLast change, asked by bay: to claude-sonnet-5-6 with the effort low\. It was refused at \S+, because the account can't use this model\. The agent said: no access\n/);
+  assert.match(await place.show("ant", 103), /\nLast change, asked by bay: to claude-sonnet-5-6 with the effort low\. It was refused at \S+, because the account can't use this model\. The agent said: no access\n/);
   place.status("working");
   place.byBot(haiku);
-  assert.match(place.show(), /It waits for the end of the turn\n/);
-  assert.doesNotMatch(place.show(), new RegExp(reason));
+  assert.match(await place.show(), /It waits for the end of the turn\n/);
+  assert.doesNotMatch(await place.show(), new RegExp(reason));
   place.ask(sonnet);
-  assert.match(place.show(), /asked by the user: /);
-  assert.deepEqual([place.command(102, { kind: "showModels", bot: "walnut" })?.kind, place.command(999, { kind: "showModels", bot: "ant" })], ["refused", null]);
+  assert.match(await place.show(), /asked by the user: /);
+  assert.deepEqual([(await place.command(102, { kind: "showModels", bot: "walnut" }))?.kind, await place.command(999, { kind: "showModels", bot: "ant" })], ["refused", null]);
 });
 
 test("the reason is needed, becomes one line without hidden characters, and never goes to the terminal of the changed bot", async (context) => {
   const place = await changing(context);
-  const ask = (text: string, model = sonnet.model) => {
-    const answer = place.command(102, { kind: "changeModel", bot: "ant", model, effort: "low", reason: text, replacesUser: false });
+  const ask = async (text: string, model = sonnet.model) => {
+    const answer = await place.command(102, { kind: "changeModel", bot: "ant", model, effort: "low", reason: text, replacesUser: false });
     return answer?.kind === "refused" ? answer.reason : answer?.kind;
   };
-  assert.match(ask(" \u200b\n") ?? "", /needs a reason.*Nothing was changed\.$/);
-  assert.match(ask("é".repeat(501)) ?? "", /up to 500 characters/);
-  assert.match(ask("a", "claude-other") ?? "", /It can use:\n {2}claude-\S+: low, .*\n[^]*Nothing was changed\.$/);
-  assert.equal(ask("saves\n\ttokens\u001b[201~\u200b now"), "modelAsked");
+  assert.match((await ask(" \u200b\n")) ?? "", /needs a reason.*Nothing was changed\.$/);
+  assert.match((await ask("é".repeat(501))) ?? "", /up to 500 characters/);
+  assert.match((await ask("a", "claude-other")) ?? "", /It can use:\n {2}claude-\S+: low, .*\n[^]*Nothing was changed\.$/);
+  assert.equal(await ask("saves\n\ttokens\u001b[201~\u200b now"), "modelAsked");
   await place.done();
   assert.equal(place.view().change?.by?.reason, "saves tokens[201~ now");
   assert.doesNotMatch(JSON.stringify([place.terminals.opened, place.rows("select text from message")]), /saves/);
@@ -413,4 +413,12 @@ test("the update keeps every permission that was given before it", async (contex
   await team().close();
   await open(migrations);
   assert.deepEqual(given(), before);
+});
+
+test("the command says why the agent gave no list, and changes nothing", async (context) => {
+  const place = await changing(context);
+  place.list.readOptions = async () => ({ kind: "notRead", words: "Please log in" });
+  const answers = [await place.command(102, { kind: "showModels", bot: "ant" }), await place.command(102, { kind: "changeModel", bot: "ant", ...sonnet, reason, replacesUser: false })];
+  for (const answer of answers) assert.match(answer?.kind === "refused" ? answer.reason : "", /didn't give its list of models\. Nothing was changed\. The agent said: Please log in$/);
+  assert.deepEqual(place.states(), []);
 });

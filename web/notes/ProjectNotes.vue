@@ -118,6 +118,6 @@ watch(() => [version, isShown] as const, () => {
     <button v-if="list.problem" type="button" @click="actions.refresh">Try again</button>
     <button v-else-if="list.left" type="button" @click="actions.more">Show more ({{ list.left }})</button>
   </div>
-  <NoteChanges :requests="requests" :version="version" :is-shown="isShown" :now="now" :bot-of="botOf" />
+  <NoteChanges :requests="requests" :version="version" :is-shown="isShown" :now="now" :bot-of="botOf" @restored="actions.refresh" />
   <ConfirmDialog v-if="asked" v-bind="asked" :refusal="questionRefusal" :is-sending="isSending" @confirm="confirm" @close="question = null" />
 </template>

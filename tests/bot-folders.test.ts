@@ -34,7 +34,7 @@ async function moved(context: TestContext, { wasOn = true } = {}) {
       if (w.unreadable.has(place)) throw new Error("SECRET");
       return w.files.has(`${place} ${conversation}`);
     },
-    find: assert.fail, read: assert.fail, readPage: assert.fail,
+    find: assert.fail, read: assert.fail, readPage: assert.fail, positionOf: assert.fail,
   };
   const oldConversations = {
     list: async (place: string) => {

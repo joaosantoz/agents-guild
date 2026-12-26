@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { conversationOf, expect, messagesOf, openRow, test, type Team, writeTo } from "./team.ts";
+import { conversationOf, expect, messagesOf, openRoom, openRow, type Team, test, writeTo } from "./team.ts";
 
 const board = (page: Page) => page.getByRole("region", { name: "Board" });
 const place = (page: Page) => page.evaluate(() => location.hash);
@@ -103,7 +103,7 @@ test("Back leaves a form for the page that was under it, and with a question ope
 test("a room and its thread have their own steps", async ({ page, team }) => {
   const { project, maple } = await start(page, team);
   const room = await team.room(project, "Harvest", [maple]);
-  await openRow(page, "Harvest");
+  await openRoom(page, "Harvest");
   const message = page.getByRole("textbox", { name: "Message to the room" });
   await message.fill("Which photos stay?");
   await page.keyboard.press("Enter");

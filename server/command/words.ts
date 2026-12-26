@@ -7,6 +7,7 @@ import { modelActionOf, modelText } from "./model-words.ts";
 import { teamActionOf, teamText } from "./team-words.ts";
 import { noteActionOf, noteText } from "./note-words.ts";
 import { fromInput, inputRule } from "./input.ts";
+import { reminderActionOf, reminderText } from "./reminder-words.ts";
 import { roomActionOf, roomText } from "./room-words.ts";
 import { usageActionOf, usageText } from "./usage-words.ts";
 import type { CommandAction, CommandAnswer, CommandDelivery, CommandMessage } from "../../contract/command.ts";
@@ -27,6 +28,9 @@ export const usage = `Usage:
   guild note remove NOTE
   guild note list --removed   (shows the last notes that bots removed)
   guild note restore NOTE     (shows again to every bot a note that a bot removed)
+  guild reminder add MINUTES "TEXT"   (shows you the text once, after 15 to 1440 minutes)
+  guild reminder list
+  guild reminder cancel NUMBER
   guild usage             (shows the tokens of the bots and the limits. More: guild usage --help)
   guild start BOT
   guild stop BOT --reason "TEXT"
@@ -44,6 +48,7 @@ export function actionOf(words: readonly string[]): CommandAction | null {
   if (command === "board") return boardActionOf(words.slice(1));
   if (command === "card") return startActionOf(words.slice(1)) ?? pullRequestActionOf(words.slice(1)) ?? resultActionOf(words.slice(1));
   if (command === "note") return noteActionOf(words.slice(1));
+  if (command === "reminder") return reminderActionOf(words.slice(1));
   if (command === "room") return roomActionOf(words.slice(1));
   if (command === "usage") return usageActionOf(words.slice(1));
   if (command === "start") return startBotActionOf(words.slice(1));
@@ -94,6 +99,7 @@ export function textOf(answer: CommandAnswer, words: readonly string[] = []): st
   if (answer.kind === "messages") return visible(answer.messages.map(messageText).join("\n") || "You sent no message.");
   if (answer.kind === "messagesOfUser") return visible(answer.messages.map(messageOfUser).join("\n") || "There is no message of the user here.");
   if (answer.kind === "resultSaved") return resultText(answer);
+  if (answer.kind === "reminders" || "reminder" in answer) return visible(reminderText(answer));
   if (answer.kind === "notes" || answer.kind === "removedNotes" || "note" in answer) return visible(noteText(answer));
   if (answer.kind === "ownRooms" || answer.kind === "writtenInRoom" || answer.kind === "alreadyInRoom") return visible(roomText(answer));
   if (answer.kind !== "bots") return boardText(answer);
