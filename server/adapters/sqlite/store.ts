@@ -27,7 +27,7 @@ const botOf = (row: Readonly<Record<string, unknown>>): Bot => ({
   description: String(row["description"]),
   descriptionVersion: Number(row["description_version"]),
   look: { version: Number(row["look_version"]), class: nameIn(row["class"]), color: nameIn(row["color"]) },
-  pinnedAtMilliseconds: row["pinned_ms"] === null ? null : Number(row["pinned_ms"]),
+  pinnedAtMilliseconds: typeof row["pinned_ms"] === "number" ? row["pinned_ms"] : null,
   isOn: row["is_on"] === 1,
   createdAtMilliseconds: Number(row["created_ms"]),
 });
