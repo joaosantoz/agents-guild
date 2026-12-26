@@ -71,6 +71,8 @@ test("each difference has the two values, and says what can't be changed", () =>
     { field: "Color", here: "red", inFile: "pink", canUse: true },
     { field: "Model", here: "large, high effort", inFile: "the one of the agent", canUse: true },
   ]);
+  const byApp = { ...different, here: values("juniper"), differences: [{ field: "color", canUse: true }] } as const;
+  assert.deepEqual(differenceTexts(byApp).map(({ here }) => here), ["red, chosen by the app"]);
   assert.deepEqual(prefixTexts([garden, orchard, { ...garden, name: "Yard", cardPrefix: { here: "ORC", inFile: "ORD" } }]), ["The cards of Yard are ORC here, and ORD in the file. The prefix can't be changed."]);
 });
 

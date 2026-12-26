@@ -89,7 +89,8 @@ test("a folder that disappeared creates nothing, and another reading shows why",
   await expect(setup(page).getByRole("alert")).toHaveText(/Nothing was created, because the folder of maple isn't there anymore\./);
   await setup(page).getByRole("button", { name: "Read again" }).click();
   await expect(setup(page).getByRole("checkbox", { name: "Create maple" })).toBeDisabled();
-  await expect(setup(page)).toContainText("This folder isn't there. Make it, and read the file again.");
+  await expect(setup(page).getByRole("checkbox", { name: "Create maple" })).toHaveAccessibleDescription("This folder isn't there. Make it, and read the file again. ~/maple");
+  await expect(setup(page).getByRole("checkbox", { name: "Create fern" })).toHaveAccessibleDescription("~/fern");
   await setup(page).getByRole("button", { name: "Create 1 bot" }).click();
   await expect(setup(page).getByRole("listitem").filter({ hasText: "maple" })).toContainText("This folder isn't there.");
 });
@@ -165,7 +166,7 @@ test("the differences are closed, and the team is written to a file", async ({ p
   await expect(title(page)).toHaveText("Everything in the file is already here");
   await expect(setup(page).getByRole("table")).toBeHidden();
   await setup(page).getByText("1 bot is different here").click();
-  await expect(setup(page).getByRole("row", { name: /^Color/ })).toContainText("pink");
+  await expect(setup(page).getByRole("row", { name: /^Color/ })).toContainText("red, chosen by the apppink");
   await expect(setup(page)).toContainText("Only here, and not in the file: rowan.");
   const downloading = page.waitForEvent("download");
   await setup(page).getByRole("button", { name: "Download team.json" }).click();

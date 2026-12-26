@@ -1,7 +1,7 @@
 import type { WhyBotStaysOut, WrittenSetupAnswer } from "../../contract/setup-writing.ts";
 import type { CreateSetupAnswer, SetupBot, SetupBotValues, SetupFolder, SetupProject } from "../../contract/team-setup.ts";
 import type { BotClass, BotColor } from "../../contract/team.ts";
-import { shades } from "../bots/colors.ts";
+import { colorOfNumber, shades } from "../bots/colors.ts";
 import { drawings } from "../bots/drawings.ts";
 import type { SetupRefusal } from "./requests.ts";
 
@@ -46,8 +46,8 @@ function valueText(values: SetupBotValues, field: keyof SetupBotValues): string 
   return values[field] || (field === "category" ? "No category" : "No description");
 }
 
-export function differenceTexts({ here, inFile, differences }: Extract<SetupBot, { readonly state: "same" | "different" }>) {
-  return differences.map(({ field, canUse }) => ({ field: fieldNames[field], here: valueText(here, field), inFile: valueText(inFile, field), canUse }));
+export function differenceTexts({ bot, here, inFile, differences }: Extract<SetupBot, { readonly state: "same" | "different" }>) {
+  return differences.map(({ field, canUse }) => ({ field: fieldNames[field], here: field === "color" && here.color === null ? `${colorText(colorOfNumber(bot))}, chosen by the app` : valueText(here, field), inFile: valueText(inFile, field), canUse }));
 }
 
 export const prefixTexts = (projects: readonly SetupProject[]): readonly string[] =>
