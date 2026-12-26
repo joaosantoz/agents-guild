@@ -30,15 +30,19 @@ export function createOpenStep({ realPath, foldersOfApp, ...options }: Options):
   const closes = (path: string, folder: string): boolean => path !== folder && closedFileOf(isInside(path, folder) ? folder : "", path, foldersOfApp) !== null;
 
   // A link can have another name than its file, so the real path is looked at too. A path that can't be followed stays closed.
-  async function isClosed(folder: string, file: string): Promise<boolean> {
-    const path = placeOf(folder, file);
-    const [realFolder, real] = await Promise.all([realPath(folder), realPath(path)]);
-    return closes(path, folder) || (real !== null && closes(real, realFolder ?? folder));
+  async function isClosed(path: string, realFolder: string): Promise<boolean> {
+    const real = await realPath(path);
+    return real !== null && closes(real, realFolder);
   }
 
   async function hasClosedFile(folder: string, files: OpenedStep["files"]): Promise<boolean> {
     if (files === "notKnown") return true;
-    return (await Promise.all(files.map((file) => isClosed(folder, file).catch(() => true)))).some(Boolean);
+    const paths = files.map((file) => placeOf(folder, file));
+    if (paths.some((path) => closes(path, folder))) return true;
+    if (!paths.length) return false;
+    // A search can name hundreds of files, so the folder is followed only once.
+    const realFolder = (await realPath(folder).catch(() => null)) ?? folder;
+    return (await Promise.all(paths.map((path) => isClosed(path, realFolder).catch(() => true)))).some(Boolean);
   }
 
   return async (bot, sought) => {

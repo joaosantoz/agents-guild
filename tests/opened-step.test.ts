@@ -149,6 +149,54 @@ test("an opened step gives its file apart, and a closed one or a search gives no
   assert.deepEqual(await fileOf("Read", { file_path: `${"a/".repeat(600)}.env` }), ["closed", null]);
 });
 
+test("a path is looked at whole, and one that is too long stays closed", async (context) => {
+  const { folder, write, open } = place(context, []);
+  const read = async (file_path: string) => {
+    write("one", [asked(use("Read", { file_path })), given("x")]);
+    const answer = await open(1, { id: step, atMilliseconds: at });
+    return typeof answer === "object" ? [answer.kind, "file" in answer ? answer.file : null] : answer;
+  };
+  const back = "a/../".repeat(250);
+  assert.deepEqual(await read(`${back}.env`), ["closed", null]);
+  assert.deepEqual(await read(`${folder}/${back}b.ts`), ["open", `${back}b.ts`]);
+  assert.deepEqual(await read(`${"a/../".repeat(1000)}b.ts`), ["closed", null]);
+});
+
+test("a search shows its result only when every file in it can be opened", async (context) => {
+  const { folder, write, open } = place(context, [], claude, (own) => [`${own}/data`]);
+  writeFileSync(join(folder, ".env"), "KEY=x");
+  symlinkSync(join(folder, ".env"), join(folder, "notes.txt"));
+  mkdirSync(join(folder, "data"));
+  const search = async (input: object, result: string, more: object = {}) => {
+    write("one", [asked(use("Grep", { pattern: "KEY", ...input })), given(result, more)]);
+    const answer = await open(1, { id: step, atMilliseconds: at });
+    if (typeof answer === "object" && answer.kind === "closed") assert.deepEqual(answer, { kind: "closed", tool: "Grep", doing: "searching", state: "done" });
+    return typeof answer === "object" ? answer.kind : answer;
+  };
+  const content = { output_mode: "content" };
+  assert.equal(await search({ ...content, glob: ".env" }, "No matches found"), "closed");
+  assert.equal(await search(content, "src/a.ts:1:KEY\n.env:3:KEY=x"), "closed");
+  assert.equal(await search(content, "notes.txt:3:KEY=x"), "closed");
+  assert.equal(await search(content, "data/list.txt:3:KEY=x"), "closed");
+  assert.equal(await search({}, "Found 2 files\nsrc/a.ts\n.env"), "closed");
+  assert.equal(await search(content, "KEY=x"), "closed");
+  assert.equal(await search({ ...content, glob: "*.{ts,tsx}" }, "src/a.ts:1:KEY\nsrc/a.ts-2-more"), "open");
+  assert.equal(await search({}, "Found 1 file\nsrc/a.ts"), "open");
+  assert.equal(await search(content, "The pattern isn't right", { is_error: true }), "open");
+});
+
+test("a search of Droid is looked at by its own fields", async (context) => {
+  const kindOf = async (input: object, content: string) => {
+    const answer = await openIn(context, [{ ...droidLine("assistant", [use("Grep", { pattern: "KEY", output_mode: "content", ...input })]), id: uuid("1") }, droidLine("user", [{ type: "tool_result", tool_use_id: call, is_error: false, content }])], droid);
+    return typeof answer === "object" ? answer.kind : answer;
+  };
+  assert.equal(await kindOf({}, "src/a.ts:KEY"), "open");
+  assert.equal(await kindOf({}, "src/a.ts:KEY\n.env:KEY=x"), "closed");
+  assert.equal(await kindOf({ glob_pattern: "**/.env" }, "No matches found"), "closed");
+  assert.equal(await kindOf({ line_numbers: true, context: 1 }, "src/a.ts:2:KEY\nsrc/a.ts-3-b"), "open");
+  for (const field of ["context", "context_before", "context_after"]) assert.equal(await kindOf({ [field]: 1 }, "src/a.ts:KEY"), "closed", field);
+});
+
 test("a path that can't be followed stays closed", async (context) => {
   const { folder, write, conversations } = world(context, claude);
   write("one", [asked(use("Read", { file_path: "a.txt" })), given("x")]);

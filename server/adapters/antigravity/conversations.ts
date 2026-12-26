@@ -1,6 +1,6 @@
 import { type Conversations, type Entry, receiptsIn } from "../../core/ports/conversations.ts";
 import { conversationsIn, type Format } from "../lines/conversations.ts";
-import { ran, type Tool, withFile, wordsOf } from "../lines/did.ts";
+import { onFile, ran, type Tool, wordsOf } from "../lines/did.ts";
 import { type Fields, fieldsOf, textOf } from "../lines/fields.ts";
 import { timeOfText } from "../lines/page.ts";
 import { callOf, type StepFormat } from "../lines/step.ts";
@@ -15,9 +15,9 @@ const endOfTask = /content=Task id "[^"]*" finished with result:/;
 // A Map, because the name comes from a file and an object would answer to names such as "constructor".
 const tools: ReadonlyMap<string, Tool> = new Map([
   ["run_command", { doing: "command", didOf: (input) => ran(input.CommandLine) }],
-  ["read_file", { doing: "reading", didOf: (input) => withFile("read", input.Path) }],
-  ["write_file", { doing: "editing", didOf: (input) => withFile("wrote", input.Path) }],
-  ["edit_file", { doing: "editing", didOf: (input) => withFile("edited", input.Path) }],
+  ["read_file", onFile("reading", "read", "Path")],
+  ["write_file", onFile("editing", "wrote", "Path")],
+  ["edit_file", onFile("editing", "edited", "Path")],
 ]);
 
 function stepOf({ name, args }: Fields) {
