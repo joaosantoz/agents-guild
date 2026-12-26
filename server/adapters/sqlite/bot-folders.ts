@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { BotFolderStore, FolderAsked, FolderRefusal } from "../../core/ports/bot-folders.ts";
+import type { BotFolderStore, FolderAsked, FolderChange, FolderRefusal, Moving } from "../../core/ports/bot-folders.ts";
 import { checkOf } from "./card-checks.ts";
 import { folderFor } from "./creations.ts";
 import { waitingLaterTexts } from "./later-texts.ts";
@@ -21,25 +21,36 @@ export function createBotFolderStore(database: DatabaseSync, teamFolder: string)
     return isRead ? "turnBeingRead" : null;
   }
 
-  function look({ bot, folder, reusesFolder }: FolderAsked): ReturnType<BotFolderStore["look"]> {
+  function look({ bot, folder, reusesFolder }: FolderAsked, together: readonly Moving[] = []): ReturnType<BotFolderStore["look"]> {
     const busy = busyBecause(bot);
     if (busy) return { kind: busy };
-    const found = folderFor(database, teamFolder, { folder, reusesFolder, bot });
+    const found = folderFor(database, teamFolder, { folder, reusesFolder, bot, together });
     if (found.kind !== "possible") return found;
     return one("select folder from bot where id = ?", bot)?.["folder"] === found.folder ? { kind: "sameFolder" } : found;
+  }
+
+  function refusalOf({ from, ...asked }: FolderChange, together: readonly Moving[]): FolderRefusal | { readonly kind: "folderChanged" } | null {
+    const looked = look(asked, together);
+    if (looked.kind !== "possible") return looked;
+    // The user confirmed this real path, so a link that changed since then isn't followed.
+    return looked.folder === asked.folder && one("select folder from bot where id = ?", asked.bot)?.["folder"] === from ? null : { kind: "folderChanged" };
   }
 
   return {
     look,
 
-    change: ({ from, losesConversation, ...asked }) =>
+    change: (changes) =>
       inTransaction(database, () => {
-        const looked = look(asked);
-        if (looked.kind !== "possible") return looked;
-        // The user confirmed this real path, so a link that changed since then isn't followed.
-        if (looked.folder !== asked.folder || one("select folder from bot where id = ?", asked.bot)?.["folder"] !== from) return { kind: "folderChanged" };
-        database.prepare("update bot set folder = ? where id = ?").run(looked.folder, asked.bot);
-        if (losesConversation) database.prepare("update bot set conversations_after = (select max(id) from session where bot = ?1) where id = ?1").run(asked.bot);
+        for (const change of changes) {
+          const refusal = refusalOf(change, changes);
+          if (refusal) return { ...refusal, bot: change.bot };
+        }
+        // Two bots can trade folders, and no two may have the same one in the middle.
+        changes.forEach(({ bot }) => database.prepare("update bot set folder = 'moving ' || id where id = ?").run(bot));
+        changes.forEach(({ bot, folder, losesConversation }) => {
+          database.prepare("update bot set folder = ? where id = ?").run(folder, bot);
+          if (losesConversation) database.prepare("update bot set conversations_after = (select max(id) from session where bot = ?1) where id = ?1").run(bot);
+        });
         return { kind: "changed" };
       }),
 

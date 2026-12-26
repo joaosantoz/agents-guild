@@ -470,7 +470,7 @@ Devin wasn't tested as a bot, so only Claude Code, Antigravity and Droid can be 
 
 The user can change the folder of a bot that is off, for example after moving it outside the app. Only the path in the database changes. The app moves, copies, writes and deletes nothing in the two folders or in `~/.claude`.
 
-`POST /api/team/bots/ID/folder/look` takes `folder` and `reusesFolder`, changes nothing, and gives the real path, what happens to the conversation, the cards whose Check has to be confirmed again and if there is an `AGENTS.md`. `POST /api/team/bots/ID/folder` makes the change. It also takes `from` and `conversation`, which are what the user saw. If one of them is different now, the answer is `folder_changed`. No command of a bot does this.
+`POST /api/team/bots/ID/folder/look` takes `folder` and `reusesFolder`, changes nothing, and gives the real path, what happens to the conversation, the cards whose Check has to be confirmed again and if there is an `AGENTS.md`. `POST /api/team/bots/ID/folder` makes the change. It also takes `from` and `conversation`, which are what the user saw, and `others`, which can be empty. If one of them is different now, the answer is `folder_changed`. No command of a bot does this.
 
 | `conversation` | What happens when the bot is turned on |
 |---|---|
@@ -486,6 +486,8 @@ The user can change the folder of a bot that is off, for example after moving it
 - **A lost conversation stops counting.** `bot.conversations_after` keeps the last session from before the change, and only later sessions tell the conversation of the bot. The page then shows no old messages of that conversation, because they are only in its file. The cards and the messages of the queue and the rooms stay.
 - **A bot that gets the old folder isn't offered the conversations of the one that left.** The list leaves out each conversation that another bot has in the app.
 - **The tokens stay with the bot that used them.** Before the change, the app saves which files of the old folder are of this bot, also the ones that it hasn't read yet. If the user then moves one of these files by hand, what is written in it later doesn't count, because its first folder is the old one.
+- **The other bots that lost their folders in the same place can change together.** The app takes away what is the same at the end of the old and of the new path, and what is left is the beginning that changed. When at least the name of the folder is the same, `others` in the look has each bot whose path starts with the old beginning and whose folder isn't there, in any project. Each one comes with its new path and its conversation, or with what refuses it. A bot whose folder can't be read isn't offered.
+- **All of them change, or none does.** `others` in the change has the bots that the user marked, 500 at most. One transaction checks each folder against how all the paths will be at the end, so two bots can trade folders. A refusal has the number of its bot in `bot`.
 - **The permissions don't change,** and a Check is [compared with the new folder](#the-check-of-a-card).
 
 ### An old conversation of a bot
