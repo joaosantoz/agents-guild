@@ -2465,6 +2465,7 @@ erDiagram
   CARD_CHANGE |o--o{ CARD_RUN : "comes before the end of"
   CARD_RUN |o--o{ MESSAGE : sends
   DELIVERY |o--o{ CARD_RUN : "had the answer to the question of"
+  DELIVERY |o--o{ CARD_RUN : "ended last without the result of"
   CARD_RUN ||--o{ CARD_RESULT : receives
   CARD_RUN |o--o| CARD_RUN : "waited for another card before"
   CARD |o--o{ CARD_RESULT : "is waited for in"

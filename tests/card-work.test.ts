@@ -254,6 +254,8 @@ test("an answer goes to the question on the screen, and one for an earlier quest
   await arrives({ work: { ...asks, hasNewerResult: true } });
   await model.answerRun();
   assert.equal(sent.length, 0);
+  await arrives({ work: working });
+  assert.deepEqual(view().answer, { text: "White", question: "3 5" }, "the app took the question back");
   await arrives({ work: { ...asks, question: 6 } });
   assert.deepEqual(view().answer, { text: "White", question: "3 5" });
   server.next = { kind: "refused", code: "result_waits", message: "x" };

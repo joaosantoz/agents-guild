@@ -407,10 +407,10 @@ test("the question after two ends has what the bot said in the second one, its h
   const world = await endedOnce(context);
   await world.advance(quiet);
   await receivesNext(world);
-  await world.ends(reply(`${"é".repeat(299)}ab`), complete);
+  await world.ends(reply(`${"🌳".repeat(299)}ab`), complete);
   await world.advance(quiet);
   const atMilliseconds = Number(world.rows("select created_ms from message where author = 'bot' order by id desc limit 1").flat()[0]);
-  assert.deepEqual(lastWords(world), [{ kind: "said", text: `${"é".repeat(299)}a`, atMilliseconds, isCut: true }, { kind: "said", text: `${"é".repeat(299)}ab`, atMilliseconds, isCut: false }]);
+  assert.deepEqual(lastWords(world), [{ kind: "said", text: `${"🌳".repeat(299)}a`, atMilliseconds, isCut: true }, { kind: "said", text: `${"🌳".repeat(299)}ab`, atMilliseconds, isCut: false }]);
   assert.deepEqual(lastWords(await endedTwice(context)), [{ kind: "nothing" }, { kind: "nothing" }]);
   world.write("update card_run set silent_in = null");
   assert.deepEqual(lastWords(world), [{ kind: "notKnown" }, { kind: "notKnown" }], "asked by an older version");
@@ -430,6 +430,7 @@ test("the question of the app leaves when the bot surely works again, and comes 
   assert.equal(world.answer("Go on", { question: first?.question ?? 0 }).kind, "questionClosed");
   await world.stop();
   await world.start();
+  world.followResults();
   world.followReminders();
   await world.advance(graceForReminders + 5000);
   assert.deepEqual(world.questions(), [], "a restart in the middle");
