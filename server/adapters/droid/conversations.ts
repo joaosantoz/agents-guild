@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { Conversations, Entry } from "../../core/ports/conversations.ts";
 import { createConversations } from "../lines/conversations.ts";
 import { opened, ran, searched, searchedWeb, type Tool, withFile, wordsOf } from "../lines/did.ts";
+import { blockSteps } from "../lines/step.ts";
 import { type Block, blocksOf, type Fields, fieldsOf, textIn, textOf } from "../lines/fields.ts";
 
 const complete = ["completed", "spec_handoff"];
@@ -72,5 +73,6 @@ export function createDroidConversations(home: string): Conversations {
     uselessWhenLong: [{ content: `"type":"tool_result"` }],
     isSubagent: ({ callingSessionId }) => Boolean(callingSessionId),
     entriesOf,
+    steps: blockSteps(tools),
   });
 }

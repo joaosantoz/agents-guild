@@ -180,6 +180,48 @@ async function* shortLines(file: FileHandle, after: number, limit: number): Asyn
   }
 }
 
+export type LongLine = { readonly kind: "long"; readonly head: string; readonly tail: string };
+// "end" is the end of the file, and without it the limit came first.
+export type Seen = { readonly kind: "line"; readonly text: string } | LongLine | { readonly kind: "end" };
+
+const long = (head: Buffer, tail: Buffer): LongLine => ({ kind: "long", head: head.toString("latin1"), tail: tail.toString("latin1") });
+
+// A long line is never whole in the memory: only its beginning and its end, which can say what it is.
+export async function* linesFrom(path: string, offset: number, limit: number): AsyncGenerator<Seen, void> {
+  const file = await open(path, "r");
+  try {
+    let read = 0;
+    let kept: readonly Buffer[] = [];
+    let length = 0;
+    let head: Buffer | null = null;
+    while (read < limit) {
+      const bytes = await bytesAt(file, offset + read, pageStep);
+      if (bytes.length === 0) return yield { kind: "end" };
+      let from = 0;
+      for (let end = bytes.indexOf(lineBreak); end !== -1; end = bytes.indexOf(lineBreak, from)) {
+        const line = Buffer.concat([...kept, bytes.subarray(from, end)]);
+        yield head ? long(head, line.subarray(-proofLength)) : { kind: "line", text: line.toString("utf8") };
+        kept = [];
+        length = 0;
+        head = null;
+        from = end + 1;
+      }
+      const rest = bytes.subarray(from);
+      kept = [...kept, rest];
+      length += rest.length;
+      if (length > step) {
+        const whole = Buffer.concat(kept);
+        head ??= Buffer.from(whole.subarray(0, proofLength));
+        kept = [Buffer.from(whole.subarray(-proofLength))];
+      }
+      read += bytes.length;
+    }
+    if (head) yield long(head, Buffer.alloc(0));
+  } finally {
+    await file.close();
+  }
+}
+
 // It looks at the middle of what is left, up to a small stretch, so it reads little of a large file. A line without a time says nothing, and the next one is asked.
 export function pointOfTime(path: string, atMilliseconds: number, timeOf: (text: string) => number | null): Promise<Point> {
   return withFile(path, async (file, size) => {

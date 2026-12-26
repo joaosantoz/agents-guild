@@ -3,6 +3,7 @@ import { conversationsIn, type Format } from "../lines/conversations.ts";
 import { ran, type Tool, withFile, wordsOf } from "../lines/did.ts";
 import { type Fields, fieldsOf, textOf } from "../lines/fields.ts";
 import { timeOfText } from "../lines/page.ts";
+import { callOf, type StepFormat } from "../lines/step.ts";
 import type { ConversationFile, Places } from "../lines/places.ts";
 import { createAntigravityPlaces } from "./places.ts";
 
@@ -79,7 +80,16 @@ function timeOf({ created_at }: Fields): number | null {
   return time !== null && wholeSecond.test(textOf(created_at) ?? "") ? time + 999 : time;
 }
 
+// Where Antigravity writes the result of a step isn't known.
+const steps: StepFormat = {
+  callIn: ({ tool_calls: calls }, index) => {
+    const { name, args } = fieldsOf(Array.isArray(calls) ? calls[index - 1] : null);
+    return callOf(null, name, fieldsOf(args), tools.get(textOf(name) ?? ""));
+  },
+};
+
 const format: Format = {
+  steps,
   timeOf,
   uselessWhenLong: [],
   isSubagent: () => false,

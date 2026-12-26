@@ -29,6 +29,18 @@ export type ConversationEntry =
   // `stoppedByUser` is a Stop on the page. `card` is the number of the one that stopped with it.
   | (Common & { readonly kind: "ended"; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null; readonly stoppedByUser?: { readonly card: number | null } });
 
+export type ShownText = { readonly text: string; readonly characters: number };
+
+// The answer to GET /api/team/bots/ID/step?step=ID&at=MILLISECONDS, with the "id" and the "atMilliseconds" of its entry.
+// A text has up to 20,000 characters, and "characters" is its whole size. It is plain text, never HTML.
+// "running" says only that no result was written yet: a bot that is off can have such a step. "noResult" is one whose turn ended without it.
+// "closed" is a step of a file that the app never opens. The kinds of what isn't text are in "others", such as "image".
+export type StepState = "running" | "done" | "failed" | "noResult" | "notKnown";
+export type StepAnswer = { readonly tool: string; readonly doing: BotDoing; readonly state: StepState } & (
+  | { readonly kind: "open"; readonly input: ShownText; readonly result: (ShownText & { readonly others: readonly string[] }) | "tooLarge" | null }
+  | { readonly kind: "closed" }
+);
+
 export const mostSentAsked = 50;
 
 // The answer to GET /api/team/bots/ID/sent?messages=1,2. A message that this bot didn't send isn't there.
