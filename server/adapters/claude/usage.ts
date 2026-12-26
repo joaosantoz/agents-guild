@@ -60,18 +60,31 @@ async function filesIn(place: string): Promise<readonly UsageFile[]> {
   return found.flatMap(({ path, entry }) => (entry?.isFile() ? [{ path, size: entry.size }] : []));
 }
 
+const subagentPath = /\/subagents\/[^/]+$/;
+
+async function subagentsOf(conversation: string): Promise<readonly UsageFile[]> {
+  return (await filesIn(join(conversation, "subagents"))).map((file) => ({ ...file, of: `${conversation}${ending}` }));
+}
+
+async function fileAt(path: string): Promise<readonly UsageFile[]> {
+  const entry = await unlessMissing(stat(path), null);
+  return entry?.isFile() ? [{ path, size: entry.size }] : [];
+}
+
 export function createClaudeUsage(home: string): UsageFiles {
   const { placeOf } = createPlaces(placingOf(home));
 
   return {
-    list: async (folder) => {
+    list: async (folder, known) => {
       const place = await placeOf(folder);
       const entries = await unlessMissing(readdir(place, { withFileTypes: true }), []);
-      const places = [place, ...entries.filter((entry) => entry.isDirectory()).map(({ name }) => join(place, name, "subagents"))];
-      return (await Promise.all(places.map(filesIn))).flat();
+      const conversations = entries.filter((entry) => entry.isDirectory()).map(({ name }) => join(place, name));
+      const older = known.filter((path) => !path.startsWith(`${place}/`) && !subagentPath.test(path));
+      const found = await Promise.all([filesIn(place), ...conversations.map(subagentsOf), ...older.map(fileAt), ...older.map((path) => subagentsOf(path.slice(0, -ending.length)))]);
+      return found.flat();
     },
     isOf: async (folder, path) => {
-      const conversation = path.replace(/\/subagents\/[^/]+$/, ending);
+      const conversation = path.replace(subagentPath, ending);
       return ((await unlessMissing(folderOf(conversation), null)) ?? (await unlessMissing(folderOf(path), null))) === folder;
     },
     isRead: ({ size }, position) => pointIn(position)?.offset === size,

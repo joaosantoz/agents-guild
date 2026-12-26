@@ -2,19 +2,20 @@
 import { computed } from "vue";
 import type { CardLabel } from "../../contract/board.ts";
 import type { BotView } from "../../contract/team.ts";
+import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
 import MessageImages from "../images/MessageImages.vue";
 import LimitActions from "../limits/LimitActions.vue";
 import { holdOf, limitedMessage } from "../limits/text.ts";
 import { useTeamActions } from "../team/actions.ts";
-import { deliveryText, heldPairOf } from "../team/queue-text.ts";
+import { deliveryText, heldPairOf, type HeldText } from "../team/queue-text.ts";
 import { changeTry, releasePair } from "../team/requests.ts";
 import { type Other, waitingOf } from "./between.ts";
 import BetweenMessage from "./BetweenMessage.vue";
 import type { Waiting } from "./waiting.ts";
 
-const { waiting, isAlone = false, found, bot, now, isPaused, ask } = defineProps<{ readonly waiting: Waiting; readonly isAlone?: boolean; readonly found: number | null; readonly bots: ReadonlySet<number>; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel>; readonly bot: BotView; readonly now: number; readonly isConnected: boolean; readonly isPaused: boolean; readonly ask: Ask }>();
-const emit = defineEmits<{ openCard: [label: CardLabel]; openOther: [other: Other] }>();
+const { waiting, isAlone = false, held = null, terminal = null, boxRefusal = null, found, bot, now, isPaused, ask } = defineProps<{ readonly waiting: Waiting; readonly isAlone?: boolean; readonly held?: HeldText | null; readonly terminal?: AgentRow | null; readonly boxRefusal?: string | null; readonly found: number | null; readonly bots: ReadonlySet<number>; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel>; readonly bot: BotView; readonly now: number; readonly isConnected: boolean; readonly isPaused: boolean; readonly ask: Ask }>();
+const emit = defineEmits<{ openCard: [label: CardLabel]; openOther: [other: Other]; openTerminal: [row: AgentRow]; emptyBox: [] }>();
 
 const { isSending, send: sendTo, show } = useTeamActions();
 const send = (request: Parameters<typeof sendTo>[1]) => sendTo(`queue ${bot.id}`, request);
@@ -26,7 +27,7 @@ const pair = computed(() => heldPairOf(waiting.delivery));
 </script>
 
 <template>
-  <li class="waitingOne" :class="{ isBetween: between, found: !between && delivery.id === found, hasArrived: waiting.hasArrived || (limited && delivery.state !== 'waiting') }">
+  <li class="waitingOne" :class="{ isBetween: between, isHeld: held, found: !between && delivery.id === found, hasArrived: waiting.hasArrived || (limited && delivery.state !== 'waiting') }">
     <BetweenMessage v-if="between" :entry="between" :bot="bot.id" :bots="bots" :is-alone="isAlone" :is-found="delivery.id === found" :can-reply="false" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-other="(other) => emit('openOther', other)" />
     <template v-else>
       <MessageImages v-if="delivery.images?.length" :images="delivery.images" :at-milliseconds="delivery.createdAtMilliseconds" :whose="delivery.roomName === null ? bot.name : null" />
@@ -39,6 +40,17 @@ const pair = computed(() => heldPairOf(waiting.delivery));
       </div>
       <LimitActions is-small :delivery="delivery" :bot="bot" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" />
     </template>
+    <div v-else-if="held" class="needs">
+      <p class="first">{{ held.first }}</p>
+      <p>{{ held.next }}</p>
+      <p class="details">{{ held.care }}</p>
+      <p v-if="boxRefusal" class="problem" role="alert">{{ boxRefusal }}</p>
+      <div class="actions">
+        <button v-if="terminal" type="button" class="small" :aria-label="`Open the terminal of ${bot.name} to look at its box`" @click="emit('openTerminal', terminal)">Open terminal</button>
+        <button type="button" class="small" :disabled="isSending" :aria-label="`The box of ${bot.name} is empty`" @click="emit('emptyBox')">The box is empty</button>
+        <button v-if="delivery.waysOut.includes('cancel')" type="button" class="small" :aria-label="`Cancel the message ${delivery.message} to ${bot.name}`" @click="show({ kind: 'cancel', bot, delivery })">Cancel…</button>
+      </div>
+    </div>
     <template v-else-if="!waiting.hasArrived">
       <p class="details"><template v-if="!between && (delivery.author.kind !== 'user' || delivery.roomName !== null)">{{ shown.author }} · </template><span :class="shown.tone">{{ shown.state }}</span><template v-for="note in shown.notes" :key="note">. {{ note.replace(/\.$/, "") }}</template>.</p>
       <div class="actions">

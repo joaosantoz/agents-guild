@@ -160,6 +160,17 @@ test("a message in doubt has the ways out of the queue, and the held box can be 
   assert.deepEqual(await press(line.actions, "The box is empty"), { path: "/api/team/bots/1/box-is-empty", body: { address: "t1", createdAtMilliseconds: 3, seen: "x" }, warning: null });
 });
 
+test("the message that the box holds is in the Inbox with what to do and its buttons", async () => {
+  const held: OpenDelivery = { id: 8, message: 1, author: { kind: "user" }, roomName: null, text: "look at this", createdAtMilliseconds: now, state: "waiting", waitsBecause: { kind: "boxMayHaveText", because: "unconfirmed message" }, reason: null, tries: 0, nextTryAtMilliseconds: null, waysOut: ["cancel"] };
+  const queue: BotQueue = { bot: 1, waiting: 1, deliveries: [held], box, stoppedByFailures: null };
+  const line = show({ ...base, kind: "stopped", inDoubt: [], interrupted: [], box, waiting: 1 }, knownWith({ queue: { pause: null, bots: [queue] } }));
+  assert.equal(line.text, "look at this");
+  assert.equal(line.notes[1], "Not sent yet. Look at the terminal of maple first.");
+  assert.ok(!line.notes.some((note) => note.includes("Before you press this")), "it is said once");
+  assert.deepEqual([line.placeText, line.actions.map(({ text }) => text)], ["Open terminal", ["The box is empty", "Cancel…"]]);
+  assert.deepEqual(await press(line.actions, "Cancel…"), { path: "/api/team/deliveries/8/cancel", body: {}, warning: "The bot won't receive it." });
+});
+
 test("failures show the first ten, say how many more there are, and Done with all closes every one", async () => {
   const failures = Array.from({ length: mostItems + 2 }, (_, index) => ended(index + 1));
   const line = show({ ...base, kind: "failed", failures, lastFailureAtMilliseconds: 55 });

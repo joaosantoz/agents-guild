@@ -73,6 +73,8 @@ export type Sessions = {
   readonly needsLook: (bot: number, terminal: Terminal | null) => boolean;
   readonly stateOf: (bot: number, terminal: Terminal | null) => BotState | null;
   readonly followConversation: (bot: number, mark: string, sinceMilliseconds: number, isWanted?: () => boolean) => Promise<Found | null>;
+  // The step runs in the turn of the bot, after what its terminal says is saved.
+  readonly whenSettled: <Value>(bot: number, step: () => Promise<Value>) => Promise<Value>;
   readonly isLeftOver: (terminal: Terminal) => boolean;
   readonly closeLeftOver: (session: Session) => Promise<"closed" | "notLeftOver">;
   readonly oldTerminalOf: (bot: number, terminals: readonly Terminal[]) => OldTerminal | null;
@@ -446,6 +448,10 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
       return bot && oldTerminalOf(bot, listed, agents, oldTeams);
     },
     closeOldTerminal: (id, session) => inTurn(id, () => closeOldTerminal(id, session)),
+    whenSettled: (id, step) => inTurn(id, async () => {
+      await settle(id);
+      return step();
+    }),
     isLeftOver,
     closeLeftOver: async (session) => {
       const { address } = session;

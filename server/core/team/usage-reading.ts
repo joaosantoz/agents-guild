@@ -26,6 +26,7 @@ export type UsageReader = {
   readonly ask: () => void;
   readonly limitsRead: () => Promise<void>;
   readonly revision: () => string;
+  readonly keepFilesOf: (bot: number) => Promise<void>;
   readonly hasFailed: (bot: number) => boolean;
   readonly problemOfLimits: (agent: string) => FailedLimits | null;
 };
@@ -99,14 +100,14 @@ export function createUsageReader({ store, sources, now, after, onChange, onErro
     }
   }
 
-  async function isOfBot({ files }: UsageSource, bot: UsedBot, holder: number | null, { path }: UsageFile): Promise<boolean> {
-    const known = store.file(path);
+  async function isOfBot({ files }: UsageSource, bot: UsedBot, holder: number | null, { path, of }: UsageFile): Promise<boolean> {
+    const known = store.file(path) ?? (of === undefined ? null : store.file(of));
     return known ? known.bot === bot.id : holder === bot.id && files.isOf(bot.folder, path);
   }
 
   async function readBot(source: UsageSource, bot: UsedBot, holder: number | null): Promise<void> {
     const problemsOfFiles: unknown[] = [];
-    for (const file of await source.files.list(bot.folder)) {
+    for (const file of await source.files.list(bot.folder, store.filesOf(bot.id))) {
       if (isStopped) return;
       try {
         if (!(await isOfBot(source, bot, holder, file))) continue;
@@ -117,6 +118,18 @@ export function createUsageReader({ store, sources, now, after, onChange, onErro
       }
     }
     if (problemsOfFiles.length) throw problemsOfFiles[0];
+  }
+
+  // Before the bot changes its folder. The next reading counts what these files have, and the next bot of the folder doesn't.
+  async function keepFilesOf(id: number): Promise<void> {
+    const bots = store.bots();
+    const bot = bots.find((one) => one.id === id);
+    const source = sources.get(bot?.agent ?? "");
+    if (!bot || !source) return;
+    const holder = holderOf(bot.folder, bots);
+    for (const file of await source.files.list(bot.folder, [])) {
+      if (!store.file(file.path) && (await isOfBot(source, bot, holder, file))) store.save(file.path, id, null, []);
+    }
   }
 
   async function readAll(): Promise<void> {
@@ -178,6 +191,7 @@ export function createUsageReader({ store, sources, now, after, onChange, onErro
       if (!isStopped && !isReading && Math.abs(now() - lastStart) >= shortestInterval) begin();
     },
     limitsRead: () => (limitsRead ??= readLimits()),
+    keepFilesOf,
     revision: () => `${startedAt}:${changes}`,
     hasFailed: (bot) => failed.has(bot),
     problemOfLimits: (agent) => problems.get(agent) ?? null,
