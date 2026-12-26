@@ -287,32 +287,32 @@ async function restored(context: TestContext) {
   rmSync(at(copy, "gum"), { recursive: true });
   const elm = { bot: 3, folder: at(copy, "elm"), from: at(home, "elm"), conversation: "none", reusesFolder: false } as const;
   const fir = { bot: 4, folder: at(copy, "fir"), from: at(home, "fir"), conversation: "none" } as const;
-  return { ...w, home, copy, at, elm, fir, foldersOf: () => [3, 4, 5].map((bot) => w.folderOf(bot)) };
+  return { ...w, home, copy, elm, fir, foldersOf: () => [3, 4, 5].map((bot) => w.folderOf(bot)) };
 }
 
 test("the others that lost their folders in the same place are offered, and one that can't change says why", async (context) => {
-  const { look, home, copy, at, elm, fir } = await restored(context);
+  const { look, home, copy, elm, fir } = await restored(context);
   const { others } = possible(await look(elm.folder, 3));
   assert.deepEqual([others?.from, others?.to], [join(home, "bots"), join(copy, "bots")]);
   assert.deepEqual(others?.bots.map(({ bot, from, folder, look: seen }) => [bot, from, folder, seen.kind === "possible" ? seen.conversation : seen.kind]), [[4, fir.from, fir.folder, "none"], [5, at(home, "gum"), at(copy, "gum"), "folderNotFound"]]);
 });
 
 test("a bot that still has its folder, or that lost it in another place, isn't offered", async (context) => {
-  const { look, home, at, elm, team } = await restored(context);
+  const { look, home, elm, team } = await restored(context);
   mkdirSync(at(home, "fir"), { recursive: true });
   team.store.removeBot(5, 9);
   assert.equal(possible(await look(elm.folder, 3)).others, null);
 });
 
 test("all the marked bots change at once, each with its own conversation", async (context) => {
-  const { folders, elm, fir, foldersOf, at, home, told, team } = await restored(context);
+  const { folders, elm, fir, foldersOf, home, told, team } = await restored(context);
   assert.deepEqual(await folders.change({ ...elm, others: [fir] }), { kind: "changed" });
   assert.deepEqual([foldersOf(), told.usage, told.changes], [[elm.folder, fir.folder, at(home, "gum")], [3, 4], 1]);
   assert.equal(team.sessions.bot(3)?.isOn, false);
 });
 
 test("when one of them can't change, none does, and the answer has its number", async (context) => {
-  const { folders, elm, fir, foldersOf, at, home, copy, told, write } = await restored(context);
+  const { folders, elm, fir, foldersOf, home, copy, told, write } = await restored(context);
   const before = foldersOf();
   const gum = { ...fir, bot: 5, folder: at(copy, "gum"), from: at(home, "gum") };
   assert.deepEqual(await folders.change({ ...elm, others: [fir, gum] }), { kind: "folderNotFound", bot: 5 });
