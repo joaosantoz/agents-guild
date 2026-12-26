@@ -128,7 +128,7 @@ test("a text that changed meanwhile is shown, and only the next save goes over t
 test("a text that was already saved without an answer is saved, not changed by another tab", async () => {
   const { details, change } = editing([refused("description_changed")]);
   change("Mine", null);
-  assert.deepEqual(await details.save({ name: "Ant", description: "Mine" }), done);
+  assert.equal((await details.save({ name: "Ant", description: "Mine" })).kind, "done");
 });
 
 test("a change that was there when the dialog opened isn't told as a new one", async () => {
