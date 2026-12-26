@@ -13,6 +13,7 @@ import type { Between, Other } from "./between.ts";
 import BetweenMessage from "./BetweenMessage.vue";
 import BetweenSign from "./BetweenSign.vue";
 import { type Row, rowsOf, signText } from "./signs.ts";
+import AnsweredBox from "../questions/AnsweredBox.vue";
 import type { Line, Said } from "./text.ts";
 
 // Apart from the conversation, so that a change of the state of the bot doesn't draw every message again.
@@ -37,6 +38,7 @@ const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== nu
         <li v-for="step in entry.titles" :key="step.id" class="text">{{ step.title }}</li>
       </ul>
     </details>
+    <AnsweredBox v-else-if="entry.kind === 'answered'" class="entry" :past="entry.past" />
     <article v-else :class="['entry', 'said', entry.by, { isSameWriter, found: entry.id === found, isNote: !entry.from }]">
       <p v-if="entry.from" :class="entry.by === 'other' ? 'details who' : 'hidden'">{{ entry.from }}</p>
       <MessageImages v-if="entry.images.length && hasWords(entry)" :images="entry.images" :at-milliseconds="entry.atMilliseconds" :whose="botName" />

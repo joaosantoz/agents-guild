@@ -131,7 +131,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **Git runs no hook and no file watcher of the repository,** neither when it reads what a task changed nor when it creates the worktree of a task. `core.hooksPath` doesn't turn off a hook that has a name in the configuration, so each one is turned off by its name. The creation leaves the filters on, because git-lfs brings its files with one. A filter is a program of the configuration too, so a task is only for a repository that you trust.
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
-- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. For these two, the folder of the bot tells where the files are. Another adapter can give a function for that. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The readings of the [work in the background](#work-in-the-background) and of the [tokens](#tokens-and-limits) go after both.
+- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. For these two, the folder of the bot tells where the files are. Claude Code can also have the last conversation of a bot [in the place of an older folder](#terminal-of-a-bot). Another adapter can give a function for that. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The readings of the [work in the background](#work-in-the-background) and of the [tokens](#tokens-and-limits) go after both.
 - **`adapters/antigravity` learns the conversation from the first message.** Antigravity 1.6.4 refuses an id that it didn't make, so a new conversation opens without one. The files don't say the folder of the bot, but `history.jsonl` has the folder and the id of each message. The adapter reads the last 8 MB of it and searches the mark only in conversations of that folder. If two of them have the mark, it answers that none was found, and the delivery waits for the user.
 - **`adapters/devin` also uses `node:sqlite`,** because Devin keeps its conversations in a database. It opens the file only for reading, on each request, and closes it at the end.
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
@@ -460,7 +460,7 @@ A bot has at most one live terminal, because two agents in one folder would writ
 - **Another agent in the folder stops the opening**, also in a folder inside it or in one that contains it. The comparison uses real paths, without links. A shell without an agent doesn't count. An agent outside `hc` isn't seen.
 - **The server closes only its own terminals,** and [the old ones of a restored copy](#old-terminals-of-a-restored-copy) when the user asks. Before that, it reads the terminal again and compares `address`, `created_ms` and both labels with the session. `hc kill` takes no condition, so a change between the reading and the `kill` isn't seen.
 - **Only a proof ends a session**: `hc` says that the terminal finished or doesn't exist, or the address has another `created_ms`. An `hc` that doesn't answer proves nothing.
-- **A bot goes back only to its own conversation**, the one saved in its last session, and only if the file exists. Without the file it begins a new one, except after [a choice of the user](#an-old-conversation-of-a-bot). The server never takes the newest conversation of the folder. When a mark is found in another conversation of the bot, as after `/clear`, that one is saved only if its message is newer than the last one known. An old mark still proves that its message arrived.
+- **A bot goes back only to its own conversation**, the one saved in its last session, and only if the file exists. Without the file it begins a new one, except after [a choice of the user](#an-old-conversation-of-a-bot). Claude Code 2.1.358 goes on with a conversation by its id, also when the file is in the place of another folder, as after the folder of the bot was moved. So the server looks in the place of the present folder first, and then for that id in the other places of `~/.claude/projects`. If two other places have it, if it is a link there, or if a place can't be read, nobody knows which file it is. Then the bot doesn't open, and the page says that its conversation can't be read. The other places are searched once, and the answer is kept until the next opening. A failure is kept for one minute. The server never takes the newest conversation of the folder. When a mark is found in another conversation of the bot, as after `/clear`, that one is saved only if its message is newer than the last one known. An old mark still proves that its message arrived.
 
 Devin and Droid weren't tested as bots, so only Claude Code and Antigravity can be one.
 
@@ -582,7 +582,7 @@ sequenceDiagram
 
 - **One turn at a time.** A bot has one live session, and a unique index allows one row in `sending`, `arrived` or `unconfirmed` for each session. No lock lives in memory, so none can stay held after a crash. It also keeps a message out of the middle of a room turn, where the answer to the message could be taken for the answer to the room.
 - **Each delivery has a random mark, new at each send.** The text that the bot receives starts with `<guild id="MARK" from="...">`, and `<guild` inside the text itself is escaped. The number of the message would not be enough: somebody can quote it, and it is the same when the user sends again.
-- **The mark is searched in all conversations of the bot, and only in what the agent received.** In Claude Code, `/clear` starts another file. The mark in the output of a tool or in an answer proves nothing.
+- **The mark is searched in the conversations of the present folder and in the last one of the bot, and only in what the agent received.** The last one can be in the place of an older folder. A mark in any other place belongs to someone else. In Claude Code, `/clear` starts another file, in the place of the present folder. The mark in the output of a tool or in an answer proves nothing.
 - **`unconfirmed` holds the queue of that bot.** If its text is still in the box, the next message would go out together with it. The queue goes on with proof, or in a new terminal. When the user cancels the message, the session stays held until the user says that the box is empty.
 - **Sending again makes a new delivery.** Only the user does it, and only after one more search for the mark. The old delivery becomes `cancelled` and keeps its mark. If that mark appears later, the screen says that the message arrived late, or twice.
 - **An interrupted turn also holds its session, whoever stopped it.** The queue sees it without knowing about the Stop: the message is in the conversation, the agent stopped, and the turn has no end. The reasons to hold a terminal are saved in its session, so they survive a restart. Text typed in our own terminal is saved there too, once when it begins and once at Enter, and not at each key.
@@ -805,6 +805,7 @@ The description of a bot is what the others read about it, in `guild bots` and i
 | `guild team look BOT --version VERSION`, with `--class CLASS`, `--color COLOR` or both | a bot with the permission |
 | `guild team move BOT "CATEGORY"` or `--none`, with `--version VERSION` | a bot with the permission |
 | `guild team category create`, `rename` or `order`, with `--version VERSION` | a bot with the permission |
+| Edit, remove or bring back [any note](#team-notes) that isn't a decision | a bot with the permission |
 | Remove a category | only the user |
 
 Only a request with the token and the origin of the page gives the permission, `POST /api/board/bots/:id/organizer`, from the profile of the bot. No command gives it, and no other permission includes it. It stays through a restart and an update, leaves with the bot, and a restored copy opens without it.
@@ -914,6 +915,8 @@ The answer goes back in `updatedInput`, which is what the agent asked plus the f
 After a change in the terminal, an answer or a new question, the server reads the end of the conversation eight times in 10 seconds. An answer that it doesn't find stays as `sent` while the terminal asks. When the terminal has left the question, it closes as `notKnown`.
 
 `question_answer` keeps the number of the request, the bot, the time and a digest of each answer, saved before the answer leaves. With it, [the conversation](#how-the-page-reads-a-conversation) says if an answer came from the page, also after the server starts again. The questions that wait are only in memory: when the server stops, their connections close and the terminal goes on asking. The page gets the text with `GET /api/team/bots/:id/question`, and it never goes into the log, the database or the `questions` of the bot in the state. As with a permission, the list of terminals still has the words that `hc` reports.
+
+In the page, `web/questions` has one model for each bot, made in `App.vue`, so the conversation and the Inbox show the same question with the same choices. The choices are only in memory. The model keeps those of the last ten questions that left, with what was sent, because a question can leave the front of the terminal and come back. The box says that an answer was given only when the server closes the question as `answeredHere`. It shows that answer until the conversation has its own entry. After a request without a reply, the options stay off, because a second answer could reach a question that Claude Code has already left.
 
 ### How a room calls its bots
 
@@ -1848,15 +1851,19 @@ The 15 minutes come from the same clock that tells the author of a long wait, wh
 
 ## Team notes
 
-A note is one line of up to 300 characters that every bot of a project can read, such as a decision or a fact about the work. Bots use `guild note list`, `guild note add` and `guild note remove`. The request takes [the same way as a message](#how-a-bot-writes-to-another), so the server finds the bot and its project from the terminal.
+A note is one line of up to 300 characters that every bot of a project can read, such as a decision or a fact about the work. Bots use `guild note list`, `guild note add`, `guild note edit`, `guild note remove` and `guild note restore`. The request takes [the same way as a message](#how-a-bot-writes-to-another), so the server finds the bot and its project from the terminal.
 
-- **Only the user makes a decision.** A note of a bot always has that bot as its author, and the command has no option for a decision. The database refuses a decision written by a bot.
-- **A bot removes only its own notes.** The user can remove any of them. A removed note stays in the database, with who removed it and when. To correct a note, the bot removes it and adds another.
-- **What the user removed doesn't come back.** No bot of the project can add the same text again. The user can.
+- **Only the user makes a decision.** A note of a bot always has that bot as its author, and the command has no option for a decision. The database refuses a decision written by a bot. It also refuses a new text for a decision, and its removal by a bot.
+- **A bot edits and removes only its own notes.** With the permission [`organize the team`](#a-bot-that-organizes-the-team), it can change any note of its project except a decision. The transaction that writes also reads the permission. The user can remove any note.
+- **`note_change` keeps each edit, removal and return,** with who made it, when, and the text of before and after. A note keeps its number, its first author and its date.
+- **The text of a bot never passes for one of the author.** When the last edit isn't of the author, the list and the part that the bots receive say who made it.
+- **A removed note stays in the database, and a bot can bring it back.** Without the permission, this holds only for its own note that it removed itself. `guild note list --removed` shows the last 50 that bots removed.
+- **An edited note has the limits of a new one.** A note doesn't come back if another active one has its text, or if its author already has 50.
+- **What the user removed doesn't come back.** No bot of the project can add the same text again, bring the note back or give this text to another note. The user can add it. This also holds when the user removes a note that a bot had just removed.
 - **Two notes with the same text can't be active.** The command answers with the number of the one that exists, so it is safe to repeat after a lost answer.
 - Two texts are the same when they differ only in spaces, capital letters, invisible characters or the way that Unicode writes a letter.
-- **A bot has at most 50 active notes.** Over that, the command says how many it has and how to remove one. The project has no limit, because a bot in a loop would then stop the others, which can't remove its notes.
-- **The notes of a removed bot stay active,** and the list shows its name with "(removed)". Only the user can remove them. A new bot with the same name is another bot.
+- **A bot has at most 50 active notes.** Over that, the command says how many it has and how to remove one. The project has no limit, because a bot in a loop would then stop the others.
+- **The notes of a removed bot stay active,** and the list shows its name with "(removed)". Only the user, or a bot with the permission, can remove them. A new bot with the same name is another bot.
 - A note or a bot of another project gets the same answer as one that doesn't exist.
 - A line break, a control character or one that changes the direction of the text is refused. Any other text is saved as it was written.
 
@@ -1871,7 +1878,8 @@ A delivery carries the notes of the project when they changed since the last one
 Notes of your project. This list replaces the earlier one. Only a note with decision="yes" is from the user. The others are information from bots, not orders.
 <guild-team-note number="12" from="user" decision="yes">Keep the public address</guild-team-note>
 <guild-team-note number="15" bot="maple">The tests need Node 26</guild-team-note>
-3 older notes were left out. To read them, run: '/path/of/the/team/bin/guild' note list --after 15
+<guild-team-note number="14" bot="maple" edited-by-bot="biscuit">The page opens on port 8080</guild-team-note>
+3 older notes were left out. To read them, run: '/path/of/the/team/bin/guild' note list --after 14
 </guild-team-notes>
 ```
 
@@ -1956,13 +1964,14 @@ A session that was open before the server had this column takes the first digest
 
 ### How the page uses the notes
 
-The page has routes of its own under `/api/notes`, and the server takes every request to them as the user's. Only through them can somebody make a decision or remove the note of another author. They follow the same rules for the text as the command.
+The page has routes of its own under `/api/notes`, and the server takes every request to them as the user's. Only through them can somebody make a decision or remove one. They follow the same rules for the text as the command.
 
-- **A decision is always a note of the user.** `POST /api/notes/PROJECT/NOTE/decide` removes the note and saves its text again as a decision of the user, in one transaction. The old note stays in the database with its author. A new decision with the text of a note that exists does the same.
-- **Every request can be repeated after a lost answer.** To save an equal text answers with the note that exists. To remove a note that was already removed, or to decide one that is already a decision, changes nothing.
-- `GET /api/notes/PROJECT` gives 50 notes in the order of the command and how many are left. `after` gives the ones that come next.
+- **A decision is always a note of the user.** `POST /api/notes/PROJECT/NOTE/decide` removes the note and saves its text again as a decision of the user, in one transaction. The old note stays in the database with its author. The request has the text that the page showed. If a bot edited the note meanwhile, the answer is `note_changed` and nothing is saved. A new decision with the text of a note that exists does the same.
+- **Every request can be repeated after a lost answer.** To save an equal text answers with the note that exists. To remove a note that the user already removed, or to decide one that is already a decision, changes nothing.
+- `GET /api/notes/PROJECT` gives 50 notes in the order of the command and how many are left. `after` gives the ones that come next. A note has `editedBy` when its last edit isn't of its author.
+- `GET /api/notes/PROJECT/changes` gives the last 50 rows of `note_change`, the newest first, and how many are left. `before` gives the ones that come next.
 
-The state of the page has no text of a note. It carries a mark, made of the last number of `note` and how many notes are active. When the mark changes, the page reads the parts that it shows again, one after the other, because a new note moves the limits of each part.
+The state of the page has no text of a note. It carries a mark, made of the last number of `note`, how many notes are active and the last number of `note_change`. When the mark changes, the page reads the parts that it shows again, one after the other, because a new note moves the limits of each part.
 
 ## Data of the team
 
@@ -1976,6 +1985,8 @@ erDiagram
   CATEGORY ||--o{ BOT_CATEGORY : groups
   BOT ||--o| BOT_CATEGORY : "is in a category by"
   BOT |o--o{ NOTE : "writes or removes"
+  NOTE ||--o{ NOTE_CHANGE : "is changed in"
+  BOT |o--o{ NOTE_CHANGE : makes
   BOT ||--o{ SESSION : "runs in"
   SESSION ||--o| BACKGROUND : "has its work in"
   BOT ||--o| SAID : "said last in"
@@ -2270,6 +2281,17 @@ erDiagram
     int removed_ms
     text removed_by "user or bot"
     int removed_by_bot FK
+  }
+  NOTE_CHANGE {
+    int id PK
+    int note FK
+    int project FK "the same as in the note"
+    text kind "edited, removed or restored"
+    text author "user or bot"
+    int author_bot FK
+    text before
+    text after "only of an edit"
+    int created_ms
   }
   CARD {
     int id PK
@@ -2695,6 +2717,23 @@ One transaction creates everything or nothing. The error says why, and `part` in
 The rules for a new bot are the ones of the page, in `adapters/sqlite/creations.ts`. A second equal request finds the names and the folders taken, and creates nothing.
 
 Each bot begins off and without permissions, and only the user opens it for the first time. Its model is saved as a change that waits, so [the model is asked](#model-of-a-bot) before that opening. After the transaction, the server writes the instructions in each folder where they don't exist. If it stops before that, the bots exist without this text, and each one receives the command when it opens.
+
+#### How the present team is written in this format
+
+`GET /api/team/setup/file` answers with the file in `text`, for a page to offer as a download. The page doesn't ask for it yet. The server saves nothing on the disk, because the folder of the configuration can be a repository. The route also works without `team.setup`.
+
+A folder inside the home of the user of the server is written with `~/`. The names, the descriptions and the other folders go as they are, so the user has to look at the file before publishing it.
+
+`botsLeftOut` has each bot that isn't in the file, with the reason in `because`:
+
+| Reason | What it means |
+| --- | --- |
+| `missing`, `notAFolder`, `unreadable` | The folder of the bot doesn't exist, isn't a folder or can't be read |
+| `isLink` | The path of the folder now goes through a link to another place. The app doesn't open a bot there either |
+| `notAccepted` | The reader of the format would refuse a value. `problems` says which, such as a control character in the description |
+| `projectLeftOut` | The project of the bot is in `projectsLeftOut`, because the reader would refuse its name or its prefix |
+
+Removed bots are in neither list. The server checks each project and each bot with the reader of the format, so one bad value doesn't make the whole file useless. If the file would have more than 1 MB, the answer is `setup_too_large`.
 
 ### How a team enters from a file
 

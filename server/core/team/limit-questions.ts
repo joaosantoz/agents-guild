@@ -19,7 +19,7 @@ const longestClose = 30_000;
 export type LimitQuestionsOptions = {
   readonly sight: SightOptions;
   readonly queue: Pick<QueueStore, "atLimit" | "askToClose" | "change">;
-  readonly sessions: Pick<SessionStore, "bot">;
+  readonly sessions: Pick<SessionStore, "bot" | "lastConversation">;
   readonly live: Pick<Sessions, "stateOf" | "look" | "closeOfChange" | "turnOffAtLimit">;
   readonly background: Pick<BackgroundFollower, "lookNow" | "viewOf">;
   readonly terminals: Pick<Terminals, "read" | "screen">;
@@ -68,7 +68,7 @@ export function followLimitQuestions({ sight, queue, sessions, live, background,
     const conversations = sight.programs.get(bot.agent)?.conversations;
     const { text: mark = "", sendingAtMilliseconds = 0 } = delivery.marks.at(-1) ?? {};
     if (!conversations) return false;
-    const read = await reader.read({ bot: bot.id, delivery: delivery.id, mark, folder: bot.folder, conversations, find: () => conversations.find(bot.folder, mark, sendingAtMilliseconds) });
+    const read = await reader.read({ bot: bot.id, delivery: delivery.id, mark, folder: bot.folder, conversations, find: () => conversations.find(bot.folder, mark, sendingAtMilliseconds, sessions.lastConversation(bot.id)) });
     if (read?.conversation !== bot.session?.conversation || read?.turn.kind !== "failed") return false;
     const { limit, hasGoneOn, atMilliseconds } = read.turn;
     return limit !== undefined && !hasGoneOn && atMilliseconds === delivery.limit?.refusedAtMilliseconds && isLastTurn(read.entries, mark);

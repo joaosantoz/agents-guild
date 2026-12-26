@@ -4,8 +4,8 @@ import { answersIn } from "./question.ts";
 import { limitOf } from "./refusals.ts";
 import { workChangesIn, worksEndedIn } from "./works.ts";
 import { withoutPasteMarks } from "./pasted.ts";
-import { placingOf } from "./places.ts";
-import { createConversations } from "../lines/conversations.ts";
+import { type ClaudePlaces, createClaudePlaces } from "./places.ts";
+import { conversationsIn } from "../lines/conversations.ts";
 import { type Block, blocksOf, type Fields, fieldsOf, textIn, textOf } from "../lines/fields.ts";
 
 const command = /^\s*<(?:command-|local-command-)/;
@@ -89,9 +89,8 @@ function receiptsOf(line: Fields, atMilliseconds: number): readonly Entry[] {
   return outputs.flatMap(receiptsIn).map((receipt): Entry => ({ kind: "receipt", id: `${textOf(line.uuid) ?? ""}/${receipt}`, atMilliseconds, receipt }));
 }
 
-export function createClaudeConversations(home: string): Conversations {
-  return createConversations({
-    ...placingOf(home),
+export function createClaudeConversations(home: string, places: ClaudePlaces = createClaudePlaces(home)): Conversations {
+  return conversationsIn(places, {
     uselessWhenLong: [{ content: `"type":"tool_result"`, unless: receiptStart }, { content: `"type":"api-request-blob"` }],
     isSubagent: () => false,
     entriesOf,

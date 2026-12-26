@@ -42,10 +42,11 @@ test("a message that is normal again, or that was cancelled, says nothing in the
   assert.deepEqual(textsOf(sent("a", to(1, "failed", { waitCancelledAtMilliseconds: noon }))), ["Message to walter"]);
 });
 
-test("a text, a step, a message of the user, the first new one and another day end a sign", () => {
+test("a text, a step, a message or an answer of the user, the first new one and another day end a sign", () => {
   const step: ConversationEntry = { kind: "step", id: "step", atMilliseconds: noon, title: "ls" };
   const typed: ConversationEntry = { kind: "typed", id: "typed", atMilliseconds: noon, text: "hello", cutFrom: null };
-  for (const middle of [reply("reply"), step, typed]) assert.deepEqual(placesOf(rows([sent("a", to(1)), from("b", 1), middle, sent("c", to(1))])), ["a+b", middle.id, "c"]);
+  const answered: ConversationEntry = { kind: "answered", id: "answered", atMilliseconds: noon, from: "page", parts: [] };
+  for (const middle of [reply("reply"), step, typed, answered]) assert.deepEqual(placesOf(rows([sent("a", to(1)), from("b", 1), middle, sent("c", to(1))])), ["a+b", middle.id, "c"]);
   assert.deepEqual(placesOf(rows([sent("a", to(1)), from("b", 1)], undefined, "b")), ["a", "b"]);
   assert.deepEqual(placesOf(rows([{ ...sent("a", to(1)), atMilliseconds: noon - 24 * 60 * 60_000 }, sent("b", to(1))])), ["a", "b"]);
 });

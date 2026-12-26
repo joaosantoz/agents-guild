@@ -43,7 +43,7 @@ test("a move is said in the profile of its bot, and the other changes in the dia
 });
 
 test("the permission says what it reaches", () => {
-  assert.deepEqual([organizerText(false, "Orchard"), organizerText(true, "Orchard")], ["It can't change the job, the look or the category of a bot.", "Only the bots and the categories of Orchard."]);
+  assert.deepEqual([organizerText(false, "Orchard"), organizerText(true, "Orchard")], ["It can't change the job, the look or the category of a bot, nor the notes of others.", "Only the bots, the categories and the notes of Orchard."]);
 });
 
 function undoing(answers: Sent<null>[], onWait = () => {}) {

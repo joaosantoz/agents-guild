@@ -9,6 +9,7 @@ import { createClaude } from "./adapters/claude/agent.ts";
 import { createClaudeBackground } from "./adapters/claude/background.ts";
 import { createClaudeModels } from "./adapters/claude/models.ts";
 import { createClaudePermissions } from "./adapters/claude/permission.ts";
+import { createClaudePlaces } from "./adapters/claude/places.ts";
 import { createClaudeRest } from "./adapters/claude/rest.ts";
 import { createClaudeOldConversations } from "./adapters/claude/old-conversations.ts";
 import { createClaudeConversations } from "./adapters/claude/conversations.ts";
@@ -59,6 +60,7 @@ import { announcedNotes, createNotesPage } from "./core/team/notes-page.ts";
 import { createSearch } from "./core/team/search.ts";
 import { createTeamRestores } from "./core/team/restores.ts";
 import { createSetupCreation } from "./core/team/setup-creation.ts";
+import { createSetupWriting } from "./core/team/setup-writing.ts";
 import { createTeamSetup } from "./core/team/team-setup.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createEnterProof, type EnterProof } from "./core/team/enter-proof.ts";
@@ -116,6 +118,7 @@ import { createInboxReader, inboxRoutes } from "./http/inbox.ts";
 import { roomRoutes } from "./http/rooms.ts";
 import { searchRoutes } from "./http/search.ts";
 import { teamSetupRoutes } from "./http/team-setup.ts";
+import { setupWritingRoute } from "./http/setup-writing.ts";
 import { createTeamReader, knownLooks, teamRoutes } from "./http/team.ts";
 import { createTerminalSockets } from "./http/terminals.ts";
 
@@ -224,10 +227,11 @@ function textOf(notice: CopyNotice): string {
 }
 
 function programsOf(configured: readonly ConfiguredAgent[], hook: string | null, answers: Parameters<typeof createClaude>[2]): Programs {
-  const conversations = createClaudeConversations(homedir());
+  const places = createClaudePlaces(homedir());
+  const conversations = createClaudeConversations(homedir(), places);
   const oldConversations = createClaudeOldConversations(homedir(), createProcesses().startOf);
-  const background = createClaudeBackground(homedir());
-  const rest = createClaudeRest(homedir());
+  const background = createClaudeBackground(homedir(), places);
+  const rest = createClaudeRest(homedir(), places);
   const claude = (command: readonly string[]) => ({ agent: createClaude(command, hook, answers), conversations, oldConversations, background, rest, models: createClaudeModels(command, process.env) });
   const antigravityConversations = createAntigravityConversations(homedir());
   const antigravity = (command: readonly string[]) => ({ agent: createAntigravity(command), conversations: antigravityConversations });
@@ -490,6 +494,8 @@ async function start(path: string, development: Development | null): Promise<voi
       ...(inbox ? inboxRoutes(inbox) : []),
 
       ...(team && runningTeam ? teamSetupRoutes(createTeamSetup({ setup: read.setup, files: createSetupFiles(), store: team.store, models: team.models, home: homedir(), writersOf }), runningTeam.createFromSetup) : []),
+
+      ...(team ? [setupWritingRoute(createSetupWriting({ files: createSetupFiles(), store: team.store, models: team.models, home: homedir() }))] : []),
 
       ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []),
 

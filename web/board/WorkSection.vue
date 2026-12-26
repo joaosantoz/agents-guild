@@ -10,6 +10,7 @@ import LimitActions from "../limits/LimitActions.vue";
 import { holdOf, limitedCard } from "../limits/text.ts";
 import { lastChoice } from "../last-choice.ts";
 import { needsChoice } from "../old/text.ts";
+import { asksText } from "../questions/text.ts";
 import { changeBot } from "../team/requests.ts";
 import WorkList from "../team/WorkList.vue";
 import type { BoardModel, Opened } from "./model.ts";
@@ -46,6 +47,7 @@ const question = computed(() => questionOf(card.work));
 const delivery = computed(() => queue.bots.flatMap(({ deliveries }) => deliveries).find(({ id }) => id === open.value?.delivery) ?? null);
 const limitedBot = computed(() => bots.find(({ id }) => id === open.value?.bot.id) ?? null);
 const limited = computed(() => (!question.value && delivery.value && limitedBot.value ? limitedCard(delivery.value, limitedBot.value.name, now.value, holdOf(queue.pause !== null, limitedBot.value)) : null));
+const asker = computed(() => (limitedBot.value?.questions.open ? limitedBot.value : null));
 const waitsBecause = computed(() => {
   const work = open.value;
   if (work?.kind !== "waitsForBot" && work?.kind !== "answerWaits") return null;
@@ -128,6 +130,11 @@ function talk(): void {
   showConversationOf(work.bot.id, { target: { delivery: work.delivery, what: "message" } });
 }
 
+function answerBot(id: number): void {
+  model.close();
+  showConversationOf(id, { isToWrite: true, isToAnswer: true });
+}
+
 async function turnOn(): Promise<void> {
   const wanted = offBot.value;
   if (!wanted || isTurningOn.value) return;
@@ -173,6 +180,7 @@ onUpdated(() => {
       <FormattedText v-if="status.isFromBot" :text="status.said" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" />
       <p v-else class="text">{{ status.said }}</p>
     </div>
+    <p v-if="asker" class="situation"><span class="needsYou">{{ asksText(asker.name) }}</span> <button type="button" class="link" @click="answerBot(asker.id)">Answer</button></p>
     <WorkList v-if="status?.works.length" :lines="status.works" />
     <p v-for="note in status?.notes" :key="note" class="details">{{ note }}</p>
     <p v-if="starter" class="details">{{ starter }}</p>
