@@ -58,8 +58,8 @@ async function world(context: TestContext) {
     sql(`update mark set arrived_ms = ${arrived}, sending_ms = ${arrived} where text = '${mark}'; update delivery set arrived_ms = ${arrived}, sending_ms = ${arrived} where id = ${delivery.id}`);
     return delivery.id;
   };
-  const answer = (delivery: number, text: string) => {
-    add(...claude.reply(text));
+  const answer = (delivery: number, text: string, ...after: readonly Line[]) => {
+    add(...claude.reply(text), ...after);
     const at = since + second * 1000 + 100;
     sql(`insert into message (project, author, author_bot, text, created_ms) values (1, 'bot', 1, '${text}', ${at}); update delivery set state = 'finished', ended_ms = ${at}, answer = (select max(id) from message) where id = ${delivery}`);
   };
@@ -105,6 +105,9 @@ test("the first, a middle and the last message open at their place, and reading 
   fill("x", 60);
   const sent = send("to bay one");
   fill("y", 30);
+  const apart = arrive("the apart", "m4");
+  answer(apart, "answer three");
+  fill("v", 30);
   send("to bay two");
   const middle = arrive("the middle", "m2");
   answer(middle, "answer two");
@@ -115,7 +118,7 @@ test("the first, a middle and the last message open at their place, and reading 
   assert.ok(whole.length > 400);
   const cases: readonly (readonly [Target, string])[] = [
     [{ delivery: first, what: "message" }, "message the first"], [{ delivery: first, what: "answer" }, "reply answer one"], [{ delivery: middle, what: "message" }, "message the middle"],
-    [{ delivery: middle, what: "answer" }, "reply answer two"], [{ delivery: last, what: "message" }, "message the last"], [{ message: sent }, "sent to bay one"], [{ message: near }, "sent to bay three"],
+    [{ delivery: middle, what: "answer" }, "reply answer two"], [{ delivery: apart, what: "message" }, "message the apart"], [{ delivery: last, what: "message" }, "message the last"], [{ message: sent }, "sent to bay one"], [{ message: near }, "sent to bay three"],
   ];
   for (const [target, name] of cases) {
     const part = await around(target);
@@ -131,7 +134,7 @@ test("an answer at the end of a long turn opens at the answer, also one longer t
   const { arrive, answer, add, fill, around, sought } = await world(context);
   const long = arrive("work", "m1");
   for (let count = 0; count < 100; count += 1) add(claudeLine("assistant", { content: [{ type: "text", text: `step ${count} ${"s".repeat(3000)}` }], stop_reason: "tool_use" }));
-  answer(long, `end ${"e".repeat(80_000)}`);
+  answer(long, `end ${"e".repeat(80_000)}`, claudeLine("assistant", { content: [{ type: "tool_use", name: "Bash", input: { description: "after the answer" } }], stop_reason: "tool_use" }));
   fill("after", 60);
   assert.match(foundName(await around({ delivery: long, what: "answer" })), /^reply end e/);
   assert.deepEqual(sought, ["time"]);
@@ -196,12 +199,12 @@ test("a file that grows during the reading loses nothing, and one that was repla
   const { readPage } = conversations;
   let isReplaced = false;
   conversations.readPage = async (...values) => {
-    if (!isReplaced) writeFileSync(path, `${JSON.stringify(claude.received("another file"))}\n`);
+    if (!isReplaced) writeFileSync(path, ["another file", textToSend("here", { mark: "m1", from: "user" })].map((text) => `${JSON.stringify(claude.received(text))}\n`).join(""));
     isReplaced = true;
     return readPage(...values);
   };
   const replaced = await around({ delivery: id, what: "message" });
-  assert.deepEqual([replaced.found, replaced.entries.map(nameOf)], [null, ["typed another file"]]);
+  assert.deepEqual([foundName(replaced), replaced.entries.map(nameOf)], ["message here", ["typed another file", "message here"]]);
   chmodSync(path, 0);
   await assert.rejects(readAround(1, { delivery: id, what: "message" }), { code: "EACCES" });
 });
