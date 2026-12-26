@@ -19,6 +19,7 @@ import { checkRoutes } from "../server/http/checks.ts";
 import { startServer } from "../server/http/server.ts";
 import { changeText } from "../web/board/text.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
+import { accessOf } from "./access-of.ts";
 
 const user: Caller = { kind: "user" };
 const maple: Caller = { kind: "bot", bot: 1 };
@@ -207,7 +208,7 @@ test("the routes write a Check only with the token and the origin of the page, a
   const { checks, identity, rows, ask } = await place(context);
   const [origin, token] = ["http://127.0.0.1:4317", "right-token"];
   const log: string[] = [];
-  const server = await startServer({ port: 0, access: { allowedOrigins: [origin], token }, page: new Map(), routes: checkRoutes(checks, { runAgain: () => assert.fail(), stopCheck: () => assert.fail() }), sockets: [], log: (entry) => void log.push(JSON.stringify(entry)) });
+  const server = await startServer({ port: 0, access: accessOf(origin, token), page: new Map(), routes: checkRoutes(checks, { runAgain: () => assert.fail(), stopCheck: () => assert.fail() }), sockets: [], log: (entry) => void log.push(JSON.stringify(entry)) });
   context.after(() => server.close());
   const page = { Origin: origin, Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   const send = async (end: string, body?: object, headers: Readonly<Record<string, string>> = page, card = "1/cards/1") => {

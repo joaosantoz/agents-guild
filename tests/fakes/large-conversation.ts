@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { createDevinConversations } from "../../server/adapters/devin/conversations.ts";
+import { createDevinConversations } from "../../server/adapters/harnesses/devin/conversations.ts";
 import { createClaudeConversations } from "../../server/adapters/claude/conversations.ts";
 import type { Page } from "../../server/core/ports/conversations.ts";
 import { openDevin } from "./devin-database.ts";

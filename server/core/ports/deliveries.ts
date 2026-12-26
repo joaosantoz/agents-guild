@@ -5,6 +5,7 @@ import type { EndedRun } from "./bot-starts.ts";
 import type { Work } from "./background.ts";
 import type { UsageLimit } from "./conversations.ts";
 import type { ImagesRefusal, NewImages, SentImage, ShownAttached } from "./images.ts";
+import type { AcceptedWorks } from "./models.ts";
 import type { Note } from "./notes.ts";
 import type { QuoteRules, ShownQuote } from "./quotes.ts";
 import type { AppOffReason } from "./sessions.ts";
@@ -157,6 +158,9 @@ export type PairHold = { readonly heldAtMilliseconds: number; readonly releasedA
 
 export type Pair = { readonly sentAtMilliseconds: readonly number[]; readonly hold: PairHold | null };
 
+// A change that waits takes the end of a turn before the next message. From its first step on, nothing is sent.
+export type LineModelChange = { readonly kind: "waiting"; readonly accepts: AcceptedWorks; readonly askedAtMilliseconds: number } | { readonly kind: "changing" };
+
 export type Line = {
   readonly isPaused: boolean;
   readonly isBotOn: boolean;
@@ -170,6 +174,7 @@ export type Line = {
   readonly countingSinceMilliseconds: number | null;
   readonly limit: AgentLimit | null;
   readonly wasHeldByLimit: boolean;
+  readonly modelChange: LineModelChange | null;
 };
 
 export type Choice = { readonly claimed: Change | null; readonly holdsPairsWith: readonly number[]; readonly passes: readonly number[]; readonly startsCount: boolean; readonly releasesBox?: true };
@@ -299,6 +304,7 @@ export interface QueueStore {
   openOf(bot: number): readonly Delivery[];
   cancelledInDoubt(bot: number): readonly Delivery[];
   hasWaiting(bot: number): boolean;
+  hasWaitingModel(bot: number): boolean;
   claim(bot: number, choose: (line: Line) => Choice, nowMilliseconds: number, instructions?: string | null): Letter | null;
   // With `decideEarly`, the message that was sent into this turn changes in the same transaction, by the same reading.
   change(delivery: number, decide: Decide, nowMilliseconds: number, decideEarly?: DecideEarly): SavedChange | null;

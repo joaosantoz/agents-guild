@@ -2,6 +2,7 @@ import type { NoMessageBox } from "../agents/view.ts";
 import type { Delivery, Held } from "../ports/deliveries.ts";
 import type { ReportedStatus } from "../ports/terminals.ts";
 import { isWaitingToTryAgain } from "./delivery.ts";
+import type { ModelHold } from "./model-hold.ts";
 import type { PairLimit } from "./pairs.ts";
 import type { TurnWait } from "./room-turns.ts";
 import { hasStopped } from "./turn-end.ts";
@@ -18,6 +19,7 @@ export type Situation = {
   readonly terminal: NoMessageBox | "anotherTerminal" | null;
   readonly status: ReportedStatus["state"] | null;
   readonly failedTurnsInRow: number;
+  readonly modelHold?: ModelHold | null;
 };
 
 export type Obstacle =
@@ -28,9 +30,10 @@ export type Obstacle =
   | ({ readonly kind: "limit" } & LimitWait)
   | { readonly kind: "limitOfPair"; readonly untilMilliseconds: number }
   | { readonly kind: "pairHeld"; readonly sinceMilliseconds: number }
-  | ({ readonly kind: "waitsTurn" } & TurnWait);
+  | ({ readonly kind: "waitsTurn" } & TurnWait)
+  | ({ readonly kind: "modelChange" } & ModelHold);
 
-function obstacleOfBot({ isPaused, bot, openDelivery, held, hasTypedText, terminal, status }: Situation, delivery: Delivery): Obstacle | null {
+function obstacleOfBot({ isPaused, bot, openDelivery, held, hasTypedText, terminal, status, modelHold }: Situation, delivery: Delivery): Obstacle | null {
   if (isPaused) return { kind: "paused" };
   if (bot !== "ready") return { kind: bot === "off" ? "botOff" : "botStarting" };
   if (openDelivery !== null && openDelivery !== delivery.id) return { kind: "inAnotherTurn" };
@@ -39,7 +42,8 @@ function obstacleOfBot({ isPaused, bot, openDelivery, held, hasTypedText, termin
   if (terminal) return { kind: "terminal", because: terminal };
   if (status === "working") return { kind: "working" };
   if (status === "blocked") return { kind: "questionOpen" };
-  return hasStopped(status) ? null : { kind: "unknownStatus" };
+  if (!hasStopped(status)) return { kind: "unknownStatus" };
+  return modelHold ? { kind: "modelChange", ...modelHold } : null;
 }
 
 function obstacleOfPair(limit: PairLimit): Obstacle | null {

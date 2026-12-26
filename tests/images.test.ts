@@ -15,6 +15,7 @@ import { readBytes } from "../server/http/body.ts";
 import { startServer } from "../server/http/server.ts";
 import { gif, jpeg, png, webp } from "./pictures.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
+import { accessOf } from "./access-of.ts";
 
 const token = "made-up";
 const origin = "http://127.0.0.1:4317";
@@ -30,7 +31,7 @@ async function opened(context: TestContext, root: string, { files: changeFiles =
   const files = createImageFiles({ folder: team.imagesFolder, ofBots: team.botImagesFolder, files: createFiles(), longest: longestImageBytes });
   const images = createImages({ store: { ...team.images, ...changeStore(team.images) }, files: { ...files, ...changeFiles(files) }, now: () => 7, onError: (error) => void errors.push(error) });
   await images.start();
-  const server = await startServer({ port: 0, access: { allowedOrigins: [origin], token }, page: new Map(), routes: imageRoutes(images), sockets: [], log: () => undefined });
+  const server = await startServer({ port: 0, access: accessOf(origin, token), page: new Map(), routes: imageRoutes(images), sockets: [], log: () => undefined });
   let isClosed = false;
   const close = async () => {
     if (isClosed) return;

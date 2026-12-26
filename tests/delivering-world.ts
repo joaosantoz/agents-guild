@@ -115,7 +115,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const resting = { cached: new Set<number>(), look: async (bot: number): Promise<boolean> => resting.cached.has(bot) };
   const isAtRest = (bot: number) => resting.cached.has(bot);
   const ended = { bots: new Set<number>(), asked: 0, look: async (bot: number): Promise<boolean> => ended.bots.has(bot) };
-  const works = { running: new Map<number, readonly string[] | null>(), startedAtMilliseconds: 0 };
+  const works = { running: new Map<number, readonly string[] | null>(), startedAtMilliseconds: 0, look: (_bot: number): void => undefined };
   const viewOf = (bot: number): BackgroundView => {
     const keys = works.running.get(bot);
     return keys === null ? { kind: "notKnown" } : { kind: "known", total: keys?.length ?? 0, works: (keys ?? []).map((name) => ({ kind: "command", name, startedAtMilliseconds: works.startedAtMilliseconds })), keys: keys ?? [] };
@@ -199,16 +199,17 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     };
     const folders = { ...real, realPath, digestOf: async (place: string) => files.digestOf(place) };
     const programs = new Map([["claude", { agent, conversations }]]);
-    const live = createSessions({ team: id, store, sessions, terminals, folders, agents: [agent], programs, now: () => clock.now, newConversation: () => assert.fail() });
+    const live = createSessions({ team: id, store, sessions, models: team.models, terminals, folders, agents: [agent], programs, now: () => clock.now, newConversation: () => assert.fail() });
     liveSessions = live;
     const rooms = createRoomLoop({ store: team.roomTurns, isPaused: () => queue.paused() !== null, bot: sessions.bot, terminals: shown, isConnected: () => link.isConnected, isAtRest, now: () => clock.now, after, wake: (bot) => delivering?.look(bot), onChange: () => void (changes += 1), onError: (error) => void errors.push(String(error)) });
     roomLoop = rooms;
-    const sight = { team: id, live, programs, isAtRest, rooms: rooms.sight, awakeSince: () => awake.since, boxOf: (session: Session) => boxes.of(session) };
+    const sight = { team: id, live, programs, isAtRest, rooms: rooms.sight, awakeSince: () => awake.since, backgroundOf: viewOf, boxOf: (session: Session) => boxes.of(session) };
     delivering = createDelivering({
       ...sight, live, sessions, queue, terminals, menus, folders,
       records: createSendRecords({ store: team.sendRecords, pageUse: () => ({ visits: [], resizedAtMilliseconds: [], inputs: { wheel: { count: 1, firstAtMilliseconds: 7, lastAtMilliseconds: 7 } } }), boxOf: sight.boxOf, now: () => clock.now, onError: (error) => void recordErrors.push(error) }),
       asksUser: (bot) => early.asks.has(bot),
       lookForRest: (bot) => resting.look(bot),
+      lookForWorks: async (bot) => works.look(bot),
       stopAskedFor: team.turnStops.lastOf,
       box: { released: (session, terminal) => (actions ?? assert.fail()).boxReleased(session, terminal), held: (terminal) => boxes.hold(terminal) },
       now: () => clock.now,

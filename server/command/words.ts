@@ -1,5 +1,5 @@
 import { boardActionOf, boardText, visible } from "./board-words.ts";
-import { resultActionOf, resultText } from "./result-words.ts";
+import { answeredActionOf, answeredText, resultActionOf, resultText } from "./result-words.ts";
 import { startActionOf, startText } from "./start-words.ts";
 import { pullRequestActionOf } from "./pull-request-words.ts";
 import { startBotActionOf, startBotText, stopActionOf, stopText } from "./stop-words.ts";
@@ -46,7 +46,7 @@ ${inputRule}
 export function actionOf(words: readonly string[]): CommandAction | null {
   const [command, first, second, ...others] = words;
   if (command === "board") return boardActionOf(words.slice(1));
-  if (command === "card") return startActionOf(words.slice(1)) ?? pullRequestActionOf(words.slice(1)) ?? resultActionOf(words.slice(1));
+  if (command === "card") return startActionOf(words.slice(1)) ?? pullRequestActionOf(words.slice(1)) ?? answeredActionOf(words.slice(1)) ?? resultActionOf(words.slice(1));
   if (command === "note") return noteActionOf(words.slice(1));
   if (command === "reminder") return reminderActionOf(words.slice(1));
   if (command === "room") return roomActionOf(words.slice(1));
@@ -98,7 +98,8 @@ export function textOf(answer: CommandAnswer, words: readonly string[] = []): st
   if (answer.kind === "cancelled") return `Cancelled for ${answer.bots.join(", ")}.`;
   if (answer.kind === "messages") return visible(answer.messages.map(messageText).join("\n") || "You sent no message.");
   if (answer.kind === "messagesOfUser") return visible(answer.messages.map(messageOfUser).join("\n") || "There is no message of the user here.");
-  if (answer.kind === "resultSaved") return resultText(answer);
+  if (answer.kind === "resultSaved") return resultText(answer, words);
+  if (answer.kind === "questionClosed") return visible(answeredText(answer));
   if (answer.kind === "reminders" || "reminder" in answer) return visible(reminderText(answer));
   if (answer.kind === "notes" || answer.kind === "removedNotes" || "note" in answer) return visible(noteText(answer));
   if (answer.kind === "ownRooms" || answer.kind === "writtenInRoom" || answer.kind === "alreadyInRoom") return visible(roomText(answer));

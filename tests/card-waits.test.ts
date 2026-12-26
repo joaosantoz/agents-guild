@@ -15,6 +15,7 @@ import { startServer } from "../server/http/server.ts";
 import { waitRoutes } from "../server/http/waits.ts";
 import { changeText } from "../web/board/text.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
+import { accessOf } from "./access-of.ts";
 
 const user: Caller = { kind: "user" };
 const maple: Caller = { kind: "bot", bot: 1 };
@@ -175,7 +176,7 @@ test("the database refuses a card that waits for itself or for one of another pr
 test("the routes change the list and confirm a Done only with the token and the origin of the page", async (context) => {
   const { waits, ask, listOf, waitFor } = await teamWithCards(context);
   const token = "right-token";
-  const server = await startServer({ port: 0, access: { allowedOrigins: ["http://127.0.0.1:4317"], token }, page: new Map(), routes: waitRoutes(waits), sockets: [], log: () => undefined });
+  const server = await startServer({ port: 0, access: accessOf("http://127.0.0.1:4317", token), page: new Map(), routes: waitRoutes(waits), sockets: [], log: () => undefined });
   context.after(() => server.close());
   const page = { Origin: "http://127.0.0.1:4317", Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   const send = async (route: string, body: object, headers: Readonly<Record<string, string>> = page) => {

@@ -23,6 +23,12 @@ export type RunWorkView = { readonly kind: "command" | "subagent"; readonly name
 // The hour of the first reminder that holds the run. Absent in a turn of the bot, and when no reminder holds the run.
 type ComesBack = { readonly comesBackAtMilliseconds?: number };
 
+export type WrittenState = "waits" | "inTurn" | "notTheAnswer" | "cut";
+
+// What the user wrote to the bot after its question: the last message, or the one that the bot still has to read. In a room, only one that called the bot. The text is its beginning.
+// While it waits or is in its turn, the question needs nothing from the user. "notTheAnswer": the turn ended and the bot didn't say that it was the answer. "cut": it is in doubt, or its turn failed or was interrupted.
+export type WrittenAfter = { readonly message: number; readonly atMilliseconds: number; readonly text: string; readonly room?: number; readonly thread?: number; readonly state: WrittenState };
+
 export type BotState =
   | { readonly kind: "waitsForBot"; readonly canCancel: boolean }
   | { readonly kind: "answerWaits" | "reminderWaits" }
@@ -30,7 +36,7 @@ export type BotState =
   | ({ readonly kind: "working"; readonly sinceMilliseconds: number } & ComesBack)
   | ({ readonly kind: "inBackground"; readonly works: readonly RunWorkView[]; readonly untilMilliseconds: number } & ComesBack)
   // An answer carries the number of the question. While a newer result waits, the server refuses it. Without a text, the bot ended twice without a result.
-  | { readonly kind: "needsUser"; readonly sinceMilliseconds: number; readonly question: number; readonly text: string | null; readonly hasNewerResult: boolean };
+  | { readonly kind: "needsUser"; readonly sinceMilliseconds: number; readonly question: number; readonly text: string | null; readonly hasNewerResult: boolean; readonly written?: WrittenAfter };
 
 export type EndState = { readonly endedAtMilliseconds: number } & (
   | { readonly kind: "done" | "notFinished"; readonly result: string | null }
@@ -79,7 +85,8 @@ export type CardWork = Work & (BotState | EndState | CheckState | WaitState);
 type BotLine =
   | ({ readonly kind: "working"; readonly sinceMilliseconds: number } & ComesBack)
   | ({ readonly kind: "inBackground"; readonly oldestWork: string | null } & ComesBack)
-  | { readonly kind: Exclude<BotState["kind"], "working" | "inBackground"> };
+  | { readonly kind: "needsUser"; readonly written?: WrittenState }
+  | { readonly kind: Exclude<BotState["kind"], "working" | "inBackground" | "needsUser"> };
 
 export type LineWork =
   | BotLine

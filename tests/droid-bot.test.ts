@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { createDroid, createDroidBot, hasEmptyBox } from "../server/adapters/droid/agent.ts";
+import { createDroid, createDroidBot, hasEmptyBox } from "../server/adapters/harnesses/droid/agent.ts";
 import { createStartQuestions, followStartQuestions } from "../server/core/team/start-questions.ts";
 import { isOnlyOfTeam, isTeamKind } from "../server/main.ts";
 import { complete, deliveringWorld, interrupted } from "./delivering-world.ts";
