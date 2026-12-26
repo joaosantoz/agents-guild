@@ -764,7 +764,7 @@ The state of the team that the page receives has the pause and, for each bot wit
 
 - **Each waiting message has the reason why it waits,** calculated when the page or `guild message` asks, by the same function that claims. It isn't saved, so it can't be older than the state beside it.
 - **A request to write carries a UUID made by the page,** saved with the message. The same request again gets the message of the first time. With another text, project or bot it is refused.
-- **A pause stops the next claim.** A send that began ends, and its turn is followed. No message begins after it, not even another try that already had its time. "Continue" shows how many messages of bots that are on will go out.
+- **A pause stops the next claim.** A send that began ends, and its turn is followed. No message begins after it, not even another try that already had its time. "Resume" shows how many messages of bots that are on will go out.
 - **The first start of a version that delivers by itself pauses the team if direct messages wait,** because they may be old. It also holds every open terminal once, because the versions before didn't save what was typed there.
 - **"The box is empty" carries what the page saw:** the terminal, the reason and the number of keys. If a key was typed after that, or the server restarted, it is refused and the page receives the new state. Keys reach the page together, twice a second at most.
 - **After a key, the queue waits 2 s before it types.** An Enter of the user begins a turn, and `hc` may still say `idle` when the queue reads it.
