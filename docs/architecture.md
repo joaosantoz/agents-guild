@@ -117,6 +117,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Models | the models and efforts that an agent offers, and if the service accepts one of them. It is optional: the model of an agent without it can't change | `claude` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree, and read what a task changed, only when someone asks | `git`, which runs through the port of terminals |
+| Bot copies | if the files of the bots of a day were already copied, and save them | `node:sqlite`, beside the copies of the database |
 | Store | the queue, the rooms, the board and the notes of the team | `node:sqlite` |
 | Search | the texts and names that have some words, and an index that follows the database | `node:sqlite` |
 | Processes | when a process began, to know if a conversation is still open | `ps` |
@@ -2569,7 +2570,7 @@ All of these share one version for each project. A request has the version that 
 
 The page sends one of these requests at a time, in `web/categories/model.ts`. Meanwhile the choice of the category of a bot waits for its turn, only the last one of each bot, and any other change does nothing. After the last request, the next change can go after the state with the new version arrives, or after about 2 seconds without it. It has the version of the last answer or the one of the state, whichever is higher. A refused change isn't sent again, and the choices that waited for it aren't sent: the page says so, below what caused it. `web/categories/groups.ts` puts the bots of a project in groups. What the user closed is only in the browser, with the numbers of the project and of the category.
 
-Instructions and memory stay as files (`AGENTS.md`, `MEMORY.md`) in the folder of each bot, because the agents read them there. The app doesn't copy those folders. The daily copy of the database stays on the same disk, so a copy somewhere else is up to the user.
+Instructions and memory stay as files (`AGENTS.md`, `MEMORY.md`) in the folder of each bot, because the agents read them there. Once a day the app [copies these two files](#the-copy-of-the-files-of-the-bots) of each bot, and nothing else of those folders. It never writes there because of the copy. The copies stay on the same disk, so a copy somewhere else is up to the user.
 
 The database and its daily copies are in the folder that `team.folder` names. Only the user can open it. At each start, the server also looks at every folder and link on the way to it, up to the root, and stops if another user owns one of them or can write in it, because that user could put another folder in its place. A folder such as `/tmp`, where nobody can rename what is of another user, is accepted. So is one where the group writes, if the group is `admin` on macOS, whose users can become root, or has the number of the user on Linux, where it is usually only of that user. Only the common permissions are read, and not the access lists (ACL):
 
@@ -2584,11 +2585,21 @@ The database and its daily copies are in the folder that `team.folder` names. On
 | `images/saved/ID` | an [image of a message](#images-of-a-message). `ID.part` is one that is still being saved |
 | `images/bots/BOT` | the images that this bot received, the only ones that it reads without asking |
 | `copies/team-YYYY-MM-DD.db` | the daily copies, the last 7 |
+| `copies/bots-YYYY-MM-DD/` | [the files of the bots](#the-copy-of-the-files-of-the-bots) on that day |
 | `copies/before-N.db` | the copy made before the migrations of a start, where N is the first one. If it already exists with other content, the new one has the time in its name |
 
 After a good copy of today, the server deletes the daily copies of the same team that are older than the last 7. It deletes none if one of them has more rows than today's in a table, has a date after today or can't be read, because the database may have lost data. The tables `permission`, `member`, `category` and `bot_category` don't count here, because they lose rows in normal use, as when the user takes a permission back or a bot leaves a room. A new copy is compared with the database in every table before it is accepted. Lost rows aren't noticed when as many new ones were written before the next copy. The copies made before a migration are never deleted, so the user removes them by hand.
 
 When a copy fails, the server tries again every 30 minutes, and the state of the page has `failedCopy` until a copy works, with the reason and the day of the newest copy of this team that opens and passes the check. If the folder can't be read either, it is the day of the last copy since the server started. The server reads the old copies one at a time and answers the page between two of them.
+
+### The copy of the files of the bots
+
+`bots-YYYY-MM-DD` has a folder for each bot that wasn't removed, with its id as the name, and in it the `AGENTS.md` and the `MEMORY.md` as they were. `list.json` has the id, the name and the folder of each bot, and the size of each file or why it was left out. The folders have the mode 700 and the files 600.
+
+- **It never holds the copy of the database.** `core/team/bot-files.ts` has a loop of its own, which looks when that copy ends and every minute, and begins only when the database of the day is there. So a day whose database wasn't copied has no copy of the files either. A failure goes only to the log and is tried again every 30 minutes.
+- **The files are read through the port Files,** which refuses a link that leaves the folder of the bot, up to 1 MB each. A file is read twice. If the two readings differ, it is read once more, and left out as `changed` if it still differs from the one before. An empty file is copied as it is, because the days before still have the old content.
+- **The folder gets its name only when it is whole.** Until then it is `copying-bots-ID`, which the next start deletes.
+- **It leaves with the database of its day,** by the same rule, and before it. If it can't be deleted, that database stays too, and both are tried again on the next day. A file or a link with the name of such a folder is never deleted.
 
 The [README](../README.md#going-back-to-a-copy-of-the-team) has the steps with their commands. To go back to a copy, stop the server, move `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and put the copy there with the name `team.db`. For a copy made before a migration, start the older version of the app. What was written after the copy isn't in it.
 
