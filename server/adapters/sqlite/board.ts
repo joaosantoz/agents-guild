@@ -6,7 +6,7 @@ import type { Author } from "../../core/ports/deliveries.ts";
 import type { AnswerToSend, Ending, ResultStore, ResultToSave } from "../../core/ports/results.ts";
 import type { CheckRunStore } from "../../core/ports/check-runs.ts";
 import { type BotStartView, type EndedRun, mostStartsInADay, type SavedStarts } from "../../core/ports/bot-starts.ts";
-import type { LastOrder } from "../../core/ports/bot-orders.ts";
+import type { LastOrder, OperatorChange } from "../../core/ports/bot-orders.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { checkOf } from "./card-checks.ts";
 import { waitedCardReader } from "./card-waits.ts";
@@ -15,6 +15,7 @@ import { joinedHistory, placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
 import { askUser as saveQuestion, cancelReminders, endQuestion, hasWaitingResult, openResult, questionOf, resultViewOf, saveEnding, type SavedResult, saveResult, silentRuns, waitingResults } from "./results.ts";
 import { startAndStopBots } from "./sessions.ts";
+import { organizeTheTeam } from "./team-changes.ts";
 import { type NewRun, nextRun, openRunOf, type SavedRun, saveRun, savedRun, saveRunMessage } from "./runs.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -115,6 +116,16 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
   }
 
   const isAllowed = (bot: number, permission: string): boolean => one("select 1 from permission where bot = ? and name = ?", bot, permission) !== undefined;
+
+  const setPermission = (bot: number, name: string, isGiven: boolean, nowMilliseconds: number): OperatorChange =>
+    inTransaction(database, () => {
+      const saved = one("select removing_ms from bot where id = ? and removed_ms is null", bot);
+      if (!saved) return "notFound";
+      if (isGiven && saved["removing_ms"] !== null) return "botBeingRemoved";
+      if (isGiven) run("insert into permission (bot, name, given_ms) values (?, ?, ?) on conflict do nothing", bot, name, nowMilliseconds);
+      if (!isGiven) run("delete from permission where bot = ? and name = ?", bot, name);
+      return "changed";
+    });
 
   function lastOrderOf(bot: number): LastOrder | null {
     const row = one("select bot_order.kind, bot_order.bot, bot_order.created_ms, other.name from bot_order join bot as other on other.id = bot_order.bot where bot_order.author = ? order by bot_order.id desc limit 1", bot);
@@ -576,18 +587,11 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
     permissions: (bot) => {
       if (!one("select 1 from bot where id = ? and removed_ms is null", bot)) return null;
       const waiting = all("select card from card_run where started_by = ? and ended_ms is null", bot).filter(({ card: started }) => openRunOf(database, Number(started))?.canCancel).length;
-      return { isManager: isAllowed(bot, manageBoard), isStarter: isAllowed(bot, startCards), isOperator: isAllowed(bot, startAndStopBots), lastOrder: lastOrderOf(bot), ...startsOf(bot), waiting };
+      return { isManager: isAllowed(bot, manageBoard), isStarter: isAllowed(bot, startCards), isOperator: isAllowed(bot, startAndStopBots), isOrganizer: isAllowed(bot, organizeTheTeam), lastOrder: lastOrderOf(bot), ...startsOf(bot), waiting };
     },
 
-    setOperator: (bot, isOperator, nowMilliseconds) =>
-      inTransaction(database, () => {
-        const saved = one("select removing_ms from bot where id = ? and removed_ms is null", bot);
-        if (!saved) return "notFound";
-        if (isOperator && saved["removing_ms"] !== null) return "botBeingRemoved";
-        if (isOperator) run("insert into permission (bot, name, given_ms) values (?, ?, ?) on conflict do nothing", bot, startAndStopBots, nowMilliseconds);
-        if (!isOperator) run("delete from permission where bot = ? and name = ?", bot, startAndStopBots);
-        return "changed";
-      }),
+    setOperator: (bot, isOperator, nowMilliseconds) => setPermission(bot, startAndStopBots, isOperator, nowMilliseconds),
+    setOrganizer: (bot, isOrganizer, nowMilliseconds) => setPermission(bot, organizeTheTeam, isOrganizer, nowMilliseconds),
 
     setStarter: (bot, isStarter, nowMilliseconds) =>
       inTransaction(database, () => {

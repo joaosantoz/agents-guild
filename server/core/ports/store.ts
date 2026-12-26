@@ -1,4 +1,5 @@
 import type { CategoryStore } from "./categories.ts";
+import type { TeamChangeStore } from "./team-changes.ts";
 
 export type Project = {
   readonly id: number;
@@ -17,6 +18,7 @@ export type Bot = {
   readonly agent: string;
   readonly folder: string;
   readonly description: string;
+  readonly descriptionVersion: number;
   readonly look: SavedLook;
   readonly isOn: boolean;
   readonly createdAtMilliseconds: number;
@@ -61,7 +63,7 @@ export type CopyProblem =
 
 export type DailyCopy = { readonly kind: "alreadyMade" } | { readonly kind: "made"; readonly keptOldCopiesBecause: CopyProblem | null };
 
-export interface Store extends CategoryStore {
+export interface Store extends CategoryStore, TeamChangeStore {
   projects(): readonly Project[];
   createProject(project: NewProject): { readonly kind: "created"; readonly id: number } | { readonly kind: "nameTaken" | "cardPrefixTaken" };
   bots(project: number): readonly Bot[];
@@ -71,7 +73,6 @@ export interface Store extends CategoryStore {
     nowMilliseconds: number,
   ): { readonly kind: "created"; readonly id: number } | { readonly kind: "projectNotFound" | "invalidName" | "nameOfUser" | "nameTaken" | "descriptionTooLong" | "folderNotFound" | "folderOfTeam" | "folderTaken" | "folderOverlapsBot" | "folderOfRemovedBot" };
   renameBot(id: number, name: string): "renamed" | "invalidName" | "nameOfUser" | "nameTaken" | "notFound";
-  describeBot(id: number, description: string): "described" | "descriptionTooLong" | "notFound";
   chooseLook(id: number, version: number, look: ChosenLook): { readonly kind: "chosen"; readonly version: number } | { readonly kind: "lookChanged" | "notFound" };
   // Also of a removed bot, because its messages stay in the rooms.
   folderOf(bot: number): string | null;
