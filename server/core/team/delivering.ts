@@ -55,6 +55,8 @@ export type Delivering = {
   readonly look: (bot: number) => void;
   readonly lookAtAll: () => void;
   readonly lookAtNew: () => void;
+  // A step of this bot runs or has its time, and nothing in it needed the user until now.
+  readonly isLooking: (bot: number, terminal: Terminal) => boolean;
   readonly searchAgain: (bot: number, delivery: Delivery) => Promise<"arrived" | "known" | "notFound">;
   readonly stop: () => Promise<void>;
 };
@@ -263,7 +265,11 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const screen = await reading(longestCall, "hc read", () => terminals.screen(terminal.session.address)).catch(() => null);
     if (wasUsed()) return now() + soon;
     const isEmpty = provesEmptyBox(agent, screen);
-    if (next.kind === "first" || !isEmpty) return stoppedBoxes.saw(bot.id, next.key, isEmpty);
+    if (next.kind === "first" || !isEmpty) {
+      const secondAt = stoppedBoxes.saw(bot.id, terminal, next.key, isEmpty);
+      if (!isEmpty) onChange?.();
+      return secondAt;
+    }
     stoppedBoxes.forget(bot.id);
     return "empty";
   }
@@ -364,6 +370,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
       const wait = Math.min(afterError * 2 ** work.errorsInRow, longestAfterError);
       work.errorsInRow += 1;
       if (!isStopped) onError(id, error);
+      if (!isStopped && work.errorsInRow === 1) onChange?.();
       return { at: now() + wait, cause };
     }
   }
@@ -419,8 +426,14 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     return "arrived";
   }
 
+  function isLooking(id: number, terminal: Terminal): boolean {
+    const work = works.get(id);
+    return work !== undefined && (work.running !== null || work.cancel !== null) && work.errorsInRow === 0 && !stoppedBoxes.asksUser(id, terminal);
+  }
+
   return {
     look,
+    isLooking,
     searchAgain,
     lookAtNew,
     lookAtAll: () => sessions.bots().forEach((id) => look(id)),
