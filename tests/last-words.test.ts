@@ -13,17 +13,18 @@ const at = (id: number) => ({ id: String(id), atMilliseconds: id });
 const received = (id: number, mark: string, changes: { readonly enteredTurn?: true } = {}): Entry => ({ kind: "received", ...at(id), text: header(mark), ...changes });
 const said = (id: number, text: string): Entry => ({ kind: "reply", ...at(id), text });
 const end = (id: number): Entry => ({ kind: "ended", ...at(id), how: "complete", reason: null, isTemporary: false });
-const words = (...entries: readonly Entry[]) => lastWordsIn(entries, { mark: "m2", marks: ["m1", "m2", "own"] });
+const words = (...entries: readonly Entry[]) => lastWordsIn(entries, { mark: "m2", marksOfOthers: ["other"] });
 const written = (id: number, text: string, isCut = false) => ({ kind: "written", text, atMilliseconds: id, isCut });
 
 test("the last words are the last reply after the last message of the run, also in a later turn of its own", () => {
   assert.deepEqual(words(said(1, "before"), received(2, "m2"), said(3, "first"), said(4, " second\n"), end(5)), written(4, "second"));
   assert.deepEqual(words(received(2, "m2"), said(3, "first"), end(4), { kind: "began", ...at(5) }, said(6, "it ended"), end(7)), written(6, "it ended"));
   assert.deepEqual(words(received(2, "m2"), end(3), received(4, "own"), said(5, "not ready"), end(6)), written(5, "not ready"));
+  assert.deepEqual(words(received(2, "m2"), said(3, "first"), end(4), { kind: "received", ...at(5), text: `why ${header("quoted")}?` }, said(6, "it failed"), end(7)), written(6, "it failed"));
   assert.deepEqual(words(received(2, "m2"), said(3, "first"), end(4), { kind: "received", ...at(5), text: "typed" }, said(6, "answer"), end(7)), written(6, "answer"));
 });
 
-test("what the bot said about another message isn't of the run, unless that message entered its turn", () => {
+test("what the bot said about another card isn't of the run, unless that message entered its turn", () => {
   assert.deepEqual(words(received(2, "m2"), said(3, "first"), end(4), received(5, "other"), said(6, "of another card"), end(7)), written(3, "first"));
   assert.deepEqual(words(received(2, "m2"), end(4), received(5, "other"), said(6, "of another card"), end(7)), { kind: "nothing" });
   assert.deepEqual(words(received(2, "m2"), said(3, "first"), received(4, "other", { enteredTurn: true }), said(5, "both"), end(6)), written(5, "both"));
@@ -43,18 +44,23 @@ test("a very long text keeps its start, whole characters only", () => {
   assert.ok(half.kind === "written" && half.isCut && half.text.isWellFormed());
 });
 
-test("a reading that never ends is given up, and the user is asked without the words", async () => {
+const run = { run: 1, key: "ONE-1", bot: 1, session: 1, delivery: 1, sentAtMilliseconds: 1, endedAtMilliseconds: 2, stopAskedAtMilliseconds: null, wasReminded: true, allowsWorktree: false, agent: "claude", folder: "/fake", conversation: null, mark: "m2", marksOfOthers: [] };
+
+test("a message that isn't found, an agent without conversations and a reading that never ends give no words", async () => {
   const limits: (() => void)[] = [];
-  const read = createLastWords({
-    programs: new Map([["claude", { conversations: { find: () => new Promise<never>(() => undefined) } as never }]]),
-    now: () => 1,
-    after: (_milliseconds, run) => {
-      limits.push(run);
-      return () => undefined;
-    },
-    onError: () => assert.fail(),
-  });
-  const asked = read({ run: 1, key: "ONE-1", bot: 1, session: 1, delivery: 1, sentAtMilliseconds: 1, endedAtMilliseconds: 2, stopAskedAtMilliseconds: null, wasReminded: true, allowsWorktree: false, agent: "claude", folder: "/fake", conversation: null, mark: "m2", marks: ["m2"] });
+  const reader = (find: () => Promise<null>) =>
+    createLastWords({
+      programs: new Map([["claude", { conversations: { find } as never }]]),
+      now: () => 1,
+      after: (_milliseconds, giveUp) => {
+        limits.push(giveUp);
+        return () => undefined;
+      },
+      onError: () => assert.fail(),
+    });
+  const missing = reader(async () => null);
+  assert.deepEqual([await missing(run), await missing({ ...run, agent: "other" })], [{ kind: "notReadable" }, { kind: "notReadable" }]);
+  const asked = reader(() => new Promise<never>(() => undefined))(run);
   limits.forEach((giveUp) => giveUp());
   assert.deepEqual(await asked, { kind: "notReadable" });
 });
@@ -85,6 +91,24 @@ test("the card and the Inbox have the last words, and the Inbox only their start
   assert.deepEqual([textOf(onCard(world) ?? undefined), textOf(inInbox(world))], [[400, false], [300, true]]);
   assert.equal(world.answer("Go on").kind, "answered");
   assert.deepEqual([onCard(world), world.rows("select words, words_text, words_ms from card_run")], [null, [[null, null, null]]]);
+});
+
+test("a blank reply after the last words doesn't hide them", async (context) => {
+  const world = await reminded(context);
+  await world.ends(reply("No access"), reply("\n\n"), complete);
+  await world.advance(quiet);
+  assert.deepEqual(textOf(inInbox(world)), ["No access".length, false]);
+});
+
+test("the marks of another card come with the silent run, and the ones of an ordinary message don't", async (context) => {
+  const world = await started(context, 2, { reminds: true });
+  await world.ends(complete);
+  world.fromUser("hello", 1);
+  await receives(world);
+  await world.ends(complete);
+  const { board } = world.team();
+  const others = world.rows("select mark.text from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message where message.run = 2").flat();
+  assert.deepEqual([others.length, board.silentRuns().find(({ run }) => run === 1)?.marksOfOthers], [1, others]);
 });
 
 test("the words are of the turn after the reminder, not of the one before it", async (context) => {

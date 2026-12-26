@@ -2,20 +2,20 @@ import { type Entry, marksIn } from "../ports/conversations.ts";
 import type { SilentRun } from "../ports/results.ts";
 import type { LastWords } from "../ports/works.ts";
 import type { TeamProgram } from "./sessions.ts";
-import { createTurnReader } from "./turn-reader.ts";
+import { createTurnReader, isReplyWithWords } from "./turn-reader.ts";
 
 export const longestWords = 10_000;
 const longestReading = 10_000;
 const notReadable: LastWords = { kind: "notReadable" };
 
-// A message that isn't of the run began another turn, so what comes after it is about something else. One that entered a turn is part of it.
-export function lastWordsIn(entries: readonly Entry[], { mark, marks }: Pick<SilentRun, "mark" | "marks">): LastWords {
+// A message of another run began another turn, so what comes after it is about another card. One that entered a turn is part of it. Any other header can be a quote.
+export function lastWordsIn(entries: readonly Entry[], { mark, marksOfOthers }: Pick<SilentRun, "mark" | "marksOfOthers">): LastWords {
   const start = entries.findIndex((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
   if (start === -1) return notReadable;
-  const isOfOther = (entry: Entry) => entry.kind === "received" && !entry.enteredTurn && marksIn(entry.text).some((other) => !marks.includes(other));
+  const isOfOther = (entry: Entry) => entry.kind === "received" && !entry.enteredTurn && marksIn(entry.text).some((other) => marksOfOthers.includes(other));
   const next = entries.findIndex((entry, index) => index > start && isOfOther(entry));
-  const last = entries.slice(start, next === -1 ? undefined : next).findLast((entry) => entry.kind === "reply" && entry.text.trim() !== "");
-  if (last?.kind !== "reply") return { kind: "nothing" };
+  const last = entries.slice(start, next === -1 ? undefined : next).findLast(isReplyWithWords);
+  if (!last) return { kind: "nothing" };
   const text = last.text.trim();
   return { kind: "written", text: text.slice(0, longestWords).toWellFormed(), atMilliseconds: last.atMilliseconds, isCut: text.length > longestWords };
 }

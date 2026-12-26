@@ -74,8 +74,8 @@ export type SilentRun = {
   readonly folder: string;
   readonly conversation: string | null;
   readonly mark: string;
-  // All the ones of the last message of the run, and of the reminders that the bot set for itself after it.
-  readonly marks: readonly string[];
+  // The ones of messages of other runs that this bot received after the last message of this run.
+  readonly marksOfOthers: readonly string[];
 };
 
 // What the server knows when a bot says that the user answered its question in the conversation.

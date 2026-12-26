@@ -112,12 +112,14 @@ export const endQuestion = (database: DatabaseSync, run: number): void => void d
 // When the last message of a run first went out.
 export const sentOfRun = (delivery: string): string => `(select min(mark.sending_ms) from mark where mark.delivery = ${delivery} and mark.refused_ms is null)`;
 
+const ofOtherRun = (delivery: string): string => `exists (select 1 from message as other where other.id = ${delivery}.message and other.run is not null and other.run <> card_run.id)`;
+
 // A bot that set a reminder for itself in this wait comes back alone, so its run is silent only after the turn of the reminder. One in doubt holds nothing, or the run could stay silent for ever.
 export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
   return database
     .prepare(
       `select card_run.id, project.card_prefix, card.number, card_run.bot, bot.agent, bot.folder, session.conversation, delivery.mark,
-        (select json_group_array(mark.text) from mark where mark.delivery = delivery.id or mark.delivery in (select own.id from ${messagesOfReminders("card_run.bot", sentOfRun("delivery.id"))})) as marks, delivery.id as delivery, delivery.session, message.run_part, ${worktreeBase} is not null as allows_worktree,
+        (select json_group_array(mark.text) from mark join delivery as later on later.id = mark.delivery where later.bot = card_run.bot and mark.sending_ms > delivery.sending_ms and ${ofOtherRun("later")}) as marks_of_others, delivery.id as delivery, delivery.session, message.run_part, ${worktreeBase} is not null as allows_worktree,
         (select max(turn_stop.asked_ms) from turn_stop where turn_stop.run = card_run.id and turn_stop.session = delivery.session and turn_stop.delivery is null and turn_stop.asked_ms >= delivery.ended_ms) as stopped_ms,
         ${sentOfRun("delivery.id")} as sent_ms,
         max(delivery.ended_ms, coalesce((select max(own.ended_ms) from ${messagesOfReminders("card_run.bot", sentOfRun("delivery.id"))} and own.ended_ms > delivery.ended_ms), 0)) as ended_ms
@@ -144,7 +146,7 @@ export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
       folder: String(row["folder"]),
       conversation: typeof row["conversation"] === "string" ? row["conversation"] : null,
       mark: String(row["mark"]),
-      marks: JSON.parse(String(row["marks"])) as readonly string[],
+      marksOfOthers: JSON.parse(String(row["marks_of_others"])) as readonly string[],
     }));
 }
 

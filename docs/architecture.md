@@ -1900,7 +1900,7 @@ When the turn of the last message of an open run ends well and no result waits, 
 - A reminder that still waits in the queue is cancelled if the bot asks the user something.
 - After a start, the server waits 30 s before the first look. If the session of the turn has ended, the reminder goes without the other waits, and the queue keeps it until the bot is on.
 
-`core/team/last-words.ts` reads those words from the conversation just before the run becomes `needs user`. They are the last reply after the last message of the run. A later turn that the bot began by itself, that a reminder of its own began, or that the user began in the terminal counts too. The reading stops at a message that isn't of the run and began a turn, because the bot may then speak of another card.
+`core/team/last-words.ts` reads those words from the conversation just before the run becomes `needs user`. They are the last reply after the last message of the run. Later turns count too, whoever began them, until the message of another card begins one.
 
 The words are saved in `card_run` with the change of state, up to 10,000 characters, and leave when the question closes. `lastWords` has them in the card, and the Inbox receives the first 300 characters:
 

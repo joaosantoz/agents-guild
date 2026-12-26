@@ -32,9 +32,11 @@ export type TurnReader = {
   readonly keepOnly: (bot: number, deliveries: readonly number[]) => void;
 };
 
-// The first step after an end stays, because it tells that the agent went on by itself.
+export const isReplyWithWords = (entry: Entry | undefined): entry is Extract<Entry, { readonly kind: "reply" }> => entry?.kind === "reply" && entry.text.trim() !== "";
+
+// A reply before a blank one stays, because it has the last words. The first step after an end stays, because it tells that the agent went on by itself.
 const withoutOlderReplies = (entries: readonly Entry[]): readonly Entry[] =>
-  entries.filter(({ kind }, index) => (kind !== "step" || entries[index - 1]?.kind === "ended") && !(kind === "reply" && entries[index + 1]?.kind === "reply"));
+  entries.filter(({ kind }, index) => (kind !== "step" || entries[index - 1]?.kind === "ended") && !(kind === "reply" && isReplyWithWords(entries[index + 1])));
 
 // Without `laterMarks`, every other mark counts as later, which leaves the turn open.
 export function createTurnReader(now: () => number, laterMarks: LaterMarks = (_bot, _mark, others) => others): TurnReader {
