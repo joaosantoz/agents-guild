@@ -33,8 +33,7 @@ export function createSaving(onStep: (step: SavingStep) => void, after: After = 
   }
 
   return {
-    begin: (): number => {
-      const isAgain = step === "lost";
+    begin: (isAgain = step === "lost"): number => {
       end();
       newest += 1;
       show(isAgain ? "saving" : "asked");

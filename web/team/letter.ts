@@ -7,7 +7,9 @@ import type { Quoted } from "../quote.ts";
 import { type After, createSaving, lostText } from "../saving.ts";
 
 export type Letter =
-  | { readonly kind: "writing" | "sending" | "saved" }
+  | { readonly kind: "writing" | "saved" }
+  // It is said only when it takes long, because the line below the field moves the field.
+  | { readonly kind: "sending"; readonly isLong: boolean }
   | { readonly kind: "unknown"; readonly reason: string | null }
   | { readonly kind: "refused"; readonly reason: string };
 
@@ -42,7 +44,9 @@ export function createLetter(ask: Ask, { id, project }: Receiver, draft: KeptDra
   };
 
   const saving = createSaving((step) => {
-    if (step === "lost" && letter.kind === "sending") show(unknown);
+    if (letter.kind !== "sending") return;
+    if (step === "saving") show({ kind: "sending", isLong: true });
+    if (step === "lost") show(unknown);
   }, after);
 
   const keep = (text: string, kept: string | null) => draft.keep({ text, request: kept, ...(quote && { quote }), ...(images.length && { images }) });
@@ -72,9 +76,9 @@ export function createLetter(ask: Ask, { id, project }: Receiver, draft: KeptDra
       const isInDoubt = letter.kind === "unknown";
       const sent = isInDoubt && request ? request : requestOf(newId(), text);
       request = sent;
-      show({ kind: "sending" });
+      show({ kind: "sending", isLong: isInDoubt });
       keep(sent.text, sent.request);
-      const attempt = saving.begin();
+      const attempt = saving.begin(isInDoubt);
       const answer = await answerTo(ask, sent, isInDoubt);
       if (request?.request !== sent.request || (answer.kind !== "saved" && !saving.isNewest(attempt))) return;
       saving.end();
@@ -96,14 +100,14 @@ export function createLetter(ask: Ask, { id, project }: Receiver, draft: KeptDra
   };
 }
 
-const texts: Readonly<Record<Exclude<Letter["kind"], "refused" | "unknown">, string>> = {
+const texts: Readonly<Record<Exclude<Letter["kind"], "refused" | "unknown" | "sending">, string>> = {
   writing: "",
-  sending: "Saving…",
   saved: "Saved. The app sends it when the bot can receive it.",
 };
 
 export function letterText(letter: Letter): string {
   if (letter.kind === "refused") return `${letter.reason} Nothing was saved.`;
+  if (letter.kind === "sending") return letter.isLong ? "Saving…" : "";
   if (letter.kind !== "unknown") return texts[letter.kind];
   if (letter.reason === null) return lostText;
   return `${letter.reason} The page still doesn't know if the message was saved. Look at the messages of the bot before you write it again.`;

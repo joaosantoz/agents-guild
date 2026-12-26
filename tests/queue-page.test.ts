@@ -207,16 +207,19 @@ function silentLetter() {
     answers[index]?.(response);
     await new Promise((resolve) => setImmediate(resolve));
   };
-  return { letter, asked, answer, letters, last: () => letters.at(-1), wait: () => timers.get(10_000)?.() };
+  return { letter, asked, answer, letters, last: () => letters.at(-1), wait: (milliseconds = 10_000) => timers.get(milliseconds)?.() };
 }
 
 test("a message without an answer for 10 s can be tried again, and the first answer still counts", async () => {
   const { letter, asked, answer, letters, last, wait } = silentLetter();
   void letter.send("one");
+  assert.equal(letterText(last() ?? assert.fail()), "");
+  wait(1000);
+  assert.equal(letterText(last() ?? assert.fail()), "Saving…");
   wait();
   assert.deepEqual(last(), { kind: "unknown", reason: null });
   void letter.send("one");
-  assert.deepEqual([last(), asked.map(({ request }) => request)], [{ kind: "sending" }, ["id 1", "id 1"]]);
+  assert.deepEqual([last(), asked.map(({ request }) => request)], [{ kind: "sending", isLong: true }, ["id 1", "id 1"]]);
   await answer(0, saved());
   assert.deepEqual(last(), { kind: "saved" });
   const { length } = letters;
