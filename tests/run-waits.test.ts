@@ -338,7 +338,7 @@ test("the column and the card say what is missing, in words", async (context) =>
   const shown = () => {
     const card = world.page().open(key(2));
     const text = card && waitText(card, "ONE");
-    return [waitLineText(world.line(2), "ONE")?.text, text?.title, ...(text?.notes ?? []), ...(card?.waitsFor ?? []).map((one) => waitedStateText(one, names))];
+    return [waitLineText(world.line(2), "ONE", 1)?.text, text?.title, ...(text?.notes ?? []), ...(card?.waitsFor ?? []).map((one) => waitedStateText(one, names))];
   };
   const receives = "biscuit receives this card when all of them are done.";
   const changed = "The card changed after Start, and biscuit will receive the text of Start. To send the new one, cancel and start again.";

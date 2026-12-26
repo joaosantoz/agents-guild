@@ -7,12 +7,14 @@ import type { Step } from "./work.ts";
 
 const cardsText = (numbers: readonly number[], prefix: string): string => (numbers.length === 1 ? `${prefix}-${numbers[0]}` : `${numbers.length} cards`);
 
-export function waitLineText(work: LineWork | null, prefix: string): LineText | null {
+const sinceText = (since: number | undefined, now: number): string => (since === undefined ? "" : `since ${timeText(since, now)}`);
+
+export function waitLineText(work: LineWork | null, prefix: string, now: number): LineText | null {
   if (work?.kind === "waitedCardRemoved") return { text: "Needs you", tone: "error" };
   if (work?.kind === "waitEnded") return { text: "Didn't start", tone: "error" };
   if (work?.kind !== "waitsForCards") return null;
   if (!work.missing.length) return { text: `Confirm that ${cardsText(work.toConfirm, prefix)} ${work.toConfirm.length === 1 ? "is" : "are"} done`, tone: "review" };
-  return { text: `Waits for ${cardsText([...work.missing, ...work.toConfirm], prefix)}`, tone: "waits" };
+  return { text: [`Waits for ${cardsText([...work.missing, ...work.toConfirm], prefix)}`, sinceText(work.sinceMilliseconds, now)].filter(Boolean).join(" · "), tone: "waits" };
 }
 
 export function endedWaitText(reason: EndedWaitReason, bot: string): string {
@@ -22,6 +24,7 @@ export function endedWaitText(reason: EndedWaitReason, bot: string): string {
     botChanged: `The card was given to another bot while it waited, so ${bot} doesn't receive it.`,
     startNotAllowed: "A bot started this card, and could no longer start it when the other cards were done. The history says why.",
     approvalTaken: "The approval was taken back while this card waited.",
+    waitNotSaved: `${bot} stopped to wait for another card, and that wait couldn't begin. The history says why.`,
     notStarted: "The other cards were done, and the app couldn't start this one.",
   } as const;
   return `${texts[reason]} Start it again when it is ready.`;
@@ -56,5 +59,5 @@ export function waitText({ work, waitsFor, nowMilliseconds }: Pick<CardAnswer, "
     return { ...none, title: "This card needs you", tone: "error", notes: [`${listedKeys(removed, prefix)} ${removed.length === 1 ? "was removed before it was" : "were removed before they were"} done.${still}`, ...changed] };
   }
   const waited = [...work.missing, ...work.toConfirm];
-  return { ...none, title: `Waits for ${cardsText(waited, prefix)}`, tone: work.missing.length ? "waits" : "review", notes: [`${name} receives this card when ${waited.length === 1 ? "it is" : "all of them are"} done.${confirmation}`, ...changed] };
+  return { ...none, title: `Waits for ${cardsText(waited, prefix)}`, time: sinceText(work.sinceMilliseconds, nowMilliseconds) || null, tone: work.missing.length ? "waits" : "review", notes: [`${name} receives this card when ${waited.length === 1 ? "it is" : "all of them are"} done.${confirmation}`, ...changed] };
 }

@@ -50,11 +50,12 @@ export type CheckState =
 
 export type WaitState =
   // `missing` aren't in Done. `toConfirm` were taken there by a bot, and need the user.
-  | { readonly kind: "waitsForCards"; readonly missing: readonly number[]; readonly toConfirm: readonly number[]; readonly changedAfterStart: boolean }
+  // `sinceMilliseconds` is there when the bot stopped to wait.
+  | { readonly kind: "waitsForCards"; readonly missing: readonly number[]; readonly toConfirm: readonly number[]; readonly changedAfterStart: boolean; readonly sinceMilliseconds?: number }
   | { readonly kind: "waitedCardRemoved"; readonly removed: readonly { readonly number: number; readonly title: string }[]; readonly changedAfterStart: boolean }
   | { readonly kind: "waitEnded"; readonly endedAtMilliseconds: number; readonly reason: EndedWaitReason };
 
-export type EndedWaitReason = "botRemoved" | "botBeingRemoved" | "botChanged" | "approvalTaken" | "startNotAllowed" | "notStarted";
+export type EndedWaitReason = "botRemoved" | "botBeingRemoved" | "botChanged" | "approvalTaken" | "startNotAllowed" | "waitNotSaved" | "notStarted";
 
 export type CardWork = Work & (BotState | EndState | CheckState | WaitState);
 
@@ -69,7 +70,7 @@ export type LineWork =
   | { readonly kind: "waiting"; readonly sinceMilliseconds: number; readonly result: string }
   | { readonly kind: "checking"; readonly startedAtMilliseconds: number }
   | { readonly kind: "afterFailedCheck"; readonly now: BotLine }
-  | { readonly kind: "waitsForCards"; readonly missing: readonly number[]; readonly toConfirm: readonly number[] }
+  | { readonly kind: "waitsForCards"; readonly missing: readonly number[]; readonly toConfirm: readonly number[]; readonly sinceMilliseconds?: number }
   | { readonly kind: Exclude<CardWork["kind"], BotState["kind"] | "done" | "donePassed" | "waiting" | "checking" | "afterFailedCheck" | "waitsForCards"> };
 
 export type StartCardRequest = { readonly request: string; readonly version: number; readonly lastLine: { readonly source: CardChangeSource; readonly id: number }; readonly check: number | null; readonly missing: string | null };

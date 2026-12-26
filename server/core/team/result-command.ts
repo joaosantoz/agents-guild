@@ -5,14 +5,20 @@ import { reasonOfText } from "./board-command.ts";
 import type { CheckWorktrees, WorktreeRefusal } from "./check-worktrees.ts";
 import type { AskedWorktree, createResults, ResultRefusal } from "./run-results.ts";
 
-export type ResultAction = { readonly kind: "giveResult"; readonly card: string; readonly run: number; readonly result: ResultKind; readonly text: string; readonly worktree: string | null };
+export type ResultAction = { readonly kind: "giveResult"; readonly card: string; readonly run: number; readonly result: ResultKind; readonly text: string; readonly worktree: string | null; readonly waitsFor: string | null };
 
 export type ResultAnswer = { readonly kind: "resultSaved"; readonly receipt: string } | { readonly kind: "refused"; readonly reason: string };
 
 // The reason never says the number of a run, because a bot could then try another one instead of the one that it received.
-const worktreeReasons = {
+const optionReasons = {
   worktreeNotAllowed: "The user didn't allow a worktree for the Check of this card, so --worktree isn't accepted. Without it, the Check looks at your folder.",
   worktreeOnlyWithDone: "--worktree is only for done.",
+  cardOnlyWithWaiting: "--card is only for waiting.",
+  waitsForItself: "A card can't wait for itself.",
+  waitedNotFound: "The card after --card isn't on the board of your project.",
+  waitedIsDone: "The card after --card is already done, so you can go on now.",
+  waitsForTooMany: "This card already waits for as many cards as it can.",
+  waitsInCircle: "The card after --card waits for this one, so neither of them could go on.",
   badPath: "The path of the worktree has to be the whole path, without a line break or a character that doesn't show.",
   worktreeNotFound: "The folder of this worktree isn't there.",
   notAWorktree: "The app couldn't confirm that this folder is a worktree of the repository of your folder. Look at the list with: git worktree list",
@@ -25,8 +31,13 @@ function reasonOf(refusal: Exclude<ResultRefusal, { readonly kind: "lookAtWorktr
   if (refusal.kind === "runEnded") return `This run of ${card} has already ended, so it takes no more results.`;
   if (refusal.kind === "runInCheck") return `The app has your result for ${card} and is checking it, so this run takes no more results now.`;
   if (refusal.kind === "noOpenMessage") return "The app has no open message to you, so it can't tell which turn gives this result.";
-  if (refusal.kind !== "notYourRun") return worktreeReasons[refusal.kind];
+  if (refusal.kind !== "notYourRun") return optionReasons[refusal.kind];
   return `This isn't a run of ${card} that you received. Copy the command from the message of the app about this card.`;
+}
+
+function numberIn(key: string, cardPrefix: string): number | null {
+  const [, prefix, digits] = /^(?:(.+)-)?([1-9]\d{0,14})$/.exec(key) ?? [];
+  return digits !== undefined && (prefix === undefined || prefix.toLowerCase() === cardPrefix.toLowerCase()) ? Number(digits) : null;
 }
 
 export function createResultCommand(store: Pick<BoardStore, "placeOf">, results: Pick<ReturnType<typeof createResults>, "give">, worktrees: Pick<CheckWorktrees, "find">) {
@@ -39,12 +50,13 @@ export function createResultCommand(store: Pick<BoardStore, "placeOf">, results:
     return found.kind === "own" || found.kind === "worktree" ? asked(found) : found;
   }
 
-  return async (session: number, { card, run, result, text, worktree }: ResultAction): Promise<ResultAnswer | null> => {
+  return async (session: number, { card, run, result, text, worktree, waitsFor }: ResultAction): Promise<ResultAnswer | null> => {
     const place = store.placeOf(session);
     if (!place) return null;
-    const [, prefix, digits] = /^(?:(.+)-)?([1-9]\d{0,14})$/.exec(card) ?? [];
-    const isHere = digits !== undefined && (prefix === undefined || prefix.toLowerCase() === place.cardPrefix.toLowerCase());
-    const given = isHere ? await give(session, { card: Number(digits), run, kind: result, text }, worktree) : ({ kind: "notYourRun" } as const);
+    const number = numberIn(card, place.cardPrefix);
+    // No card has the number 0, so a key of another project isn't found.
+    const waited = waitsFor === null ? null : (numberIn(waitsFor, place.cardPrefix) ?? 0);
+    const given = number === null ? ({ kind: "notYourRun" } as const) : await give(session, { card: number, run, kind: result, text, waitsFor: waited }, worktree);
     if (given.kind === "sessionEnded" || given.kind === "lookAtWorktree") return null;
     return given.kind === "saved" ? { kind: "resultSaved", receipt: `${receiptStart}${given.receipt}` } : { kind: "refused", reason: `${reasonOf(given, card)} Nothing was saved.` };
   };
