@@ -636,12 +636,32 @@ sequenceDiagram
 - **When the server turns a bot off by itself, each bot with a message waiting for it gets one message of the app with the reason.** The messages stay in the queue.
 - **A `failed` turn holds nothing.** The errors 400 and 429 of the API left the box of Claude Code empty. With a hold, a limit of use would stop the bot until the user came back.
 - **The queue types only in terminals that this server opened for the bot,** and only if they [can receive messages](#which-terminals-receive-messages). It compares `address` and `created_ms` with the session saved in the database.
+- **A send that ends without a proof leaves a record,** to find its cause later. It is in the table `unproved_send`, one row for each mark, and only the last 200 stay. It never has the text, a key or what is on the screen. An error while it is saved goes to the log, and changes nothing in the queue. [Below](#the-record-of-a-send-without-proof) is what it has.
 - **`sending` is on disk before the text leaves.** The database uses `synchronous = full`, and also `fullfsync` and `checkpoint_fullfsync`: without them, macOS can leave the data in the memory of the disk, and a power cut would lose it. They change nothing on Linux.
 - **A notice is a message of the app, saved with the change that it tells.** It goes through the same queue, so a stop of the server neither loses it nor sends it twice. A removed bot gets none.
 - **A bot and another one are held together after 120 messages in 120 minutes.** Their messages wait until the user releases the pair or writes to one of the two.
 - **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice. The exception is a team restored from a copy: its waiting messages are cancelled with the reason saved, and the bots that wrote them get no notice.
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
+
+### The record of a send without proof
+
+`core/team/send-records.ts` follows each send in memory, and saves it only when the delivery goes from `sending` to `unconfirmed`. The row has the mark, the delivery and `record`, a JSON with these fields. All times are in milliseconds.
+
+| Field | What it says |
+| --- | --- |
+| `beganAtMilliseconds`, `endedAtMilliseconds` | when the command `hc send` began and ended |
+| `ending` | its answer (`started`, `turn`, `status`), `timeLimit` when the app ended it at 10 s, or the kind of its error |
+| `before`, `after` | the state and the turn of the terminal, in the last reading before the command and in the first one after it |
+| `page.visits`, `page.resizedAtMilliseconds` | when the page attached to the terminal, left it and changed its size, the last 20 of each |
+| `page.inputs` | how many inputs of each kind the page sent since the terminal opened, with the time of the first and of the last: `key`, `mouseButton`, `mouseMove`, `wheel`, `focus` and `reply`, which is an automatic answer of the terminal |
+| `box` | if the app knew of typed text or of a stopped message in the box when the command ended. It doesn't read the screen for it |
+
+`page` and `box` are of the moment when the command ended. The use of the page is only in memory, for the last 200 terminals that it used, so it begins again with the server. When the server starts again before the proof, `record` is null. A send to a bot that is being removed leaves no row. The page doesn't show any of this. To read it, with the time when the session opened:
+
+```sh
+sqlite3 -readonly TEAM_FOLDER/team.db "select unproved_send.delivery, delivery.state, session.opened_ms, mark.sending_ms, unproved_send.record from unproved_send join mark on mark.text = unproved_send.mark join delivery on delivery.id = unproved_send.delivery left join session on session.id = delivery.session order by unproved_send.id"
+```
 
 ### When the plan reaches its limit
 
@@ -1902,6 +1922,30 @@ The page makes the notices of the system with the `Notification` of the browser,
 - **Without `hc`, open questions can't be checked.** The ones seen before stay, with `isKnown: false`. After a restart without `hc` there are none to keep, and `areQuestionsKnown: false` says that the list may lack some.
 
 The 15 minutes come from the same clock that tells the author of a long wait, which looks once a minute and leaves rooms out. A wait can therefore take up to two minutes more to appear.
+
+### What happened while the user was away
+
+`GET /api/team/away` tells what the bots did in the last absence of the user. Every text comes from the database, and no model writes anything. The answer isn't in the state that each page receives.
+
+**The absence.** A page tells the server that the user acted, with `POST /api/team/presence`, at most once a minute. The request has no body, and the server uses its own clock. When 60 minutes or more passed since the last action, the new one ends an absence that began at the last one. The table `presence` has one row with the last action and the last absence, changed in one transaction, so two pages make one absence. The answer has the end of the last absence, and a page that sees it change reads the absence again. Before the first action after an hour, `GET` already gives the absence, with `endedAtMilliseconds: null`.
+
+**The hours.** `core/team/hours.ts` writes the table `work_piece`, with one row for each turn of a bot and rows of the server itself, without a bot. Each row has a beginning and the last moment that was seen. It looks when `hc` tells a change and once a minute, and reads no file and no terminal.
+
+- **Outside the pieces of the server nothing is known.** A look that comes two minutes or more after the one before begins new pieces, and so does a start of the server. So the sleep of the computer, a crash and the time without `hc` are gaps, and `known` has the rest.
+- A crash loses one minute at most. A normal stop saves the last moment.
+- A bot with only work in the background isn't in a turn.
+- Pieces that ended more than 30 days ago leave the database once a day.
+
+**The answer.** The bots that stopped come first, then the ones with a failure, and then the ones that ended more cards. A bot without a turn, a card or a stop in the absence is in `withoutWork`. Who waits for the user is in [the Inbox](#lines-of-the-inbox), so it isn't here.
+
+| Field | What it has |
+| --- | --- |
+| `pieces` | the turns, cut at the absence. Two with less than 5 minutes between them are one, if the server saw the pause |
+| `ended` | the cards whose run ended as done, each once, with the first sentence of the result in one line of up to 200 characters |
+| `failed` | the runs that failed, weren't finished or were interrupted by someone else than the user, and the cards that left Done. `endedLaterAtMilliseconds` tells that the card ended after it |
+| `stop` | `off`, when the app or a bot turned it off, `limit`, or `nothingToDo` |
+
+A bot has `nothingToDo` when its last turn ended an hour or more before the end of the absence, another bot worked at least an hour more than it, and no card or message was open for it. The hour is a guess. `off` and `limit` are the ones of now: a bot that stopped in the absence and already went on has none.
 
 ## Team notes
 

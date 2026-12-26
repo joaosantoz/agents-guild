@@ -1,49 +1,125 @@
 import assert from "node:assert/strict";
-import { globSync, readFileSync } from "node:fs";
-import test, { type TestContext } from "node:test";
-import { hourText, longText, stampText } from "../web/list/time.ts";
-import { timeText } from "../web/team/queue-text.ts";
-import { hourText as usageHour } from "../web/usage/hours.ts";
+import test from "node:test";
+import type { HoursStore, PieceOwner } from "../server/core/ports/away.ts";
+import { daysOfHours, followHours, saveHoursEvery } from "../server/core/team/hours.ts";
 
-const hour = 3_600_000;
-const at = (hours: number, minutes = 0) => new Date(2026, 4, 6, hours, minutes).getTime();
+const second = 1000;
+const minute = 60 * second;
+const day = 24 * 60 * minute;
 
-function inZone(context: TestContext, zone: string): void {
-  const before = process.env["TZ"];
-  context.after(() => {
-    if (before === undefined) delete process.env["TZ"];
-    else process.env["TZ"] = before;
-  });
-  process.env["TZ"] = zone;
+function world() {
+  const clock = { now: 100 * day };
+  const start = clock.now;
+  const pieces: { owner: PieceOwner; began: number; last: number }[] = [];
+  const state = { working: [] as readonly number[], isConnected: true, fails: false };
+  const removed: number[] = [];
+  const errors: unknown[] = [];
+  let writes = 0;
+  let timer: { readonly at: number; readonly run: () => void } | null = null;
+  const store: HoursStore = {
+    save: (extended, begun, now) => {
+      if (state.fails) throw new Error("disk full");
+      writes += 1;
+      extended.forEach((id) => Object.assign(pieces[id] ?? assert.fail(), { last: now }));
+      return begun.map((owner) => pieces.push({ owner, began: now, last: now }) - 1);
+    },
+    removeBefore: (milliseconds) => void removed.push(milliseconds),
+  };
+  const open = () => followHours({ store, working: () => state.working, isConnected: () => state.isConnected, now: () => clock.now, onError: (error) => void errors.push(error), after: (milliseconds, run) => ((timer = { at: clock.now + milliseconds, run }), () => void (timer = null)) });
+  let hours = open();
+  hours.start();
+  // The timers of the server stop while the computer sleeps.
+  const pass = (milliseconds: number) => {
+    const end = clock.now + milliseconds;
+    for (let next = timer; next && next.at <= end; next = timer) {
+      clock.now = next.at;
+      next.run();
+    }
+    clock.now = end;
+  };
+  const work = (...bots: readonly number[]) => {
+    state.working = bots;
+    hours.look();
+  };
+  const crash = (milliseconds: number) => {
+    clock.now += milliseconds;
+    hours = open();
+    hours.start();
+  };
+  const sleep = (milliseconds: number) => {
+    clock.now += milliseconds;
+    timer?.run();
+  };
+  const of = (owner: PieceOwner) => pieces.filter((piece) => piece.owner === owner).map(({ began, last }) => [(began - start) / second, (last - start) / second]);
+  return { state, pass, work, crash, sleep, of, removed, errors, writes: () => writes, stop: () => hours.stop(), look: () => hours.look() };
 }
 
-test("every page writes the hour with 24 hours and two digits", () => {
-  const now = at(13);
-  for (const [moment, text] of [[at(0), "00:00"], [at(9, 5), "09:05"], [at(12), "12:00"], [at(15), "15:00"], [at(23, 59), "23:59"]] as const) {
-    assert.deepEqual([hourText(moment), timeText(moment, now), usageHour(moment, now)], [text, text, text]);
-    assert.equal(longText(moment), `May 6, 2026, ${text}`);
-    assert.match(stampText(moment), new RegExp(`2026, ${text}$`));
-  }
+test("a turn is a piece from its beginning to its end, and the server has one for all the time", () => {
+  const { pass, work, of } = world();
+  pass(10 * minute + 5 * second);
+  work(1);
+  pass(7 * minute);
+  work(1, 2);
+  pass(20 * second);
+  work(2);
+  pass(5 * minute);
+  assert.deepEqual([of(1), of(2)[0]?.[0]], [[[605, 1045]], 1025]);
+  assert.equal(of(null).length, 1);
 });
 
-test("the hour is the one of the reader's time zone", (context) => {
-  const moment = Date.UTC(2026, 4, 6, 18, 30);
-  inZone(context, "Asia/Tokyo");
-  assert.deepEqual([hourText(moment), longText(moment)], ["03:30", "May 7, 2026, 03:30"]);
-  process.env["TZ"] = "America/Los_Angeles";
-  assert.deepEqual([hourText(moment), longText(moment)], ["11:30", "May 6, 2026, 11:30"]);
+test("while nothing changes it writes once a minute", () => {
+  const { pass, work, look, writes } = world();
+  work(1);
+  const before = writes();
+  for (let step = 0; step < 100; step += 1) look();
+  assert.equal(writes(), before);
+  pass(10 * saveHoursEvery);
+  assert.equal(writes(), before + 10);
 });
 
-test("on the days that the clock changes, the hour is the one of the clock", (context) => {
-  inZone(context, "America/New_York");
-  const spring = Date.UTC(2026, 2, 8, 6, 30);
-  assert.deepEqual([hourText(spring), hourText(spring + hour)], ["01:30", "03:30"]);
-  const autumn = Date.UTC(2026, 10, 1, 5, 30);
-  assert.deepEqual([hourText(autumn), hourText(autumn + hour), hourText(autumn + 2 * hour)], ["01:30", "01:30", "02:30"]);
+test("a crash loses one minute at most, and the time until the next start isn't known", () => {
+  const { pass, work, crash, of } = world();
+  work(1);
+  pass(10 * minute + 50 * second);
+  crash(60 * minute);
+  pass(minute);
+  assert.deepEqual(of(1), [[0, 600], [4250, 4310]]);
+  assert.deepEqual(of(null), [[0, 600], [4250, 4310]]);
 });
 
-test("no page has its own way to write an hour", () => {
-  const ways = /toLocaleTimeString|timeStyle|toLocaleString\(\)|DateTimeFormat|getHours/;
-  const files = globSync("web/**/*.{ts,vue}").filter((file) => ways.test(readFileSync(file, "utf8")));
-  assert.deepEqual(files, ["web/list/time.ts"]);
+test("a normal stop saves the last moment", () => {
+  const { pass, work, stop, of } = world();
+  work(1);
+  pass(90 * second);
+  stop();
+  assert.deepEqual(of(1), [[0, 90]]);
+});
+
+test("the sleep of the computer and the time without hc are of nobody", () => {
+  const { state, pass, work, sleep, of } = world();
+  work(1);
+  pass(5 * minute);
+  sleep(8 * 60 * minute);
+  assert.deepEqual([of(1), of(null)], [[[0, 300], [29_100, 29_100]], [[0, 300], [29_100, 29_100]]]);
+  state.isConnected = false;
+  pass(3 * minute);
+  state.isConnected = true;
+  pass(minute);
+  assert.deepEqual([of(1).length, of(null).length], [3, 3]);
+});
+
+test("a failure of the database reaches only the log, and the next look goes on", () => {
+  const { state, pass, work, of, errors } = world();
+  state.fails = true;
+  work(1);
+  assert.equal(errors.length, 1);
+  state.fails = false;
+  pass(2 * minute);
+  assert.equal(of(1).length, 1);
+});
+
+test("what is older than 30 days leaves once a day", () => {
+  const { pass, removed } = world();
+  pass(3 * day + minute);
+  assert.deepEqual(removed.map((time) => time / day), [0, 1, 2, 3].map((passed) => 100 + passed - daysOfHours));
 });

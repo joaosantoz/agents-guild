@@ -34,7 +34,7 @@ export function followHours({ store, working, isConnected, now, after, onError }
     lastCleaning = time;
   }
 
-  function lookNow(): void {
+  function lookNow(isLast: boolean): void {
     if (!isConnected()) {
       open = none;
       return;
@@ -45,7 +45,7 @@ export function followHours({ store, working, isConnected, now, after, onError }
     lastLook = time;
     const begun = owners.filter((owner) => !before.has(owner));
     const hasEnded = [...before.keys()].some((owner) => !owners.includes(owner));
-    if (!begun.length && !hasEnded && time - lastSave < saveHoursEvery) return;
+    if (!isLast && !begun.length && !hasEnded && time - lastSave < saveHoursEvery) return;
     const ids = store.save([...before.values()], begun, time);
     const added = new Map(begun.map((owner, place) => [owner, ids[place]]));
     open = new Map(owners.flatMap((owner) => {
@@ -56,9 +56,9 @@ export function followHours({ store, working, isConnected, now, after, onError }
     clean(time);
   }
 
-  function look(): void {
+  function look(isLast = false): void {
     try {
-      lookNow();
+      lookNow(isLast);
     } catch (error) {
       open = none;
       onError(error);
@@ -78,7 +78,7 @@ export function followHours({ store, working, isConnected, now, after, onError }
       if (!cancel) tick();
     },
     stop: () => {
-      if (cancel) look();
+      if (cancel) look(true);
       cancel?.();
       cancel = null;
     },
