@@ -21,6 +21,7 @@ import ChangeLine from "./ChangeLine.vue";
 import { jobChange, lookChange } from "./changes.ts";
 import CommandRow from "./CommandRow.vue";
 import DetailsDialog from "./DetailsDialog.vue";
+import MemoryRow from "./MemoryRow.vue";
 import ModelRow from "./model/ModelRow.vue";
 import { changeBot, undoChange } from "./requests.ts";
 import { canRemove, canTurnOff, canTurnOn } from "./text.ts";
@@ -101,6 +102,7 @@ async function turnOn(): Promise<void> {
     <div><dt>Agent</dt><dd>{{ bot.agent }}</dd></div>
     <ModelRow :bot="bot" :row="agent" :now="now" :ask="ask" />
     <div><dt>Folder</dt><dd>{{ bot.folder }}</dd></div>
+    <MemoryRow :key="bot.id" :bot="bot.id" :ask="ask" />
     <div><dt>Project</dt><dd>{{ project }}</dd></div>
     <CommandRow :bot="bot" />
   </dl>
