@@ -90,10 +90,15 @@ test("Coder isn't called without its section in the configuration", async (conte
   });
 });
 
-function appThatStops(session: Session, how: string, longestStop = "10_000"): string {
+function copyOfApp(session: Session): string {
   const app = `${session.folder}/app`;
   ["server", "contract", "package.json"].forEach((name) => cpSync(`${root}${name}`, `${app}/${name}`, { recursive: true }));
   ["node_modules", "dist"].forEach((name) => symlinkSync(`${root}${name}`, `${app}/${name}`));
+  return app;
+}
+
+function appThatStops(session: Session, how: string, longestStop = "10_000"): string {
+  const app = copyOfApp(session);
   const text = readFileSync(`${app}/server/main.ts`, "utf8");
   const changed = text.replace("longestStop = 10_000", `longestStop = ${longestStop}`).replace("    longWaits?.stop();\n", `    longWaits?.stop();\n    console.error("stopping");\n    ${how}\n`);
   assert.ok(changed.includes(how) && changed.includes(`longestStop = ${longestStop};`));
@@ -152,6 +157,17 @@ test("a test that ends at once ends its server before the folder of its false hc
     session.servers.push(async () => void seen.push(existsSync(folder)));
   });
   assert.deepEqual([seen, existsSync(folder)], [[true], false]);
+});
+
+test("a test can end as soon as its server runs, but a server that cuts the connection of the page fails it", async (context) => {
+  await context.test("the test that ends", async (inner) => void (await run(inner, fakeSession(inner))));
+  const session = fakeSession(context);
+  const app = copyOfApp(session);
+  const text = readFileSync(`${app}/server/http/server.ts`, "utf8");
+  const changed = text.replace("    webSockets.handleUpgrade(", "    if (Date.now()) return void socket.destroy();\n    webSockets.handleUpgrade(");
+  assert.notEqual(changed, text);
+  writeFileSync(`${app}/server/http/server.ts`, changed);
+  await assert.rejects(run(context, session, {}, `${app}/server/main.ts`), { code: "ECONNRESET" });
 });
 
 test("hc events ends by itself when the server is killed", async (context) => {
