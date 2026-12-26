@@ -56,6 +56,8 @@ export function createUsageView({ store, reader, sources, now }: UsageViewOption
     return { kind: hasFailed ? "neverRead" : "notReadYet" };
   }
 
+  const untoldOf = ({ agent }: UsedBot) => (sources.get(agent)?.hasUntoldRequests ? { agentWithUntoldRequests: agent } : {});
+
   function limitsOf(agent: string): LimitsOf {
     if (!sources.get(agent)?.readLimits) return { agent, kind: "notTold" };
     const problem = reader.problemOfLimits(agent);
@@ -86,7 +88,7 @@ export function createUsageView({ store, reader, sources, now }: UsageViewOption
     const isOfToday = ({ agent, readAtMilliseconds }: UsedBot) => readAtMilliseconds !== null && (!tells(agent) || dayOf(readAtMilliseconds) === today);
     return {
       ...state,
-      bots: bots.map((bot) => ({ bot: bot.id, name: bot.name, isRemoved: isRemoved(bot), reading: readingOf(bot), agentsThatDoNotTell: tells(bot.agent) ? [] : [bot.agent], ...(sources.get(bot.agent)?.hasUntoldRequests && { agentWithUntoldRequests: bot.agent }) })),
+      bots: bots.map((bot) => ({ bot: bot.id, name: bot.name, isRemoved: isRemoved(bot), reading: readingOf(bot), agentsThatDoNotTell: tells(bot.agent) ? [] : [bot.agent], ...untoldOf(bot) })),
       today: dayOf(state.readAtMilliseconds) === today ? periodFrom(today, bots, store.sums(project, today), isOfToday) : ({ kind: "notKnown", firstDay: today } as const),
       lastSevenDays: periodFrom(week, bots, store.sums(project, week), wasRead),
       allTime: first === null ? ({ kind: "noAnswers" } as const) : periodFrom(first, bots, sums, wasRead),
@@ -108,7 +110,7 @@ export function createUsageView({ store, reader, sources, now }: UsageViewOption
     const known = highestFirst(uses.filter((use) => use.kind === "known"));
     const named = [...known, ...uses.filter(({ kind }) => kind === "notKnown")].flatMap((use) => {
       const bot = bots.find(({ id }) => id === use.bot);
-      return bot ? [{ use, name: bot.name, isRemoved: isRemoved(bot), lastReadAtMilliseconds: use.kind === "known" ? null : bot.readAtMilliseconds, agentsThatDoNotTell: tells(bot.agent) ? [] : [bot.agent] }] : [];
+      return bot ? [{ use, name: bot.name, isRemoved: isRemoved(bot), lastReadAtMilliseconds: use.kind === "known" ? null : bot.readAtMilliseconds, agentsThatDoNotTell: tells(bot.agent) ? [] : [bot.agent], ...untoldOf(bot) }] : [];
     });
     return { kind: "known", firstDay: first, team: sumOf(known.map(({ tokens }) => tokens)), bots: named } as const;
   }
