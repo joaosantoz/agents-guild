@@ -241,6 +241,7 @@ test("a priority and a type that weren't saved say so after a reload", async ({ 
 });
 
 const note = (page: Page) => page.getByLabel("New note");
+const newCard = (page: Page) => page.getByRole("dialog", { name: "New card" });
 const otherLine = "Another tab kept a different text";
 
 test("two tabs with the same card keep both texts, and the older one is shown, copied or discarded", async ({ page, own }) => {
@@ -324,20 +325,19 @@ test("the forms of a new card and of a new bot name the fields of the other tab"
   await expect(page.getByRole("group", { name: "Text of another tab" })).toHaveText(/^What it does\s*Paints the doors$/);
   await page.getByRole("button", { name: "Board", exact: true }).click();
   await second.getByRole("button", { name: "Board", exact: true }).click();
-  const dialog = (one: Page) => one.getByRole("dialog", { name: "New card" });
   for (const one of [page, second]) {
     await one.getByRole("button", { name: "New card" }).click();
-    await expect(dialog(one)).toBeVisible();
+    await expect(newCard(one)).toBeVisible();
   }
   for (const [one, title] of [[page, "The door"], [second, "The roof"]] as const) {
-    await dialog(one).getByLabel("Title").fill(title);
+    await newCard(one).getByLabel("Title").fill(title);
     await one.waitForTimeout(1000);
   }
   await page.reload();
   await page.getByRole("button", { name: "New card" }).click();
-  await expect(dialog(page).getByLabel("Title")).toHaveValue("The roof");
-  await dialog(page).getByRole("button", { name: "Show it" }).click();
-  await expect(dialog(page).getByRole("group", { name: "Text of another tab" })).toHaveText(/^Title\s*The door$/);
+  await expect(newCard(page).getByLabel("Title")).toHaveValue("The roof");
+  await newCard(page).getByRole("button", { name: "Show it" }).click();
+  await expect(newCard(page).getByRole("group", { name: "Text of another tab" })).toHaveText(/^Title\s*The door$/);
 });
 
 test("a note that wasn't saved comes back after a restart", async ({ page, own }) => {
