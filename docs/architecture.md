@@ -1198,7 +1198,7 @@ The command therefore prints a receipt, `guild-receipt-` and 32 random hexadecim
 - **The first one decides.** A bot can print the same receipt again later, in a turn that says nothing about the result.
 - **All the conversations of the bot are searched,** because after a `/clear` the receipt can be in a file that the server doesn't know yet. Only a result that waits for its receipt needs this search. It reads back from the end of each file changed since the receipt was given, and stops at a line that is more than a minute older.
 - **A message of the app that arrives before the end leaves the turn open.** The end that comes later may be of that message, in an agent that was opened again. The result then doesn't count, and the server stops waiting for it when a later turn ends.
-- A line of the conversation over 64 KB with the output of a tool isn't read, except when it has a receipt.
+- A line of the conversation over 64 KB with the output of a tool isn't read, except when it has a receipt, the start or the stop of a work in the background, or an answer to a question of the agent.
 
 [probes/receipts-with-claude-code.mjs](probes/receipts-with-claude-code.mjs) runs the reader on the real Claude Code 2.1.358 with a made-up API:
 
