@@ -4,7 +4,7 @@ import { createBoard } from "../server/core/team/board.ts";
 import { createBoardCommand } from "../server/core/team/board-command.ts";
 import { boardText } from "../server/command/board-words.ts";
 import { createReminderClock } from "../server/core/team/own-reminders.ts";
-import { graceForReminders, isTimeToRemind, longestWorkWait } from "../server/core/team/reminders.ts";
+import { goesOnAlone, graceForReminders, isTimeToRemind, longestWorkWait, surelyWorks } from "../server/core/team/reminders.ts";
 import { workOf } from "../server/core/team/run-work.ts";
 import { began, reply, started, toTodo, type World } from "./card-world.ts";
 import { complete, failed, interrupted } from "./delivering-world.ts";
@@ -399,4 +399,97 @@ test("the message of a reminder set before the card holds nothing while it waits
   await world.ends(complete);
   await world.advance(quiet);
   assert.deepEqual([world.states().slice(0, 2), parts(world)], [["finished", "waiting"], ["card", "reminder"]]);
+});
+
+const lastWords = (world: World) => [world.questions()[0]?.lastWords, world.team().works.works("open")[0]?.question.lastWords];
+
+test("the question after two ends has what the bot said in the second one, its hour, and if it was cut", async (context) => {
+  const world = await endedOnce(context);
+  await world.advance(quiet);
+  await receivesNext(world);
+  await world.ends(reply(`${"🌳".repeat(299)}ab`), complete);
+  await world.advance(quiet);
+  const atMilliseconds = Number(world.rows("select created_ms from message where author = 'bot' order by id desc limit 1").flat()[0]);
+  assert.deepEqual(lastWords(world), [{ kind: "said", text: `${"🌳".repeat(299)}a`, atMilliseconds, isCut: true }, { kind: "said", text: `${"🌳".repeat(299)}ab`, atMilliseconds, isCut: false }]);
+  assert.deepEqual(lastWords(await endedTwice(context)), [{ kind: "nothing" }, { kind: "nothing" }]);
+  world.write("update card_run set silent_in = null");
+  assert.deepEqual(lastWords(world), [{ kind: "notKnown" }, { kind: "notKnown" }], "asked by an older version");
+});
+
+test("the question of the app leaves when the bot surely works again, and comes back once if that also ends without a result", async (context) => {
+  const world = await endedTwice(context);
+  const [first] = world.questions();
+  world.goesOn(began);
+  await world.advance(6000);
+  await world.ends(complete);
+  await world.advance(quiet);
+  assert.deepEqual(world.questions(), [first], "a short turn changes nothing");
+  const { board } = world.team();
+  board.endSilence(board.silentRuns()[0] ?? assert.fail(), () => ({ kind: "ask" }), world.clock.now);
+  assert.deepEqual(world.questions(), [first], "it isn't asked twice");
+  world.goesOn(began);
+  await world.advance(surelyWorks + 5000);
+  assert.deepEqual([world.state(), world.questions(), parts(world)], ["open", [], ["card", "reminder"]]);
+  assert.equal(world.answer("Go on", { question: first?.question ?? 0 }).kind, "questionClosed");
+  await world.stop();
+  await world.start();
+  world.followResults();
+  world.followReminders();
+  await world.advance(graceForReminders + 5000);
+  assert.deepEqual(world.questions(), [], "a restart in the middle");
+  await world.ends(complete);
+  await world.advance(quiet);
+  const [second] = world.questions();
+  assert.ok(second && first && second.question > first.question);
+  await world.advance(quiet * 4);
+  assert.deepEqual([world.questions(), parts(world)], [[second], ["card", "reminder"]]);
+  world.goesOn(began);
+  await world.advance(surelyWorks * 3);
+  assert.deepEqual(world.questions(), [second], "it leaves only once for a turn");
+  await world.ends(complete);
+  world.works.startedAtMilliseconds = world.clock.now;
+  world.works.running.set(1, ["tests"]);
+  await world.advance(6000);
+  assert.deepEqual(world.questions(), [], "a work of the run still takes it away");
+  world.works.running.delete(1);
+  await world.advance(quiet);
+  assert.equal(world.answer("Go on").kind, "answered");
+  assert.deepEqual(world.rows("select was_taken_back from card_run"), [[0]], "the answer of the user begins again");
+  await receivesNext(world);
+  world.goesOn(began);
+  world.gives("done");
+  await world.ends(complete);
+  assert.deepEqual([world.state(), world.questions()], ["done", []]);
+});
+
+test("the question of the app leaves while a work of the run goes on, for one hour at most, and one of the bot never leaves", async (context) => {
+  const world = await endedTwice(context);
+  world.works.startedAtMilliseconds = world.clock.now;
+  world.works.running.set(1, ["tests"]);
+  await world.advance(6000);
+  assert.deepEqual([world.state(), world.questions()], ["open", []]);
+  await world.advance(longestWorkWait);
+  const [again] = world.questions();
+  assert.equal(world.state(), "needs user");
+  world.awake.since = world.clock.now;
+  await world.advance(quiet);
+  assert.deepEqual(world.questions(), [again], "a server that was left running");
+
+  const asking = await started(context, 1, { reminds: true });
+  asking.gives("needs user", "Which one?");
+  await asking.ends(complete);
+  asking.works.startedAtMilliseconds = asking.clock.now;
+  asking.works.running.set(1, ["tests"]);
+  asking.goesOn(began);
+  await asking.advance(surelyWorks * 3);
+  assert.deepEqual([asking.state(), asking.questions()[0]?.text, asking.questions()[0]?.lastWords], ["needs user", "Which one?", undefined]);
+});
+
+test("a work from before the run, another session and an unknown view don't take the question back", () => {
+  const run = { startedAtMilliseconds: 100, endedAtMilliseconds: 200, wasTakenBack: false };
+  const still = { status: "done", statusChangedAtMilliseconds: 200, conversationChangedAtMilliseconds: 200 } as const;
+  const goesOn = (changes: Partial<Parameters<typeof goesOnAlone>[1]>) => goesOnAlone(run, { isSameSession: true, still, view: { kind: "notKnown" }, now: 20_200, ...changes });
+  assert.deepEqual([goesOn({}), goesOn({ view: works(99) }), goesOn({ view: works(100) }), goesOn({ view: works(100), isSameSession: false })], [false, false, true, false]);
+  const working = { ...still, status: "working" } as const;
+  assert.deepEqual([goesOn({ still: working, now: 10_199 }), goesOn({ still: working, now: 10_200 })], [false, true]);
 });

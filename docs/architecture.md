@@ -1889,7 +1889,11 @@ The line of the Inbox and the card have it. The board has only the state. In the
 
 ### A bot that ends without a result
 
-When the turn of the last message of an open run ends well and no result waits, the server sends the bot one reminder with the commands of the result. If that turn also ends without a result, after the same waits, the run becomes `needs user`, and its line in the Inbox says that the bot ended twice without one. The run is still open, so a late result counts.
+When the turn of the last message of an open run ends well and no result waits, the server sends the bot one reminder with the commands of the result. If that turn also ends without a result, after the same waits, the run becomes `needs user`, and its line in the Inbox says that the bot ended without one. The run is still open, so a late result counts.
+
+`card_run.silent_in` keeps the delivery whose turn ended last. The question has `lastWords`, the final answer of that delivery, which is already a message: the first 300 characters in the Inbox and 4,000 in the card, with its hour and if it was cut. A bot that answered nothing in that turn has `nothing`. A question that an older version asked has `notKnown`.
+
+The app takes this question back when the bot goes on alone. The bot has to work for 10 s, so a turn of one second doesn't take the line away and bring it back, or a work of the run has to go on inside its hour. The run is then open again. If it also ends without a result, the user is asked once more, after the same waits. `card_run.was_taken_back` keeps that this happened, so another turn doesn't take the question back again. Only a work of the run, a result or the user does. A question that the bot asked with `needs-user` is never taken back.
 
 `core/team/reminders.ts` looks every 5 s. It waits until the bot has been stopped for 20 s, because the end of a work can begin another turn. It also waits for the work in the background that began in the run. The run begins with its first message, when that is saved, so a command counts also if the bot started its own card and ran it before that message arrived, or if a reminder came after it. A server left running never ends, so this wait has a limit of one hour from the end of the turn. The hour begins again when the computer wakes or the server starts. When the server doesn't know which works are running, only the 20 s count.
 
@@ -2461,6 +2465,7 @@ erDiagram
   CARD_CHANGE |o--o{ CARD_RUN : "comes before the end of"
   CARD_RUN |o--o{ MESSAGE : sends
   DELIVERY |o--o{ CARD_RUN : "had the answer to the question of"
+  DELIVERY |o--o{ CARD_RUN : "ended last without the result of"
   CARD_RUN ||--o{ CARD_RESULT : receives
   CARD_RUN |o--o| CARD_RUN : "waited for another card before"
   CARD |o--o{ CARD_RESULT : "is waited for in"
@@ -2808,6 +2813,8 @@ erDiagram
     int starter_told_ms "when the bot that started it was told"
     int answered_in FK "the turn that goes on after an answer in the conversation"
     int answered_ms
+    int silent_in FK "the turn that ended without a result when the app asked the user"
+    int was_taken_back
   }
   CARD_CHECK {
     int id PK

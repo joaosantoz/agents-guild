@@ -33,6 +33,12 @@ export type WrittenAfter = {
   readonly state: "waits" | "inTurn" | "notTheAnswer" | "cut";
 };
 
+// The last words of a bot that ended twice without a result, in the turn that ended last. The text is its beginning.
+export type LastWords =
+  | { readonly kind: "said"; readonly text: string; readonly atMilliseconds: number; readonly isCut: boolean }
+  | { readonly kind: "nothing" }
+  | { readonly kind: "notKnown" };
+
 // The last run of a card that the user didn't cancel or start again, as the database has it.
 export type SavedWork = {
   readonly card: number;
@@ -45,7 +51,7 @@ export type SavedWork = {
   readonly result: string | null;
   readonly reason: string | null;
   readonly endedAtMilliseconds: number | null;
-  readonly question: { readonly number: number; readonly text: string | null; readonly askedAtMilliseconds: number; readonly hasNewerResult: boolean; readonly written: WrittenAfter | null };
+  readonly question: { readonly number: number; readonly text: string | null; readonly askedAtMilliseconds: number; readonly hasNewerResult: boolean; readonly written: WrittenAfter | null; readonly lastWords: LastWords | null };
   // The hour of the first message of the run.
   readonly startedAtMilliseconds: number;
   readonly receivedAtMilliseconds: number;
