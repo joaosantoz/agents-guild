@@ -124,6 +124,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Peers | the process that opened a connection and its parents, to know which bot runs the command | `perl` and `ps` |
 | Checks | run a command of the user in a folder, with a limit of time, say how it ended and give the end of its output, and end every process of it | `checks` |
 | Awake | ask the system not to sleep for a minute, and read the battery | `macos` |
+| Conflicts | which branches have a worktree, and which files of two commits would conflict, for [two cards](#two-cards-whose-work-conflicts) | `git`, which runs directly |
 | Repository links | if a folder is a worktree of a repository, for [a Check](#a-check-in-a-worktree) | `git`, which runs directly |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
 | Files | the bytes of a file in the folder of a bot, up to a limit, or why it wasn't read | `files` |
@@ -716,7 +717,7 @@ Right before the close, the server reads everything again, and it needs all of t
 - the terminal is the one that the app opened for this bot, and `hc` says `blocked`, without calling it a permission
 - the screen ends with the question about the limit, with the first answer still marked. The adapter of Claude Code knows its text, and any other text is a doubt
 - the last turn of the conversation is the refusal that the delivery saved
-- no key was typed in the page since that refusal. `session.used_ms` keeps the last one, so a restart doesn't forget it
+- no key was typed in the page since that refusal. The hour of the last one stays in memory, and goes to `session.used_ms` with the ones of the same half second and when the server stops, so a restart doesn't forget it. A server that is killed can lose the last half second
 - no work runs in the background, and the server knows that
 - the bot is the next one to go on: the team isn't paused, no change of model is running, and 20 s have passed since the last bot of that agent
 
@@ -911,13 +912,14 @@ There is no limit on how many bots a bot can stop, because a stop may be an emer
 
 ### A bot that organizes the team
 
-The description of a bot is what the others read about it, in `guild bots` and in the rooms. A bot with the permission `organize the team` can change the description of any bot of its project, also its own, choose its look and organize the categories:
+The description of a bot is what the others read about it, in `guild bots` and in the rooms. A bot with the permission `organize the team` can change the description of any bot of its project, also its own, choose its look and its lead, and organize the categories:
 
 | Command | Who can run it |
 | --- | --- |
-| `guild team show`, with the categories, the description, the category and the look of each bot, and the classes and colors that exist | any bot of the project |
+| `guild team show`, with the categories, the description, the category, the look and the lead of each bot, and the classes and colors that exist | any bot of the project |
 | `guild team describe BOT --version VERSION "TEXT"` | a bot with the permission |
 | `guild team look BOT --version VERSION`, with `--class CLASS`, `--color COLOR` or both | a bot with the permission |
+| `guild team lead BOT LEAD` or `--none`, with `--version VERSION` | a bot with the permission |
 | `guild team move BOT "CATEGORY"` or `--none`, with `--version VERSION` | a bot with the permission |
 | `guild team category create`, `rename` or `order`, with `--version VERSION` | a bot with the permission |
 | Edit, remove or bring back [any note](#team-notes) that isn't a decision | a bot with the permission |
@@ -932,6 +934,9 @@ One transaction checks that the session of the author is open, that it has the p
 - **A new text of the user closes all the open changes of that bot,** so an undo never takes back what the user wrote later.
 - **`POST /api/team/bots/ID/describe` takes the version that the page showed.** If a bot changed the description while the user was writing, the answer is `description_changed` and nothing is saved. The dialog keeps the text of the user, shows the present one, and saves over it only when the user asks again. Without a version, the text of the user replaces the one of the bot.
 - **The class and the color are one change,** `lookChange` in the state of the bot, with an undo that brings both back. It has the version of the look, and any choice of the user closes the open ones. A name outside the lists is refused with the list. The change is only in the database, so the terminal and the turn of the bot go on.
+- **The lead of a bot only organizes the team.** It is another bot of the same project, or none when the bot answers to the user. It gives no permission and approves nothing, and no text for a bot says that it has to obey its lead. The user chooses it with `POST /api/team/bots/ID/lead`, and the open changes of bots to it are `leadChange`, with an undo as for the look.
+- **No bot leads itself, directly or through others.** The transaction that writes the lead looks for a circle, and a trigger of the database refuses one too. Of two changes that would close a circle together, the second is refused. An undo that would close one changes nothing, and its answer is `lead_circle`.
+- **The removal of a lead leaves its bots without one, in the same transaction.** `lead.removed`, in the state of each of them, has the name of the removed bot until somebody chooses again. The open changes that go to that lead or back to it are closed in `team_change` with `removal`.
 - **The categories have two more kinds of open changes:** the category of each bot, and the creation, the names and the order of the categories of a project together. `categoryChanges`, in the state of the team, has the newest of each. Their version is the one of the categories of the project. Only the newest of its kind can be undone.
 - **The creation of a category that has bots can't be undone.** The answer is `category_in_use`. When a category leaves, by its removal or by the undo, the moves to it and from it are closed, with the older ones of the same bots.
 - **A change of the categories by the user closes the ones of bots that it replaces.** The choice of a category for one bot closes only the moves of this bot.
@@ -1304,6 +1309,7 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **A conversation from before an import has the header of the other app,** `<hc from="..." message="N">`. The import gives the mark `imported-N` to a delivery that had arrived, so the same rule finds its author. Both the bot and the text have to be the same, after the escapes of that app are undone. Any other text with that header is shown as typed.
 - **What a bot sent comes from the database, not from the title of its command.** Each message to other bots is one entry, `sent`, at the time when it was saved, with the present name of each receiver and the state of its last delivery. The step of the command stays, because nothing in the file says which message it saved. Texts to a room and answers aren't entries of this kind.
 - **A position has two halves, `POSITION@N`,** one of the file and one of what the bot sent. Before a part, `N` is the time of its first entry, and the part before it brings what was sent until then. After a part, `N` is the last message that was saved, so one that was sent since then comes once, also when the file has nothing new. The server reads the file first and the database after it. What was sent before the conversation began isn't shown. A message sent while a session of the bot was open in another conversation isn't shown either. A session keeps only its last conversation, so after a `/clear` what came before it is shown in neither of the two. What was sent before an import, or while no session was open, has nothing that says its conversation. It is shown by its time, because hiding it would take history away.
+- **The state of a message that didn't end is read again with the last part, every 2 seconds.** A long turn can take the message out of that part. From then on the page reads the parts before, up to the one that has it, only when the queue of the bot changes in the state of the team.
 - **The page asks only for the states of what was sent and hasn't ended,** with `GET /api/team/bots/ID/sent?messages=1,2`, and up to 50 numbers in a request. It asks when the queue of a receiver changes in the state of the team, and not every 2 seconds. A message to a bot that is off can wait for days, and may have left the last part by then.
 - **The page draws only the last rows of a conversation,** 24 at the opening, and 24 more until there is one screen above the view. `web/conversation/drawn.ts` decides which ones. The rows before come when the user scrolls near them, and only then the page asks the server for an older part. The first new answer and a message opened from the search or from a quote are always drawn. A row that was drawn stays until the conversation is opened again. The search of the browser finds only what was drawn.
 - **The marks of a pasted text are taken out.** Claude Code 2.1.358 saved every text of ours with more than one line, and one of 900 characters in a single line, between `<pasted_content id="4cc9">` and `</pasted_content id="4cc9">`. Its reader removes the two lines when the number is the same and they have nothing else. If a message quotes these two lines with the number of the conversation itself, the page shows it as typed. In a message that names the mark, it also saves `<\pasted_content` in the place of `<pasted_content`. The page compares the two texts without this backslash, and shows the text that was sent.
@@ -1451,6 +1457,7 @@ After a crash, `hc` 0.1.23 says `stopped_by_restart` for each terminal that was 
 `crashes`, in the Inbox, has the turns that each crash cut, with the title of the card, or the author and the first 120 letters of the message. The page sends the ones that it showed to `POST /api/team/inbox/crashes/ID/go-on`, and only the page can ask for it.
 
 - **Each cut goes on once.** One transaction reads the list again, takes the cuts that can go on and marks each one. A second click or another page finds them taken. The line stays while there are others, until the user closes it with `crashes/ID/done`.
+- **The page has one line for each crash.** What the crash has leaves the line of its bot, also in the counts and in the notices. A click sends only the turns that the page showed as possible. After a lost answer, the page looks at the list for up to two seconds before it says that nothing went on.
 - **A bot that is off stays in the list and isn't continued.** The user can turn it on and ask again.
 - **These are left out:** what the user stopped, closed or sent again, a message that isn't confirmed, a call of a room, a bot that is being removed, one that is in another conversation now, one to which the user wrote directly after the cut, and a card that has a newer run. They keep their own lines.
 - **The queue doesn't wait for the click.** What already waited goes when the bot opens again. A message of a bot, of the app or one that already waited doesn't take the turn out of the list.
@@ -1853,6 +1860,23 @@ The bot receives the text that the user saw at Start. If the title, the details 
 | a copy of the team is restored | the run is cancelled, as every open run |
 
 **A card that can't start never undoes the Done of the other.** Each one has a savepoint. After an error, only its own changes are undone, its run ends and the Inbox has a line.
+
+### Two cards whose work conflicts
+
+While two cards of a project are being done by two bots, the server compares what they have in commits. If a file would conflict in a merge, it tells the bot that began later, and both cards show it. The notice stops no turn, moves no card and approves nothing.
+
+The server doesn't know in which worktree a bot works, so it goes by the name of the branch. In each folder of `repositories` that is on this computer, `git worktree list` gives the branches, and the one of a card is its key, or the key and more after a hyphen, such as `GARDEN-27-page`. A branch with another name is not compared, nor one that is in two worktrees or could be of two cards. A worktree without a branch, such as in the middle of a rebase, stays out too. `defaultBase` is the main branch, as this computer has it, because the server makes no fetch.
+
+- **Only what is in commits is seen.** `git merge-tree` joins two commits in memory. The work that isn't in a commit is in no comparison, and the message says so.
+- **Nothing is written in the repository.** The objects of a comparison go to `comparisons`, a private folder inside the folder of the team. It is deleted at the start and after each round. There is no index, lock or fetch, and no merge driver, filter, hook or file watcher of the configuration runs. A file with a merge driver of its own counts as joined.
+- **A file that also conflicts with the main branch stays out,** because it has to be joined with or without the other card. An old copy of the main branch gives fewer notices, never more. Lock files, such as `package-lock.json`, stay out too.
+- **A conflict has to last 2 minutes** before it is told. A restart begins this time again.
+- **One comparison runs at a time, with a low priority.** Each command of git has 10 s and a round has 60 s. The next round begins 30 s after the last one ended, so a slow one doesn't make others wait in a line. What it didn't compare goes to the next round, and two commits that were compared aren't compared again.
+- **A git that is late or fails gives no notice.** A notice that exists stays until a later round can read the repository that has the conflict. The comparisons that failed go last in the next round.
+
+`card_conflict` has one row for each pair of cards. The row and the message are saved in one transaction, which first looks if both runs are still open. The same pair is told again only for a file that wasn't told in these two runs, and at least 30 minutes after the last message. A conflict that ends and comes back is shown on the cards, but isn't told again.
+
+The notice leaves the cards without a message when the conflict ends, a worktree is gone, a card leaves Doing or a bot is removed. If the message still waits, it is cancelled, and the same files can be told again. The names of the files come from the repository, so each one becomes a line of at most 200 characters, with a mark in the place of each letter that can't be seen. A card and a message show 10 of them, and how many more there are.
 
 ### A result that waits for another card
 
@@ -2895,13 +2919,13 @@ A class or a color of a bot that this version doesn't know is accepted, as in th
   "bots": [
     {
       "project": "Garden", "name": "maple", "category": "Builders", "description": "Plants the roses", "agent": "claude",
-      "folder": "~/garden/maple", "model": { "name": "large", "effort": "high" }, "class": "druid", "color": "green"
+      "folder": "~/garden/maple", "model": { "name": "large", "effort": "high" }, "class": "druid", "color": "green", "lead": null
     }
   ]
 }
 ```
 
-Every field is required. `category`, `model`, `class` and `color` can be null. The readers of the fields, in `core/team/file-fields.ts`, are also the ones of [the file of a team](#the-file-of-a-team), but neither format is accepted in the place of the other. There is no field for permissions, so a file with one is refused.
+Every field is required, except `lead`. `category`, `model`, `class`, `color` and `lead` can be null. `lead` is the name of another bot of the same project, in the file or not. A file without it says nothing about the lead of that bot, so the comparison leaves it out. A bot that leads itself in the file, directly or through others, makes the file refused. The readers of the fields, in `core/team/file-fields.ts`, are also the ones of [the file of a team](#the-file-of-a-team), but neither format is accepted in the place of the other. There is no field for permissions, so a file with one is refused.
 
 - **The path is relative to the configuration file that has it.** In the local file, null turns off the one of the shared file.
 - **`~/` at the beginning of a folder is the home of the user of the server.** No other shortcut or variable is known.
@@ -2932,6 +2956,8 @@ One transaction creates everything or nothing. The error says why, and `part` in
 - **The folder of a removed bot,** unless the request says that the user knows it, with `reusesFolder`.
 - **An agent that can't be in a team, or a model that it doesn't offer.**
 
+A lead that wasn't chosen and isn't here doesn't stop the creation. Its bot is created without one, and `leadsLeftOut` in the answer says which.
+
 The rules for a new bot are the ones of the page, in `adapters/sqlite/creations.ts`. A second equal request finds the names and the folders taken, and creates nothing.
 
 Each bot begins off and without permissions, and only the user opens it for the first time. Its model is saved as a change that waits, so [the model is asked](#model-of-a-bot) before that opening. After the transaction, the server writes the instructions in each folder where they don't exist. If it stops before that, the bots exist without this text, and each one receives the command when it opens.
@@ -2951,7 +2977,7 @@ A folder inside the home of the user of the server is written with `~/`. The nam
 | `notAccepted` | The reader of the format would refuse a value. `problems` says which, such as a control character in the description |
 | `projectLeftOut` | The project of the bot is in `projectsLeftOut`, because the reader would refuse its name or its prefix |
 
-Removed bots are in neither list. The server checks each project and each bot with the reader of the format, so one bad value doesn't make the whole file useless. If the file would have more than 1 MB, the answer is `setup_too_large`.
+The lead of a bot is written also when that lead is in `botsLeftOut`. Removed bots are in neither list. The server checks each project and each bot with the reader of the format, so one bad value doesn't make the whole file useless. If the file would have more than 1 MB, the answer is `setup_too_large`.
 
 ### How a team enters from a file
 
@@ -3190,12 +3216,17 @@ The path is never alone in a line, because Claude Code takes such a line for a p
 
 **Claude Code opens with `--allowedTools "Read(//PATH/images/bots/3/**)"`,** so it reads the images without asking. The rule only allows reading, and only in the folder of that bot. It adds to another `--allowedTools` of the command. `--add-dir` isn't used: it opens a question about trust when the bot starts, and allows writing there too.
 
+**Droid opens without a rule.** Droid 1.41.0 read an image outside its folder without asking, with every action on approval. Its adapter has `imageLimits`: PNG, JPEG and GIF of up to 5 MB, the limits that its `Read` tool gave in its errors. A message with another type or size is refused before it is saved, also in a room when one of the called bots has these limits. A bot that wasn't called can still meet such an image later, in the messages of the room, and then Droid gives the error to the model.
+
+Droid also makes a large image smaller, and can fail at that. The reader of its conversation shows this error as a step of the turn, because Droid gives it only to the model. If the model sees no images, Droid tells the model and writes nothing about it in the conversation, so the page can't say it.
+
 The session remembers if it opened with the rule. A bot that was already on before this version has to be turned off and on, and the field `images` of the bot says so.
 
 | When | What happens |
 | --- | --- |
 | a bot that receives the message is open without the rule | `images_not_seen` with `offAndOn` and the names of the bots, and nothing is saved |
 | the agent can't open images | the same, with `agent`. In a room, only when none of the called bots can. Otherwise that bot receives the text, and a line says that there was an image |
+| the agent of a bot that receives the message doesn't open one of the images | `images_not_seen` with `limits` and the names of the bots, and nothing is saved. The message says the types and the size that it opens |
 | an image was deleted or its file is missing | a new message is refused. One that already waits goes out, and a line in the place of the image says why it isn't there |
 | the path of the team has `"`, `&`, `<`, `>`, `[`, `]`, `\` or a control character | images are refused, and the bots open without the rule |
 

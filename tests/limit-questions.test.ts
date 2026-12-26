@@ -108,6 +108,17 @@ test("a key in the question holds the close, also when the server starts again",
   assert.deepEqual([world.terminals.closed, world.limitQuestions().willClose(1)], [[], false]);
 });
 
+test("a key that the database refused still holds the close", async (context) => {
+  const { world, until, first } = await asking(context);
+  const refused = context.mock.method(world.team().sessions, "saveKeys", () => assert.fail("the disk is full"));
+  world.uses.set(first, 1);
+  world.queue().typed(world.terminals.records.find(({ isLive }) => isLive)?.session ?? assert.fail());
+  world.uses.clear();
+  await advanceTo(world, until + wellAfter);
+  assert.deepEqual([refused.mock.callCount(), world.terminals.closed, world.limitQuestions().willClose(1)], [1, [], false]);
+  assert.deepEqual(world.rows("select used_ms from session where bot = 1"), [[null]]);
+});
+
 test("a key during the last reading holds the close", async (context) => {
   const { world, until, first } = await asking(context);
   await advanceTo(world, until + 2 * minute);

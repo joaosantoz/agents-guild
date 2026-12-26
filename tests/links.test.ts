@@ -17,6 +17,7 @@ function link() {
       timers.push(run);
       return () => void timers.splice(timers.indexOf(run), 1);
     },
+    onError: (error) => void typed.push(`error ${error instanceof Error ? error.message : String(error)}`),
   });
   const type = (key: string, machine: string | null = "vm") => links.type({ ...address, machine }, () => void typed.push(key), () => void typed.push(`lost ${key}`));
   const answer = async (isAnswered = true) => {
@@ -51,6 +52,15 @@ test("without an answer, or with one that comes after 2 s, none of the waiting k
   clock.time += 501;
   await answer();
   assert.deepEqual(typed, ["lost a", "lost b", "lost c", "lost d"]);
+});
+
+test("a waiting key whose send fails is lost with the ones after it, and the error has an owner", async () => {
+  const { links, typed, type, answer } = link();
+  type("a");
+  links.type(address, () => { throw new Error("no write"); }, () => void typed.push("lost b"));
+  type("c");
+  await answer();
+  assert.deepEqual(typed, ["a", "error no write", "lost b", "lost c"]);
 });
 
 test("a key is typed at once only if the last answer was asked less than 2 s ago", async () => {
