@@ -165,6 +165,14 @@ The figure also shows what the bot does. It looks up while it thinks, looks from
 
 Figures move in the list, above the conversation, above the message field and in the profile. In a room, only the bot that is answering moves. All of them stand still while the cursor is in a terminal, and always if your system asks for less movement.
 
+## Folder of a bot
+
+If you moved or renamed the folder of a bot, give the app the new path. Turn the bot off, open its profile and press `Folder`. The new folder has to exist and be only for this bot. The app doesn't move or copy any file.
+
+Before the change, the page says what happens to the conversation. The bot goes on with it when the app finds it for the new folder. If it isn't found, the old messages leave the page, and you choose another conversation or begin a new one when you turn the bot on. Its cards, rooms, permissions and waiting messages stay, and a Check that you confirmed has to be confirmed again.
+
+When other bots lost their folders in the same place, as after you rename a folder that holds several of them, the page lists them with their new paths and changes the marked ones together. All of them stay off until you turn them on.
+
 ## Model of a bot
 
 In the profile of a bot, `Model` says which model and effort it used in its last answer. Press it to choose others. The bot goes on in the same conversation, and only you can make this change: the bots have no command for it.

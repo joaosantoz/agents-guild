@@ -505,6 +505,7 @@ The user can change the folder of a bot that is off, for example after moving it
 - **The tokens stay with the bot that used them.** Before the change, the app saves which files of the old folder are of this bot, also the ones that it hasn't read yet. If the user then moves one of these files by hand, what is written in it later doesn't count, because its first folder is the old one.
 - **The other bots that lost their folders in the same place can change together.** The app takes away what is the same at the end of the old and of the new path, and what is left is the beginning that changed. When at least the name of the folder is the same, `others` in the look has each bot whose path starts with the old beginning and whose folder isn't there, in any project. Each one comes with its new path and its conversation, or with what refuses it. A bot whose folder can't be read isn't offered.
 - **All of them change, or none does.** `others` in the change has the bots that the user marked, 500 at most. One transaction checks each folder against how all the paths will be at the end, so two bots can trade folders. A refusal has the number of its bot in `bot`.
+- **The page reads again after a refusal or a lost answer,** with the same request to look. When it says that the bot already has this folder, the lost change was made.
 - **The permissions don't change,** and a Check is [compared with the new folder](#the-check-of-a-card).
 
 ### An old conversation of a bot

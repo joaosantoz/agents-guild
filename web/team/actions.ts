@@ -9,6 +9,7 @@ import type { Ask } from "../connection.ts";
 import { removedImagesText, spaceOf } from "../images/space.ts";
 import { lastChoice } from "../last-choice.ts";
 import { type AskedWork, askedWork } from "./background.ts";
+import { missingCode } from "./folder/text.ts";
 import { type OpenCards, openCardsOf } from "./open-cards.ts";
 import { openOrders, type Refused, openTerminals, stillRefused } from "./refused.ts";
 import type { Refusal, Sent } from "./requests.ts";
@@ -36,6 +37,8 @@ export type TeamActions = {
   readonly show: (question: Question) => void;
   readonly askToRemove: (bot: BotView) => Promise<void>;
   readonly closeQuestion: () => void;
+  // The folder that was missing is another one now.
+  readonly forgetFolder: () => void;
 };
 
 const key: InjectionKey<TeamActions> = Symbol("the actions of the team");
@@ -106,6 +109,9 @@ export function provideTeamActions({ ask, team, rows, areAgentsLive }: Around): 
     send,
     show,
     askToRemove,
+    forgetFolder: () => {
+      if (refused.value?.refusal.code === missingCode) refused.value = null;
+    },
     closeQuestion: () => {
       question.value = null;
     },
