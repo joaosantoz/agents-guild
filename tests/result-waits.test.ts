@@ -116,6 +116,29 @@ test("a wait that can't begin says why on the card and starts nothing", async (c
   }
 });
 
+test("an approval that a bot recorded lets the card go on, unless it waits for the user or the starter recorded it", async (context) => {
+  const cases = [
+    { recorder: maple, text: "ONE-1 yes", why: null },
+    { recorder: maple, text: "yes", why: "the card has no approval" },
+    { recorder: biscuit, text: "ONE-1 yes", why: "the bot that started it recorded its approval" },
+  ];
+  for (const { recorder, text, why } of cases) {
+    const its = await world(context, { isByBot: true });
+    its.gives("waiting", "its design", { waitsFor: 2 });
+    its.ask({ kind: "unapprove" });
+    its.clock.now += 1000;
+    const saved = its.team().queue.saveUserMessage({ request: crypto.randomUUID(), project: 1, to: [recorder], text, quoted: null }, its.clock.now);
+    const message = saved.kind === "saved" ? saved.message : assert.fail(saved.kind);
+    its.write(`insert into mark (text, delivery, kind, sending_ms, arrived_ms) select 'said', id, 'message', 1, 2 from delivery where message = ${message}`);
+    its.write(`update delivery set state = 'finished', session = (select max(id) from session where bot = delivery.bot), mark = 'said', sending_ms = 1, arrived_ms = 2, ended_ms = 3 where message = ${message}`);
+    assert.equal(its.team().board.setRecorder(recorder, true, 1), "changed");
+    assert.equal(its.board().record(recorder, key(1), its.read(1).version, message).kind, "changed");
+    await its.ends(reply("Later"), complete);
+    its.ask(toDone, 2);
+    assert.deepEqual([its.reasons(), its.sentTo(maple).length], why ? [[`${runReasons.waitNotSaved}, ONE-2: ${why}`], 1] : [[], 2], `${recorder} ${text}`);
+  }
+});
+
 test("a card that ends between the command and the end of the turn lets it go on at once", async (context) => {
   const { gives, ends, ask, sentTo, runs } = await world(context);
   gives("waiting", "its design", { waitsFor: 2 });

@@ -1655,15 +1655,16 @@ The bot receives the text that the user saw at Start. If the title, the details 
 
 ### A result that waits for another card
 
-`waiting "WHY" --card OTHER` ends the run, and the card starts again by itself when the other one is done. It uses the list and the wait of [the cards that wait for others](#cards-that-wait-for-others).
+`waiting "WHY" --card OTHER` ends the run, and the app starts the card again when OTHER is done. It uses the list and the wait of [the cards that wait for others](#cards-that-wait-for-others), so every other card of the list has to be done too.
 
-The command is refused at once if the other card is this one, isn't on the board of the project, is already done, waits for this one, or doesn't fit in the list. These rules are read again at the end of the turn, in the transaction that ends the run. It adds the card to the list, unless it is there, and saves a new run with a row in `run_wait`. If the other card was done in the meantime, the new run goes at once.
+The command is refused at once if OTHER is the same card, isn't on the board of the project, is already done, waits for this card, or doesn't fit in the list. The transaction that ends the run reads the rules of the list again. It then adds OTHER to the list, unless it is there, and saves a new run with a row in `run_wait`. If OTHER was done between the command and the end of the turn, the new run goes at once.
 
-- **`continues` points from the new run to the one that waited.** The new run keeps who started the first one, and counts in the starts of the day and in the open cards of that bot. When the user started the first one, the new run isn't a new start of the user, so it doesn't begin the counts of failures and waits again.
-- **The fifth wait in a row makes no new run.** Neither does one whose card left Doing.
-- **A wait that can't begin ends the new run as `interrupted`, with the reason.** This happens if a rule of the list fails at the end of the turn, if the card has no approval, changed after it or has another bot, or if the bot that started it could no longer start it. Nothing starts, and the Inbox has a line.
-- **The new run receives the texts of the end of the turn.** A change of the card during the wait goes only with another start, as in any wait. A card that the user fixed in Doing stays fixed.
-- **The line of the list isn't a change of the card after its approval,** and the confirmation of the Check stays.
+- **`continues` points from the new run to the one that waited.** Both have the same starter. If that is a bot, the new run counts in its starts of the day and in its open cards. If it is the user, the new run isn't a new start of the user, and the counts of failures and waits in a row go on.
+- **The fifth wait in a row makes no new run,** and neither does the wait of a card that left Doing.
+- **A wait that can't begin ends the new run as `interrupted`,** with the reason on the card and a line in the Inbox. The reason is a rule of the list, a card without approval, changed after it or given to another bot, or a starter that can't start the card anymore. [An approval that a bot recorded](#an-approval-that-a-bot-records) counts here as in any start: one that waits for the user is no approval, and the bot that recorded it can't be the starter.
+- **The new run gets the texts that the card has at the end of the turn.** To send a later change, somebody has to start the card again.
+- A card that the user fixed in Doing stays fixed when it goes on.
+- Adding OTHER to the list isn't a change of the card after its approval, and the Check stays confirmed.
 
 ### When a Check runs
 
