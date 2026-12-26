@@ -1,4 +1,4 @@
-import type { Note } from "../ports/notes.ts";
+import type { Note, NoteAuthor } from "../ports/notes.ts";
 import { inShell } from "./command-file.ts";
 import { cleaned } from "./text.ts";
 
@@ -11,9 +11,13 @@ const noNotes = "Your project has no notes now. The earlier ones were removed.";
 const lengthOf = (text: string): number => [...text].length;
 const inPart = (lines: readonly string[]): string => `<guild-team-notes>\n${lines.join("\n")}\n</guild-team-notes>\n`;
 
-function lineOf({ id, author, isDecision, text }: Note): string {
-  const from = author.kind === "user" ? 'from="user"' : `bot="${cleaned(author.name).replaceAll('"', "&quot;")}"${author.isRemoved ? ' removed="yes"' : ""}`;
-  return `<guild-team-note number="${id}" ${from}${author.kind === "user" && isDecision ? ' decision="yes"' : ""}>${cleaned(text)}</guild-team-note>`;
+const inQuotes = (name: string): string => cleaned(name).replaceAll('"', "&quot;");
+// The text of a bot never passes for one of the author.
+const editorIn = (editedBy: NoteAuthor | undefined): string => (editedBy?.kind === "bot" ? ` edited-by-bot="${inQuotes(editedBy.name)}"` : "");
+
+function lineOf({ id, author, editedBy, isDecision, text }: Note): string {
+  const from = author.kind === "user" ? 'from="user"' : `bot="${inQuotes(author.name)}"${author.isRemoved ? ' removed="yes"' : ""}`;
+  return `<guild-team-note number="${id}" ${from}${editorIn(editedBy)}${author.kind === "user" && isDecision ? ' decision="yes"' : ""}>${cleaned(text)}</guild-team-note>`;
 }
 
 function leftOutLine(count: number, last: Note | undefined, command: string): string {

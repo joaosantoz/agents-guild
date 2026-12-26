@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { Action, Place, ShownLine } from "./lines.ts";
 
-defineProps<{ readonly line: ShownLine; readonly refusal: string | null; readonly isSending: boolean; readonly canOpen: boolean }>();
-const emit = defineEmits<{ act: [action: Action]; open: [place: Place] }>();
+defineProps<{ readonly line: ShownLine; readonly refusal: string | null; readonly isSending: boolean; readonly canOpen: boolean; readonly isAnswering?: boolean }>();
+const emit = defineEmits<{ act: [action: Action]; open: [place: Place]; answer: [bot: number] }>();
 </script>
 
 <template>
@@ -10,14 +10,15 @@ const emit = defineEmits<{ act: [action: Action]; open: [place: Place] }>();
     <div class="what">
       <p class="title">{{ line.bot }}</p>
       <p class="details">{{ line.details }}</p>
-      <p v-if="line.text" class="text">{{ line.text }}</p>
+      <p v-if="line.text && !isAnswering" class="text" :class="{ short: line.question !== undefined }">{{ line.text }}</p>
       <p v-for="note in line.notes" :key="note" class="details">{{ note }}</p>
       <p v-if="refusal" class="problem" role="alert">{{ refusal }}</p>
     </div>
     <div class="state">
       <p class="situation" :class="line.tone">{{ line.state }}</p>
       <div class="actions">
-        <button v-if="line.place && canOpen" type="button" :aria-label="`${line.placeText}: ${line.bot}`" @click="emit('open', line.place)">{{ line.placeText }}</button>
+        <button v-if="line.question !== undefined" type="button" :aria-expanded="isAnswering" :aria-label="`${isAnswering ? 'Close' : line.placeText}: ${line.bot}`" @click="emit('answer', line.question)">{{ isAnswering ? "Close" : line.placeText }}</button>
+        <button v-else-if="line.place && canOpen" type="button" :aria-label="`${line.placeText}: ${line.bot}`" @click="emit('open', line.place)">{{ line.placeText }}</button>
         <button v-for="action in line.actions" :key="action.text" type="button" :disabled="isSending" :aria-label="action.label" @click="emit('act', action)">{{ action.text }}</button>
       </div>
     </div>
@@ -33,5 +34,6 @@ const emit = defineEmits<{ act: [action: Action]; open: [place: Place] }>();
         </div>
       </li>
     </ul>
+    <slot />
   </li>
 </template>

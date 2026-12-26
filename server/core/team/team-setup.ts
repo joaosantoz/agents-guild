@@ -34,7 +34,7 @@ export async function readSetupAt({ written, path }: SetupPlace, files: Pick<Set
   return read.kind === "read" ? { ...read, mark: bytes.digest } : read;
 }
 
-function teamHere({ store, models }: Pick<TeamSetupParts, "store" | "models">): TeamHere {
+export function teamHere({ store, models }: Pick<TeamSetupParts, "store" | "models">): TeamHere {
   const categories = new Map(store.categories().map((each) => [each.project, each.categories]));
   const projects = store.projects().map(({ id, name, cardPrefix }) => ({ id, name, cardPrefix, categories: categories.get(id) ?? [] }));
   return {

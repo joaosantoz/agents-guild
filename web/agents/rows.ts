@@ -11,6 +11,7 @@ export type AgentRow = {
   readonly situation: Situation;
   readonly text: string;
   readonly message: string | null;
+  readonly asks?: string;
   readonly elapsed: string | null;
   readonly isReachable: boolean;
   readonly isRemote: boolean;
@@ -64,6 +65,7 @@ function rowOf(agent: AgentView, received: ReceivedTimes, now: number, seen: See
     situation,
     text: situation === "needsYou" && blockedKind ? `${texts.needsYou}: ${blockedKind}` : texts[situation],
     message: situation === "needsYou" || situation === "error" ? agent.statusMessage : null,
+    ...(situation === "needsYou" && blockedKind && { asks: blockedKind }),
     elapsed: since === null ? null : elapsedText(now - since),
     isReachable: agent.isReachable,
     isRemote: agent.machine !== null,

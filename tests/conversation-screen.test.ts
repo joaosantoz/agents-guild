@@ -74,3 +74,11 @@ test("Enter sends, and a new line, a letter being composed, a taken key and a to
   assert.deepEqual([{ shiftKey: true }, { altKey: true }, { isComposing: true }, { keyCode: 229 }, { defaultPrevented: true }, { key: "a" }, { isComposing: true, metaKey: true }].map((changes) => sends(changes)), Array.from({ length: 7 }, () => false));
   assert.equal(sends({}, true), false);
 });
+
+test("an answered question is part of the conversation, at its time", () => {
+  const answered: ConversationEntry = { kind: "answered", id: "q", atMilliseconds: now, from: "page", parts: [{ question: "Which?", answer: "red, blue" }] };
+  const lines = linesOf(shownOf([reply("a", now - day), answered, reply("b")], "maple", now), null, now);
+  assert.deepEqual(lines.map(({ entry, day: shown }) => [entry.kind, shown]), [["said", "Yesterday"], ["answered", "Today"], ["said", null]]);
+  const [, line] = lines;
+  assert.deepEqual(line?.entry.kind === "answered" && line.entry.past.parts, [{ question: "Which?", answers: ["red, blue"] }]);
+});

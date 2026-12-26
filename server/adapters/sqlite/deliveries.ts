@@ -348,7 +348,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   }
 
   function changedNotes(session: number): { readonly number: number; readonly part: string } | null {
-    const row = one("select count(*) + count(removed_ms) as number, count(*) - count(removed_ms) as active from note where project = (select bot.project from session join bot on bot.id = session.bot where session.id = ?)", session);
+    const row = one("with asked (project) as (select bot.project from session join bot on bot.id = session.bot where session.id = ?) select (select count(*) from note where project = asked.project) + (select count(*) from note_change where project = asked.project) as number, (select count(*) from note where project = asked.project and removed_ms is null) as active from asked", session);
     const sentIn = (where: string) => {
       const sent = one(`select count(*) as count, max(case when mark.arrived_ms is not null then mark.notes end) as received from mark join delivery on delivery.id = mark.delivery where delivery.session in (select id from session where ${where}) and mark.notes_text is not null and mark.refused_ms is null`, session);
       return { isAny: Number(sent?.["count"]) > 0, received: numberOrNull(sent?.["received"]) };

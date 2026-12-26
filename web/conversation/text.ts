@@ -4,11 +4,13 @@ import type { ShownQuote } from "../../contract/quotes.ts";
 import { cancelledWait } from "../limits/text.ts";
 import { dayText } from "../list/time.ts";
 import { type Between, cutText, receivedOf, sentOf, stateNames } from "./between.ts";
+import { type Past, pastOf } from "../questions/text.ts";
 import type { Conversation } from "./model.ts";
 
 export type Said = { readonly kind: "said"; readonly id: string; readonly by: "user" | "self" | "other"; readonly from: string; readonly state: string | null; readonly note: string | null; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isFromBot: boolean; readonly message: number | null; readonly quote: ShownQuote | null; readonly images: readonly ShownImage[] };
 export type Steps = { readonly kind: "steps"; readonly id: string; readonly titles: { readonly id: string; readonly title: string }[] };
-export type Shown = Said | Steps | Between;
+export type Answered = { readonly kind: "answered"; readonly id: string; readonly atMilliseconds: number; readonly past: Past };
+export type Shown = Said | Steps | Between | Answered;
 
 const endings = { interrupted: "The turn was interrupted.", failed: "The turn failed." } as const;
 
@@ -50,7 +52,11 @@ function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sen
 export function shownOf(entries: readonly ConversationEntry[], botName: string, now: number): readonly Shown[] {
   const shown: Shown[] = [];
   for (const entry of entries) {
-    if (entry.kind === "answered") continue;
+    if (entry.kind === "answered") {
+      const { id, atMilliseconds, from, parts } = entry;
+      shown.push({ kind: "answered", id, atMilliseconds, past: pastOf(from, parts, atMilliseconds, now) });
+      continue;
+    }
     if (entry.kind === "sent") {
       shown.push(sentOf(entry, now));
       continue;
@@ -85,7 +91,7 @@ export function linesOf(entries: readonly Shown[], firstNew: string | null, now:
     const own = entry.kind === "steps" ? day : dayText(entry.atMilliseconds, now);
     const isNewDay = own !== day;
     const by = entry.kind === "said" ? `${entry.by} ${entry.from}` : "self";
-    const isBetween = entry.kind === "between";
+    const isBetween = entry.kind === "between" || entry.kind === "answered";
     const isSameWriter = !isBetween && !isNewDay && writer !== null && by.split(" ")[0] === writer.split(" ")[0] && (by === writer || by.startsWith("self"));
     day = own;
     writer = isBetween ? null : by;

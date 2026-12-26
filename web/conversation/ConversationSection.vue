@@ -19,11 +19,13 @@ import type { BotRow } from "../list/bot-row.ts";
 import { cssColorOf } from "../bots/colors.ts";
 import { useLook } from "../bots/looks.ts";
 import PermissionBox from "../permissions/PermissionBox.vue";
+import { useQuestions } from "../questions/models.ts";
+import QuestionBox from "../questions/QuestionBox.vue";
 import { focusChoice, useOldModels } from "../old/models.ts";
 import OldChoice from "../old/OldChoice.vue";
 import { needsChoice, worksText } from "../old/text.ts";
 import { useActive } from "../projects/active.ts";
-import { replyInConversation } from "../reply.ts";
+import { replyInConversation, wantedText } from "../reply.ts";
 import { keepSame } from "../same.ts";
 import type { SuggestedProject } from "../suggestions/model.ts";
 import { useTeamActions } from "../team/actions.ts";
@@ -70,9 +72,10 @@ const prefixText = computed(() => team.projects.map(({ cardPrefix }) => cardPref
 const prefixes = computed(() => prefixText.value.split("\n"));
 const botIds = computed(() => team.bots.map(({ id }) => id).join(" "));
 const bots = computed(() => new Set(botIds.value.split(" ").map(Number)));
-const labels = useCardLabels(ask, () => [...entries.value.flatMap((entry) => (entry.kind === "steps" ? [] : [entry.text])), ...parted.value.waiting.map(({ text }) => text)], () => prefixes.value, () => mark);
+const labels = useCardLabels(ask, () => [...entries.value.flatMap((entry) => (entry.kind === "steps" || entry.kind === "answered" ? [] : [entry.text])), ...parted.value.waiting.map(({ text }) => text)], () => prefixes.value, () => mark);
 const empty = computed(() => conversation.value && !parted.value.waiting.length && emptyText(conversation.value));
 const isReady = computed(() => conversation.value?.isLoaded && !entries.value.length && !parted.value.waiting.length && !conversation.value.problem && conversation.value.older === null);
+const questions = useQuestions();
 const oldModels = useOldModels();
 const old = oldModels.of(bot.id);
 const isOff = computed(() => bot.state.kind === "off");
@@ -99,6 +102,7 @@ const area = useTemplateRef("area");
 const letter = useTemplateRef("letter");
 const { isOver, on: drops } = useDrop((files) => letter.value?.addImages(files));
 const permission = useTemplateRef("permission");
+const question = useTemplateRef("question");
 const { hasNewBelow, isAtEnd, toEnd, toTop, measure, placed } = followEnd(area);
 provideArea(area, { isAtEnd, toEnd, measure });
 const found = ref<string | null>(null);
@@ -106,13 +110,14 @@ const foundWaiting = ref<number | null>(null);
 const isMissing = ref(false);
 const { send, refusalOf } = useTeamActions();
 
-// The box of a permission grows when its command arrives.
-const permissionSize = new ResizeObserver(() => isAtEnd() && toEnd());
-watch(() => permission.value?.$el as HTMLElement | undefined, (element) => {
-  permissionSize.disconnect();
-  if (element) permissionSize.observe(element);
+// The box of a permission grows when its command arrives, and the one of a question with what the user writes.
+const boxSize = new ResizeObserver(() => isAtEnd() && toEnd());
+watch(() => [permission.value?.$el, question.value?.$el] as readonly (HTMLElement | undefined)[], (boxes) => {
+  boxSize.disconnect();
+  boxes.forEach((element) => element && boxSize.observe(element));
 }, { flush: "post" });
 const lastMessageAt = computed(() => lastMessageAtOf(conversation.value?.entries ?? []));
+const answeredAt = computed(() => conversation.value?.entries.findLast(({ kind }) => kind === "answered")?.atMilliseconds ?? 0);
 const ownRow = computed(() => rows.find(({ address }) => address === bot.address) ?? null);
 
 async function scrolled(): Promise<void> {
@@ -126,6 +131,27 @@ function scrollTo(selector: string): void {
   if (!element || !entry) return;
   element.scrollTop += entry.getBoundingClientRect().top - element.getBoundingClientRect().top - aboveFound;
   placed();
+}
+
+// A question taller than the area is read from its beginning.
+function toQuestion(): void {
+  const [element, box] = [area.value, area.value?.querySelector<HTMLElement>(".questionBox")];
+  if (!element || !box) return toEnd();
+  if (box.offsetHeight > element.clientHeight - aboveFound) scrollTo(".questionBox");
+  else if (isAtEnd()) toEnd();
+  else if (box.getBoundingClientRect().top < element.getBoundingClientRect().top + aboveFound) scrollTo(".questionBox");
+}
+
+function questionShown(isNew: boolean): void {
+  if (!isNew || isAtEnd()) toQuestion();
+  else hasNewBelow.value = true;
+}
+
+function toAnswer(): void {
+  question.value?.focus();
+  if (!area.value?.querySelector(".questionBox")) return;
+  scrollTo(".questionBox");
+  toQuestion();
 }
 
 // It opens at the end, or at the first answer not seen when this one begins above the window.
@@ -162,15 +188,17 @@ const itemOf = (entry: ConversationEntry): readonly Item[] => {
   return entry.kind === "message" ? [{ key: `delivery-${entry.delivery}`, by: entry.author.kind }] : [];
 };
 // A message that waits is the same one when the conversation has it.
-useArrivals({
+const closing = useArrivals({
   area,
   items: () => [...parted.value.entries.flatMap(itemOf), ...parted.value.waiting.map(({ delivery }) => ({ key: `delivery-${delivery.id}`, by: delivery.author.kind }))],
   place: () => (conversation.value?.isLoaded && !isChoosing.value ? `${conversation.value.bot} ${conversation.value.replacements}` : null),
-  question: () => [row.state, ownRow.value?.situation, bot.state.kind, bot.permissions.open !== null].join(" "),
+  question: () => [row.state, ownRow.value?.situation, bot.state.kind, bot.permissions.open !== null, bot.questions.open?.request, questions.textOf(bot.id) !== null].join(" "),
   isConnected: () => isConnected,
   isAtEnd,
-  toEnd,
+  toEnd: () => (area.value?.querySelector(".questionBox") ? toQuestion() : toEnd()),
 });
+// The conversation has the answer a moment after the question leaves.
+watch(() => bot.questions.last?.request, () => void model.poll());
 
 async function goTo(target: Target): Promise<void> {
   await model.poll();
@@ -207,6 +235,7 @@ watch(
     await nextTick();
     if (!isToWrite || !lastChoice.canTakeFocus()) return;
     if (isToAnswer && bot.permissions.open) return permission.value?.focus();
+    if (isToAnswer && questions.textOf(bot.id) !== null) return toAnswer();
     const toTerminal = isToTerminal ? area.value?.querySelector<HTMLElement>(".toTerminal") : null;
     (toTerminal ?? letter.value)?.focus();
   },
@@ -285,7 +314,7 @@ const timer = setInterval(() => {
   if (isLooking.value) void model.poll();
 }, millisecondsBetweenReads);
 onUnmounted(() => {
-  permissionSize.disconnect();
+  boxSize.disconnect();
   clearInterval(timer);
   document.removeEventListener("visibilitychange", look);
 });
@@ -322,6 +351,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
           </template>
           <ProblemBox v-if="(!isChoosing || !isOff) && !(isReadingFolder && stoppedBy)" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" :is-connected="isConnected" :now="now" @open-terminal="(own) => emit('openTerminal', own)" @turn-on="fromBox(turnOn)" @keep-off="keepItOff" />
           <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
+          <QuestionBox ref="question" :bot="bot" :now="now" :is-connected="isConnected" :has-terminal="ownRow !== null" :answered-at="answeredAt" :last-message-at="lastMessageAt" :closing="closing" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" @to-message="(text) => (wantedText = { bot: bot.id, text })" @shown="questionShown" />
           <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
           <WaitingMessages v-if="queue" :queue="queue" :found="foundWaiting" :bots="bots" :prefixes="prefixes" :labels="labels" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" @open-card="openCard" @open-other="openOther" />
         </div>
