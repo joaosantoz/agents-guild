@@ -21,11 +21,11 @@ test("a message of another bot enters the open conversation by itself, once, als
   await team.writeToBot(project, 1, "tell biscuit again");
   const waiting = page.getByRole("list", { name: "Messages to biscuit" });
   await expect(waiting).toContainText("The door is closed");
-  await expect(from("The door is closed")).toHaveCount(0);
+  await expect(from("The door is closed")).toHaveCount(1);
   team.goOn("go");
+  await expect(waiting).toHaveCount(0);
   await expect(from("The door is closed")).toHaveCount(1);
   await expect(from("I saw it again")).toHaveCount(1);
-  await expect(waiting).toHaveCount(0);
   const texts = await conversation.getByRole("article").allInnerTexts();
   const places = ["The door is open", "a long work", "The door is closed", "I saw it again"].map((text) => texts.findIndex((shown) => shown.includes(text)));
   expect(places).toEqual(places.toSorted((one, other) => one - other));

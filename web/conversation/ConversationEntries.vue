@@ -6,11 +6,13 @@ import FormattedText from "../formatted/FormattedText.vue";
 import Icon from "../Icon.vue";
 import { hourText, stampText } from "../list/time.ts";
 import QuotedMessage from "../QuotedMessage.vue";
-import type { Line, Said } from "./text.ts";
+import type { Other } from "./between.ts";
+import BetweenMessage from "./BetweenMessage.vue";
+import type { Line } from "./text.ts";
 
 // Apart from the conversation, so that a change of the state of the bot doesn't draw every message again.
-defineProps<{ readonly bot: number; readonly lines: readonly Line[]; readonly found: string | null; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
-const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: ShownQuote]; reply: [entry: Said] }>();
+defineProps<{ readonly bot: number; readonly bots: ReadonlySet<number>; readonly lines: readonly Line[]; readonly found: string | null; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
+const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: ShownQuote]; openOther: [other: Other]; reply: [entry: { readonly message: number | null; readonly from: string; readonly text: string }] }>();
 </script>
 
 <template>
@@ -23,12 +25,13 @@ const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: Show
         <li v-for="step in entry.titles" :key="step.id" class="text">{{ step.title }}</li>
       </ul>
     </details>
+    <BetweenMessage v-else-if="entry.kind === 'between'" class="entry" :entry="entry" :bot="bot" :bots="bots" :is-found="entry.id === found" :can-reply="canWrite && entry.way === 'From'" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-quote="(quote) => emit('openQuote', quote)" @open-other="(other) => emit('openOther', other)" @reply="emit('reply', { message: entry.message, from: entry.others[0]?.name ?? '', text: entry.text })" />
     <article v-else :class="['entry', 'said', entry.by, { isSameWriter, found: entry.id === found, isNote: !entry.from }]">
       <p v-if="entry.from" :class="entry.by === 'other' ? 'details who' : 'hidden'">{{ entry.from }}</p>
       <div class="beside">
         <div class="bubble">
           <QuotedMessage v-if="entry.quote" :quote="entry.quote" @open="(quote) => emit('openQuote', quote)" />
-          <FormattedText v-if="entry.isFromBot" :text="entry.text" :bot="entry.otherBot ?? bot" :bot-name="entry.from" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" />
+          <FormattedText v-if="entry.isFromBot" :text="entry.text" :bot="bot" :bot-name="entry.from" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" />
           <p v-else class="text"><MentionText :text="entry.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
           <p v-if="entry.cut" class="cutText">{{ entry.cut }}</p>
         </div>

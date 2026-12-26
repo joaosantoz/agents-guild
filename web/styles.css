@@ -2646,10 +2646,18 @@ dialog.opened {
   display: block;
 }
 
-.entry.found {
+.entry.found,
+.waitingOne.found {
   outline: 2px solid var(--text);
   outline-offset: 6px;
   border-radius: 8px;
+}
+
+.between.found {
+  position: relative;
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+  border-radius: 16px;
 }
 
 dialog.search {
@@ -4105,6 +4113,115 @@ button.cap {
   }
 }
 
+/* Two or more in a row have one line around them. */
+.between {
+  box-sizing: border-box;
+  width: min(540px, 100%);
+  padding: 9px 13px 10px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.between:has(+ .between) {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.between + .between {
+  margin-top: -1px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.betweenFirst {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.betweenNames {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+}
+
+.betweenNames > :is(button, strong) {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.betweenNames > button {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border-radius: 3px;
+  background: none;
+  font-size: inherit;
+  line-height: inherit;
+  text-align: left;
+}
+
+.betweenNames > button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.betweenFirst > time,
+.betweenFirst > .link {
+  flex: none;
+  min-height: 20px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+
+.betweenReply {
+  opacity: 0;
+}
+
+.between:is(:hover, :focus-within) .betweenReply {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .betweenReply {
+    opacity: 1;
+  }
+}
+
+.between > :not(.betweenFirst) {
+  margin: 2px 0 0 28px;
+  overflow-wrap: anywhere;
+}
+
+.betweenShort {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: 14px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.between > :is(.formatted, .text) {
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.between > .betweenMore {
+  min-height: 24px;
+  font-size: 13px;
+}
+
+.between > .betweenStates {
+  margin-top: 4px;
+  padding: 0;
+  list-style: none;
+}
+
 .entry.steps {
   width: min(540px, 100%);
   border-radius: 16px;
@@ -4493,6 +4610,13 @@ button.cap {
   box-shadow: inset 0 0 0 1px var(--on);
 }
 
+.waitingOne.isBetween {
+  align-items: flex-start;
+  align-self: flex-start;
+  width: min(540px, 100%);
+  max-width: 100%;
+}
+
 .waitingOne .details,
 .atRight {
   font-size: 12px;
@@ -4509,6 +4633,16 @@ button.cap {
   justify-content: flex-end;
   gap: 6px;
   margin-top: 0;
+}
+
+.waitingOne.isBetween > :is(.details, .problem) {
+  margin-left: 14px;
+  text-align: left;
+}
+
+.waitingOne.isBetween > .actions {
+  justify-content: flex-start;
+  margin-left: 14px;
 }
 
 .atRight {
