@@ -12,11 +12,12 @@ import { goOnAfterFailures, sayBoxIsEmpty } from "../team/requests.ts";
 import type { CardLabel } from "../../contract/board.ts";
 import { type Other, waitingOf } from "./between.ts";
 import BetweenSign from "./BetweenSign.vue";
+import { closedBy } from "./during-work.ts";
 import { onlyWaits, signText } from "./signs.ts";
 import type { Waiting } from "./waiting.ts";
 import WaitingOne from "./WaitingOne.vue";
 
-const { queue, terminal, waiting, openWaits, bot, now, isPaused, ask } = defineProps<{ readonly found: number | null; readonly openWaits: Set<number>; readonly bots: ReadonlySet<number>; readonly prefixes: readonly string[]; readonly prefix: string; readonly labels: ReadonlyMap<string, CardLabel>; readonly queue: BotQueue; readonly terminal: AgentRow | null; readonly waiting: readonly Waiting[]; readonly bot: BotView; readonly now: number; readonly isConnected: boolean; readonly isPaused: boolean; readonly ask: Ask }>();
+const { sendsDuringWork, queue, terminal, waiting, openWaits, bot, now, isPaused, ask } = defineProps<{ readonly sendsDuringWork: boolean; readonly found: number | null; readonly openWaits: Set<number>; readonly bots: ReadonlySet<number>; readonly prefixes: readonly string[]; readonly prefix: string; readonly labels: ReadonlyMap<string, CardLabel>; readonly queue: BotQueue; readonly terminal: AgentRow | null; readonly waiting: readonly Waiting[]; readonly bot: BotView; readonly now: number; readonly isConnected: boolean; readonly isPaused: boolean; readonly ask: Ask }>();
 const emit = defineEmits<{ openCard: [card: Pick<CardLabel, "project" | "number">]; openOther: [other: Other]; openTerminal: [row: AgentRow]; reveal: [] }>();
 
 const { question, isSending, refusalOf, send: sendTo } = useTeamActions();
@@ -54,6 +55,7 @@ watch([quiet, isOpen], () => quiet.value.forEach(({ delivery }) => (isOpen.value
 watch(() => quiet.value.length, (count) => count || (isOpen.value = false));
 const others = computed(() => waiting.filter((one) => !isQuiet(one)));
 const sign = computed(() => ({ ...signText(quiet.value.flatMap(({ delivery, text }) => waitingOf(delivery, text) ?? [])), wait: quiet.value.some(({ hasArrived }) => !hasArrived) ? "Waiting" : null }));
+const wayClosedBy = computed(() => closedBy(queue.deliveries, bot, sendsDuringWork));
 const hidden = computed(() => hiddenText(queue));
 </script>
 
@@ -79,7 +81,7 @@ const hidden = computed(() => hiddenText(queue));
     </ul>
   </BetweenSign>
   <ul v-if="others.length" class="waitingList" :aria-label="`Messages to ${bot.name}`">
-    <WaitingOne v-for="one in others" :key="one.delivery.id" :waiting="one" :held="one.delivery.id === held ? heldTexts : null" :terminal="terminal" :box-refusal="refusalOf(boxKey)?.message ?? null" :bot="bot" :bots="bots" :found="found" :prefixes="prefixes" :prefix="prefix" :labels="labels" :now="now" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" @open-card="(label) => emit('openCard', label)" @open-other="(other) => emit('openOther', other)" @open-terminal="(row) => emit('openTerminal', row)" @empty-box="emptyBox" @toggle-sign="(isOne) => (isOne ? openWaits.add(one.delivery.id) : openWaits.delete(one.delivery.id))" />
+    <WaitingOne v-for="one in others" :key="one.delivery.id" :sends-during-work="sendsDuringWork" :has-closed-way="one.delivery.id === wayClosedBy" :waiting="one" :held="one.delivery.id === held ? heldTexts : null" :terminal="terminal" :box-refusal="refusalOf(boxKey)?.message ?? null" :bot="bot" :bots="bots" :found="found" :prefixes="prefixes" :prefix="prefix" :labels="labels" :now="now" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" @open-card="(label) => emit('openCard', label)" @open-other="(other) => emit('openOther', other)" @open-terminal="(row) => emit('openTerminal', row)" @empty-box="emptyBox" @toggle-sign="(isOne) => (isOne ? openWaits.add(one.delivery.id) : openWaits.delete(one.delivery.id))" />
   </ul>
   <p v-if="hidden" class="details atRight">{{ hidden }}</p>
 </template>
