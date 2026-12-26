@@ -1,6 +1,7 @@
 import type { ShownFile } from "./attached-files.ts";
 import type { ShownImage } from "./images.ts";
 import type { GivenAnswer } from "./question.ts";
+import type { BotDoing } from "./team.ts";
 import type { SentReminder } from "./reminders.ts";
 import type { CardMessage } from "./work.ts";
 import type { ShownQuote } from "./quotes.ts";
@@ -24,7 +25,7 @@ export type ConversationEntry =
   // What this bot wrote to other bots. Each one has the state of its own delivery, the last if it was sent again.
   | (Written & { readonly kind: "sent"; readonly message: number; readonly to: readonly Receiver[] })
   | (Written & { readonly kind: "reply"; readonly message: number | null })
-  | (Common & { readonly kind: "step"; readonly title: string })
+  | (Common & { readonly kind: "step"; readonly title: string; readonly doing?: BotDoing })
   // The answer to a question of the agent, with the words of the conversation. Null is a part that has no answer.
   | (Common & { readonly kind: "answered"; readonly from: "page" | "terminal"; readonly parts: readonly GivenAnswer[] })
   // `stoppedByUser` is a Stop on the page. `card` is the number of the one that stopped with it.
