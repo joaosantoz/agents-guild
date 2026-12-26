@@ -2,8 +2,7 @@ import type { Stats } from "node:fs";
 import { lstat, readFile, readlink, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
-import { areNested, isInside } from "./core/ports/folders.ts";
-import { hasClosedName } from "./core/team/closed-files.ts";
+import { openFolderProblem } from "./core/team/closed-files.ts";
 import type { OpenFolder } from "./core/team/files.ts";
 import { nameForUser } from "./core/team/user-calls.ts";
 
@@ -267,10 +266,8 @@ const realPathOf = (path: string): Promise<string | null> => realpath(path).catc
 async function openFolderOf(written: string, field: string, foldersOfApp: readonly string[]): Promise<OpenFolder> {
   const real = await realPathOf(written);
   if (real === null || !(await stat(real)).isDirectory()) throw new ConfigurationError(field, "isn't a folder that exists");
-  const home = await realPathOf(homedir());
-  if (real === home || real === "/" || (home !== null && isInside(home, real))) throw new ConfigurationError(field, "is your home folder or one above it. Choose a smaller folder");
-  if (foldersOfApp.some((folder) => areNested(real, folder))) throw new ConfigurationError(field, "is a folder of the data or of the configuration of the app, is inside it or contains it");
-  if (hasClosedName("", real)) throw new ConfigurationError(field, "has a name that begins with a dot, or the name of a key, and those aren't opened");
+  const problem = openFolderProblem(real, (await realPathOf(homedir())) ?? homedir(), foldersOfApp);
+  if (problem !== null) throw new ConfigurationError(field, problem);
   // Without the bars at the end, as the paths that are compared with it.
   return { written: resolve(written), real };
 }

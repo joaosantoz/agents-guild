@@ -1,4 +1,4 @@
-import { isInside } from "../ports/folders.ts";
+import { areNested, isInside } from "../ports/folders.ts";
 
 export type ClosedFile = "fileOfApp" | "closedKind";
 
@@ -18,4 +18,11 @@ const isBelow = (path: string, folder: string): boolean => isInside(path.toLower
 export function closedFileOf(folder: string, path: string, foldersOfApp: readonly string[]): ClosedFile | null {
   if (foldersOfApp.some((closed) => isBelow(path, closed) && !isBelow(folder, closed))) return "fileOfApp";
   return hasClosedName(folder, path) ? "closedKind" : null;
+}
+
+// Why a folder can't be in the list of the configuration. Every path is a real one.
+export function openFolderProblem(folder: string, home: string, foldersOfApp: readonly string[]): string | null {
+  if (folder === home || folder === "/" || isInside(home, folder)) return "is your home folder or one above it. Choose a smaller folder";
+  if (foldersOfApp.some((closed) => areNested(folder, closed))) return "is a folder of the data or of the configuration of the app, is inside it or contains it";
+  return hasClosedName("", folder) ? "has a name that begins with a dot, or the name of a key, and those aren't opened" : null;
 }
