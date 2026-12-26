@@ -558,9 +558,9 @@ GitHub runs the same checks on Linux for each pull request, with the tests in 4 
 
 The check `real hc` runs the tests with the real `hc` on Linux for each pull request. It also passes, without them, if only the documents, the tools or `page-tests/` changed. The same tests run on macOS after the merge. If you change how the app deals with processes, terminals or files, run them on macOS before it, and look at the result, because it doesn't hold the merge: `gh workflow run real-hc.yml --ref BRANCH --field system=macos`.
 
-The tests with the real Claude Code don't run on GitHub. Before you open a pull request, run them on a computer with `hc` and Claude Code: `node --test --test-name-pattern='^real Claude Code' $(grep -l 'real Claude Code' tests/*.test.ts)`.
+The job `real Claude Code` runs the tests with the real Claude Code on Linux, with a made-up service, no account and no network. A pull request that changes only the page, the documents or the tools doesn't start it. It holds no merge, so look at its result. One test needs the sandbox of macOS and is left out there. If you change how the server finds out which bot calls `guild`, run it on a Mac with `hc` and Claude Code: `node --test --test-name-pattern='^real Claude Code' tests/claude-sandbox.test.ts`. To run all of them on a computer: `node --test --test-name-pattern='^real Claude Code' $(grep -l 'real Claude Code' tests/*.test.ts)`.
 
-The tests with the real Antigravity don't run on GitHub either. They need macOS, `hc` and `agy`, and use a made-up service, without your account: `node --test --test-name-pattern='^real Antigravity' tests/antigravity-server.test.ts`.
+The tests with the real Antigravity don't run on GitHub. They need macOS, `hc` and `agy`, and use a made-up service, without your account: `node --test --test-name-pattern='^real Antigravity' tests/antigravity-server.test.ts`.
 
 ### Proving a test on GitHub
 

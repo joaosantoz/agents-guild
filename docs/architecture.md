@@ -169,7 +169,7 @@ server/
     claude/  lines/  sqlite/            (team)
     files/  ps/  checks/  macos/        (team)
 development/ the command npm run dev
-scripts/     the commands npm run changed and npm run proof, and the run of the tests with the real hc on GitHub
+scripts/     the commands npm run changed and npm run proof, and the run of the tests with the real hc and the real Claude Code on GitHub
 web/
   agents/  terminals/  tasks/  workspaces/  bots/
   team/  board/  conversation/  notes/  inbox/  rooms/  search/  projects/  (team)

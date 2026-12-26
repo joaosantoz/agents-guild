@@ -4,7 +4,7 @@ import { relative } from "node:path";
 import { run } from "node:test";
 import { spec } from "node:test/reporters";
 import { fileURLToPath } from "node:url";
-import { isNeeded, problemsOf, type Test } from "./real-hc/rules.ts";
+import { isNeeded, isNeededWithClaude, kinds, problemsOf, type Test } from "./real-hc/rules.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -13,12 +13,12 @@ const changed = () => execFileSync("git", ["diff", "-z", "--name-only", "--no-re
 
 const countOf = (tests: readonly Test[], wanted: Test["result"]) => tests.filter(({ result }) => result === wanted).length;
 
-async function testsIn(files: readonly string[], isShown: boolean): Promise<readonly Test[]> {
+async function testsIn(files: readonly string[], title: string, isShown: boolean): Promise<readonly Test[]> {
   const tests: Test[] = [];
-  const stream = run({ cwd: root, files: files.map((file) => `${root}${file}`), concurrency: true, testNamePatterns: /^real hc/ });
+  const stream = run({ cwd: root, files: files.map((file) => `${root}${file}`), concurrency: true, testNamePatterns: new RegExp(`^${title}`) });
   const keep = (result: Test["result"]) => ({ name, file = "", skip }: { readonly name: string; readonly file?: string | undefined; readonly skip?: string | boolean | undefined }) => {
     // The failure of a whole file has the path as its name.
-    if (result === "failed" || name.startsWith("real hc")) tests.push({ file: relative(root, file), name, result: skip === undefined || skip === false ? result : "skipped" });
+    if (result === "failed" || name.startsWith(title)) tests.push({ file: relative(root, file), name, result: skip === undefined || skip === false ? result : "skipped" });
   };
   stream.on("test:pass", keep("passed"));
   stream.on("test:fail", keep("failed"));
@@ -26,18 +26,23 @@ async function testsIn(files: readonly string[], isShown: boolean): Promise<read
   return tests;
 }
 
-async function runAll(): Promise<number> {
+async function runAll(kind: (typeof kinds)[keyof typeof kinds]): Promise<number> {
+  const { title, leftOut } = kind;
   // A file whose tests are all left out may never end: tests/server.test.ts opens its server before them and closes it after them.
-  const files = globSync("tests/*.test.ts", { cwd: root }).filter((file) => readFileSync(`${root}${file}`, "utf8").includes("real hc")).toSorted();
+  const files = globSync("tests/*.test.ts", { cwd: root }).filter((file) => readFileSync(`${root}${file}`, "utf8").includes(title)).toSorted();
   // Without hc each of them is skipped, so this only gives their names.
   process.env.AGENTS_GUILD_WITHOUT_REAL = "1";
-  const listed = await testsIn(files, false);
+  const listed = await testsIn(files, title, false);
   delete process.env.AGENTS_GUILD_WITHOUT_REAL;
-  const ran = await testsIn([...new Set(listed.map(({ file }) => file))], true);
-  const problems = problemsOf(listed, ran);
-  console.log([...problems, `${countOf(ran, "passed")} of ${listed.length - countOf(listed, "failed")} tests with the real hc passed`].join("\n"));
+  const ran = await testsIn([...new Set(listed.map(({ file }) => file))], title, true);
+  const problems = problemsOf(listed, ran, kind);
+  const reasons = leftOut.map(({ name, reason }) => `left out on Linux, because ${reason}: ${name}`);
+  console.log([...reasons, ...problems, `${countOf(ran, "passed")} of ${listed.length - countOf(listed, "failed")} tests with the ${title} passed`].join("\n"));
   return problems.length > 0 ? 1 : 0;
 }
 
-if (process.argv[2] === "needed") console.log(`needed=${isNeeded(changed())}`);
-if (process.argv[2] === "run") process.exitCode = await runAll();
+if (process.argv[2] === "needed") {
+  const paths = changed();
+  console.log(`needed=${isNeeded(paths)}\nclaude=${isNeededWithClaude(paths)}`);
+}
+if (process.argv[2] === "run") process.exitCode = await runAll(process.argv[3] === "claude" ? kinds.claude : kinds.hc);

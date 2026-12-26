@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 2
     outputs:
       needed: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.changes.outputs.needed }}
+      claude: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.changes.outputs.claude }}
       system: ${{ inputs.system || (github.event_name == 'push' && 'macos' || 'linux') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,7 +55,8 @@ jobs:
         with:
           node-version: "26.15.1"
           cache: npm
-      - name: Install hc
+      - &install-hc
+        name: Install hc
         env:
           VERSION: "0.1.23"
           TARGET: ${{ needs.choose.outputs.system == 'macos' && 'macos-aarch64' || 'linux-x86_64' }}
@@ -76,6 +78,49 @@ jobs:
           export HOME="$RUNNER_TEMP/home"
           mkdir "$HOME"
           node scripts/real-hc.ts run
+
+  # On Linux only. It holds no merge: main doesn't ask for it.
+  real-claude-code:
+    name: ${{ github.event_name == 'pull_request' && 'real Claude Code' || 'real Claude Code, outside a pull request' }}
+    needs: choose
+    if: needs.choose.outputs.claude == 'true' && needs.choose.outputs.system == 'linux'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: real-claude-code-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.1"
+          cache: npm
+      - *install-hc
+      # The package of npm for Linux, without its scripts.
+      - name: Install Claude Code
+        env:
+          VERSION: "2.1.358"
+          SHA512: "hJzq7K+oWwLZAe6VlpCAvk2WE3ZQKybzSveBE3a+9VD5ICQHkoc+J5wu1aiabJuTafMImHES9i9CQYI6LfF1KA=="
+        run: |
+          mkdir "$RUNNER_TEMP/claude"
+          cd "$RUNNER_TEMP/claude"
+          curl --fail --silent --show-error --location --output claude.tgz "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-$VERSION.tgz"
+          test "$(openssl dgst -sha512 -binary claude.tgz | base64 --wrap 0)" = "$SHA512"
+          tar --extract --gzip --file claude.tgz --strip-components 1
+          ./claude --version
+          echo "$RUNNER_TEMP/claude" >> "$GITHUB_PATH"
+      - run: npm ci
+      - run: npm run build
+      # The tests use a made-up service. Without a network, no request can reach the real one.
+      - name: Run the tests with a temporary home folder and no network
+        run: |
+          mkdir "$RUNNER_TEMP/home"
+          sudo unshare --net -- sh -c 'ip link set lo up && exec sudo --user="$1" env HOME="$2" PATH="$3" sh -c "$4"' sh "$USER" "$RUNNER_TEMP/home" "$PATH" '
+            if curl --silent --max-time 5 --output /dev/null https://registry.npmjs.org; then echo "The network is on"; exit 1; fi
+            exec node scripts/real-hc.ts run claude
+          '
 
   # It also answers when the tests aren't needed. A job that failed, or that was cancelled or skipped without that reason, fails it.
   answer:

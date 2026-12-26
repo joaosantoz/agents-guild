@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { isNeeded, problemsOf, type Test } from "../scripts/real-hc/rules.ts";
+import { isNeeded, isNeededWithClaude, kinds, problemsOf as problemsWith, type Test } from "../scripts/real-hc/rules.ts";
 
+const problemsOf = (listed: readonly Test[], ran: readonly Test[]) => problemsWith(listed, ran, kinds.hc);
 const one: Test = { file: "tests/a.test.ts", name: "real one", result: "passed" };
 const two: Test = { file: "tests/b.test.ts", name: "real one", result: "passed" };
 
@@ -15,6 +16,21 @@ test("the tests with the real hc run for a change of the app, of a test, of a pa
 test("they don't run for a change of only the documents, the tools or the tests of the page", () => {
   assert.equal(isNeeded(["README.md", "docs/guide.md", "docs/probes/a.mjs", "page-tests/package.json", "scripts/changed.ts", ".github/workflows/checks.yml", ".oxlintrc.json"]), false);
   assert.equal(isNeeded([]), false);
+});
+
+test("the tests with Claude Code don't run for a change of only the page", () => {
+  assert.equal(isNeededWithClaude(["web/main.ts", "page-tests/bots.spec.ts", "README.md"]), false);
+  for (const path of ["server/main.ts", "contract/queue.ts", "tests/claude-team.ts", "package-lock.json", "scripts/real-hc.ts", ".github/workflows/real-hc.yml", "new/file.ts"])
+    assert.ok(isNeededWithClaude(["web/main.ts", path]), path);
+});
+
+test("a skipped test is right only if the list has it with its file, and the list has only tests of the code", () => {
+  const kind = { title: "real one", leftOut: [{ file: one.file, name: one.name, reason: "maple" }] };
+  assert.deepEqual(problemsWith([one, two], [{ ...one, result: "skipped" }, two], kind), []);
+  assert.deepEqual(problemsWith([one, two], [one, { ...two, result: "skipped" }], kind), ["skipped: tests/b.test.ts: real one"]);
+  assert.deepEqual(problemsWith([one, two], [two], kind), ["didn't run: tests/a.test.ts: real one"]);
+  assert.deepEqual(problemsWith([one, two], [{ ...one, result: "failed" }, two], kind), ["failed: tests/a.test.ts: real one"]);
+  assert.deepEqual(problemsWith([two], [two], kind), ["left out, but not in the code: tests/a.test.ts: real one"]);
 });
 
 test("the run is right only if every test of the code ran and passed", () => {
