@@ -19,7 +19,7 @@ import { createRoomDraft, type Draft } from "./draft.ts";
 import type { TalkPlace } from "./place.ts";
 import { callsText, type NameOf } from "./text.ts";
 
-const { team, place, isConnected, project, ask, members, nameOf, isOff, bots } = defineProps<{ readonly team: string; readonly isConnected: boolean; readonly place: TalkPlace; readonly project: SuggestedProject; readonly ask: Ask; readonly members: string; readonly nameOf: NameOf; readonly isOff: (bot: number) => boolean; readonly bots: readonly BotView[] }>();
+const { team, place, isConnected, project, ask, members, nameOf, isOff, bots, inRoom } = defineProps<{ readonly team: string; readonly isConnected: boolean; readonly place: TalkPlace; readonly project: SuggestedProject; readonly ask: Ask; readonly members: string; readonly nameOf: NameOf; readonly isOff: (bot: number) => boolean; readonly bots: readonly BotView[]; readonly inRoom: readonly number[] }>();
 const emit = defineEmits<{ sent: [] }>();
 
 const millisecondsAfterAKey = 150;
@@ -39,12 +39,13 @@ let newestAsk = Promise.resolve();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 const preview = computed(() => calls.value?.text === draft.value.text && callsText(calls.value.answer, nameOf, isOff, place.kind === "thread"));
+const botsOf = (ids: readonly number[]) => ids.flatMap((id) => bots.find((bot) => bot.id === id) ?? []);
 const images = useImages({
   ask,
   first: kept.first.images ?? [],
   isConnected: () => isConnected,
   isFixed: () => isSending.value,
-  seeing: () => seeingOf((calls.value?.answer.bots ?? []).flatMap((id) => bots.find((bot) => bot.id === id) ?? [])),
+  seeing: () => seeingOf(botsOf(calls.value?.answer.bots ?? []), botsOf(inRoom)),
   keep: (next) => {
     const hadText = hasMessage.value;
     actions.attach(next);

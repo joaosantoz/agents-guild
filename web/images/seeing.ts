@@ -22,22 +22,23 @@ function blockedText(bots: readonly Seer[], blind: readonly Seer[]): string | nu
 const filesOf = ({ files, images }: Seer): BotImages => files ?? images;
 
 // The server refuses a file when one of the bots that answer can't open it, also in a room.
-function filesBlockedText(bots: readonly Seer[]): string | null {
+function filesBlockedText(bots: readonly Seer[], room: readonly Seer[]): string | null {
   const blind = bots.filter((bot) => filesOf(bot) === "agentCannot");
   const [first] = blind;
   if (bots.some((bot) => filesOf(bot) === "folderRefused")) return folderText;
   if (!first) return null;
-  return blind.length === 1 ? `${first.name} can't read files sent here, because its agent is ${first.agent}.` : `${namesOf(blind)} can't read files sent here.`;
+  const text = blind.length === 1 ? `${first.name} can't read files sent here, because its agent is ${first.agent}.` : `${namesOf(blind)} can't read files sent here.`;
+  return room.some((bot) => filesOf(bot) === "seen") ? `${text} Call only other bots, or send it without files.` : text;
 }
 
 const filesHeldText = (bots: readonly Seer[]) => (bots.length === 1 ? `${namesOf(bots)} reads files sent here after you turn it off and on.` : `${namesOf(bots)} read files sent here after you turn them off and on.`);
 
-// `bots` are the ones that receive the message.
-export function seeingOf(bots: readonly Seer[]): Seeing {
+// `bots` are the ones that receive the message, and `room` has every bot of the room.
+export function seeingOf(bots: readonly Seer[], room: readonly Seer[] = []): Seeing {
   const blind = bots.filter(({ images }) => images === "agentCannot");
   const old = bots.filter(({ images }) => images === "afterOffAndOn");
   const blocked = blockedText(bots, blind);
-  const filesBlocked = filesBlockedText(bots);
+  const filesBlocked = filesBlockedText(bots, room);
   if (blocked) return { blocked: filesBlocked ?? blocked, filesBlocked: filesBlocked ?? blocked, held: null, filesHeld: null, note: null };
   const oldForFiles = bots.filter((bot) => filesOf(bot) === "afterOffAndOn");
   return {

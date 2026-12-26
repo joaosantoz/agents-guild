@@ -124,6 +124,11 @@ test("a bot that sees images and not files takes only the images", () => {
   const walter = { name: "Walter", agent: "droid", images: "seen", files: "agentCannot" } as const;
   assert.deepEqual(seeingOf([walter]), { blocked: null, filesBlocked: "Walter can't read files sent here, because its agent is droid.", held: null, filesHeld: null, note: null });
   assert.equal(seeingOf([{ ...walter, files: "afterOffAndOn" }]).filesHeld, "Walter reads files sent here after you turn it off and on.");
+  const maple = { name: "Maple", agent: "claude", images: "seen", files: "seen" } as const;
+  const text = "Walter can't read files sent here, because its agent is droid.";
+  assert.equal(seeingOf([walter, maple], [walter, maple]).filesBlocked, `${text} Call only other bots, or send it without files.`);
+  assert.equal(seeingOf([walter], [walter, { ...maple, files: "afterOffAndOn" }]).filesBlocked, text);
+  assert.equal(seeingOf([maple], [walter, maple]).filesBlocked, null);
 });
 
 test("the request gives the place of each file, and the images take the others", () => {

@@ -6736,6 +6736,14 @@ button.cap {
   margin: 0;
 }
 
+/* A file takes the whole width in a narrow column. */
+@container main (max-width: 419.9px) {
+  .filePiece,
+  .sentImages li.filePiece {
+    width: 100%;
+  }
+}
+
 .fileName {
   display: -webkit-box;
   overflow: hidden;

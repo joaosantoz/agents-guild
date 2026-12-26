@@ -82,7 +82,7 @@ test("a refused file says why, more than one are listed, and the text and the ot
   await expect(page.getByRole("button", { name: "Add files" })).toHaveAttribute("title", "A message can have 5 files");
 });
 
-test("a long name with HTML is plain text, keeps its end, and is removed by the keyboard, at 420 and 320 px", async ({ page, team }) => {
+test("a long name with HTML is plain text, keeps its end, and is removed by the keyboard, from 600 to 320 px", async ({ page, team }) => {
   await openMaple(page, team);
   await chooser(page).setInputFiles([{ ...notes, name: long }, pdf]);
   await expect(send(page)).toBeEnabled();
@@ -93,9 +93,11 @@ test("a long name with HTML is plain text, keeps its end, and is removed by the 
   // The end is inside the box that is seen.
   expect(await name.evaluate((element, at) => { const range = document.createRange(); range.setStart(element.firstChild ?? element, at - 1); range.setEnd(element.firstChild ?? element, at); return range.getBoundingClientRect().bottom - element.getBoundingClientRect().bottom; }, last)).toBeLessThanOrEqual(1);
   await expect(row(page).locator("b")).toHaveCount(0);
-  for (const width of [420, 320]) {
+  for (const width of [600, 420, 320]) {
     await page.setViewportSize({ width, height: 700 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    const share = await pieces(page).first().evaluate((element) => element.getBoundingClientRect().width / (element.parentElement?.clientWidth ?? 1));
+    expect(share > 0.9).toBe(width !== 600);
     expect(await name.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0);
   }
   await page.getByRole("button", { name: `Remove ${long}` }).focus();
@@ -115,8 +117,8 @@ test("a bot that opens only images refuses the file and takes the image, and a r
     });
   });
   const { project, maple } = await openMaple(page, team);
-  await team.bot(project, "juniper");
-  await team.room(project, "Harvest", [maple]);
+  const juniper = await team.bot(project, "juniper");
+  await team.room(project, "Harvest", [maple, juniper]);
   await openRow(page, "juniper");
   await chooser(page).setInputFiles([notes, picture]);
   await expect(page.getByRole("alert")).toHaveText("juniper can't read files sent here, because its agent is droid.");
@@ -125,7 +127,11 @@ test("a bot that opens only images refuses the file and takes the image, and a r
   await openRoom(page, "Harvest");
   await chooser(page).setInputFiles([notes, picture]);
   await expect(send(page)).toBeEnabled();
-  await field(page, "Message to the room").fill("Look at both");
+  await field(page, "Message to the room").fill("@juniper Look at both");
+  await expect(page.getByRole("alert")).toHaveText("juniper can't read files sent here, because its agent is droid. Call only other bots, or send it without files.");
+  await expect(send(page)).toBeDisabled();
+  await field(page, "Message to the room").fill("@maple Look at both");
+  await expect(send(page)).toBeEnabled();
   await send(page).click();
   await expect(page.locator(".said .sentImages > li")).toHaveCount(2);
   await expect(page.locator(".said .sentImages > li").first()).toContainText("notes.md");
