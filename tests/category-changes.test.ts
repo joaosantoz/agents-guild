@@ -120,6 +120,22 @@ test("a new category with bots keeps its creation, and an undone one leaves no m
   assert.deepEqual([undo(1), shown(), undo(3), undo(2)], ["undone", [], "changed", "changed"]);
 });
 
+test("a category that leaves closes the older moves of its bots, and not the newer ones", async (context) => {
+  const cases: readonly [string, number, readonly unknown[], number][] = [
+    ["the last one", 2, [], 2],
+    ["the one in the middle", 1, [["moved", "writers"]], 3],
+  ];
+  for (const [name, removed, left, moves] of cases) {
+    const { store, ask, shown, undo, version, rows } = await organizing(context);
+    ask(create("readers"));
+    for (const category of ["builders", "writers", "readers"].slice(0, moves)) ask(move("biscuit", category));
+    assert.equal(rows(), moves + 1);
+    assert.equal(store.removeCategory(removed, version()).kind, "saved");
+    assert.deepEqual(shown().map((change) => [change.kind, change.kind === "moved" && change.before]), left, name);
+    assert.deepEqual([undo(2), undo(3)], ["changed", "changed"], name);
+  }
+});
+
 test("a change of the user closes the ones of bots that it replaces, and no other", async (context) => {
   const cases: readonly [string, (store: Awaited<ReturnType<typeof organizing>>["store"], version: number) => { readonly kind: string }, readonly string[]][] = [
     ["create", (store, version) => store.createCategory(1, version, "new"), ["moved", "moved"]],
