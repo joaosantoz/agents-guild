@@ -35,6 +35,8 @@ test("a row says how many cards ended and failed, and what asks for attention", 
 
 test("each stop has its words, and a bot that a crash cut says it", () => {
   const stops = [{ kind: "nothingToDo" }, { kind: "off", reason: "stopped by a bot" }, { kind: "off", reason: "terminal closed" }] as const;
+  const stayedOff = night(viewOf([worked(1, { stop: { kind: "off", reason: "not opened after a limit", sinceMilliseconds: at(210) } })]));
+  assert.deepEqual([said(stayedOff), stayedOff.rows[0]?.lines.map(({ title, details }) => [title, details])], [["no card ended · *off since 03:10"], [["maple stayed off", "The app couldn't open it again after its limit."]]]);
   const rows = night(viewOf(stops.map((stop, index) => worked(index + 1, { stop: { ...stop, sinceMilliseconds: at(20) } }))), { crashes: crashAt(at(100)) });
   assert.deepEqual(said(rows), ["no card ended · *nothing to do since 00:00", "no card ended · *turned off at 00:00", "no card ended · *fell at 00:00 · cut by the crash"]);
   assert.doesNotMatch(said(night(viewOf([worked(3)]), { crashes: crashAt(at(-10)) }))[0] ?? "", /crash/);
@@ -51,7 +53,7 @@ test("a card that failed says how it ended, also when it ended later", () => {
     { ...card(3, 120, "No account."), kind: "notFinished", endedLaterAtMilliseconds: null },
   ] as const;
   const lines = night(viewOf([worked(1, { failed: failures })])).rows[0]?.lines ?? [];
-  assert.deepEqual(lines.map(({ details }) => details), ["ONE-1 · maple · It failed. An old price. It ended at 01:58.", "ONE-2 · maple · It came back.", "ONE-3 · maple · Not finished. No account."]);
+  assert.deepEqual(lines.map(({ details }) => details), ["ONE-1 · It failed. An old price. It ended at 01:58.", "ONE-2 · It came back.", "ONE-3 · Not finished. No account."]);
   assert.deepEqual(lines[0]?.place, { kind: "card", project: 1, number: 1 });
 });
 

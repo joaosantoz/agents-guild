@@ -70,7 +70,9 @@ function stopTexts(stop: AwayStop, hour: Hour): { readonly part: string; readonl
   if (stop.kind === "nothingToDo") return { part: `nothing to do since ${since}`, title: "had nothing more to do", details: "No card or message was waiting for it." };
   if (stop.kind === "limit") return { part: `limit reached at ${since}`, title: "reached the limit of its account", details: stop.untilMilliseconds === null ? "It didn't say when the limit ends." : `It goes on alone at ${hour(stop.untilMilliseconds)}.` };
   if (stop.reason === "stopped by a bot") return { part: `turned off at ${since}`, title: "was turned off by another bot", details: "" };
-  return { part: `fell at ${since}`, title: "fell", details: reasons[stop.reason] };
+  // A bot that the app didn't open again didn't fall.
+  const hasFallen = stop.reason === "terminal closed" || stop.reason === "opened too often";
+  return { part: `${hasFallen ? "fell at" : "off since"} ${since}`, title: hasFallen ? "fell" : "stayed off", details: reasons[stop.reason] };
 }
 const reasons: Readonly<Record<Exclude<Extract<AwayStop, { kind: "off" }>["reason"], "stopped by a bot">, string>> = {
   "terminal closed": "Its terminal closed.",
@@ -94,7 +96,7 @@ export function nightOf({ absence, bots, known, withoutWork }: AwayView, { team,
   const prefixes = new Map(team.projects.map(({ id, cardPrefix }) => [id, cardPrefix]));
   const cut = new Set((inbox?.crashes ?? []).filter(({ sinceMilliseconds }) => isIn(sinceMilliseconds)).flatMap(({ turns }) => turns.map(({ bot }) => bot)));
   const cardKey = ({ project, number }: AwayCard): string => [prefixes.get(project), number].filter(Boolean).join("-");
-  const cardLine = (card: AwayCard, name: string, texts: readonly string[]) => ({ title: card.title, details: [cardKey(card), name, texts.join(" ")].filter(Boolean).join(" · "), when: hour(card.atMilliseconds), place: { kind: "card", project: card.project, number: card.number } }) as const;
+  const cardLine = (card: AwayCard, texts: readonly string[]) => ({ title: card.title, details: [cardKey(card), texts.join(" ")].filter(Boolean).join(" · "), when: hour(card.atMilliseconds), place: { kind: "card", project: card.project, number: card.number } }) as const;
 
   function rowOf({ bot, pieces, ended: done, failed, stop }: AwayBot): readonly NightRow[] {
     const name = names.get(bot);
@@ -120,10 +122,10 @@ export function nightOf({ absence, bots, known, withoutWork }: AwayView, { team,
         ...(cut.has(bot) ? [{ text: "cut by the crash", isStrong: false }] : []),
       ],
       lines: [
-        ...asks.map((one, index) => ({ key: `asks ${index}`, mark: "asks", title: `${name} · ${one.text}`, details: "", when: sinceText(one.sinceMilliseconds), place: one.place }) as const),
-        ...failed.map((card, index) => ({ key: `failed ${index}`, mark: "problem", ...cardLine(card, name, [ways[card.kind], ...(card.text ? [ended(card.text)] : []), ...(card.endedLaterAtMilliseconds === null ? [] : [`It ended at ${hour(card.endedLaterAtMilliseconds)}.`])]) }) as const),
+        ...asks.map((one, index) => ({ key: `asks ${index}`, mark: "asks", title: one.text, details: "", when: sinceText(one.sinceMilliseconds), place: one.place }) as const),
+        ...failed.map((card, index) => ({ key: `failed ${index}`, mark: "problem", ...cardLine(card, [ways[card.kind], ...(card.text ? [ended(card.text)] : []), ...(card.endedLaterAtMilliseconds === null ? [] : [`It ended at ${hour(card.endedLaterAtMilliseconds)}.`])]) }) as const),
         ...(stop && stopped ? [{ key: "stop", mark: stop.kind === "nothingToDo" ? null : "problem", title: `${name} ${stopped.title}`, details: stopped.details, when: hour(stop.sinceMilliseconds), place: { kind: "conversation", bot, target: null } } as const] : []),
-        ...done.toSorted((one, other) => other.atMilliseconds - one.atMilliseconds).map((card) => ({ key: `ended ${card.project} ${card.number}`, mark: null, ...cardLine(card, name, card.text ? [card.text] : []) }) as const),
+        ...done.toSorted((one, other) => other.atMilliseconds - one.atMilliseconds).map((card) => ({ key: `ended ${card.project} ${card.number}`, mark: null, ...cardLine(card, card.text ? [card.text] : []) }) as const),
       ],
     }];
   }

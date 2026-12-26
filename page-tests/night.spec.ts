@@ -86,7 +86,7 @@ test("the night has one row for each bot that worked, with who waits first, and 
   expect((await lines.nth(2).locator(".details").boundingBox())?.height).toBeLessThanOrEqual(36);
   await rows(page).nth(0).click();
   await expect(second).toHaveAttribute("aria-expanded", "false");
-  await expect(lines).toHaveText([/Which of the two dates is right\?/, /Fix <i>4<\/i>/]);
+  await expect(lines).toHaveText([/^\?Which of the two dates is right\?/, /Fix <i>4<\/i>/]);
   await rows(page).nth(2).click();
   await lines.nth(2).click();
   await expect(page.getByRole("dialog", { name: "Card WEB-1" })).toBeVisible();
