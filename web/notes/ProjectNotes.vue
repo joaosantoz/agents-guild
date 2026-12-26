@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { CommandNote, NoteAuthor } from "../../contract/notes.ts";
 import type { BotView } from "../../contract/team.ts";
 import CameBack from "../CameBack.vue";
 import type { Ask } from "../connection.ts";
 import BotPicture from "../list/BotPicture.vue";
+import { createSaving, isBeingSaved, lostText, type SavingStep } from "../saving.ts";
+import SavingLine from "../SavingLine.vue";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import NoteChanges from "./NoteChanges.vue";
 import { createNoteList, unreadList } from "./list.ts";
@@ -17,6 +19,10 @@ const requests = noteRequests(ask, project);
 const list = shallowRef(unreadList);
 const actions = createNoteList(requests, (next) => (list.value = next));
 const isSending = ref(false);
+const step = ref<SavingStep>("none");
+const saving = createSaving((next) => (step.value = next));
+const isSaving = computed(() => isBeingSaved(step.value));
+const field = useTemplateRef("field");
 const saved = ref<string | null>(null);
 const refusal = ref<string | null>(null);
 const question = shallowRef<{ readonly kind: "remove" | "decide"; readonly note: CommandNote } | null>(null);
@@ -33,17 +39,28 @@ function discard(): void {
 }
 
 async function save(): Promise<void> {
-  isSending.value = true;
+  if (isSaving.value) return;
+  const isAgain = saving.isLost();
   saved.value = null;
   refusal.value = null;
-  const sent = await requests.save({ text: draft.text, isDecision: draft.isDecision });
-  isSending.value = false;
+  const { text, isDecision } = draft;
+  const attempt = saving.begin();
+  const sent = await requests.save({ text, isDecision });
+  const isSame = draft.text === text && draft.isDecision === isDecision;
   if (sent.kind === "refused") {
-    refusal.value = sent.message;
+    if (!isSame || !saving.isNewest(attempt)) return;
+    const isLost = sent.message === lostText;
+    saving.end(isLost ? "lost" : "none");
+    if (!isLost) refusal.value = sent.message;
     return;
   }
-  saved.value = savedText(sent.answer);
-  if (sent.answer.kind === "saved") Object.assign(draft, { text: "", isDecision: false });
+  if (isSame) {
+    saving.end();
+    // The first one can have saved it without an answer, and then the second one finds it there.
+    const answer = isAgain ? { ...sent.answer, kind: "saved" as const } : sent.answer;
+    saved.value = savedText(answer);
+    if (answer.kind === "saved") discard();
+  }
   await actions.refresh();
 }
 
@@ -70,6 +87,10 @@ async function confirm(): Promise<void> {
 }
 
 onMounted(actions.refresh);
+// Another text isn't the one that had no answer.
+watch(() => [draft.text, draft.isDecision], () => {
+  if (saving.isLost()) saving.end();
+});
 watch(() => [version, isShown] as const, () => {
   if (isShown) void actions.refresh();
 });
@@ -77,19 +98,20 @@ watch(() => [version, isShown] as const, () => {
 
 <template>
   <form @submit.prevent="save">
-    <fieldset :disabled="isSending">
+    <fieldset>
       <label class="new" :for="`new-note-${project}`">New note</label>
       <div class="newNote">
-        <input :id="`new-note-${project}`" v-model="draft.text" required autocomplete="off" />
+        <input :id="`new-note-${project}`" ref="field" v-model="draft.text" :readonly="isSaving" required autocomplete="off" />
         <div class="under">
           <label class="check">
-            <input v-model="draft.isDecision" type="checkbox" />
+            <input v-model="draft.isDecision" type="checkbox" :disabled="isSaving" />
             This is a decision
           </label>
-          <button type="submit">Save note</button>
+          <button type="submit" :disabled="isSaving">Save note</button>
         </div>
       </div>
-      <CameBack v-if="draft.cameBackAt !== null" :at="draft.cameBackAt" :now="now" can-discard @discard="discard" />
+      <SavingLine :step="step" :can-try="draft.text.trim() !== ''" @again="save" @to-field="field?.focus()" />
+      <CameBack v-if="draft.cameBackAt !== null && !isSaving" :at="draft.cameBackAt" :now="now" can-discard @discard="discard" />
     </fieldset>
     <div class="answer">
       <p v-if="refusal" class="problem" role="alert">{{ refusal }}</p>

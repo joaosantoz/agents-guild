@@ -141,7 +141,7 @@ If another computer or the connection stops answering, the app doesn't send what
 
 The browser keeps what you write under a terminal, as plain text, until the server says that it was sent. If no answer comes, the box warns that the text may have been sent already, also after a reload. A text that nobody changes for 30 days is deleted.
 
-What you write to a bot of the team or to a room is kept in the same way until the server says that the message was saved. If the answer was lost, you can send it again, also after a reload, and the message is saved only once. When the page is open in two tabs, each one keeps its own text and a reload shows the last one written. Removing the bot or the room deletes its text. A text of another team, or of a team before a copy was restored, is deleted after 30 days without a change. If the browser refuses to keep a text, the page says so.
+What you write to a bot of the team or to a room is kept in the same way until the server says that the message was saved. If the answer was lost, you can send it again, also after a reload, and the message is saved only once. When the server takes more than 10 seconds to answer, the page says so, the text can be copied, and `Try again` sends it again. A comment on a card and a note of a project do the same. When the page is open in two tabs, each one keeps its own text and a reload shows the last one written. Removing the bot or the room deletes its text. A text of another team, or of a team before a copy was restored, is deleted after 30 days without a change. If the browser refuses to keep a text, the page says so.
 
 ### Reminders of a bot
 

@@ -6,6 +6,7 @@ import { changesOf, type Draft, draftOf, type Field, type Fields, followed, seen
 import { type Move, movedIn } from "./moves.ts";
 import type { BoardRequests, Sent } from "./requests.ts";
 import type { CardText, NewCardText } from "../kept-texts.ts";
+import { afterTime, createSaving, isBeingSaved, type Saving, type SavingStep } from "../saving.ts";
 import { waitRefusal } from "./wait-list.ts";
 import { canCancel, questionOf, type Step } from "./work.ts";
 
@@ -47,6 +48,7 @@ type CardNotes = {
   readonly comment: string;
   readonly reason: string;
   readonly sentComment: Written | null;
+  readonly commentStep: SavingStep;
   // The question is the one that was open when the text was written.
   readonly answer: { readonly text: string; readonly question: string | null };
   readonly missing: string;
@@ -63,7 +65,7 @@ type CardNotes = {
 
 export type Opened = CardAnswer & CardNotes & { readonly check: CheckReading; readonly number: number; readonly lastReadChange: number; readonly isGone: boolean; readonly readProblem: string };
 
-const nothingWritten = { comment: "", reason: "", sentComment: null, answer: { text: "", question: null }, missing: "", isSendingBack: false, wait: { text: "", problem: "" }, sentToBot: null, problem: "", isSending: false, writtenAt: {}, cameBack: [] } as const;
+const nothingWritten = { comment: "", reason: "", sentComment: null, commentStep: "none", answer: { text: "", question: null }, missing: "", isSendingBack: false, wait: { text: "", problem: "" }, sentToBot: null, problem: "", isSending: false, writtenAt: {}, cameBack: [] } as const;
 
 const lastChangeOf = (history: readonly CardChangeView[]) => Math.max(0, ...history.filter(({ source }) => source === "change").map(({ id }) => id));
 const textsOf = ({ title, details, doneWhen }: CardDetailsView) => JSON.stringify([title, details, doneWhen]);
@@ -99,11 +101,6 @@ export type BoardModel = ReturnType<typeof createBoardModel>;
 const alwaysLast = () => true;
 
 const longestReading = 5000;
-
-function afterTime(milliseconds: number, work: () => void): () => void {
-  const timer = setTimeout(work, milliseconds);
-  return () => clearTimeout(timer);
-}
 
 export function createBoardModel(requests: BoardRequests, newIdentifier: () => string, box: <Value>(value: Value) => Box<Value>, after = afterTime, texts = noTexts, newTexts = noNewTexts) {
   const project = box<number | null>(null);
@@ -152,9 +149,10 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   let newestCardRead = Promise.resolve();
   let isLast = alwaysLast;
   const sentCards = new Map<number, Written>();
+  const savings = new Map<string, Saving>();
 
   const isOpen = (ofProject: number, number: number) => project.value === ofProject && opened.value?.number === number;
-  const notesOf = ({ draft, read, comment, reason, sentComment, answer, missing, isSendingBack, wait, sentToBot, problem, isSending, writtenAt, cameBack }: Opened): CardNotes => ({ draft, read, comment, reason, sentComment, answer, missing, isSendingBack, wait, sentToBot, problem, isSending, writtenAt, cameBack });
+  const notesOf = ({ draft, read, comment, reason, sentComment, commentStep, answer, missing, isSendingBack, wait, sentToBot, problem, isSending, writtenAt, cameBack }: Opened): CardNotes => ({ draft, read, comment, reason, sentComment, commentStep, answer, missing, isSendingBack, wait, sentToBot, problem, isSending, writtenAt, cameBack });
   const wroteNow = (notes: CardNotes, name: KeptField): Pick<CardNotes, "writtenAt"> => ({ writtenAt: { ...notes.writtenAt, [name]: texts.now() } });
 
   function keepNew(ofProject: number): void {
@@ -354,6 +352,13 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     if (opened.value) opened.value = { ...opened.value, ...notes };
   }
 
+  function savingOf(ofProject: number, number: number): Saving {
+    const key = keyOf(ofProject, number);
+    const saving = savings.get(key) ?? createSaving((commentStep) => change(ofProject, number, (notes) => ({ commentStep, ...(commentStep === "lost" && isBeingSaved(notes.commentStep) && { isSending: false }) })), after);
+    savings.set(key, saving);
+    return saving;
+  }
+
   // A request that had no answer goes again with the same identifier, so the server does it once.
   function identified(ofProject: number, number: number, body: object, earlier: Written | null): string {
     const content = JSON.stringify(body);
@@ -536,7 +541,9 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     },
 
     writeComment: (text: string): void => {
-      if (opened.value) opened.value = { ...opened.value, ...wroteNow(opened.value, "comment"), comment: text };
+      if (!opened.value) return;
+      if (project.value !== null && opened.value.commentStep === "lost") savingOf(project.value, opened.value.number).end();
+      opened.value = { ...opened.value, ...wroteNow(opened.value, "comment"), comment: text };
     },
 
     save: (): Promise<void> =>
@@ -584,15 +591,38 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
       return end;
     },
 
-    comment: (): Promise<void> =>
-      send(
-        (ofProject, { number, comment, sentComment }) => {
-          const next = sentComment?.content === comment ? sentComment : { content: comment, id: newIdentifier() };
-          change(ofProject, number, () => ({ sentComment: next }));
-          return requests.comment(ofProject, number, { id: next.id, text: comment });
-        },
-        (sent, { comment }) => (sent.kind === "done" ? { comment: "", sentComment: null } : { comment, problem: problemOf(sent, changedSince) }),
-      ),
+    comment: async (): Promise<void> => {
+      const [ofProject, card] = [project.value, opened.value];
+      if (ofProject === null || !card || card.isSending || card.isGone) return;
+      const { number, comment, sentComment } = card;
+      const saving = savingOf(ofProject, number);
+      const next = sentComment?.content === comment ? sentComment : { content: comment, id: newIdentifier() };
+      change(ofProject, number, () => ({ sentComment: next, isSending: true, problem: "" }));
+      const attempt = saving.begin();
+      const sent = await requests.comment(ofProject, number, { id: next.id, text: comment });
+      const isDone = sent.kind === "done";
+      const isOpenYet = project.value === ofProject && openingNumber.value === number;
+      let isOld = false;
+      let isCounted = false;
+      change(ofProject, number, (notes) => {
+        isCounted = notes.sentComment?.id === next.id && (isDone || saving.isNewest(attempt));
+        if (!isCounted) return {};
+        // Once the wait is over the card is free, and another action can be on its way.
+        const isHeld = isBeingSaved(notes.commentStep);
+        isOld = isDone && isHeld && isOpenYet;
+        const free = isHeld ? { isSending: isOld } : {};
+        if (isDone) return { ...free, sentComment: null, ...(notes.comment === comment && { comment: "" }) };
+        return { ...free, ...(sent.kind !== "noAnswer" && { problem: problemOf(sent, changedSince) }) };
+      });
+      if (isCounted) saving.end(sent.kind === "noAnswer" ? "lost" : "none");
+      if (project.value !== ofProject) return;
+      const reading = refresh();
+      if (isOld) {
+        await endOf(newestCardRead);
+        change(ofProject, number, () => ({ isSending: false }));
+      }
+      await reading;
+    },
 
     create: async (): Promise<boolean> => {
       const [ofProject, fields] = [project.value, newCard.value];
