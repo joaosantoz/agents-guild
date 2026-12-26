@@ -5,6 +5,7 @@ import type { TestContext } from "node:test";
 import { readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import type { Caller } from "../server/core/ports/board.ts";
+import type { TeamRules } from "../server/core/ports/rooms.ts";
 import { type CardRequest, createBoard } from "../server/core/team/board.ts";
 import { type BotStartRequest, createBotStarts } from "../server/core/team/bot-starts.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
@@ -17,13 +18,13 @@ export const day = 24 * 60 * 60_000;
 export const key = (number: number) => ({ project: 1, number });
 export const inFolder = "1 /work/maple";
 
-export async function place(context: TestContext, { starters = [biscuit], migrations = readMigrations() } = {}) {
+export async function place(context: TestContext, { starters = [biscuit], migrations = readMigrations(), rules = deliveryRules as TeamRules } = {}) {
   const root = temporaryFolder(context);
   const folder = join(root, "team");
   const path = join(folder, "team.db");
   const clock = { now: 100 * day };
   const open = async (given = migrations, at = folder): Promise<OpenTeam> => {
-    const opened = await openTeam({ rules: deliveryRules, folder: at, now: () => clock.now, migrations: given });
+    const opened = await openTeam({ rules, folder: at, now: () => clock.now, migrations: given });
     context.after(() => opened.close().catch(() => undefined));
     return opened;
   };

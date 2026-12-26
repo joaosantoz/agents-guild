@@ -1341,7 +1341,7 @@ The user often approves a card in a chat. A bot with the permission `record appr
 
 The message has to be of the user, written in the page, and either arrived in the conversation of this bot or be in a room where the bot was when the user wrote it. A text typed in a terminal has no number, so nobody can record it. Messages of an [imported team](#how-a-team-enters-from-a-file) are refused, because they have no identifier of the page. A message that failed and was sent again keeps the date of the first time.
 
-The question is the message that the user quoted. Without a quote, it is the last answer of the bot before the message or, in a room, the last message of any bot there. In a thread where no bot wrote yet, it is the message that began the thread, if a bot wrote it.
+The question is the message that the user quoted. Without a quote, it is the last answer of the bot before the message, with the ones that it gave after work in the background, or, in a room, the last message of any bot there. In a thread where no bot wrote yet, it is the message that began the thread, if a bot wrote it. If the bot was still answering an earlier message when the user wrote, there is no question, because the user could be reading a text that wasn't saved yet.
 
 A recorded approval counts at once if both of these are true. If one of them isn't, it waits, the card stays without this approval, and the command says what is missing:
 
@@ -1356,6 +1356,8 @@ The user ends the wait with `confirmApproval` in the page. Any newer decision ab
 - **Only the page gives the permission,** with `POST /api/board/bots/:id/recorder`. The page doesn't have the button, or the one of `confirmApproval`, yet. The permission isn't part of any other one. It leaves with the bot, and a restored copy opens without it.
 
 The app checks who wrote the words and where. It doesn't check what they mean, so a "no" recorded as a yes is on the card with its question until the user takes it back. A program that writes in `team.db` by itself can also make up a record.
+
+The app doesn't see everything that the user read before a short answer. A turn typed in the terminal isn't saved, a turn that began after work in the background may not be saved yet, and in a room another bot may have written just before the user did. The question on the card shows which one was used.
 
 ### Epics
 

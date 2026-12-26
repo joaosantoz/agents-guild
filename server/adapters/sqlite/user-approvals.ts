@@ -38,6 +38,12 @@ const arrivedAt = "exists (select 1 from delivery where delivery.message = messa
 const isInConversation = "message.room is null and message.run is null and exists (select 1 from delivery where delivery.message = message.id and delivery.bot = ?1)";
 const isInItsRoom = "exists (select 1 from member where member.room = message.room and member.bot = ?1 and member.joined_after < message.id)";
 
+// The last text of the bot ?2, with the ones of later turns. The later texts of a room are messages of it.
+const inConversation = `select max(id) as id from (select answer as id from delivery where bot = ?2 and room is null and answer < ?1
+  union all select later_answer.message from later_answer join delivery on delivery.id = later_answer.delivery where delivery.bot = ?2 and delivery.room is null and later_answer.message < ?1)`;
+// The user could read a text that wasn't saved yet.
+const wasWriting = "select 1 from delivery where bot = ?1 and room is null and message < ?2 and sending_ms <= ?3 and (ended_ms is null or ended_ms > ?3) limit 1";
+
 export function createUserApprovals(database: DatabaseSync) {
   const one = (sql: string, ...values: readonly (number | null)[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly (number | null)[]) => database.prepare(sql).all(...values);
@@ -46,7 +52,7 @@ export function createUserApprovals(database: DatabaseSync) {
     const [id, room] = [Number(first["id"]), numberOrNull(first["room"])];
     const quoted = numberOrNull(first["quoted"]);
     const inRoom = "select max(id) as id from message where room = ?2 and author = 'bot' and id < ?1";
-    const inConversation = "select max(message.id) as id from delivery join message on message.id = delivery.answer where delivery.bot = ?2 and delivery.room is null and message.id < ?1";
+    if (quoted === null && room === null && one(wasWriting, bot, id, Number(first["created_ms"]))) return null;
     const before = quoted ?? numberOrNull(one(room === null ? inConversation : inRoom, id, room ?? bot)?.["id"]);
     // The first message of a thread is the question of the first answer in it.
     const asked = before ?? (room === null ? null : numberOrNull(one("select first.id from room join message as first on first.id = room.first_message where room.id = ? and first.author = 'bot'", room)?.["id"]));

@@ -4,6 +4,8 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import { createBoard } from "../server/core/team/board.ts";
+import { deliveryRules } from "../server/core/team/queue.ts";
+import { userRules } from "../server/core/team/user-calls.ts";
 import { botRecorderRoutes } from "../server/http/bot-starts.ts";
 import { changeText } from "../web/board/text.ts";
 import { biscuit, cedar, key, maple, place, user } from "./bot-start-world.ts";
@@ -13,7 +15,7 @@ import { rowsIn, writeIn } from "./team-folders.ts";
 type Said = { readonly to?: number; readonly quoted?: number; readonly arrives?: boolean };
 
 async function talking(context: TestContext) {
-  const world = await place(context, { starters: [biscuit, cedar] });
+  const world = await place(context, { starters: [biscuit, cedar], rules: { ...deliveryRules, user: userRules("zoe") } });
   const { path, clock, team, read } = world;
   assert.equal(team().board.setRecorder(maple, true, 1), "changed");
   const later = () => (clock.now += 1000);
@@ -95,7 +97,7 @@ test("each refusal has its reason and saves nothing", async (context) => {
 });
 
 test("a message counts in a room only for a bot that was there, with the last message of a bot before it", async (context) => {
-  const { create, insert, record, recorded, later, path } = await talking(context);
+  const { create, insert, record, recorded, later, path, team } = await talking(context);
   create();
   writeIn(path, "insert into room (project, name, created_ms) values (1, 'plans', 1), (1, 'others', 1); insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 1, 0, 0), (1, 1, 2, 2, 0, 0), (2, 1, 2, 1, 0, 0)");
   const inRoom = (room: number, text: string, author = "'user', null") => insert(`insert into message (project, author, author_bot, text, created_ms, room, request) values (1, ${author}, '${text}', ${later()}, ${room}, ${author.startsWith("'user'") ? `'${crypto.randomUUID()}'` : "null"})`);
@@ -114,6 +116,17 @@ test("a message counts in a room only for a bot that was there, with the last me
   writeIn(path, `insert into room (project, name, created_ms, parent, first_message) values (1, ' ${first}', 1, 1, ${first}); insert into member (room, project, bot, position, joined_after, seen) values (3, 1, 1, 1, 0, 0)`);
   const { recorded: inThread } = recorded(2, inRoom(3, "yes")).approval ?? assert.fail("it waits");
   assert.deepEqual([inThread?.room, inThread?.thread, inThread?.question?.message], [1, first, first]);
+
+  create();
+  inRoom(1, "Is ONE-3 good?", "'user', null");
+  const own = inRoom(1, "And ONE-3?");
+  writeIn(path, `insert into room (project, name, created_ms, parent, first_message) values (1, ' ${own}', 1, 1, ${own}); insert into member (room, project, bot, position, joined_after, seen) values (4, 1, 1, 1, 0, 0)`);
+  const last = inRoom(4, "yes");
+  assert.equal(recorded(3, last).waitingApproval?.question, null, "only a bot asks");
+  writeIn(path, `insert into message (project, author, text, created_ms, room) values (1, 'user', 'imported', ${later()}, 1)`);
+  const listed = team().board.messagesOfUser(maple, "plans", 2);
+  assert.ok(listed && listed !== "notMember");
+  assert.deepEqual(listed.map(({ id, isInThread }) => [id, isInThread]), [[last, true], [own, false]]);
 });
 
 test("the quoted message is the question, before the last answer", async (context) => {
@@ -122,6 +135,29 @@ test("the quoted message is the question, before the last answer", async (contex
   answer(say("b"), "And ONE-2?");
   create();
   assert.equal(recorded(1, say("yes", { quoted })).approval?.recorded?.question?.message, quoted);
+});
+
+test("the question is the last text of the conversation, also a later one, and none while the bot was writing", async (context) => {
+  const { create, say, answer, insert, recorded, waits, later, path } = await talking(context);
+  [1, 2, 3].forEach(create);
+  const asked = say("hi");
+  const first = answer(asked, "Can ONE-1 start?");
+  const inRoom = (text: string) => `insert into room (project, name, created_ms) values (1, 'plans', 1); insert into message (project, author, author_bot, text, created_ms, room) values (1, 'bot', 1, '${text}', ${later()}, 1)`;
+  insert(`${inRoom("Can ONE-3 start?")}; update delivery set room = 1, answer = (select max(id) from message) where message = ${say("x")}`);
+  assert.equal(recorded(1, say("yes")).approval?.recorded?.question?.message, first, "a room isn't the conversation");
+  const second = insert(`insert into message (project, author, author_bot, text, created_ms) values (1, 'bot', 1, 'Can ONE-2 start?', ${later()}); insert into later_answer (delivery, turn, continues, message) select id, 't', ${first}, (select max(id) from message) from delivery where message = ${asked}`);
+  const words = say("yes");
+  assert.deepEqual(waits(3, words), ["noKey"]);
+  assert.equal(recorded(2, words).approval?.recorded?.question?.message, second);
+
+  answer(say("again"), "Can ONE-3 start?");
+  const open = say("one more");
+  const whileWriting = say("yes");
+  writeIn(path, `update delivery set ended_ms = ${later()} where message = ${open}`);
+  const { waitingApproval } = recorded(3, whileWriting);
+  assert.deepEqual([waitingApproval?.waitsBecause, waitingApproval?.question], [["noKey"], null]);
+  writeIn(path, `update delivery set state = 'arrived', ended_ms = null where message = ${open}`);
+  assert.equal(recorded(3, say("yes")).waitingApproval?.question, null);
 });
 
 test("without the key of only this card, it waits and isn't an approval", async (context) => {
@@ -151,17 +187,34 @@ test("a message older than the card or than its last change waits, and one appro
   const early = say("ONE-1 yes");
   create();
   assert.deepEqual(waits(1, early), ["cardChanged"]);
-  assert.equal(waits(1, say("ONE-1 yes")), undefined, "the record that waits isn't a change");
+  const beforeRecord = say("ONE-1 yes");
+  assert.deepEqual(waits(1, say("fine")), ["noKey"]);
+  assert.equal(waits(1, beforeRecord), undefined, "the record that waits isn't a change");
   create();
   const before = say("ONE-2 yes");
   ask(2, { kind: "edit", details: "More" });
   assert.deepEqual(waits(2, before), ["cardChanged"]);
-  create();
-  const beforeBot = say("ONE-3 yes");
+  for (const change of [{ title: "Another" }, { doneWhen: "It works" }]) {
+    const number = create();
+    const words = say(`ONE-${number} yes`);
+    ask(number, { kind: "edit", ...change });
+    assert.deepEqual(waits(number, words), ["cardChanged"], JSON.stringify(change));
+  }
+  const moved = create();
+  const beforeMove = say(`ONE-${moved} yes`);
+  ask(moved, { kind: "move", place: "todo", before: null });
+  assert.equal(waits(moved, beforeMove), undefined, "a move isn't a change of the text");
+  const taken = create();
+  ask(taken, { kind: "approve" });
+  const beforeTaken = say(`ONE-${taken} yes`);
+  ask(taken, { kind: "unapprove" });
+  assert.deepEqual(waits(taken, beforeTaken), ["cardChanged"]);
+  const third = create();
+  const beforeBot = say(`ONE-${third} yes`);
   team().board.setManager(cedar, true, 1);
-  ask(3, { kind: "approve", reason: "Good" }, { kind: "bot", bot: cedar });
-  assert.deepEqual(waits(3, beforeBot), ["cardChanged"]);
-  assert.equal(team().board.card(key(3))?.approval?.author.kind, "bot", "the approval of the bot stays");
+  ask(third, { kind: "approve", reason: "Good" }, { kind: "bot", bot: cedar });
+  assert.deepEqual(waits(third, beforeBot), ["cardChanged"]);
+  assert.equal(team().board.card(key(third))?.approval?.author.kind, "bot", "the approval of the bot stays");
 });
 
 test("a message that was sent again after a failure keeps its first date", async (context) => {
@@ -176,7 +229,7 @@ test("a message that was sent again after a failure keeps its first date", async
 });
 
 test("one message approves more than one card only if it names each of them", async (context) => {
-  const { create, say, answer, record, recorded } = await talking(context);
+  const { create, say, answer, record, recorded, ask } = await talking(context);
   [1, 2, 3, 4].forEach(create);
   const both = say("ONE-1 and ONE-2, yes");
   assert.ok(recorded(1, both).approval);
@@ -186,6 +239,12 @@ test("one message approves more than one card only if it names each of them", as
   const short = say("yes");
   assert.ok(recorded(3, short).approval);
   assert.deepEqual(record(4, short), { kind: "namesNotAll", numbers: [4, 3] });
+  [5, 6, 7].forEach(create);
+  const bare = say("yes");
+  const change = recorded(5, bare).waitingApproval?.change ?? 0;
+  assert.equal(record(6, bare).kind, "changed", "what waits approved nothing yet");
+  ask(5, { kind: "confirmApproval", change });
+  assert.deepEqual(record(7, bare), { kind: "namesNotAll", numbers: [7, 5] });
 });
 
 test("only the user confirms what waits, and then it is an approval", async (context) => {
@@ -252,11 +311,14 @@ test("a card that changed after the record says so, and a newer message approves
 test("a recorded approval closes no question of the Inbox, and the confirmation of the user does", async (context) => {
   const { create, say, recorded, ask, team, later, path } = await talking(context);
   create();
-  team().board.comment(key(1), { kind: "bot", bot: maple }, "@user\n\nCan it start?", later());
+  team().board.comment(key(1), { kind: "bot", bot: maple }, "@zoe Can it start?", later());
   const open = () => rowsIn(path, "select count(*) from user_call where done_ms is null").flat()[0];
-  const before = open();
+  assert.equal(open(), 1);
+  recorded(1, say("ONE-1 yes"));
+  assert.equal(open(), 1);
+  ask(1, { kind: "unapprove" });
   recorded(1, say("yes"));
-  assert.equal(open(), before);
+  assert.equal(open(), 1);
   ask(1, { kind: "confirmApproval", change: team().board.card(key(1))?.waitingApproval?.change ?? 0 });
   assert.equal(open(), 0);
 });
