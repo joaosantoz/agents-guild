@@ -88,7 +88,9 @@ export function teamOf(page: Page, folder: string, url: string) {
     open: async (tab = page) => {
       await tab.addInitScript(() => document.addEventListener("mousedown", (event) => {
         const button = (event.target as Element).closest?.("button");
-        if (button) setTimeout(() => document.activeElement === document.body && button.focus({ preventScroll: true }));
+        if (!button) return;
+        event.preventDefault();
+        button.focus({ preventScroll: true });
       }, true));
       return tab.goto(url);
     },
