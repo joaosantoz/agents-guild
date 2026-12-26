@@ -95,17 +95,25 @@ function placeOf(transform: string): Place {
   return [e, f, (Math.atan2(b, a) * 180) / Math.PI];
 }
 
-function play(element: Element, start: Drawn, turn: Drawn, now: number): readonly Animation[] {
-  const [first, always] = [element.animate(start.keyframes, start.milliseconds), element.animate(turn.keyframes, { duration: turn.milliseconds, iterations: Infinity })];
+// The browser moves a part without the page only while one movement at a time changes it. So the turn that repeats begins when the way to it ends.
+function play(element: Element, start: Drawn, turn: Drawn, now: number): Animation {
+  const first = element.animate(start.keyframes, { duration: start.milliseconds, fill: "forwards" });
   first.startTime = now;
-  always.startTime = now + start.milliseconds;
-  return [first, always];
+  first.addEventListener("finish", () => {
+    // The face can change between the end and this answer.
+    if (!running.includes(first)) return;
+    const always = element.animate(turn.keyframes, { duration: turn.milliseconds, iterations: Infinity });
+    always.startTime = Number(first.startTime) + start.milliseconds;
+    first.cancel();
+    running = [...running.filter((animation) => animation !== first), always];
+  });
+  return first;
 }
 const settle = (element: Element, from: string, milliseconds: number): readonly Animation[] => (new DOMMatrixReadOnly(from).isIdentity ? [] : [element.animate([{ transform: from }, { transform: "none" }], { duration: milliseconds, easing: glideEasing })]);
 
 function blinkFrom(lids: string, course: Course | null, now: number): readonly Animation[] {
   if (!eyes.value) return [];
-  return course ? play(eyes.value, blinkOver(course.start), blinkOver(course.turn), now) : settle(eyes.value, lids, 160);
+  return course ? [play(eyes.value, blinkOver(course.start), blinkOver(course.turn), now)] : settle(eyes.value, lids, 160);
 }
 
 // What moves goes on from where it is, also in the middle of another movement.
@@ -149,7 +157,7 @@ watch(() => [bot, face, isMoving.value, drawing.value, size, hat.value] as const
 watch(() => [bot, face] as const, ([next, nextFace], [before, faceBefore]) => {
   if (next === before && nextFace === "done" && faceBefore !== "unknown" && isMoving.value) hop();
 }, { flush: "post" });
-onUnmounted(() => figure.value?.getAnimations({ subtree: true }).forEach((animation) => animation.cancel()));
+onUnmounted(stop);
 
 const middle = computed(() => {
   const { left, right, radius } = drawing.value.eyes;

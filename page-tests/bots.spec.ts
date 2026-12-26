@@ -186,7 +186,7 @@ test("a bot that changes its face goes on from where it is, and the page does no
     const { cancel } = Animation.prototype;
     Animation.prototype.cancel = function stop(this: Animation) {
       const { target } = this.effect as KeyframeEffect;
-      if (target?.isConnected && !left.has(target)) left.set(target, getComputedStyle(target).transform);
+      if (target?.isConnected) left.set(target, getComputedStyle(target).transform);
       cancel.call(this);
     };
     const { animate } = Element.prototype;
@@ -209,6 +209,11 @@ test("a bot that changes its face goes on from where it is, and the page does no
   const places = new Set<string>();
   await expect.poll(async () => places.add(await eyes(inRow(page, "maple"))).size).toBeGreaterThan(3);
   expect(await animated()).toBe(before);
+  // With two movements for one part, the browser would draw each frame with the page.
+  const movements = () => inRow(page, "maple").evaluate((element) => element.getAnimations({ subtree: true }).map((animation) => `${((animation.effect as KeyframeEffect).target as Element).getAttribute("class")} ${animation.effect?.getTiming().iterations}`).toSorted());
+  expect(await movements()).toEqual(["eyes 1", "gaze 1", "hat 1"]);
+  await inRow(page, "maple").evaluate((element) => element.getAnimations({ subtree: true }).forEach((animation) => animation.finish()));
+  await expect.poll(movements).toEqual(["eyes Infinity", "gaze Infinity", "hat Infinity"]);
   for (const [doing, face] of [["command", "works"], ["thinking", "thinks"], ["command", "works"]] as const) {
     show({ [maple]: turn(doing) });
     await expect(inRow(page, "maple")).toHaveClass(new RegExp(`is-${face}`));
