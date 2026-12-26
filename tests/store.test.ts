@@ -30,7 +30,7 @@ test("a bot is saved in its project, with a name and a folder of its own", async
   const { store, folder, bot } = await place(context);
   store.createProject({ name: "two", cardPrefix: "TWO" });
   assert.deepEqual(store.createBot(bot(), 7), { kind: "created", id: 1 });
-  assert.deepEqual(store.bots(1), [{ id: 1, project: 1, name: "ant", agent: "droid", folder: join(folder, "Ant"), description: "writes the tests", descriptionVersion: 1, look: { version: 1, class: null, color: null }, isOn: false, createdAtMilliseconds: 7 }]);
+  assert.deepEqual(store.bots(1), [{ id: 1, project: 1, name: "ant", agent: "droid", folder: join(folder, "Ant"), description: "writes the tests", descriptionVersion: 1, look: { version: 1, class: null, color: null }, pinnedAtMilliseconds: null, isOn: false, createdAtMilliseconds: 7 }]);
   assert.deepEqual(store.bots(2), []);
   assert.deepEqual(store.createBot(bot({ folder: join(folder, "Bay") }), 8), { kind: "nameTaken" });
   assert.deepEqual(store.createBot(bot({ name: "bay" }), 8), { kind: "folderTaken" });

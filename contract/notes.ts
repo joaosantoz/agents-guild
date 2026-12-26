@@ -38,3 +38,6 @@ export type NewNoteRequest = { readonly text: string; readonly isDecision: boole
 export type DecideNoteRequest = { readonly text: string };
 
 export type SavedNoteAnswer = { readonly kind: "saved" | "alreadyThere"; readonly note: number };
+
+// "restored" also when the note was already active. "alreadyThere" changed nothing, and `note` is another active one with the same text.
+export type RestoredNoteAnswer = { readonly kind: "restored" | "alreadyThere"; readonly note: number };

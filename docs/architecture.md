@@ -140,6 +140,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
 - **One rule lives in the page.** What the screen says of an agent, such as "Working" or "Finished, review", depends on the last turn that this browser saw, so it is a pure function in `web/agents`. It takes that turn and the time as arguments.
 - **The list shows the bots and the rooms of every project, and the page has one project,** the one of the open conversation. `web/projects` keeps which one. Board, Notes, Usage and the forms use it, and their own menu can change it until another conversation opens. `Open in Board`, in an open card, changes it through the same function. The browser keeps only the last conversation, to open the page there.
+- **Each place of the page has an address after the `#`,** in `web/address`. `spot.ts` accepts only a known word with whole numbers, such as `#bot/3` or `#room/2/thread/7`, and anything else opens the last conversation. `steps.ts` writes the history of the browser: a choice of the user makes a step, and a change that comes from the server takes the place of the one that is there. A card or a form is a second step with the same address, which leaves when it closes. The page takes the token out of the address before it reads a place, and never writes over an address with a token.
 - **A row of the list is a pure function** of the state of the bot, its agent and its lines of the Inbox, in `web/list/bot-row.ts`. The step of a turn changes at most once a second on the screen. A question, a problem and the end of a turn appear at once. A row with the same values as before isn't drawn again. With 30 bots and 30 rooms, a state in which every bot changed took 9 ms of the page, in a Chromium without a window in a container.
 - **The page paints a bot from two gray drawings of its class,** the body and the hat, so ten classes and twelve colors need 20 files. `web/bots/paint.ts` is a pure function from the gray pixels to the colored ones. It runs for a class and a color only when a bot with them appears on the screen, equal bots share the picture, and it leaves the memory with the last of them. The picture goes in a `<canvas>`.
 - **The movement of a bot never paints.** It changes only the position of the parts. The page gives the browser the whole sequence of a face once, in `web/list/BotPicture.vue`: the way until the end of a turn, and then a turn that repeats. `web/bots/loop.ts` works out both without the page. Only one movement at a time changes each part, because with two of them Chromium asks the page to work in every frame. A change of face goes on from where the bot is, and a blink that began ends. All the pictures of a bot count from the same moment, so they move together. Only the jump of a bot that asks has a clock of the page. Nothing moves in a picture outside the screen, in a hidden tab, with less movement or while the cursor is in a terminal.
@@ -176,6 +177,7 @@ scripts/     the commands npm run changed and npm run proof, and the run by hand
 web/
   agents/  terminals/  tasks/  workspaces/  bots/
   team/  board/  conversation/  notes/  inbox/  rooms/  search/  projects/  (team)
+  address/
 tests/
   fakes/  fixtures/
 page-tests/  the tests of the page in a browser
@@ -263,6 +265,7 @@ sequenceDiagram
 ```
 
 - Every end of `hc events` is a loss, whatever its exit code. It ended with 0 when we killed the core of `hc`.
+- `hc events` sends a heartbeat every 15 s, says `hc schema` of version 0.1.23. The server looks every 15 s if anything arrived, and ends the process after three looks in a row without a line, so the silence lasts 30 to 45 s. Then it starts it again, as after any end. A computer that sleeps counts as one look.
 - The browser always receives the whole state, so a page that reconnects has nothing to catch up on. The team is a part of this state. If its database can't be read, only the team is marked as unavailable, and the rest still arrives.
 - `hc events` says nothing when the connection to another computer falls. It goes on with its heartbeats, and only sends `missed` when the connection returns. `hc machine ls` shows `unreachable` in the meantime, so the server asks it.
 - `hc ls` leaves out the terminals of a computer that isn't connected. Its agents stay on our list as "unreachable", and a missing line never means that an agent finished. An agent that a new snapshot leaves out goes away only if `hc machine ls`, asked right after, says that its computer is connected. If the computer leaves the list of machines, its agents are "unreachable" too.
@@ -468,6 +471,8 @@ A bot of the team has its own Stop, for the turn that the page shows. It presses
 
 `turn_stop` keeps each Stop with the delivery of that turn and the run of its card, and is saved before the key. If it can't be saved, no key goes. When the turn ends without finishing up to 30 seconds after the Stop, that delivery is `stopped by the user`. A later end isn't explained by a Stop that the agent ignored, and an Esc typed in the terminal stays `stopped`. A turn that a work in the background began has no delivery. If a run waits for that work, the Stop ends the run too, and no reminder goes. The run of a card ends as `interrupted` by the user, so no bot starts it again alone. In the conversation, an interruption up to 30 seconds after a Stop has `stoppedByUser`, with the number of the card that stopped with it. The queue holds the session as after any [interrupted turn](#queue-of-the-team), and nothing is erased from the box.
 
+In the page, `web/conversation/stop.ts` decides what the line above the message field says, without the page. The button is a new one for each turn, so a click that began on a turn never ends on the next one. It appears after 1 second of a turn, in a place that is kept from the start. The focus goes to the message field when the button leaves, and an Enter that is still held doesn't send what is there. If the turn goes on 5 seconds after the answer, or if there is no answer in 15 seconds, the page says that it doesn't know if the bot stopped, and the button can be pressed again.
+
 ### When the agent is working
 
 A message with a control character other than a tab and a line break is refused before `hc send`, by the same rule as [the queue of the team](#how-a-bot-writes-to-another).
@@ -650,7 +655,7 @@ sequenceDiagram
 - **A send that ends without a proof leaves a record,** to find its cause later. It is in the table `unproved_send`, one row for each mark, and only the last 200 stay. It never has the text, a key or what is on the screen. An error while it is saved goes to the log, and changes nothing in the queue. [Below](#the-record-of-a-send-without-proof) is what it has.
 - **`sending` is on disk before the text leaves.** The database uses `synchronous = full`, and also `fullfsync` and `checkpoint_fullfsync`: without them, macOS can leave the data in the memory of the disk, and a power cut would lose it. They change nothing on Linux.
 - **A notice is a message of the app, saved with the change that it tells.** It goes through the same queue, so a stop of the server neither loses it nor sends it twice. A removed bot gets none.
-- **A bot and another one are held together after 120 messages in 120 minutes.** Their messages wait until the user releases the pair or writes to one of the two.
+- **A bot and another one are held together after 120 messages in 120 minutes.** Their messages wait until the user releases the pair or writes to one of the two. A message dated after the present time, from a clock that was ahead, doesn't count.
 - **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice. The exception is a team restored from a copy: its waiting messages are cancelled with the reason saved, and the bots that wrote them get no notice.
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
@@ -1983,7 +1988,7 @@ A note is one line of up to 300 characters that every bot of a project can read,
 - **The text of a bot never passes for one of the author.** When the last edit isn't of the author, the list and the part that the bots receive say who made it.
 - **A removed note stays in the database, and a bot can bring it back.** Without the permission, this holds only for its own note that it removed itself. `guild note list --removed` shows the last 50 that bots removed.
 - **An edited note has the limits of a new one.** A note doesn't come back if another active one has its text, or if its author already has 50.
-- **What the user removed doesn't come back.** No bot of the project can add the same text again, bring the note back or give this text to another note. The user can add it. This also holds when the user removes a note that a bot had just removed.
+- **What the user removed doesn't come back.** No bot of the project can add the same text again, bring the note back or give this text to another note. The user can add it, or bring the note back on the page. After that, a bot can write the text again until the user removes it once more. The rule also holds when the user removes a note that a bot had just removed.
 - **Two notes with the same text can't be active.** The command answers with the number of the one that exists, so it is safe to repeat after a lost answer.
 - Two texts are the same when they differ only in spaces, capital letters, invisible characters or the way that Unicode writes a letter.
 - **A bot has at most 50 active notes.** Over that, the command says how many it has and how to remove one. The project has no limit, because a bot in a loop would then stop the others.
@@ -2091,6 +2096,7 @@ A session that was open before the server had this column takes the first digest
 The page has routes of its own under `/api/notes`, and the server takes every request to them as the user's. Only through them can somebody make a decision or remove one. They follow the same rules for the text as the command.
 
 - **A decision is always a note of the user.** `POST /api/notes/PROJECT/NOTE/decide` removes the note and saves its text again as a decision of the user, in one transaction. The old note stays in the database with its author. The request has the text that the page showed. If a bot edited the note meanwhile, the answer is `note_changed` and nothing is saved. A new decision with the text of a note that exists does the same.
+- **The user brings back any removed note,** also a decision, with `POST /api/notes/PROJECT/NOTE/restore`. The limit of notes of its author doesn't count. The answer is `restored`, also when the note was already active. If another active note has the same text, nothing changes, and the answer is `alreadyThere` with its number.
 - **Every request can be repeated after a lost answer.** To save an equal text answers with the note that exists. To remove a note that the user already removed, or to decide one that is already a decision, changes nothing.
 - `GET /api/notes/PROJECT` gives 50 notes in the order of the command and how many are left. `after` gives the ones that come next. A note has `editedBy` when its last edit isn't of its author.
 - `GET /api/notes/PROJECT/changes` gives the last 50 rows of `note_change`, the newest first, and how many are left. `before` gives the ones that come next.
@@ -2218,6 +2224,7 @@ erDiagram
     text class "chosen by the user, null without a choice"
     text color "chosen by the user, null without a choice"
     int look_version "changes with the class or the color"
+    int pinned_ms "null when the user didn't pin it"
   }
   SESSION {
     int id PK
@@ -2676,6 +2683,8 @@ erDiagram
 The database refuses these errors itself: a message without an author, a message that goes from one project to another, two open turns in one session, and a delivery in a session of another bot. A new bot with the name of a removed one gets another id, so it inherits no message. The folder of a removed bot is refused for a new one, unless the user chooses to reuse it.
 
 The class and the color of a bot only help the user to recognize it. The user chooses them when the bot is created or with `POST /api/team/bots/ID/look`, and a bot with the permission [chooses them too](#a-bot-that-organizes-the-team). Only `guild team` names them to a bot, and no message does. Both lists are in `contract/team.ts`, and the server refuses a name outside them. The database checks only the length, so a new class needs no migration. A saved name that this version doesn't know stays in the database, and the page receives null, the same as without a choice. Each request has the version of the look that the page showed. If it is an old one, the server refuses with `look_changed`, so a request that arrives late never replaces a newer choice.
+
+The user pins up to three bots of each project at the top of the list, with `POST /api/team/bots/ID/pin` and `.../unpin`. The state of a pinned bot has `pinnedAtMilliseconds`, and the page puts them in this order. The limit is read in the transaction that writes, so two tabs never pin a fourth: the second one gets `too_many_pinned`. The same request twice changes nothing. A bot that is removed loses its pin. No command of `guild` pins a bot or names the pinned ones.
 
 A category groups the bots of a project in the list, and does nothing else. It gives no permission, no message or room names it to a bot, and only `guild team` shows it. A bot with the permission [organizes them](#a-bot-that-organizes-the-team). The other requests are only of the page: `POST /api/team/projects/ID/categories` creates one, `.../categories/order` puts them in order, `POST /api/team/categories/ID/rename` and `.../remove` change one, and `POST /api/team/bots/ID/category` chooses the one of a bot, or none. A bot has at most one, always of its own project, and the database refuses another. Removing a category keeps its bots, without one. Two names of a project are the same if they differ only in capitals or in the spaces at the ends.
 
@@ -3146,7 +3155,7 @@ Where only one line fits, as in the list, a message with images and no text says
 | Failure | What the user sees | What the app does |
 | --- | --- | --- |
 | Connection to another computer frozen | the old state, until `hc` notices. The options of its SSH allow four checks of 15 s without an answer | a message sent then becomes "not confirmed" and holds the terminal |
-| `hc events` ends | last state, "reconnecting" | starts it again |
+| `hc events` ends, or is silent for 45 s | last state, "reconnecting" | starts it again |
 | Another computer not connected | its agents as "unreachable" | no tasks and no messages for them |
 | `coder` fails or points to another URL | notice with `coder login <url>` | the list of agents goes on |
 | Turning a workspace on or off fails, or takes more than 10 minutes | the reason and the command to run, on the workspace | doesn't try again by itself |

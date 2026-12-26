@@ -33,7 +33,7 @@ sessions.forEach(({ name, skip, start }) => {
     assert.deepEqual(await worktrees.checkBranch(place, "fix/a"), { kind: "free" });
     assert.deepEqual(await worktrees.create({ repository: place, branch: "fix/a", baseCommit: commit, path: folder.path }), { kind: "created" });
     assert.equal(readFileSync(`${folder.path}/file`, "utf8"), "example");
-    assert.deepEqual(await worktrees.checkBranch(place, "fix/a"), { kind: "taken", worktreePath: folder.path });
+    assert.deepEqual(await worktrees.checkBranch(place, "fix/a"), { kind: "taken", branch: "fix/a", worktreePath: folder.path });
     assert.deepEqual([(await worktrees.findFolder(null, root, "fix-a")).isTaken, git("branch", "--show-current")], [true, "main"]);
   });
 
@@ -44,8 +44,46 @@ sessions.forEach(({ name, skip, start }) => {
     const result = await worktrees.create({ repository: place, branch: "left", baseCommit: commit, path: `${session.folder}/file/left` });
     assert.ok(result.kind === "failed" && result.leftBranch && !result.leftFolder && result.explanation !== "");
     assert.equal(git("rev-parse", "left"), commit);
-    assert.deepEqual(await worktrees.checkBranch(place, "left"), { kind: "taken", worktreePath: null });
+    assert.deepEqual(await worktrees.checkBranch(place, "left"), { kind: "taken", branch: "left", worktreePath: null });
   });
+});
+
+async function withFeature(context: TestContext) {
+  const session = fakeSession(context);
+  const made = fixture(session);
+  const { git, place, root, commit, worktrees } = made;
+  const path = `${root}/feature`;
+  assert.deepEqual(await worktrees.create({ repository: place, branch: "feature", baseCommit: commit, path }), { kind: "created" });
+  git("branch", "alone");
+  const ignoresCase = existsSync(`${session.folder}/REPOSITORY`);
+  return { ...made, feature: path, ignoresCase };
+}
+
+test("where case doesn't count, another case of a name shows the branch and the worktree that exist, also after Git packs the names", async (context) => {
+  const { git, place, feature, worktrees } = await withFeature(context);
+  git("config", "core.ignorecase", "true");
+  const check = () => Promise.all(["Feature", "FEATURE", "feature", "Alone", "featur", "feature2"].map((name) => worktrees.checkBranch(place, name)));
+  const found = { kind: "taken", branch: "feature", worktreePath: feature };
+  const expected = [found, found, found, { kind: "taken", branch: "alone", worktreePath: null }, { kind: "free" }, { kind: "free" }];
+  assert.deepEqual(await check(), expected);
+  git("pack-refs", "--all");
+  assert.deepEqual(await check(), expected);
+});
+
+test("a worktree that wrote the name of its branch in another case is still found", async (context) => {
+  const { git, place, feature, worktrees } = await withFeature(context);
+  git("config", "core.ignorecase", "true");
+  writeFileSync(`${place.path}/.git/worktrees/feature/HEAD`, "ref: refs/heads/FEATURE\n");
+  assert.deepEqual(await worktrees.checkBranch(place, "feature"), { kind: "taken", branch: "feature", worktreePath: feature });
+});
+
+test("the disk decides when the setting of Git doesn't say that case doesn't count", async (context) => {
+  const { git, place, feature, ignoresCase, worktrees } = await withFeature(context);
+  git("config", "core.ignorecase", "false");
+  assert.deepEqual(await worktrees.checkBranch(place, "Feature"), ignoresCase ? { kind: "taken", branch: "feature", worktreePath: feature } : { kind: "free" });
+  if (ignoresCase) return;
+  git("branch", "Feature");
+  assert.deepEqual(await Promise.all(["Feature", "feature"].map((name) => worktrees.checkBranch(place, name))), [{ kind: "taken", branch: "Feature", worktreePath: null }, { kind: "taken", branch: "feature", worktreePath: feature }]);
 });
 
 function programAt(file: string, text: string): string {
