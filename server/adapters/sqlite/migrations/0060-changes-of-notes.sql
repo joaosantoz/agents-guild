@@ -23,7 +23,7 @@ insert into note_change (note, project, kind, author, author_bot, before, create
 
 create trigger note_decision_is_of_user before insert on note_change when new.author = 'bot' and (select is_decision from note where id = new.note) = 1
   begin select raise(abort, 'only the user changes a decision'); end;
-create trigger note_decision_keeps_text before update of text, same_as, is_decision on note when old.is_decision = 1
+create trigger note_decision_never_changes before update of text, same_as, is_decision on note when old.is_decision = 1
   begin select raise(abort, 'a decision keeps its text'); end;
 create trigger note_decision_stays before update of removed_by on note when old.is_decision = 1 and new.removed_by is not 'user'
   begin select raise(abort, 'only the user removes a decision'); end;

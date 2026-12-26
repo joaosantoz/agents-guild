@@ -24,7 +24,7 @@ export const usage = `Usage:
   guild note edit NOTE "TEXT"
   guild note remove NOTE
   guild note list --removed   (shows the last notes that bots removed)
-  guild note restore NOTE     (brings back a note that a bot removed)
+  guild note restore NOTE     (shows again to every bot a note that a bot removed)
   guild usage             (shows the tokens of the bots and the limits. More: guild usage --help)
   guild start BOT
   guild stop BOT --reason "TEXT"
