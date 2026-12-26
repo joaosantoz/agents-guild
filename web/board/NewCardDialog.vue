@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, useTemplateRef } from "vue";
 import { cardPriorities, cardTypes, type CardPriority, type CardType, type EpicView } from "../../contract/board.ts";
 import type { BoardModel, NewCard } from "./model.ts";
 import { fieldNames } from "./text.ts";
+import { closeAtOnce } from "../team/close-at-once.ts";
 
 const { model, bots, epics } = defineProps<{ readonly model: BoardModel; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly epics: readonly EpicView[] }>();
 const emit = defineEmits<{ close: [] }>();
@@ -22,7 +23,7 @@ function write(changes: Partial<NewCard>): void {
 
 async function send(): Promise<void> {
   const hadEpic = newCard.value.epic !== null;
-  if (await model.create()) return dialog.value?.close();
+  if (await model.create()) return closeAtOnce(dialog.value);
   await nextTick();
   if (hadEpic && newCard.value.epic === null) (epicSelect.value ?? submit.value)?.focus();
 }
@@ -31,7 +32,7 @@ onMounted(() => dialog.value?.showModal());
 </script>
 
 <template>
-  <dialog ref="dialog" class="opened" aria-label="New card" @close="emit('close')">
+  <dialog ref="dialog" class="opened" aria-label="New card" @cancel.prevent="closeAtOnce(dialog)" @close="emit('close')">
     <h2>New card</h2>
     <p v-if="newProblem" class="problem" role="alert">{{ newProblem }}</p>
     <form @submit.prevent="send">
@@ -78,7 +79,7 @@ onMounted(() => dialog.value?.showModal());
         </label>
       </fieldset>
       <div class="actions">
-        <button type="button" @click="dialog?.close()">Close</button>
+        <button type="button" @click="closeAtOnce(dialog)">Close</button>
         <button ref="submit" type="submit" :disabled="isCreating">Create card</button>
       </div>
     </form>
