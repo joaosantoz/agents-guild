@@ -517,7 +517,7 @@ const openCard = (card: Pick<CardLabel, "project" | "number">) => emit("openCard
 
 <template>
   <section v-if="conversation" class="conversation" aria-label="Conversation" :class="{ ofChalk: lookOfBot.color === 'chalk', isDropping: isOver }" v-on="drops" :style="{ '--bot': cssColorOf(lookOfBot.color) }">
-    <div ref="area" class="entries" tabindex="0" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @keydown="pressed" @toggle.capture="toggled">
+    <div ref="area" class="entries" tabindex="0" :data-files-of="bot.id" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @keydown="pressed" @toggle.capture="toggled">
       <div class="talkCover">
         <div class="talk">
           <OldChoice v-if="isChoosing" :bot="bot" :face="row.face" :model="old" :waiting="parted.waiting.length" :reason="bot.state.kind === 'off' && bot.state.reason === 'conversation not opened' ? botText(bot, null).reason : null" :is-locked="!isConnected || (!isOff && isWorking)" :now="noon" :above="stoppedBy?.order ?? null" @started="started">

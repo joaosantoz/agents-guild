@@ -19,6 +19,7 @@ import type { SavedText } from "./conversation/open.ts";
 import type { Target } from "./conversation/target.ts";
 import { keptTexts } from "./kept-page.ts";
 import { dropOldDrafts, hasDraft, type LiveOwners } from "./drafts.ts";
+import { useOutside } from "./files/useOutside.ts";
 import FileNote from "./files/FileNote.vue";
 import { provideFiles } from "./files/provided.ts";
 import { provideImages } from "./images/provided.ts";
@@ -196,6 +197,9 @@ const largeImage = computed(() => sentImages.large.value);
 const openedFile = computed(() => files.text.value);
 const openedPicture = computed(() => files.picture.value);
 const fileNote = computed(() => files.note.value);
+// A box behind an open window can't be seen.
+const noteDialog = computed(() => fileNote.value?.asked.anchor.closest("dialog") ?? null);
+useOutside(files, (bot) => bots.value.find(({ id }) => id === bot)?.name ?? "this bot");
 
 const openedBot = computed(() => (opened.value?.kind === "bot" ? (bots.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
 const openedRoom = computed(() => (opened.value?.kind === "room" ? (rooms.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
@@ -846,7 +850,9 @@ onUnmounted(() => {
           <button type="button" @click="openForm('setup')">Team from a file</button>
         </template>
       </div>
-      <FileNote v-if="fileNote" :note="fileNote" @again="fileNote && files.open(fileNote.asked)" @hide="files.hideNote" @leave="files.forget" />
+      <Teleport v-if="fileNote" :to="noteDialog ?? 'body'" :disabled="!noteDialog">
+        <FileNote :note="fileNote" @again="fileNote && (fileNote.isOutside ? files.openOutside(fileNote.asked) : files.open(fileNote.asked))" @here="fileNote && files.open(fileNote.asked)" @hide="files.hideNote" @leave="files.forget" />
+      </Teleport>
       <div v-if="state" v-show="middle.kind !== 'conversation'" class="page">
         <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :is-connected="isConnected" :is-shown="isShown('inbox')" :inbox="state.inbox" :away="away" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" @read-night="readAway" />
         <OthersSection v-if="usedPages.has('others')" v-show="isShown('others')" :state="state" :team="known" :rows="otherRows" :are-agents-live="areAgentsLive" :now="now" :wanted-restore="wantedRestore" :ask="ask" @open="openTerminal" />

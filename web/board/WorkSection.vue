@@ -179,7 +179,7 @@ onUpdated(() => {
 </script>
 
 <template>
-  <section v-if="main || step || hasAnswer" ref="section" class="work" aria-labelledby="work-title">
+  <section v-if="main || step || hasAnswer" ref="section" class="work" :data-files-of="card.work?.bot.id" aria-labelledby="work-title">
     <h3 id="work-title" ref="title" tabindex="-1">Work</h3>
     <p class="situation"><span role="status" :class="main?.tone">{{ main?.text }}</span> <span v-if="main?.time" class="details">{{ main.time }}</span></p>
     <div v-if="status?.said" class="said" tabindex="0" role="group" :aria-label="`Text of ${card.work?.bot.name}`">

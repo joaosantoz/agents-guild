@@ -10,6 +10,20 @@
   text-decoration-color: currentColor;
 }
 
+/* What opens outside of the app, while the key is held over it. */
+[data-outside] {
+  cursor: pointer;
+}
+
+[data-outside="whole"] {
+  text-decoration: underline 2px var(--text);
+  text-underline-offset: 3px;
+}
+
+::highlight(opens-outside) {
+  text-decoration: underline 2px var(--text);
+}
+
 .fileNote {
   position: absolute;
   z-index: 6;
@@ -79,6 +93,20 @@
 
 .fileTop .small {
   margin-top: 4px;
+}
+
+/* The two texts are in the same place, so the button keeps its width. */
+.asPage {
+  display: grid;
+  justify-items: center;
+}
+
+.asPage > span {
+  grid-area: 1 / 1;
+}
+
+.asPage > .unseen {
+  visibility: hidden;
 }
 
 .fileNotice {

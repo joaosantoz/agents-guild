@@ -318,7 +318,7 @@ function remove(): void {
   <section aria-label="History">
     <h3>History and comments</h3>
     <ol ref="history" class="history">
-      <li v-for="(change, index) in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)" tabindex="-1">
+      <li v-for="(change, index) in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)" :data-files-of="botOf(change) ?? card.card.bot ?? ''" tabindex="-1">
         <StillPicture v-if="botOf(change) !== null" :bot="botOf(change) ?? 0" :size="20" />
         <p>{{ changeText(change, nameIn) }} <template v-if="change.field === 'pull_request'"><PullRequestLink :link="change.previous ?? ''" />{{ `${reviewerText(change, nameIn)} ` }}</template><span class="details">{{ change.startedBy === undefined ? "" : "· " }}{{ stampText(change.createdAtMilliseconds, Date.now()) }}</span></p>
         <FormattedText v-if="change.field === 'comment' && isOfBot(change) && index < formatted" :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" />
