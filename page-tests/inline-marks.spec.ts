@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
-import { conversationOf, expect, test, type Team, writeTo } from "./team.ts";
+import { conversationOf, expect, openSign, test, type Team, writeTo } from "./team.ts";
 
 const folders = "designs/2026-website/checkout-with-saved-addresses/second-round";
 const plan = `${folders}/the-plan-of-the-new-checkout.txt`;
@@ -67,6 +67,7 @@ test("the names of a message to three bots flow with their line, at each width",
   team.willAnswer("maple", { writesTo: names.join(","), text: "Look at the seeds." });
   await team.open();
   await writeTo(page, "maple", "ask about the seeds");
+  await openSign(conversationOf(page, "maple"), /^Message to/);
   const line = conversationOf(page, "maple").locator(".betweenNames");
   await expect(line.getByRole("button")).toHaveText(names);
   await flowsAtEachWidth(page, line);
