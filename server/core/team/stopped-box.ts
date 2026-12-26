@@ -23,6 +23,12 @@ export function chooseAfterStop(line: Line, seen: Seen, mark: string, now: numbe
   return author?.kind === "user" && !goesFirst ? { ...choice, releasesBox: true } : null;
 }
 
+// A send that was refused has a time for its next try.
+function goesAt(line: Line, seen: Seen, now: number): number | null {
+  const later = line.waiting.map(({ retries }) => retries.nextAtMilliseconds ?? now).filter((time) => time > now).toSorted((one, other) => one - other);
+  return [now, ...later].find((time) => chooseAfterStop(line, seen, "", time)) ?? null;
+}
+
 export function provesEmptyBox({ hasEmptyBox, hasOpenMenu }: TeamAgent, screen: string | null): boolean {
   return screen !== null && hasEmptyBox?.(screen) === true && hasOpenMenu?.(screen) !== true;
 }
@@ -32,9 +38,10 @@ export function createStoppedBoxes(now: () => number) {
 
   return {
     next: (bot: number, agent: TeamAgent, terminal: Terminal, line: Line, seen: Seen, uses: number): NextLook => {
-      if (!agent.hasEmptyBox || terminal.status?.state !== "idle" || !chooseAfterStop(line, seen, "", now())) {
+      const time = agent.hasEmptyBox && terminal.status?.state === "idle" ? goesAt(line, seen, now()) : null;
+      if (time === null || time > now()) {
         looks.delete(bot);
-        return { kind: "none" };
+        return time === null ? { kind: "none" } : { kind: "later", atMilliseconds: time };
       }
       const { session, statusChangedAtMilliseconds, turn } = terminal;
       const key = JSON.stringify([seen.session, formatAddress(session.address), session.createdAtMilliseconds, statusChangedAtMilliseconds, turn, uses, line.waiting.at(-1)?.id]);

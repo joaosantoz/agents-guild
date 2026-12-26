@@ -213,17 +213,19 @@ test("a key, a new Stop or a turn between the two readings begins them again", a
     await advance(20_000);
     assert.deepEqual([later(), terminals.screensRead > 2], [["next"], true], `reading ${reading}`);
   }
-  const { next, later, advance, status, terminals, look } = await stopped(context, empty);
-  await next();
-  await advance(500);
-  status(1, "working");
-  await look(1);
-  status(1, "idle");
-  await look(1);
-  await advance(1999);
-  assert.deepEqual([later(), terminals.screensRead], [[], 2]);
-  await advance(1);
-  assert.deepEqual([later(), terminals.screensRead], [["next"], 3]);
+  for (const isSeen of [true, false]) {
+    const { next, later, advance, status, terminals, look } = await stopped(context, empty);
+    await next();
+    await advance(500);
+    status(1, "working");
+    if (isSeen) await look(1);
+    status(1, "idle");
+    await look(1);
+    await advance(1999);
+    assert.deepEqual([later(), terminals.screensRead], [[], 2], String(isSeen));
+    await advance(1);
+    assert.deepEqual([later(), terminals.screensRead], [["next"], 3], String(isSeen));
+  }
 });
 
 test("one message goes when the user says that the box is empty during a reading", async (context) => {
@@ -237,7 +239,7 @@ test("one message goes when the user says that the box is empty during a reading
 });
 
 test("a send that hc refuses because a turn began holds the session again", async (context) => {
-  const { next, later, advance, terminals, states, held, status } = await stopped(context, empty);
+  const { next, later, advance, terminals, states, held, status, look, team, clock } = await stopped(context, empty);
   terminals.onSend = async (): Promise<SendReport> => {
     assert.equal(held(1), null);
     status(1, "working");
@@ -245,7 +247,25 @@ test("a send that hc refuses because a turn began holds the session again", asyn
   };
   await next();
   await advance(60_000);
-  assert.deepEqual([later().length, states(), held(1)], [1, ["interrupted", "waiting"], "stopped"]);
+  assert.deepEqual([later().length, states(), held(1), team().inbox.troubles(clock.now).ended.length], [1, ["interrupted", "waiting"], "stopped", 1]);
+  terminals.onSend = async (): Promise<SendReport> => ({ kind: "started" });
+  status(1, "idle");
+  await look(1);
+  await advance(2000);
+  assert.deepEqual([later().length, held(1), team().inbox.troubles(clock.now).ended.length], [2, null, 0]);
+});
+
+test("a refused send with the agent still idle is tried again from the first reading", async (context) => {
+  const { next, later, advance, terminals, held } = await stopped(context, empty);
+  terminals.onSend = async (): Promise<SendReport> => ({ kind: "refused", reason: "notIdle" });
+  await next();
+  await advance(1000);
+  assert.deepEqual([later().length, held(1), terminals.screensRead], [1, "stopped", 2]);
+  terminals.onSend = async (): Promise<SendReport> => ({ kind: "started" });
+  await advance(4999);
+  assert.equal(terminals.screensRead, 2);
+  await advance(1001);
+  assert.deepEqual([later().length, held(1), terminals.screensRead], [2, null, 4]);
 });
 
 test("a restart reads the box again, and one after the release never sends the message twice", async (context) => {

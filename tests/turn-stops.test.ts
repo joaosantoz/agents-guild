@@ -13,7 +13,7 @@ import { createTurnStops, pressAgainAfter } from "../server/core/team/turn-stops
 import { createWorkingTurns } from "../server/core/team/working-turns.ts";
 import { teamRoutes } from "../server/http/team.ts";
 import { reply, started } from "./card-world.ts";
-import { complete, deliveringWorld, interrupted } from "./delivering-world.ts";
+import { boxWithText, complete, deliveringWorld, interrupted } from "./delivering-world.ts";
 import { run } from "./running.ts";
 import { fakeSession, until } from "./sessions.ts";
 
@@ -48,6 +48,7 @@ function stopping(world: Base) {
   });
   world.boxes.of = messages.boxOf;
   world.boxes.release = messages.release;
+  world.boxes.hold = messages.hold;
   const turns = createWorkingTurns(() => listed, () => world.clock.now);
   const { sessions, turnStops: store } = world.team();
   const stops = createTurnStops({
@@ -84,7 +85,7 @@ async function working(context: TestContext) {
 test("Stop ends the turn of a bot, never sends its message again, and the next one goes alone after the box is empty", async (context) => {
   for (const said of [[reply("I am writing")], [{ kind: "step", title: "Run the tests" } as const]]) {
     const { world, turn, stop, keys, is, messages } = await working(context);
-    world.terminals.screens.set("t1", "⏺ an old answer\n────────\n❯ a draft\n────────\n");
+    world.terminals.screens.set("t1", boxWithText);
     world.tell(1, ...said);
     assert.equal(await stop(1, turn()), "pressed");
     assert.deepEqual([keys, world.states()], [["t1"], ["arrived", "waiting"]]);
@@ -123,6 +124,31 @@ test("with its box seen empty, the next message goes without a click, a new Stop
   await world.look(1);
   await world.advance(3000);
   assert.deepEqual([world.states(), world.held(1), world.queue().emptyBox(1, old), world.held(1)], [["interrupted", "interrupted"], "stopped", "changed", "stopped"]);
+});
+
+test("after a send that hc refuses, the box is held by the Stop again, also outside the queue", async (context) => {
+  const { world, turn, stop, is, messages } = await working(context);
+  const session = { address: { machine: null, terminal: "t1" }, createdAtMilliseconds: 1000 };
+  world.terminals.onSend = async () => ({ kind: "refused", reason: "notIdle" });
+  await stop(1, turn());
+  world.tell(1, interrupted);
+  is("idle");
+  await world.look(1);
+  await world.advance(5000);
+  assert.deepEqual([world.terminals.sent.length, world.states(), world.held(1), messages.heldBecause(session)], [2, ["interrupted", "waiting"], "stopped", "stopped"]);
+});
+
+test("a user who says that the box is empty during the last reading releases it, and one message goes", async (context) => {
+  const { world, turn, stop, is } = await working(context);
+  await stop(1, turn());
+  world.tell(1, interrupted);
+  is("idle");
+  world.terminals.onScreen = () => {
+    if (world.terminals.screensRead === 2) assert.equal(world.queue().emptyBox(1, world.queue().view().bots.find(({ bot }) => bot === 1)?.box ?? assert.fail()), "emptied");
+  };
+  await world.look(1);
+  await world.advance(5000);
+  assert.deepEqual([world.terminals.sent.length, world.held(1), world.rows("select count(*) from mark where released_box is not null")], [2, null, [[0]]]);
 });
 
 test("a turn without an end after Stop is also stopped by the user, and one that ended well isn't", async (context) => {

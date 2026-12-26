@@ -412,13 +412,13 @@ The rules above have a cost for the user: an agent opened by hand inside a shell
 A bot of the team with Claude Code can receive the next message of the user after a Stop without a click. The queue reads the screen, and sends only when all of this is true:
 
 - The session is held only as `stopped`, `hc` says `idle`, and no delivery is open in it. The turn of a message has then ended in the conversation. A turn that the app didn't send has only the status.
-- The page sent no text or other key to the terminal since the Stop.
+- The page typed no text in the terminal since the Stop. After a restart of the server, only the screen says so.
 - The next message to go is one that the user wrote, before or after the Stop. With only messages of bots or of the app in the queue, also the text of a card or a reminder, the bot stays stopped. After the turn of the user, they go as always. The transaction of the send looks at who is next again.
 - Two readings of the screen show the empty box and no menu. The first one is at least 1 second after `idle`, and the second one at least 1 second after it. The state, the turn, the terminal and the keys are the same in both. The second one is the last thing before the send, which goes with `--if idle`.
 
 In any other case the bot asks, as before, and nothing is erased. A reading that isn't an empty box is not repeated until the terminal changes or another message arrives. A bot that isn't held by a Stop, or has nothing of the user to receive, has no reading.
 
-The release is saved in the transaction that saves `sending`, with its reason in `mark.released_box`. If `hc` then types nothing, the session is held again. If the server stops between the two, the message comes back in doubt and isn't sent again.
+The release is saved in the transaction that saves `sending`, with its reason in `mark.released_box`. If `hc` then types nothing, the session is held again, and the queue tries again from the first reading after 5 seconds. If the server stops between the two, the message comes back in doubt and isn't sent again.
 
 We pressed Stop in Claude Code 2.1.358 with `hc` 0.1.23 and a made-up API, 5 times in each case, and read the box 1, 3 and 10 seconds later.
 

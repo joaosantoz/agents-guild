@@ -297,5 +297,7 @@ export interface QueueStore {
   endPause(nowMilliseconds: number): void;
   goOn(bot: number, lastFailureAtMilliseconds: number): void;
   emptyBox(session: number): void;
+  // The next message went out, so the turns that a Stop ended don't need the user anymore.
+  settleStops(session: number): void;
   releasePair(bot: number, other: number, heldAtMilliseconds: number, nowMilliseconds: number): boolean;
 }

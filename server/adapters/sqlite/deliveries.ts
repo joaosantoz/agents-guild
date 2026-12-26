@@ -448,8 +448,9 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     return { delivery, message: Number(row?.["id"]), text };
   }
 
-  function emptyBox(session: number): void {
-    write("update session set held = null where id = ?", session);
+  const letBoxGo = (session: number) => write("update session set held = null where id = ?", session);
+
+  function settleStops(session: number): void {
     write("update delivery set inbox_done_ms = ended_ms where session = ? and state = 'interrupted' and reason in (?, ?) and inbox_done_ms is null", session, ...stopTexts);
   }
 
@@ -461,7 +462,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     if (!claimed || !before) return null;
     save(before, claimed, nowMilliseconds);
     if (releasesBox) {
-      emptyBox(Number(claimed.delivery.session));
+      letBoxGo(Number(claimed.delivery.session));
       write("update mark set released_box = 'seen empty after a stop' where text = ?", claimed.delivery.marks.at(-1)?.text ?? "");
     }
     // After a pause or a sleep, the times of many bots are over together. So each one that goes on moves the others.
@@ -672,7 +673,12 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       pause: (nowMilliseconds) => write("update team set paused_ms = ?, paused_because = 'user'", nowMilliseconds),
       endPause: (nowMilliseconds) => write("update team set paused_ms = null, paused_because = null, counting_since_ms = case when counting_since_ms is null then null else ? end where paused_ms is not null", nowMilliseconds),
       goOn: (bot, lastFailureAtMilliseconds) => write("update bot set went_on_ms = max(coalesce(went_on_ms, 0), ?) where id = ?", lastFailureAtMilliseconds, bot),
-      emptyBox: (session) => inTransaction(database, () => emptyBox(session)),
+      emptyBox: (session) =>
+        inTransaction(database, () => {
+          letBoxGo(session);
+          settleStops(session);
+        }),
+      settleStops,
       releasePair: (bot, other, heldAtMilliseconds, nowMilliseconds) => Number(database.prepare("update pair_hold set released_ms = ? where first_bot = ? and second_bot = ? and held_ms = ? and released_ms is null").run(nowMilliseconds, ...pairOf(bot, other), heldAtMilliseconds).changes) > 0,
     },
   };

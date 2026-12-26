@@ -3,7 +3,7 @@ import type { Conversations } from "../ports/conversations.ts";
 import { type Delivery, isTryAskedFor, isWaitingAtLimit, type Letter, type Line, type QueueStore, type SavedChange } from "../ports/deliveries.ts";
 import type { Folders } from "../ports/folders.ts";
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
-import type { Session, Terminal, Terminals } from "../ports/terminals.ts";
+import type { SendReport, Session, Terminal, Terminals } from "../ports/terminals.ts";
 import { afterEvent, type DeliveryEvent } from "./delivery.ts";
 import { instructionsFile } from "./instructions-file.ts";
 import { type OpeningMenus, seenOn } from "./opening-menus.ts";
@@ -28,8 +28,8 @@ const freshFor = 1000;
 const quietAfterKeys = 2000;
 
 export type DeliveringOptions = SightOptions & {
-  readonly sessions: Pick<SessionStore, "bots" | "bot" | "isResumed" | "lastConversation" | "saveBox">;
-  readonly queue: Pick<QueueStore, "openOf" | "laterMarks" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "busy" | "giveUpLostStarts" | "line" | "claim" | "change">;
+  readonly sessions: Pick<SessionStore, "bots" | "bot" | "isResumed" | "lastConversation">;
+  readonly queue: Pick<QueueStore, "openOf" | "laterMarks" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "busy" | "giveUpLostStarts" | "line" | "claim" | "change" | "settleStops">;
   readonly live: Pick<Sessions, "stateOf" | "followConversation">;
   readonly terminals: Pick<Terminals, "read" | "screen" | "send">;
   readonly menus: OpeningMenus;
@@ -38,8 +38,12 @@ export type DeliveringOptions = SightOptions & {
   readonly lookForRest?: (bot: number) => Promise<boolean>;
   // When the user last pressed Stop on the page while the bot worked on this delivery.
   readonly stopAskedFor?: (delivery: number) => number | null;
-  // The box of a stopped session was seen empty, and its next message is saved as going out.
-  readonly onBoxReleased: (session: number, terminal: Session) => void;
+  readonly box: {
+    // The box of a stopped session was seen empty, and its next message is saved as going out.
+    readonly released: (session: number, terminal: Session) => void;
+    // Nothing was typed after that, so the session is held by the Stop again.
+    readonly held: (terminal: Session) => void;
+  };
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly newMark: () => string;
@@ -75,7 +79,7 @@ function timeOfNextTry({ waiting, open, pairs }: Line, now: number): number | nu
 const isStillAtLimit = ({ turn, entries }: ReadTurn, { state }: Delivery, mark: string): boolean => state === "arrived" && turn.kind === "failed" && turn.limit !== undefined && !turn.hasGoneOn && isLastTurn(entries, mark);
 
 export function createDelivering(options: DeliveringOptions): Delivering {
-  const { sessions, queue, live, terminals, menus, folders, programs, boxOf, records, lookForRest, stopAskedFor, onBoxReleased, now, after, newMark, onError, onChange } = options;
+  const { sessions, queue, live, terminals, menus, folders, programs, boxOf, records, lookForRest, stopAskedFor, box, now, after, newMark, onError, onChange } = options;
   const reader = createTurnReader(now, queue.laterMarks);
   const works = new Map<number, Work>();
   const readings = new Set<(error: Error) => void>();
@@ -201,16 +205,14 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     }
   }
 
-  async function type({ program: { agent }, readAtMilliseconds }: Place, terminal: Terminal, { delivery, text }: Letter, onRefused: () => void): Promise<void> {
-    const mark = delivery.marks.at(-1)?.text ?? "";
+  async function type({ program: { agent }, readAtMilliseconds }: Place, terminal: Terminal, { delivery, text }: Letter): Promise<SendReport> {
     records?.began(delivery, terminal, readAtMilliseconds);
     const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, typedText([agent], text), { onlyIfIdle: terminal.status?.state === "idle", createdAtMilliseconds: terminal.session.createdAtMilliseconds })).catch((error: unknown) => {
       records?.ended(delivery, terminal.session, { kind: "failed", error: "noReport" });
       throw error;
     });
     if (report.kind !== "refused") records?.ended(delivery, terminal.session, report.ending ?? { kind: "failed", error: "unknown" });
-    if (report.kind === "refused") onRefused();
-    save(delivery, { kind: "sendAnswered", mark, report });
+    return report;
   }
 
   function wasJustUsed(session: number, terminal: Session): boolean {
@@ -276,29 +278,28 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     if (nextLook !== null) return (await lookForMenu(place, terminal)) ? menus.nextLook(bot.id, terminal.session) : now();
     if (!hasReadInstructions && canSendNew(bot, queue.openOf(bot.id))) return now();
     if (queue.giveUpLostStarts(now())) onChange?.();
-    const box = await lookAtStoppedBox(place, terminal, seen);
+    const look = await lookAtStoppedBox(place, terminal, seen);
     if (isStopped || sessions.bot(bot.id)?.session?.id !== seen.session) return null;
+    // The user can say that the box is empty during the reading.
+    const seenNow = { ...seen, wasStopped: boxOf(terminal.session).wasStopped };
     let next: number | null = null;
     let wasReleased = false;
     const letter = queue.claim(bot.id, (line) => {
       const canSendLater = !line.isPaused && line.isBotOn && seen.isReady && !line.session?.held && !seen.wasStopped && !seen.hasTypedText && !seen.terminal && hasStopped(seen.status);
       next = canSendLater ? earliest([timeOfNextTry(line, now()), ...nextLookOfLimit(line, seen, now())].filter((time) => time !== null)) : null;
       const mark = newMark();
-      const afterStop = box === "empty" ? chooseAfterStop(line, seen, mark, now()) : null;
+      const afterStop = look === "empty" ? chooseAfterStop(line, seenNow, mark, now()) : null;
       wasReleased = afterStop !== null;
-      return afterStop ?? chooseDelivery(line, seen, mark, now());
+      return afterStop ?? chooseDelivery(line, seenNow, mark, now());
     }, now(), instructions);
-    if (!letter) return earliest([next, typeof box === "number" ? box : null].filter((time) => time !== null));
-    if (wasReleased) onBoxReleased(seen.session, terminal.session);
-    const holdAgain = () => {
-      if (wasReleased) sessions.saveBox(terminal.session, "stopped");
-    };
+    if (!letter) return earliest([next, typeof look === "number" ? look : null].filter((time) => time !== null));
+    if (wasReleased) box.released(seen.session, terminal.session);
     onChange?.();
     if (letter.problem) {
       // The queue tries every few seconds, so the log has the cause once for each message.
       if (toldProblems.get(bot.id) !== letter.delivery.id) onError(bot.id, letter.problem.error);
       toldProblems.set(bot.id, letter.delivery.id);
-      holdAgain();
+      if (wasReleased) box.held(terminal.session);
       save(letter.delivery, { kind: "sendAnswered", mark: letter.delivery.marks.at(-1)?.text ?? "", report: { kind: "refused", reason: letter.problem.reason } });
       return now();
     }
@@ -306,7 +307,10 @@ export function createDelivering(options: DeliveringOptions): Delivering {
       save(letter.delivery, { kind: "sendAnswered", mark: letter.delivery.marks.at(-1)?.text ?? "", report: { kind: "refused", reason: "blocked" } });
       return menus.nextLook(bot.id, terminal.session) ?? now();
     }
-    await type(place, terminal, letter, holdAgain);
+    const report = await type(place, terminal, letter);
+    if (wasReleased && report.kind === "refused") box.held(terminal.session);
+    if (wasReleased && report.kind !== "refused") queue.settleStops(seen.session);
+    save(letter.delivery, { kind: "sendAnswered", mark: letter.delivery.marks.at(-1)?.text ?? "", report });
     return now() + soon;
   }
 
