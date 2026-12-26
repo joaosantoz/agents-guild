@@ -1305,7 +1305,7 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **A state or a reading that says the same draws no message again.** Each one brings new objects, so the page compares what the messages read from them: the entries, the queue and the name of the bot. Without this, a long conversation is drawn again about once a second.
 - **To open at a message, the page reads back until the entry of that delivery appears,** up to ten parts. A question of a bot is at the last answer before the next text that the bot received. The search covers only the last conversation, so it finds nothing from before a `/clear`.
 - **A position has a digest of the 4 KB before it.** If the file was cut or replaced, the digest is different: the server sends the last part again and says that it started again. After `/clear`, the position belongs to another conversation, and the same happens. For Devin the position has the number and the time of a message.
-- **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, and gives the whole size beside a text that was cut.
+- **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, from the newest to the oldest, and gives the whole size beside a text that was cut.
 - **The parts read back are the entries that the queue reads forward.** A test compares them for each agent, also while the conversation grows.
 
 ### Work in the background
