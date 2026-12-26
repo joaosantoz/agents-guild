@@ -17,6 +17,7 @@ import { createDevin } from "./adapters/devin/agent.ts";
 import { createDroid } from "./adapters/droid/agent.ts";
 import { createFiles } from "./adapters/files/files.ts";
 import { createImageFiles } from "./adapters/files/images.ts";
+import { createSetupFiles } from "./adapters/files/setup-files.ts";
 import { createFolders } from "./adapters/files/folders.ts";
 import { createWorktrees } from "./adapters/git/worktrees.ts";
 import { createTerminals } from "./adapters/hc/terminals.ts";
@@ -25,7 +26,7 @@ import { createPeers } from "./adapters/ps/peers.ts";
 import { createProcesses } from "./adapters/ps/processes.ts";
 import { TeamDatabaseError } from "./adapters/sqlite/files.ts";
 import { openTeam, type OpenTeam } from "./adapters/sqlite/team.ts";
-import { configurationAt, defaultConfigurationPath, explainAndExit, filesText, StartError, type Configuration, type ReadConfiguration } from "./configuration.ts";
+import { configurationAt, defaultConfigurationPath, explainAndExit, filesText, StartError, type Configuration, type ReadConfiguration, writersOf } from "./configuration.ts";
 import { followAgents } from "./core/agents/live.ts";
 import { createChanges } from "./core/tasks/changes.ts";
 import { createTasks } from "./core/tasks/tasks.ts";
@@ -57,6 +58,7 @@ import { announcedRooms, createRoomsPage } from "./core/team/rooms-page.ts";
 import { announcedNotes, createNotesPage } from "./core/team/notes-page.ts";
 import { createSearch } from "./core/team/search.ts";
 import { createTeamRestores } from "./core/team/restores.ts";
+import { createTeamSetup } from "./core/team/team-setup.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createEnterProof, type EnterProof } from "./core/team/enter-proof.ts";
 import { createDelivering, type Delivering } from "./core/team/delivering.ts";
@@ -112,6 +114,7 @@ import { taskRoutes } from "./http/tasks.ts";
 import { createInboxReader, inboxRoutes } from "./http/inbox.ts";
 import { roomRoutes } from "./http/rooms.ts";
 import { searchRoutes } from "./http/search.ts";
+import { teamSetupRoute } from "./http/team-setup.ts";
 import { createTeamReader, knownLooks, teamRoutes } from "./http/team.ts";
 import { createTerminalSockets } from "./http/terminals.ts";
 
@@ -465,7 +468,7 @@ async function start(path: string, development: Development | null): Promise<voi
     port: development ? 0 : configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models), ...permissionRoutes(runningTeam.permissions), ...questionRoutes(runningTeam.questions)] : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []), ...(waits ? waitRoutes(waits) : []), ...(boardPage ? [...boardRoutes(boardPage), ...botPermissionRoutes(boardPage), ...botStartRoutes(boardPage), ...botOperatorRoutes(boardPage), ...botOrganizerRoutes(boardPage), ...botRecorderRoutes(boardPage)] : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []), ...(images ? imageRoutes(images) : []), ...(search ? searchRoutes(search) : []), ...(usage ? [usageRoute(usage)] : []), ...(rooms && roomsPage && runningTeam ? roomRoutes(createRoomMessages(rooms, Date.now, runningTeam.images), roomsPage) : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models), ...permissionRoutes(runningTeam.permissions), ...questionRoutes(runningTeam.questions)] : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(team ? [teamSetupRoute(createTeamSetup({ setup: read.setup, files: createSetupFiles(), store: team.store, models: team.models, home: homedir(), writersOf }))] : []), ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []), ...(waits ? waitRoutes(waits) : []), ...(boardPage ? [...boardRoutes(boardPage), ...botPermissionRoutes(boardPage), ...botStartRoutes(boardPage), ...botOperatorRoutes(boardPage), ...botOrganizerRoutes(boardPage), ...botRecorderRoutes(boardPage)] : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []), ...(images ? imageRoutes(images) : []), ...(search ? searchRoutes(search) : []), ...(usage ? [usageRoute(usage)] : []), ...(rooms && roomsPage && runningTeam ? roomRoutes(createRoomMessages(rooms, Date.now, runningTeam.images), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {
