@@ -38,6 +38,8 @@ export const reasonTexts = {
   notInRoom: "its message isn't in the room",
   waitEnded: "the message that it told about left the queue",
   notNeeded: "the turn that it continues doesn't need it anymore",
+  // Only while it waits. It tells the time that the app gave it from a click of "Try now", which leaves no reason.
+  goesOnAfterCrash: "it goes on after a crash",
   passedTurn: "the bot passed",
   emptyAnswer: "the bot ended its turn without an answer",
   answerRefused: "the room didn't accept its answer",

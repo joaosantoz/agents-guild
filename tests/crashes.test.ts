@@ -10,7 +10,7 @@ import { endedRunsOf } from "../server/adapters/sqlite/runs.ts";
 import { createUserApprovals } from "../server/adapters/sqlite/user-approvals.ts";
 import { inboxRoutes } from "../server/http/inbox.ts";
 import { reply, started } from "./card-world.ts";
-import { complete, deliveringWorld, interrupted } from "./delivering-world.ts";
+import { complete, deliveringWorld, interrupted, limited } from "./delivering-world.ts";
 import { world as sessionWorld } from "./team-world.ts";
 
 type Base = Pick<Awaited<ReturnType<typeof deliveringWorld>>, "team" | "clock" | "terminals" | "terminalOf" | "openBot" | "look" | "rows" | "advance" | "status">;
@@ -91,6 +91,70 @@ test("one click continues each of 8 bots once, one every 20 s, also with two cli
   await cut.advance(spaceMilliseconds * 7);
   all.forEach((bot) => assert.deepEqual([cut.sentTo(bot).length, cut.sentTo(bot)[0]?.includes(goOnStart)], [1, true]));
   assert.deepEqual(cut.team().inbox.troubles(cut.clock.now).ended, []);
+});
+
+const hour = 60 * 60_000;
+const grace = 3 * 60_000;
+
+// Bot 3 reached the limit of the account, and the turns of bots 1 and 2 were cut by a crash.
+async function cutAtLimit(context: TestContext) {
+  const cut = await working(context, [1, 2, 3]);
+  const until = cut.clock.now + hour;
+  cut.tell(3, limited(until));
+  cut.status(3, "error");
+  await cut.look(3);
+  await cut.advance(5000);
+  await cut.crash(1, 2);
+  const goOns = () => [1, 2].map((bot) => cut.sentTo(bot).filter((text) => text.includes(goOnStart)).length);
+  return { ...cut, until, goOns, advanceTo: (time: number) => cut.advance(time - cut.clock.now) };
+}
+
+test("at a limit of the account, the text to go on waits for the hour and three minutes, and then the bots go on 20 s apart, also after a restart", async (context) => {
+  for (const restarts of [false, true]) {
+    const cut = await cutAtLimit(context);
+    assert.deepEqual(cut.page().click(), [1, 2]);
+    await cut.look(1, 2);
+    if (restarts) {
+      await cut.stop();
+      await cut.start();
+      await cut.lookAtAll();
+    }
+    await cut.advanceTo(cut.until + grace - 1000);
+    assert.deepEqual(cut.goOns(), [0, 0]);
+    const shown = cut.queue().view().bots.find(({ bot }) => bot === 1)?.deliveries[0];
+    assert.deepEqual([shown?.waitsBecause?.kind, shown?.reason], ["limit", null]);
+    await cut.advance(spaceMilliseconds * 5);
+    assert.deepEqual(cut.goOns(), [1, 1]);
+    const times = cut.rows("select mark.sending_ms from mark join delivery on delivery.id = mark.delivery where delivery.continues is not null order by mark.sending_ms").flat().map(Number);
+    assert.equal(times.length, 2);
+    assert.ok((times[0] ?? 0) >= cut.until + grace && (times[1] ?? 0) - (times[0] ?? 0) >= spaceMilliseconds, JSON.stringify(times));
+    assert.deepEqual(cut.errors, []);
+  }
+});
+
+test("at a limit, a click of Try now still sends the text to go on at once, and only that one", async (context) => {
+  const cut = await cutAtLimit(context);
+  cut.page().click();
+  await cut.look(1, 2);
+  const waiting = Number(cut.rows("select id from delivery where bot = 2 and state = 'waiting'").flat()[0]);
+  assert.equal(cut.queue().tryNow(waiting), true);
+  await cut.look(1, 2);
+  await cut.advance(spaceMilliseconds * 3);
+  assert.deepEqual(cut.goOns(), [0, 1]);
+});
+
+test("at a limit, a card that goes on after a crash waits too", async (context) => {
+  const base = await started(context);
+  const cut = crashing(base, base.identityOf);
+  await cut.crash(1);
+  const until = base.clock.now + hour;
+  base.write(`insert into agent_limit (agent, since_ms, until_ms) values ('claude', ${base.clock.now}, ${until})`);
+  assert.deepEqual(cut.page().click(), [1]);
+  await base.look(1);
+  await base.advance(until + grace - 1000 - base.clock.now);
+  assert.equal(cut.sentTo(1).length, 0);
+  await base.advance(2000);
+  assert.equal(cut.sentTo(1).length, 1);
 });
 
 test("what waited goes after, in order", async (context) => {
