@@ -42,7 +42,7 @@ import type { OpenedBotConversation } from "./open.ts";
 import ProblemBox from "./ProblemBox.vue";
 import { queuesIn } from "./queues.ts";
 import { conversationRequests, sentRequests } from "./requests.ts";
-import { moveAfter } from "./scroll.ts";
+import { goesToStart, moveAfter } from "./scroll.ts";
 import { createSeen } from "./seen.ts";
 import { standOf } from "./stand.ts";
 import StandLine from "./StandLine.vue";
@@ -151,6 +151,15 @@ async function drawAbove(): Promise<void> {
 async function showEarlier(): Promise<void> {
   if (!hasUndrawn.value) return model.readOlder();
   if (area.value) await drawMore(area.value);
+}
+
+// The browser would stop at the first row that is drawn.
+async function pressed(event: KeyboardEvent): Promise<void> {
+  if (!hasUndrawn.value || !goesToStart(event)) return;
+  event.preventDefault();
+  reached.value = topOf(rowsOfAll.value);
+  await nextTick();
+  toTop();
 }
 
 // Who closes a long message can come near the top without a scroll.
@@ -391,7 +400,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
 
 <template>
   <section v-if="conversation" class="conversation" aria-label="Conversation" :class="{ ofChalk: lookOfBot.color === 'chalk', isDropping: isOver }" v-on="drops" :style="{ '--bot': cssColorOf(lookOfBot.color) }">
-    <div ref="area" class="entries" tabindex="0" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @toggle.capture="toggled">
+    <div ref="area" class="entries" tabindex="0" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @keydown="pressed" @toggle.capture="toggled">
       <div class="talkCover">
         <div class="talk">
           <OldChoice v-if="isChoosing" :bot="bot" :face="row.face" :model="old" :waiting="parted.waiting.length" :reason="bot.state.kind === 'off' && bot.state.reason === 'conversation not opened' ? botText(bot, null).reason : null" :is-locked="!isConnected || (!isOff && isWorking)" :now="noon" :above="stoppedBy?.order ?? null" @started="started">
