@@ -14,6 +14,7 @@ import EpicsDialog from "./EpicsDialog.vue";
 import { createBoardModel, type NewCardTexts } from "./model.ts";
 import NewCardDialog from "./NewCardDialog.vue";
 import { boardRequests } from "./requests.ts";
+import { unlessRefused } from "../refused.ts";
 
 const { team, project: chosenProject, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly number: number; readonly isLast: () => boolean } | null }>();
 const emit = defineEmits<{ openCard: [card: { readonly project: number; readonly number: number }] }>();
@@ -95,7 +96,7 @@ watch(() => wanted, (next) => next && void find(next), { immediate: true, flush:
     </header>
     <p v-if="!known" class="problem" role="alert">The app can't read the team now.</p>
     <p v-else-if="!projects.length" class="empty">Create a project in Team, and then its cards.</p>
-    <p v-if="listProblem" class="problem" role="alert">{{ listProblem }}</p>
+    <p v-if="unlessRefused(listProblem)" class="problem" role="alert">{{ listProblem }}</p>
     <UnsentText v-for="one in removedHere" :key="one.number" :title="`${prefix}-${one.number} was removed, and this text of yours wasn't saved:`" :text="one.text" @discard="discard(one.number)" />
     <template v-if="list">
       <p v-if="!list.lines.length" class="empty">This project has no cards.</p>

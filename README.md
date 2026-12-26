@@ -31,7 +31,7 @@ npm run build
 npm start
 ```
 
-The terminal shows an address that ends with a token. Open it in the browser. Whoever has the token can use the app, so don't share it. The token changes each time the server starts, and a page that was open then asks for the new address, also in the title of its tab. If the page is hidden and you allowed its notices, it sends one.
+The terminal shows an address that ends with a token. Open it in the browser. Whoever has the token can use the app, so don't share it. The token changes each time the server starts, and a page that was open then has a field where you paste the new address. So does a page that opens without the token, such as an installed app. What you were writing comes back. If the page is hidden and you allowed its notices, it sends one.
 
 `npm start` reads `~/.config/agents-guild/config.json`. To use another file, give its path: `npm start -- /path/to/config.json`. The line below the address says which files were read.
 
