@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { reasonTexts as savedReasons } from "../server/core/ports/deliveries.ts";
 import type { SavedTroubles, UserCall } from "../server/core/ports/inbox.ts";
 import { createInboxLines, linesOf, longestShown, type TeamSeen } from "../server/core/team/inbox-lines.ts";
 import type { BotQueue } from "../server/core/team/team-queue.ts";
@@ -84,13 +85,22 @@ test("an interrupted or failed message keeps the number that it has in its room"
   assert.deepEqual([...stopped.interrupted, ...broken.failures].map(({ delivery, room, message }) => ({ delivery, room, message })), [{ delivery: 3, ...place }, { delivery: 4, ...place }]);
 });
 
-test("a stop made by the user counts while a message waits for the box that it holds, and text in the box when a message waits", () => {
-  const stopped = { ...nothing, ended: [ended(3, { wasStopped: true })] };
+test("an Esc in the terminal counts while a message waits for the box that it holds, and text in the box when a message waits", () => {
+  const stopped = { ...nothing, ended: [ended(3, { wasStopped: true, reason: savedReasons.stopped })] };
   assert.deepEqual([kinds({ troubles: stopped }), kinds({ troubles: stopped, queue: queueOf({ waiting: 1, deliveries: [open(8, {})] }) })], [[], []]);
   const line = (because: "stopped" | "typed text") => lines({ troubles: stopped, queue: queueOf({ box: { ...box, because }, waiting: 1, deliveries: [open(8, {})] }) })[0];
   assert.deepEqual((["stopped", "typed text"] as const).map(line).map((one) => one?.kind === "stopped" && one.interrupted.length), [1, 0]);
   assert.deepEqual(kinds({ troubles: stopped, queue: queueOf({ box: { ...box, because: "stopped" } }) }), []);
   assert.deepEqual([kinds({ queue: queueOf({ box }) }), kinds({ queue: queueOf({ box, waiting: 1, deliveries: [open(8, {})] }) })], [[], ["stopped"]]);
+});
+
+test("a message stopped with Stop never has a line, and the box that it holds has one, since the first message that waits", () => {
+  const byStop = ended(3, { wasStopped: true, reason: savedReasons.stoppedByUser });
+  const queue = queueOf({ box: { ...box, because: "stopped" }, waiting: 2, deliveries: [open(8, {}), open(9, {})] });
+  const seen = (...all: SavedTroubles["ended"]) => lines({ troubles: { ...nothing, ended: all }, queue }).map((line) => line.kind === "stopped" && [line.sinceMilliseconds, line.interrupted.map(({ delivery }) => delivery), line.box?.because, line.waiting]);
+  assert.deepEqual(seen(byStop), [[8, [], "stopped", 2]]);
+  assert.deepEqual(kinds({ troubles: { ...nothing, ended: [byStop] } }), []);
+  assert.deepEqual(seen(byStop, ended(4, { wasStopped: true, reason: savedReasons.stopped }), ended(5, { reason: savedReasons.terminalEnded })), [[4, [4, 5], "stopped", 2]]);
 });
 
 test("the old terminal of a bot is one line, since the copy was restored, which also tells why the messages wait", () => {
