@@ -5906,6 +5906,22 @@ button.cap {
   translate: -50%;
 }
 
+.toNewest {
+  display: flex;
+  align-items: center;
+  max-width: calc(100% - 40px);
+  white-space: nowrap;
+}
+
+.toNewest > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.looking {
+  text-align: center;
+}
+
 .goToEnd {
   transition:
     opacity 120ms ease-out,

@@ -89,6 +89,8 @@ export function emptyText({ isLoaded, entries, newer, older, problem }: Conversa
   return older === null ? "The conversation is empty." : "Nothing to show in the last part. Ask for what came before.";
 }
 
+export const notReadText = "This part of the conversation couldn't be read.";
+
 export type Line = { readonly entry: Shown; readonly day: string | null; readonly isFirstNew: boolean; readonly isSameWriter: boolean };
 
 // Steps have no time of their own, so the day changes at the next text.
