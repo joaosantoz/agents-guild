@@ -297,6 +297,46 @@ test("two tabs with the same card keep both texts, and the older one is shown, c
   await expect(card(page)).not.toContainText(otherLine);
 });
 
+test("a tab that opens after the other wrote, and changes that text, leaves both", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  await own.team.card(project, "Paint the door");
+  await own.team.open();
+  const details = (one: Page) => card(one).getByLabel("Details", { exact: true });
+  await openCard(page);
+  await details(page).fill("In blue, a long text");
+  await page.waitForTimeout(1000);
+  const second = await page.context().newPage();
+  await own.team.open(second);
+  await openCard(second);
+  await expect(details(second)).toHaveValue("In blue, a long text");
+  await details(second).fill("In green");
+  await second.waitForTimeout(1000);
+  await expect(details(page)).toHaveValue("In blue, a long text");
+  await expect(card(page)).not.toContainText(otherLine);
+  await second.close();
+  await (await own.restart()).open();
+  await openCard(page);
+  await expect(details(page)).toHaveValue("In green");
+  await card(page).getByRole("button", { name: "Show it" }).click();
+  await expect(card(page).getByRole("group", { name: "Text of another tab" })).toHaveText("In blue, a long text");
+});
+
+test("one tab that is reloaded and goes on writing has no text of another tab", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  await own.team.card(project, "Paint the door");
+  await own.team.open();
+  const details = card(page).getByLabel("Details", { exact: true });
+  for (const text of ["In blue", "In blue, a long text", "In green"]) {
+    await openCard(page);
+    await details.fill(text);
+    await page.waitForTimeout(1000);
+    await page.reload();
+  }
+  await openCard(page);
+  await expect(details).toHaveValue("In green");
+  await expect(card(page)).not.toContainText(otherLine);
+});
+
 test("the line of another tab leaves when that tab empties its text", async ({ page, own }) => {
   await own.team.project("Orchard", "ORC");
   await own.team.open();

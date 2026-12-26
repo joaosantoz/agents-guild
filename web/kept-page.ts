@@ -11,4 +11,5 @@ export const keptTexts = createKeptTexts({
 });
 
 addEventListener("pagehide", keptTexts.flush);
+addEventListener("storage", ({ storageArea, key, newValue }) => storageArea === localStorage && keptTexts.follow(key, newValue));
 document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && keptTexts.flush());

@@ -102,6 +102,79 @@ test("a text that another page took and changed isn't lost when its first tab go
   assert.deepEqual(tab(saved).texts.read("t", "note.1"), { text: "one more", writtenAt: 3 });
 });
 
+// The browser tells every other open tab what one of them changed.
+function openTabs(saved: Browser) {
+  const open: ReturnType<typeof tab>[] = [];
+  return {
+    open: () => {
+      const one = tab(saved);
+      open.push(one);
+      one.texts.read("t", "note.1");
+      return one;
+    },
+    write: (one: ReturnType<typeof tab>, text: string | null, writtenAt: number) => {
+      const before = { ...saved };
+      one.texts.keep("t", "note.1", text === null ? null : { text, writtenAt });
+      one.texts.flush();
+      for (const name of new Set([...Object.keys(before), ...Object.keys(saved)])) if (saved[name] !== before[name]) open.filter((other) => other !== one).forEach((other) => other.texts.follow(name, saved[name] ?? null));
+    },
+    // What a page that opens now finds, the newest first.
+    found: () => {
+      const { texts } = tab(saved);
+      const own = texts.read("t", "note.1");
+      return [own, ...texts.others("t", "note.1").map(({ content }) => content)].map((content) => (content as { readonly text: string } | null)?.text ?? null);
+    },
+  };
+}
+
+test("a tab that opens later and changes the text of an open one leaves both", () => {
+  const { open, write, found } = openTabs({});
+  const one = open();
+  write(one, "in blue", 1);
+  const other = open();
+  write(other, "in green", 2);
+  assert.deepEqual(found(), ["in green", "in blue"]);
+  write(other, "in green, twice", 3);
+  assert.deepEqual(found(), ["in green, twice", "in blue"]);
+  write(other, null, 4);
+  assert.deepEqual(found(), ["in blue"]);
+  write(one, null, 5);
+  assert.deepEqual(found(), [null]);
+});
+
+test("the text of an open tab stays also when that tab was reloaded, and three tabs leave no copy", () => {
+  const saved: Browser = {};
+  const before = openTabs(saved);
+  before.write(before.open(), "in blue", 1);
+  const { open, write, found } = openTabs(saved);
+  open();
+  open();
+  write(open(), "in green", 2);
+  assert.deepEqual(found(), ["in green", "in blue"]);
+});
+
+test("one tab that is reloaded and goes on leaves only its last text", () => {
+  const saved: Browser = {};
+  for (const [index, text] of ["in blue", "in blue, a long text", "in green"].entries()) {
+    const { open, write } = openTabs(saved);
+    write(open(), text, index + 1);
+  }
+  assert.deepEqual([openTabs(saved).found(), Object.keys(saved).length], [["in green"], 1]);
+});
+
+test("a tab that only read what another one is writing keeps no copy, and a discard doesn't come back", () => {
+  const { open, write, found } = openTabs({});
+  const writer = open();
+  write(writer, "in", 1);
+  const reader = open();
+  write(writer, "in blue", 2);
+  assert.deepEqual(found(), ["in blue"]);
+  const last = open();
+  write(last, null, 3);
+  assert.deepEqual(found(), [null]);
+  assert.notEqual(reader, last);
+});
+
 test("the same text of two tabs is one, and only the text that was seen is discarded", () => {
   const saved: Browser = {};
   const [one, other] = [tab(saved), tab(saved)];

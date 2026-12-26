@@ -24,7 +24,7 @@ function attempt<Result>(work: () => Result, otherwise: Result): Result {
   }
 }
 
-const parsed = (raw: string | null): { readonly keptAtMilliseconds?: unknown; readonly content?: unknown } => attempt(() => JSON.parse(raw ?? "null"), null) ?? {};
+const parsed = (raw: string | null): { readonly keptAtMilliseconds?: unknown; readonly tab?: unknown; readonly content?: unknown } => attempt(() => JSON.parse(raw ?? "null"), null) ?? {};
 
 // When the user wrote it last, in any of its fields.
 function lastWritten(content: unknown): number {
@@ -45,20 +45,21 @@ export type OtherText = { readonly slot: string; readonly raw: string; readonly 
 // Each place has one slot. A tab that finds there a text that it didn't read or write keeps its own in another slot, "other.TAB.NAME".
 export function createKeptTexts({ storage, now, after, tab }: Options) {
   // What this page read or wrote in each place, so it never removes or changes the text of another tab.
-  const mine = new Map<string, { readonly slot: string; readonly raw: string | null; readonly content: string }>();
+  const mine = new Map<string, { readonly team: string; readonly name: string; readonly slot: string; readonly raw: string | null; readonly content: string }>();
   const waiting = new Map<string, { readonly team: string; readonly name: string; readonly content: unknown }>();
   let cancel: (() => void) | null = null;
   let slots = 0;
 
   const rawOf = (key: string): string | null => attempt(() => storage().getItem(key), null);
   const removeItem = (key: string): void => attempt(() => storage().removeItem(key), undefined);
-  const setItem = (key: string, content: unknown): string | null => {
-    const raw = JSON.stringify({ keptAtMilliseconds: now(), content });
+  const setItem = (key: string, content: unknown, writer: unknown = tab): string | null => {
+    const raw = JSON.stringify({ keptAtMilliseconds: now(), tab: writer, content });
     return attempt(() => {
       storage().setItem(key, raw);
       return raw;
     }, null);
   };
+  const newSlot = (name: string): string => `other.${tab}-${(slots += 1)}.${name}`;
   const namesOf = (team: string): readonly string[] => {
     const start = teamPrefix(team);
     return attempt(() => Object.keys(storage()).filter((key) => key.startsWith(start)).map((key) => key.slice(start.length)), []);
@@ -88,9 +89,9 @@ export function createKeptTexts({ storage, now, after, tab }: Options) {
       return void mine.delete(place);
     }
     const isOfAnother = present !== null && present !== before?.raw;
-    const own = isOfAnother ? `other.${tab}-${(slots += 1)}.${name}` : slot;
+    const own = isOfAnother ? newSlot(name) : slot;
     const raw = setItem(teamPrefix(team) + own, content);
-    mine.set(place, { slot: own, raw: raw ?? (isOfAnother ? null : (before?.raw ?? null)), content: next });
+    mine.set(place, { team, name, slot: own, raw: raw ?? (isOfAnother ? null : (before?.raw ?? null)), content: next });
   }
 
   function flush(): void {
@@ -110,8 +111,10 @@ export function createKeptTexts({ storage, now, after, tab }: Options) {
       const own = mine.get(place);
       const found = all.find(({ slot, raw }) => slot === own?.slot && raw === own.raw) ?? all[0];
       if (!found) return null;
-      all.filter((one) => one !== found && bodyOf(one.content) === bodyOf(found.content)).forEach(({ slot }) => removeItem(teamPrefix(team) + slot));
-      mine.set(place, { slot: found.slot, raw: found.raw, content: JSON.stringify(found.content) });
+      const bodies = new Set([bodyOf(found.content)]);
+      const isCopy = (content: unknown): boolean => bodies.size === bodies.add(bodyOf(content)).size;
+      all.filter((one) => one !== found && isCopy(one.content)).forEach(({ slot }) => removeItem(teamPrefix(team) + slot));
+      mine.set(place, { team, name, slot: found.slot, raw: found.raw, content: JSON.stringify(found.content) });
       return found.content;
     },
     // What the other tabs keep of this place, the newest first.
@@ -119,12 +122,24 @@ export function createKeptTexts({ storage, now, after, tab }: Options) {
       const own = mine.get(teamPrefix(team) + name);
       return allOf(team, name).filter(({ slot, raw }) => slot !== own?.slot || raw !== own.raw);
     },
+    // Another tab wrote in the slot of a text that this page still has. When it took the text of this page and changed it, this page keeps its own in another slot.
+    // A tab that goes on with its own text replaces nothing, and what was saved or discarded there doesn't come back.
+    follow: (key: string | null, raw: string | null): void => {
+      const own = [...mine.entries()].find(([, { team, slot }]) => teamPrefix(team) + slot === key);
+      if (!own || raw === null || own[1].raw === null || raw === own[1].raw) return;
+      const [place, { team, name, raw: before }] = own;
+      if (waiting.has(place)) return flush();
+      const [next, last] = [parsed(raw), parsed(before)];
+      if (next.tab === last.tab || bodyOf(next.content) === bodyOf(last.content)) return;
+      const slot = newSlot(name);
+      mine.set(place, { team, name, slot, raw: setItem(teamPrefix(team) + slot, last.content), content: JSON.stringify(last.content) });
+    },
     // Only the text that the user saw: if its tab changed it since, it stays.
     changeOther: (team: string, { slot, raw }: OtherText, content: unknown): void => {
       const key = teamPrefix(team) + slot;
       if (rawOf(key) !== raw) return;
       if (content === null) return removeItem(key);
-      setItem(key, content);
+      setItem(key, content, parsed(raw).tab);
     },
     // Never at each key: after a short pause, or when the page is hidden. What was sent or discarded leaves at once.
     keep: (team: string, name: string, content: unknown): void => {
