@@ -80,7 +80,7 @@ export function createCrashStore(database: DatabaseSync): CrashStore {
         const direct = turnsOf(crash).filter(({ delivery, run, isOff }) => run === null && !isOff && cuts.includes(delivery)).map((turn) => ({ cut: turn.delivery, next: sayGoOn(turn, textFor, nowMilliseconds) }));
         const ofCards = [...started].map(([cut, run]) => ({ cut, next: messageOfRun(run) }));
         const goesOn = [...direct, ...ofCards].toSorted((one, other) => one.cut - other.cut);
-        goesOn.forEach(({ cut, next }, index) => next !== null && database.prepare("update delivery set continues = ?, next_ms = ? where id = ?").run(cut, first + index * spaceMilliseconds, next));
+        goesOn.forEach(({ cut, next }, index) => next !== null && database.prepare("update delivery set continues = ?, next_ms = ?, reason = ? where id = ?").run(cut, first + index * spaceMilliseconds, reasonTexts.goesOnAfterCrash, next));
         return goesOn.map(({ cut }) => cut);
       }),
 

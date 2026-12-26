@@ -70,6 +70,7 @@ import type { AwayStore, HoursStore } from "../../core/ports/away.ts";
 import type { OwnReminderStore } from "../../core/ports/own-reminders.ts";
 import { createOwnReminderStore } from "./own-reminders.ts";
 import { createAwayStore, createHoursStore } from "./away.ts";
+import type { PullRequestLookStore } from "../../core/ports/pull-request-looks.ts";
 import type { SilenceStore } from "../../core/ports/silences.ts";
 import { createTurnStopStore } from "./turn-stops.ts";
 import type { TurnStopStore } from "../../core/ports/turn-stops.ts";
@@ -106,6 +107,7 @@ export type OpenTeam = {
   readonly ownReminders: OwnReminderStore;
   readonly away: AwayStore;
   readonly silences: SilenceStore;
+  readonly pullRequests: PullRequestLookStore;
   readonly sendRecords: SendRecordStore;
   readonly oldTeams: readonly OldTeam[];
   readonly restores: RestoreStore;
@@ -298,6 +300,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       ownReminders: createOwnReminderStore(database),
       away: createAwayStore(database),
       silences: deliveries.silences,
+      pullRequests: deliveries.pullRequests,
       sendRecords: createSendRecordStore(database),
       oldTeams,
       restores: createRestoreStore(database, deliveries.rooms),

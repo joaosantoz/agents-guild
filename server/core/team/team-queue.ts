@@ -1,6 +1,6 @@
 import { labels } from "../agents/view.ts";
 import { formatAddress } from "../ports/address.ts";
-import { type AgentLimit, type Delivery, type Held, type Line, type Listed, type Paused, type QueueStore, reasonTexts, type SavedChange, type SavedLimit, type UserMessage } from "../ports/deliveries.ts";
+import { type AgentLimit, type AtLimit, type Delivery, type Held, type Line, type Listed, type Paused, type QueueStore, reasonTexts, type SavedChange, type SavedLimit, type UserMessage } from "../ports/deliveries.ts";
 import type { SentReminder } from "../ports/own-reminders.ts";
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Session, Terminal } from "../ports/terminals.ts";
@@ -24,7 +24,7 @@ export type TeamQueueOptions = {
   readonly sight: SightOptions;
   readonly sessions: Pick<SessionStore, "bots" | "bot" | "saveBox">;
   readonly keyHours: Pick<KeyHours, "typed" | "save">;
-  readonly queue: Pick<QueueStore, "busy" | "limits" | "botOf" | "canGoOn" | "line" | "listed" | "waitingOf" | "paused" | "pause" | "endPause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
+  readonly queue: Pick<QueueStore, "atLimit" | "busy" | "limits" | "botOf" | "canGoOn" | "line" | "listed" | "waitingOf" | "paused" | "pause" | "endPause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
   readonly delivering: Delivering;
   readonly terminals: () => readonly Terminal[];
   readonly release: (address: string, createdAtMilliseconds: number) => void;
@@ -65,7 +65,7 @@ export type OpenDelivery = {
 };
 
 export type HeldBox = { readonly because: Held; readonly address: string; readonly createdAtMilliseconds: number; readonly seen: string };
-export type BotQueue = { readonly bot: number; readonly waiting: number; readonly deliveries: readonly OpenDelivery[]; readonly box: HeldBox | null; readonly stoppedByFailures: { readonly lastFailureAtMilliseconds: number } | null };
+export type BotQueue = { readonly bot: number; readonly waiting: number; readonly deliveries: readonly OpenDelivery[]; readonly box: HeldBox | null; readonly stoppedByFailures: { readonly lastFailureAtMilliseconds: number } | null; readonly laterLimit?: LimitOfDelivery };
 export type SentAgain = "called" | "joinedWaitingCall" | "notMember" | "arrived" | "notInDoubt" | "unreadable";
 export type Written = ReturnType<QueueStore["saveUserMessage"]> | { readonly kind: "invalidText"; readonly problem: string };
 
@@ -145,7 +145,7 @@ function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Deliver
     id, message, author: authorOf(listed), roomName, text, ...(images && { images }), createdAtMilliseconds,
     state: openStateOf(state),
     waitsBecause,
-    reason: reason && [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": "),
+    reason: reason && reason.kind !== "goesOnAfterCrash" ? [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": ") : null,
     tries: retries.tries,
     nextTryAtMilliseconds: retries.nextAtMilliseconds,
     waysOut,
@@ -193,18 +193,28 @@ export function createTeamQueue({ sight, sessions, keyHours, queue, delivering, 
 
   const reasonsIn = (bot: SessionBot, line: Line, seen = sightNow(sight, bot, terminals())) => whyEachWaits(line, seen, now());
 
-  function queueOf(id: number): readonly BotQueue[] {
+  // A limit stopped a turn that the bot began by itself, so no message has it. After the hour, the message to go on tells it.
+  function laterLimitIn(later: readonly AtLimit[], id: number, line: Line, isWorking: boolean): LimitOfDelivery | null {
+    const limit = isWorking ? null : later.find(({ bot }) => bot === id)?.delivery.limit;
+    if (!limit) return null;
+    const hour = Math.max(limit.untilMilliseconds ?? 0, hourOf(line.limit, now()) ?? 0) || null;
+    return { of: limit.of, model: limit.model, moment: momentOf(limit, hour, now()), untilMilliseconds: hour, sinceMilliseconds: limit.sinceMilliseconds, triedAtMilliseconds: null };
+  }
+
+  function queueOf(id: number, later: readonly AtLimit[]): readonly BotQueue[] {
     const bot = sessions.bot(id);
     if (!bot) return [];
     const line = queue.line(id, now());
     const seen = sightNow(sight, bot, terminals());
     const whyWaits = reasonsIn(bot, line, seen);
-    return [{ bot: id, waiting: line.waiting.length, deliveries: queue.listed(id, mostListed).map((listed) => openDeliveryOf(listed, line, whyWaits, seen.status === "working", now())), box: boxOf(bot, line), stoppedByFailures: stopOf(line) }];
+    const deliveries = queue.listed(id, mostListed).map((listed) => openDeliveryOf(listed, line, whyWaits, seen.status === "working", now()));
+    const laterLimit = laterLimitIn(later, id, line, seen.status === "working");
+    return [{ bot: id, waiting: line.waiting.length, deliveries, box: boxOf(bot, line), stoppedByFailures: stopOf(line), ...(laterLimit && { laterLimit }) }];
   }
 
   function limitsIn(bots: readonly BotQueue[]): readonly LimitOfAgent[] {
     const waiting = Map.groupBy(
-      bots.flatMap(({ bot, deliveries }) => deliveries.flatMap(({ limit, nextTryAtMilliseconds }) => (limit?.of === "account" ? [{ bot, limit, nextTryAtMilliseconds }] : []))),
+      bots.flatMap(({ bot, deliveries, laterLimit }) => [...deliveries, ...(laterLimit ? [{ limit: laterLimit, nextTryAtMilliseconds: null }] : [])].flatMap(({ limit, nextTryAtMilliseconds }) => (limit?.of === "account" ? [{ bot, limit, nextTryAtMilliseconds }] : []))),
       ({ bot }) => sessions.bot(bot)?.agent ?? "",
     );
     const saved = queue.limits();
@@ -260,7 +270,8 @@ export function createTeamQueue({ sight, sessions, keyHours, queue, delivering, 
     changed,
 
     view: () => {
-      const bots = queue.busy().flatMap(queueOf);
+      const later = queue.atLimit().filter((one) => one.later);
+      const bots = [...new Set([...queue.busy(), ...later.map(({ bot }) => bot)])].toSorted((one, other) => one - other).flatMap((bot) => queueOf(bot, later));
       return { pause: queue.paused(), bots, limits: limitsIn(bots) };
     },
 

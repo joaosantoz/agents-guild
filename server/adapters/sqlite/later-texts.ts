@@ -2,6 +2,7 @@ import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { Work } from "../../core/ports/background.ts";
 import type { LaterText, LaterTextStore, LaterWait, LimitedTurn, Settled } from "../../core/ports/later-texts.ts";
 import type { LaterRules } from "../../core/ports/rooms.ts";
+import type { LaterLimits } from "./later-limits.ts";
 import type { RoomQueue } from "./room-queue.ts";
 import { inTransaction } from "./rows.ts";
 import type { UsageLimits } from "./usage-limits.ts";
@@ -15,6 +16,7 @@ type Parts = {
   readonly tellBots: (bots: readonly number[], text: string, nowMilliseconds: number) => void;
   readonly refused: UsageLimits["refused"];
   readonly limitOf: UsageLimits["of"];
+  readonly refusedLater: LaterLimits["refused"];
   readonly askToGoOn: (bot: number, text: string, nowMilliseconds: number) => number;
   readonly cancelGoOn: (delivery: number, nowMilliseconds: number) => void;
 };
@@ -24,7 +26,10 @@ export function saveLeftWorks(database: DatabaseSync, { message, delivery, works
   works.forEach(({ key, kind, name, startedAtMilliseconds }) => insert.run(message, key, kind, name, startedAtMilliseconds, delivery));
 }
 
-export const endAllWaits = (database: DatabaseSync, nowMilliseconds: number): void => void database.prepare("update left_work set done_ms = ? where delivery is not null and done_ms is null").run(nowMilliseconds);
+export function endAllWaits(database: DatabaseSync, nowMilliseconds: number): void {
+  database.prepare("update left_work set done_ms = ? where delivery is not null and done_ms is null").run(nowMilliseconds);
+  database.exec("delete from later_limit");
+}
 
 export function waitingLaterTexts(database: DatabaseSync): readonly LaterWait[] {
   return database
@@ -70,7 +75,7 @@ export type SavedLaterTexts = LaterTextStore & {
   readonly endGoOn: (goesOn: number, nowMilliseconds: number) => void;
 };
 
-export function createLaterTextStore(database: DatabaseSync, { rooms, userCalls, rules, saveDirectAnswer, tellBots, refused, limitOf, askToGoOn, cancelGoOn }: Parts): SavedLaterTexts {
+export function createLaterTextStore(database: DatabaseSync, { rooms, userCalls, rules, saveDirectAnswer, tellBots, refused, limitOf, refusedLater, askToGoOn, cancelGoOn }: Parts): SavedLaterTexts {
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const insert = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
 
@@ -148,14 +153,16 @@ export function createLaterTextStore(database: DatabaseSync, { rooms, userCalls,
         goOns.forEach((goesOn) => cancelGoOn(goesOn, nowMilliseconds));
       }),
 
-    refused: ({ delivery, limit, refusedAtMilliseconds }) =>
+    refused: (turn) =>
       inTransaction(database, () => {
+        const { delivery, limit, refusedAtMilliseconds } = turn;
         const bot = botOf(delivery);
+        const known = refusedLater(bot, turn) ? "saved" : "known";
         const before = limitOf(bot);
-        if (before?.sinceMilliseconds === refusedAtMilliseconds && before.overAtMilliseconds === null) return "known";
+        if (before?.sinceMilliseconds === refusedAtMilliseconds && before.overAtMilliseconds === null) return known;
         const isOver = refused(bot, { ...limit, sinceMilliseconds: refusedAtMilliseconds, refusedAtMilliseconds, next: "hour", question: null });
         if (isOver) return "over";
-        return limitOf(bot)?.sinceMilliseconds === before?.sinceMilliseconds ? "known" : "saved";
+        return limitOf(bot)?.sinceMilliseconds === before?.sinceMilliseconds ? known : "saved";
       }),
 
     goOn: (turn, text, nowMilliseconds) => inTransaction(database, () => goOn(turn, text, nowMilliseconds)),

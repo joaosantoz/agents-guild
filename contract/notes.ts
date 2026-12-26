@@ -28,7 +28,8 @@ export type NoteAnswer =
 export type NoteListAnswer = { readonly notes: readonly CommandNote[]; readonly left: number };
 
 // The newest first. `before` and `after` are texts, and `after` is only of an edit.
-export type NoteChangeView = { readonly id: number; readonly note: number; readonly kind: "edited" | "removed" | "restored"; readonly by: NoteAuthor; readonly before: string; readonly after: string | null; readonly atMilliseconds: number };
+// `decidedAs` is only of a removal that made the note a decision: the number of that decision, also when it was removed later.
+export type NoteChangeView = { readonly id: number; readonly note: number; readonly kind: "edited" | "removed" | "restored"; readonly by: NoteAuthor; readonly before: string; readonly after: string | null; readonly atMilliseconds: number; readonly decidedAs?: number };
 
 export type NoteChangesAnswer = { readonly changes: readonly NoteChangeView[]; readonly left: number };
 
