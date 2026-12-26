@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { RoomCallsAnswer } from "../../contract/rooms.ts";
+import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { keptDraft, notKeptText } from "../drafts.ts";
+import type { Given } from "../images/attached.ts";
+import { seeingOf } from "../images/seeing.ts";
+import { useImages } from "../images/useImages.ts";
 import type { Quoted } from "../quote.ts";
 import { noteSending } from "../motion/page.ts";
 import QuoteLine from "../QuoteLine.vue";
@@ -12,7 +16,7 @@ import { createRoomDraft, type Draft } from "./draft.ts";
 import type { TalkPlace } from "./place.ts";
 import { callsText, type NameOf } from "./text.ts";
 
-const { team, place, isConnected, project, ask, members, nameOf, isOff } = defineProps<{ readonly team: string; readonly isConnected: boolean; readonly place: TalkPlace; readonly project: SuggestedProject; readonly ask: Ask; readonly members: string; readonly nameOf: NameOf; readonly isOff: (bot: number) => boolean }>();
+const { team, place, isConnected, project, ask, members, nameOf, isOff, bots } = defineProps<{ readonly team: string; readonly isConnected: boolean; readonly place: TalkPlace; readonly project: SuggestedProject; readonly ask: Ask; readonly members: string; readonly nameOf: NameOf; readonly isOff: (bot: number) => boolean; readonly bots: readonly BotView[] }>();
 const emit = defineEmits<{ sent: [] }>();
 
 const millisecondsAfterAKey = 150;
@@ -30,7 +34,20 @@ let newestAsk = Promise.resolve();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 const preview = computed(() => calls.value?.text === draft.value.text && callsText(calls.value.answer, nameOf, isOff, place.kind === "thread"));
-const canSend = computed(() => isConnected && !isSending.value && draft.value.text.trim() !== "");
+const images = useImages({
+  ask,
+  first: kept.first.images ?? [],
+  isConnected: () => isConnected,
+  isFixed: () => isSending.value,
+  seeing: () => seeingOf((calls.value?.answer.bots ?? []).flatMap((id) => bots.find((bot) => bot.id === id) ?? [])),
+  keep: (next) => {
+    const hadText = hasMessage.value;
+    actions.attach(next);
+    if (hadText !== hasMessage.value) void askWhoAnswers();
+  },
+});
+const hasMessage = computed(() => draft.value.text.trim() !== "" || draft.value.images.length > 0);
+const canSend = computed(() => isConnected && !isSending.value && hasMessage.value && images.canSend.value);
 
 // Who waits for an answer finds the one of the newest question.
 function askWhoAnswers(): Promise<void> {
@@ -42,7 +59,7 @@ async function askForCalls(): Promise<void> {
   asked += 1;
   const current = asked;
   const { text } = draft.value;
-  if (!text.trim()) {
+  if (!hasMessage.value) {
     calls.value = null;
     return;
   }
@@ -66,7 +83,10 @@ function reply(quote: Quoted | null): void {
   problem.value = "";
   field.value?.focus();
 }
-defineExpose({ preview, reply, focus: () => field.value?.focus() });
+function addImages(files: readonly Given[]): void {
+  if (images.add(files)) field.value?.focus();
+}
+defineExpose({ addImages, preview, reply, focus: () => field.value?.focus() });
 
 async function send(): Promise<void> {
   if (!canSend.value) return;
@@ -86,11 +106,13 @@ async function send(): Promise<void> {
   if (!canSend.value || expected?.text !== text) return;
   isSending.value = true;
   problem.value = "";
+  images.name();
   const message = draft.value;
-  const sent = await place.send({ id: message.id, text: message.text, bots: expected.answer.bots, quoted: message.quote?.message ?? null });
+  const sent = await place.send({ id: message.id, text: message.text, bots: expected.answer.bots, quoted: message.quote?.message ?? null, ...(message.images.length && { images: message.images.map((image) => image.id) }) });
   isSending.value = false;
   if (sent.kind === "done") {
     actions.saved(message);
+    images.forget(message.images.map((image) => image.id));
     emit("sent");
     return askWhoAnswers();
   }
@@ -111,6 +133,8 @@ onUnmounted(() => {
     <QuoteLine v-if="draft.quote" :quote="draft.quote" @remove="reply(null)" />
     <p v-if="!isKept" class="details" role="status">{{ notKeptText }}</p>
     <p v-if="problem || notSent" class="problem" role="alert">{{ problem || notSent }}</p>
-    <WriteField ref="field" :value="draft.text" :project="project" :ask="ask" :name="`Message to the ${place.kind}`" :placeholder="isConnected ? `Message the ${place.kind}` : 'Nothing is sent until the connection is back'" :can-send="canSend" :longest="20000" @write="write" @send="send" />
+    <p v-if="images.problem.value" role="alert" class="problem">{{ images.problem.value }}</p>
+    <p v-if="images.note.value" role="status" class="details">{{ images.note.value }}</p>
+    <WriteField ref="field" :value="draft.text" :project="project" :ask="ask" :name="`Message to the ${place.kind}`" :placeholder="isConnected ? `Message the ${place.kind}` : 'Nothing is sent until the connection is back'" :can-send="canSend" :longest="20000" :images="images" @write="write" @send="send" />
   </form>
 </template>
