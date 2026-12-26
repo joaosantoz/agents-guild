@@ -179,3 +179,10 @@ test("guild team lead chooses a lead or none, and show says who leads each bot",
   const wrong = [[], ["bay"], ["bay", "ant"], ["bay", "--version", "3"], ["bay", "ant", "--version", "0"], ["bay", "ant", "--version", "3", "cod"], ["bay", "ant", "--class", "3"]];
   for (const words of wrong) assert.equal((await run(...words)).code, 2, words.join(" "));
 });
+
+test("a bot that leads another gets a lead of its own", async (context) => {
+  const { store, now } = await organizing(context);
+  assert.equal(store.chooseLead(cedar, 1, biscuit).kind, "chosen");
+  assert.equal(store.chooseLead(biscuit, 1, maple).kind, "chosen");
+  assert.deepEqual([now(biscuit), now(cedar)], [[2, maple, null], [2, biscuit, null]]);
+});
