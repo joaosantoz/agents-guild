@@ -264,7 +264,9 @@ Press the heading of a category to close it. A closed one says how many bots it 
 
 `Team`, below the list, draws the bots of a project from `You` down, each one under its lead. Press a bot to open its conversation. Point at a bot, or go to it with Tab, to read its job below the drawing. When the drawing doesn't fit in the window, the page shows a list with levels, with the job in each row.
 
-Choose the lead in the profile of a bot, in `Answers to`. It is another bot of the same project, or `You`. The bots below this one aren't in the menu, because a bot can't lead itself, directly or through others.
+To change a lead, drag a bot onto its new lead, or onto `You`. The bots below it go with it, and the page says what will happen before you let go. `Undo`, at the bottom, gives back the lead of before, until somebody changes it again. Esc ends the drag without a change. A finger scrolls the page and doesn't drag.
+
+You can also choose the lead in the profile of a bot, in `Answers to`. It is another bot of the same project, or `You`. The bots below this one aren't in the menu, because a bot can't lead itself, directly or through others.
 
 The lead only organizes the team. It gives no permission and approves nothing. When you remove a bot that leads others, they answer to you, and `Team` says so until you press `OK` or choose another lead for them.
 
