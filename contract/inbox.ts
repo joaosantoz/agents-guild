@@ -1,13 +1,13 @@
 import type { HeldBox } from "./queue.ts";
 import type { BotDoing } from "./team.ts";
-import type { EndedWaitReason } from "./work.ts";
+import type { CardMessage, EndedWaitReason } from "./work.ts";
 
 export type RepeatMessageRequest = { readonly mayRepeatWork: true };
 
 export type RepeatMessageAnswer = { readonly message: number };
 
 // `thread` is the first message of the thread, and is absent outside a thread.
-type EndedMessage = { readonly delivery: number; readonly room: number | null; readonly thread?: number; readonly message: number | null; readonly reason: string; readonly text: string };
+type EndedMessage = { readonly delivery: number; readonly room: number | null; readonly thread?: number; readonly message: number | null; readonly reason: string; readonly text: string; readonly ofCard?: CardMessage };
 
 type LineOfBot = { readonly bot: number; readonly sinceMilliseconds: number };
 

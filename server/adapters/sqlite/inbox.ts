@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { reasonTexts, stopTexts } from "../../core/ports/deliveries.ts";
 import type { InboxStore, UserCall } from "../../core/ports/inbox.ts";
+import { cardMessageColumns, cardMessageOf, joinCardMessage } from "./card-messages.ts";
 import { checkOfRun } from "./check-runs.ts";
 import { inTransaction } from "./rows.ts";
 import { shownRoom, threadOf } from "./threads.ts";
@@ -35,7 +36,7 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
   return {
     troubles: (nowMilliseconds) => ({
       ended: all(
-        `select delivery.id, delivery.bot, ${shownRoom} as room, room.first_message as thread, delivery.message, delivery.state, delivery.reason, delivery.reason_detail, delivery.ended_ms, substr(message.text, 1, 200) as text from delivery join message on message.id = delivery.message join bot on bot.id = delivery.bot left join room on room.id = delivery.room
+        `select delivery.id, delivery.bot, ${shownRoom} as room, room.first_message as thread, delivery.message, delivery.state, delivery.reason, delivery.reason_detail, delivery.ended_ms, substr(message.text, 1, 200) as text, ${cardMessageColumns} from delivery join message on message.id = delivery.message join bot on bot.id = delivery.bot left join room on room.id = delivery.room ${joinCardMessage}
           where delivery.state in ('failed', 'interrupted') and delivery.inbox_done_ms is null and bot.removed_ms is null and coalesce(delivery.reason, '') not in (?, ?) and (coalesce(delivery.reason, '') not in (?, ?) or exists (select 1 from session where session.id = delivery.session and session.ended_ms is null)) and (delivery.state = 'failed' or delivery.room is not null or message.author <> 'bot') order by delivery.bot, delivery.id`,
         reasonTexts.gaveUp, reasonTexts.botRemoved, ...stopTexts,
       ).map((row) => ({
@@ -48,6 +49,7 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
         wasStopped: stopTexts.some((text) => text === row["reason"]),
         reason: [row["reason"], row["reason_detail"]].filter((part) => part !== null).join(": "),
         text: String(row["text"]),
+        ...cardMessageOf(row),
         endedAtMilliseconds: Number(row["ended_ms"]),
       })),
       off: all("select id, off_reason, off_by, off_at_limit, off_at_choice, off_without_choice, coalesce((select created_ms from bot_order where bot_order.id = bot.off_by), (select max(ended_ms) from session where session.bot = bot.id), created_ms) as since from bot where (off_reason is not null or off_by is not null) and is_on = 0 and removed_ms is null and removing_ms is null order by id")
