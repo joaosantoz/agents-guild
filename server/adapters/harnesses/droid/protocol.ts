@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { type Fields, fieldsOf, parsed, textOf } from "../lines/fields.ts";
+import { type Fields, fieldsOf, parsed, textOf } from "../../lines/fields.ts";
 
 // Droid ends by itself, in less than 0.1 s, when its input closes.
 const longestEnd = 2000;

@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { code, formatted } from "./formatted.ts";
-import { conversationOf, expect, messagesOf, openRoom, roomsPage, row, type Team, test, writeTo } from "./team.ts";
+import { conversationOf, expect, messagesOf, openRoom, roomsPage, row, type Team, test, writeTo, roomsButton } from "./team.ts";
 
 async function answered(page: Page, team: Team, answer: string) {
   const project = await team.project("website", "WEB");
@@ -177,7 +177,7 @@ test("in a room, only the text of a bot is formatted", async ({ page, team }) =>
   const messages = messagesOf(page, "plans");
   await expect(messages.getByRole("heading", { level: 4, name: "Done" })).toBeVisible();
   await expect(messages.getByText("@maple, is the **door** ready?")).toBeVisible();
-  await row(page, "Rooms").click();
+  await roomsButton(page).click();
   await expect(roomsPage(page).getByRole("button", { name: /^plans/ })).toContainText("maple: Done");
 });
 

@@ -17,11 +17,12 @@ import BetweenMessage from "./BetweenMessage.vue";
 import BetweenSign from "./BetweenSign.vue";
 import { hourText } from "../list/time.ts";
 import { cardSign } from "./of-card.ts";
+import { closedText, duringWorkText, isWithAgent } from "./during-work.ts";
 import { onlyWaits } from "./signs.ts";
 import StartedCard from "./StartedCard.vue";
 import type { Waiting } from "./waiting.ts";
 
-const { waiting, isAlone = false, held = null, terminal = null, boxRefusal = null, found, prefix, bot, now, isPaused, ask } = defineProps<{ readonly waiting: Waiting; readonly isAlone?: boolean; readonly held?: HeldText | null; readonly terminal?: AgentRow | null; readonly boxRefusal?: string | null; readonly found: number | null; readonly bots: ReadonlySet<number>; readonly prefixes: readonly string[]; readonly prefix: string; readonly labels: ReadonlyMap<string, CardLabel>; readonly bot: BotView; readonly now: number; readonly isConnected: boolean; readonly isPaused: boolean; readonly ask: Ask }>();
+const { sendsDuringWork = false, hasClosedWay = false, waiting, isAlone = false, held = null, terminal = null, boxRefusal = null, found, prefix, bot, now, isPaused, ask } = defineProps<{ readonly sendsDuringWork?: boolean; readonly hasClosedWay?: boolean; readonly waiting: Waiting; readonly isAlone?: boolean; readonly held?: HeldText | null; readonly terminal?: AgentRow | null; readonly boxRefusal?: string | null; readonly found: number | null; readonly bots: ReadonlySet<number>; readonly prefixes: readonly string[]; readonly prefix: string; readonly labels: ReadonlyMap<string, CardLabel>; readonly bot: BotView; readonly now: number; readonly isConnected: boolean; readonly isPaused: boolean; readonly ask: Ask }>();
 const emit = defineEmits<{ openCard: [card: Pick<CardLabel, "project" | "number">]; openOther: [other: Other]; openTerminal: [row: AgentRow]; emptyBox: []; toggleSign: [isOpen: boolean] }>();
 
 const { isSending, send: sendTo, show } = useTeamActions();
@@ -29,7 +30,11 @@ const send = (request: Parameters<typeof sendTo>[1]) => sendTo(`queue ${bot.id}`
 const delivery = computed(() => waiting.delivery);
 const between = computed(() => waitingOf(waiting.delivery, waiting.text));
 const limited = computed(() => limitedMessage(waiting.delivery, bot.name, now, holdOf(isPaused, bot)));
-const shown = computed(() => deliveryText(waiting.delivery, now));
+const shown = computed(() => {
+  const text = deliveryText(waiting.delivery, now);
+  const during = duringWorkText(waiting.delivery, bot, sendsDuringWork);
+  return during === null ? text : { ...text, notes: [during] };
+});
 const started = computed(() => (waiting.delivery.ofCard?.part === "card" ? waiting.delivery.ofCard : null));
 const sign = computed(() => {
   const { reminder, ofCard, createdAtMilliseconds } = waiting.delivery;
@@ -78,7 +83,8 @@ const pair = computed(() => heldPairOf(waiting.delivery));
     </div>
     <template v-else-if="!waiting.hasArrived">
       <p class="details"><template v-if="!between && (delivery.author.kind !== 'user' || delivery.roomName !== null)">{{ shown.author }} · </template><span :class="shown.tone">{{ shown.state }}</span><template v-for="note in shown.notes" :key="note">. {{ note.replace(/\.$/, "") }}</template>.</p>
-      <div class="actions">
+      <p v-if="hasClosedWay" class="details wayClosed">{{ closedText(bot.name) }}</p>
+      <div v-if="!isWithAgent(delivery)" class="actions">
         <button v-if="pair" type="button" class="small" :disabled="isSending" :aria-label="`Release ${bot.name} and the author of the message ${delivery.message}`" @click="send(() => releasePair(ask, bot.id, pair!))">Release</button>
         <button v-if="delivery.waysOut.includes('tryNow')" type="button" class="small" :disabled="isSending" :aria-label="`Try the message ${delivery.message} to ${bot.name} now`" @click="send(() => changeTry(ask, delivery.id, 'try-now'))">Try now</button>
         <button v-if="delivery.waysOut.includes('giveUp')" type="button" class="small" :aria-label="`Give up the message ${delivery.message} to ${bot.name}`" @click="show({ kind: 'giveUp', bot, delivery })">Give up…</button>

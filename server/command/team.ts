@@ -95,6 +95,7 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   chooseLead: `The lead may have been saved. To know, run: ${guild} team show`,
   chooseLook: `The look may have been saved. To know, run: ${guild} team show`,
   changeCategories: `The categories may have been changed. To know, run: ${guild} team show`,
+  closeQuestion: "The question may have been closed. It is safe to run the same command again in this turn.",
   giveResult: "The result may have been saved. It is safe to run the same command again.",
   readUsage: "Try again.",
   listNotes: "Try again.",

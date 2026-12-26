@@ -9,7 +9,7 @@ import { createEarlyDelivering } from "./early-delivering.ts";
 import { instructionsFile } from "./instructions-file.ts";
 import { type OpeningMenus, seenOn } from "./opening-menus.ts";
 import { pairLimitOf } from "./pairs.ts";
-import { chooseDelivery, nextLookOfLimit, type Seen } from "./queue.ts";
+import { chooseDelivery, nextLookOfHeld, type Seen } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
 import { seenIn, type SightOptions } from "./seen.ts";
 import type { SendRecords } from "./send-records.ts";
@@ -32,7 +32,7 @@ const longestQuietLook = 5000;
 
 export type DeliveringOptions = SightOptions & {
   readonly sessions: Pick<SessionStore, "bots" | "bot" | "isResumed" | "lastConversation">;
-  readonly queue: Pick<QueueStore, "openOf" | "laterMarks" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "busy" | "openEarly" | "changeEarly" | "sendsDuringWork" | "canGoEarly" | "giveUpLostStarts" | "line" | "claim" | "change" | "settleStops">;
+  readonly queue: Pick<QueueStore, "openOf" | "hasWaitingModel" | "laterMarks" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "busy" | "openEarly" | "changeEarly" | "sendsDuringWork" | "canGoEarly" | "giveUpLostStarts" | "line" | "claim" | "change" | "settleStops">;
   readonly live: Pick<Sessions, "stateOf" | "followConversation">;
   readonly terminals: Pick<Terminals, "read" | "screen" | "send">;
   readonly menus: OpeningMenus;
@@ -40,6 +40,8 @@ export type DeliveringOptions = SightOptions & {
   readonly folders: Pick<Folders, "digestOf">;
   readonly asksUser?: (bot: number, terminal: Terminal) => boolean;
   readonly lookForRest?: (bot: number) => Promise<boolean>;
+  // Reads the work in the background again, because what is known can be from before the end of the turn.
+  readonly lookForWorks?: (bot: number) => Promise<void>;
   // When the user last pressed Stop on the page while the bot worked on this delivery.
   readonly stopAskedFor?: (delivery: number) => number | null;
   readonly box: {
@@ -305,7 +307,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     let wasReleased = false;
     const letter = queue.claim(bot.id, (line) => {
       const canSendLater = !line.isPaused && line.isBotOn && seen.isReady && !line.session?.held && !seen.wasStopped && !seen.hasTypedText && !seen.terminal && hasStopped(seen.status);
-      next = canSendLater ? earliest([timeOfNextTry(line, now()), ...nextLookOfLimit(line, seen, now())].filter((time) => time !== null)) : null;
+      next = canSendLater ? earliest([timeOfNextTry(line, now()), ...nextLookOfHeld(line, seen, now())].filter((time) => time !== null)) : null;
       const mark = newMark();
       const afterStop = look === "empty" ? chooseAfterStop(line, seenNow, mark, now()) : null;
       wasReleased = afterStop !== null;
@@ -381,7 +383,9 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     }
     const nextOfTry = tried ? await readTry().then((read) => (read && !isStopped ? early.settle(place, read) : null), keep) : null;
     for (const delivery of late) await findLate(place, delivery).catch(keep);
-    const next = isPresentUnknown || times.some((time) => time !== null) ? null : await send(now() - place.readAtMilliseconds > freshFor ? await readPlace() : place, canSend, instructions);
+    const canGoNow = !isPresentUnknown && times.every((time) => time === null);
+    if (canGoNow && canSend && queue.hasWaitingModel(id)) await reading(longestReading, "the conversation", async () => options.lookForWorks?.(id)).catch(() => null);
+    const next = !canGoNow ? null : await send(now() - place.readAtMilliseconds > freshFor ? await readPlace() : place, canSend, instructions);
     const nextEarly = tried || errors.length || isStopped ? null : await early.send(place);
     if (errors.length) throw errors[0];
     return earliest([...times, next, nextOfTry, nextEarly].filter((time) => time !== null));

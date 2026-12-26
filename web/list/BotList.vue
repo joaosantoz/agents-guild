@@ -14,26 +14,20 @@ import PinMenu from "./PinMenu.vue";
 import PinnedBot from "./PinnedBot.vue";
 import { notPinnedOf, pinnedOf, pinState, shapeOf } from "./pins.ts";
 import type { PageKind } from "./places.ts";
-import { newText } from "./room-row.ts";
 import { steady } from "./steady.ts";
 
-const { projects, categories, bots, rowOf, waitsOf, chosen, page, isCovered, newRooms, ended, isClosed, hasTeam } = defineProps<{
+const { projects, categories, bots, rowOf, waitsOf, chosen, page, isCovered, isClosed } = defineProps<{
   readonly projects: readonly { readonly id: number; readonly name: string }[];
   readonly categories: readonly ProjectCategoriesView[];
   readonly bots: readonly BotView[];
   readonly rowOf: ReadonlyMap<number, BotRow>;
   readonly waitsOf: ReadonlyMap<number, number>;
   readonly marksOf: (project: number) => Marks;
-  readonly newRooms: number;
-  // The cards that ended while the user was away.
-  readonly ended: number;
   readonly chosen: { readonly kind: "bot" | "room"; readonly id: number } | null;
   readonly page: PageKind | null;
   readonly isCovered: boolean;
-  readonly waits: number;
   readonly others: string | null;
   readonly isClosed: boolean;
-  readonly hasTeam: boolean;
   readonly ask: Ask;
 }>();
 const emit = defineEmits<{ open: [bot: number]; page: [page: PageKind] }>();
@@ -81,7 +75,6 @@ const shape = computed(() => shapeOf(pins.value.length));
 
 const keys = computed(() => [
   ...pins.value.map(({ bot }) => `bot ${bot.id}`),
-  ...(hasTeam ? ["inbox", "rooms"] : []),
   ...drawn.value.flatMap(({ project, parts, isFolded: isHidden }) => [
     ...(hasHeadings.value && !isClosed ? [`project ${project.id}`] : []),
     ...(isHidden ? [] : parts.flatMap((part) => [
@@ -95,10 +88,9 @@ const keys = computed(() => [
 // The list is one stop of Tab: the row that had the focus last, or the open one.
 const focused = ref<string | null>(null);
 const current = computed(() => {
-  if (page === "inbox" || page === "others" || page === "rooms") return page;
-  return chosen?.kind === "room" ? "rooms" : chosen && `bot ${chosen.id}`;
+  if (page === "others") return page;
+  return chosen?.kind === "bot" ? `bot ${chosen.id}` : null;
 });
-const isAtRooms = computed(() => page === "rooms" || (chosen?.kind === "room" && !isCovered));
 const stop = computed(() => [focused.value, current.value].find((key) => key && keys.value.includes(key)) ?? keys.value[0]);
 const tabindexOf = (key: string): number => (key === stop.value ? 0 : -1);
 const rowsShown = () => [...(list.value?.querySelectorAll<HTMLElement>("[data-key]") ?? [])];
@@ -188,9 +180,7 @@ function focusIn({ target }: FocusEvent): void {
 
 const boxText = computed(() => {
   const key = isClosed ? box.value?.key : undefined;
-  if (key === "inbox") return { name: "Inbox", text: "" };
   if (key === "others") return { name: "Other terminals", text: "" };
-  if (key === "rooms") return { name: "Rooms", text: newText(newRooms) };
   const line = [...pins.value, ...drawn.value.flatMap((group) => group.parts.flatMap((part) => part.bots))].map(({ bot, row, text }) => ({ key: `bot ${bot.id}`, name: `${bot.name} · ${row.state}`, text: text === row.state ? "" : text })).find((one) => one.key === key);
   return line ?? null;
 });
@@ -207,12 +197,6 @@ onUnmounted(() => {
       <li v-for="{ bot, row } in pins" :key="bot.id"><PinnedBot :data-key="`bot ${bot.id}`" :tabindex="tabindexOf(`bot ${bot.id}`)" :bot="bot.id" :name="bot.name" :state="pinState(row)" :figure="shape.figure" :mark="row.mark" :face="row.face" :is-chosen="!isCovered && current === `bot ${bot.id}`" :is-closed="isClosed" @open="emit('open', bot.id)" /></li>
     </ul>
     <div class="rows" @scroll.passive="scrolled">
-      <button v-if="hasTeam" type="button" class="listRow short" data-key="inbox" :tabindex="tabindexOf('inbox')" :aria-current="page === 'inbox' ? 'true' : undefined" @click="emit('page', 'inbox')">
-        <Icon name="inbox" /><span class="name" :class="{ hidden: isClosed }">Inbox</span><span v-if="ended" class="endedCards"><span class="hidden">, </span><span :class="{ hidden: isClosed }">{{ ended }} ended</span></span><span v-if="waits" class="pill"><span aria-hidden="true">{{ waits }}</span><span class="hidden">, {{ waitsText(waits) }}</span></span>
-      </button>
-      <button v-if="hasTeam" type="button" class="listRow short" data-key="rooms" :tabindex="tabindexOf('rooms')" :aria-current="isAtRooms ? 'true' : undefined" @click="emit('page', 'rooms')">
-        <Icon name="rooms" /><span class="name" :class="{ hidden: isClosed }">Rooms</span><span v-if="newRooms" class="newRooms"><span class="hidden">, </span><span :class="{ hidden: isClosed }">{{ newText(newRooms) }}</span></span>
-      </button>
       <div v-for="group in drawn" :key="group.project.id" class="group" role="group" :aria-label="group.project.name">
         <button v-if="hasHeadings && !isClosed" type="button" class="heading" :data-key="`project ${group.project.id}`" :tabindex="tabindexOf(`project ${group.project.id}`)" :aria-expanded="!group.isFolded" @click="fold(group.project.id, !group.isFolded)">
           <Icon name="forward" /><span class="cut">{{ group.project.name }}</span>

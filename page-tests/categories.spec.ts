@@ -95,7 +95,7 @@ test("a closed category says who waits, stays closed after a reload, and is one 
   await team.open();
   await openRow(page, "birch");
   await expect(heading(page, "No category")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Inbox.*1 waits for you/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Inbox, 1 waits for you/ })).toBeVisible();
   await heading(page, "Pages").focus();
   await page.keyboard.press("ArrowLeft");
   await expect(row(page, "maple")).toHaveCount(0);

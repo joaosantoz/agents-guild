@@ -1,8 +1,10 @@
 # Architecture
 
-The app shows coding agents (Claude Code, Devin and Droid) on the computers that `hc` reaches, and opens their terminals. It starts tasks with Devin and Droid. With a `team` section in the configuration it also keeps a team of bots, with rooms, a board, messages and notes. Coder is one optional way to turn computers on and off.
+The app shows coding agents, such as Claude Code, on the computers that `hc` reaches, and opens their terminals. It starts tasks in worktrees of their own. With a `team` section in the configuration it also keeps a team of bots, with rooms, a board, messages and notes. A workspace service is one optional way to turn computers on and off.
 
-In this document, an **agent** is a program such as Claude Code. A **bot** is an agent with a name, a folder of instructions and memory, and a place in the team. A **session** is one run of an agent in one terminal. `hc` is the command of Herdr that keeps terminals alive, on the computer of the server and on the ones that it reaches. A **workspace** is a computer that Coder turns on and off.
+In this document, an **agent** is a program such as Claude Code. Where it matters which program that is, the text says **harness**. A **bot** is an agent with a name, a folder of instructions and memory, and a place in the team. A **session** is one run of an agent in one terminal. `hc` is the command of Herdr that keeps terminals alive, on the computer of the server and on the ones that it reaches. A **workspace** is a computer that a workspace service turns on and off.
+
+Two harnesses take tasks, and this document calls them **the harnesses for tasks**. One of them, the **shared harness**, can also run a bot of the team. The other one, the **tasks-only harness**, can't. What this document says of the shared harness was seen in the version that the comments of its adapter name.
 
 ## Where the parts run
 
@@ -14,7 +16,7 @@ flowchart LR
     direction LR
     b1["Browser"] -->|"HTTP and WebSocket, 127.0.0.1"| s1["Server"]
     s1 -->|"child processes"| h1["hc"]
-    s1 -->|"child processes, optional"| c1["coder CLI"]
+    s1 -->|"child processes, optional"| c1["command of the workspace service"]
     h1 --> a1["Agents"]
   end
   h1 -->|"SSH"| h2["hc on another computer"]
@@ -37,8 +39,8 @@ flowchart LR
 | --- | --- | --- |
 | Address | `t4` | `example/t4` |
 | Terminal, messages and Stop | yes | yes, while `hc` is connected to it |
-| New task | yes, without a `coder` section | only in a workspace of Coder |
-| Can be a bot of the team | yes, with Claude Code, Antigravity or Droid | no |
+| New task | yes, without a section for workspaces | only in a workspace |
+| Can be a bot of the team | yes, with Claude Code, Antigravity or the shared harness | no |
 
 Agents go on while the computer that they are on is awake. The queue, the rooms and the board stop when the computer of the server sleeps. On macOS, the server [keeps it awake](#keeping-the-computer-awake) while the team works.
 
@@ -70,13 +72,12 @@ flowchart TD
   http --> core["core: agents, tasks, messages, workspaces"]
   core --> ports["core/ports: what the core needs"]
   hc["adapters/hc"] -->|implements| ports
-  coder["adapters/coder"] -->|implements| ports
+  workspaces["adapters/workspaces"] -->|implements| ports
   claude["adapters/claude"] -.->|implements| ports
-  devin["adapters/devin"] -->|implements| ports
-  droid["adapters/droid"] -->|implements| ports
+  harnesses["adapters/harnesses"] -->|implements| ports
   antigravity["adapters/antigravity"] -.->|implements| ports
   claude -.-> lines["adapters/lines: reads conversations kept as lines"]
-  droid -.-> lines
+  harnesses -.-> lines
   antigravity -.-> lines
   lines -.-> ports
   git["adapters/git"] -->|implements| ports
@@ -94,9 +95,8 @@ flowchart TD
   main --> http
   main --> core
   main --> hc
-  main --> coder
-  main --> devin
-  main --> droid
+  main --> workspaces
+  main --> harnesses
   main --> git
   main -.-> claude
   main -.-> antigravity
@@ -114,12 +114,12 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Port | What the core asks of it | Adapter |
 | --- | --- | --- |
 | Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, close, how a terminal ended, attach, read the screen, type a message, interrupt, run a command on a machine | `hc` |
-| Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `claude`, `antigravity` and `droid` for the team, `devin`, `droid` |
-| Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `antigravity`, `devin`, `droid` |
+| Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `claude`, `antigravity` and the shared harness for the team, `harnesses` for tasks |
+| Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `antigravity`, `harnesses` |
 | Old conversations | the conversations that began in a folder, with their last message, and which program has one of them open. It is optional: a bot of an agent without it always begins a new one | `claude` |
 | Background | the end of a conversation before its session opens, which work began and ended since a position, and the conversations created after a time. It is optional: an agent without it is shown as not known | `claude`, `antigravity` |
 | Models | the models and efforts that an agent offers, which may have to be asked for, and if the service accepts one of them. It is optional: the model of an agent without it can't change | `claude`, `antigravity` |
-| Machines | the list, turn on, turn off, the date of deletion | `coder` |
+| Machines | the list, turn on, turn off, the date of deletion | `workspaces` |
 | Worktrees | check the base and the branch, create the worktree, and read what a task changed, only when someone asks | `git`, which runs through the port of terminals |
 | Bot copies | if the files of the bots of a day were already copied, and save them | `node:sqlite`, beside the copies of the database |
 | Store | the queue, the rooms, the board and the notes of the team | `node:sqlite` |
@@ -138,18 +138,19 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **Git runs no hook and no file watcher of the repository,** neither when it reads what a task changed nor when it creates the worktree of a task. `core.hooksPath` doesn't turn off a hook that has a name in the configuration, so each one is turned off by its name. The creation leaves the filters on, because git-lfs brings its files with one. A filter is a program of the configuration too, so a task is only for a repository that you trust.
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
-- **`adapters/lines` fulfils no port by itself.** Claude Code, Droid and Antigravity write one JSON text on each line of a file. This module has what their readers share, and only they import it. It also runs the short question of an agent about a model. For the first two, the folder of the bot tells where the files are. Claude Code can also have the last conversation of a bot [in the place of an older folder](#terminal-of-a-bot). Another adapter can give a function for that. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The readings of the [work in the background](#work-in-the-background) and of the [tokens](#tokens-and-limits) go after both.
+- **`adapters/lines` fulfils no port by itself.** Claude Code, the shared harness and Antigravity write one JSON text on each line of a file. This module has what their readers share, and only they import it. It also runs the short question of an agent about a model. For the first two, the folder of the bot tells where the files are. Claude Code can also have the last conversation of a bot [in the place of an older folder](#terminal-of-a-bot). Another adapter can give a function for that. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The readings of the [work in the background](#work-in-the-background) and of the [tokens](#tokens-and-limits) go after both.
 - **`adapters/antigravity` learns the conversation from the first message.** Antigravity 1.6.4 refuses an id that it didn't make, so a new conversation opens without one. The files don't say the folder of the bot, but `history.jsonl` has the folder and the id of each message. The adapter reads the last 8 MB of it and searches the mark only in conversations of that folder. If two of them have the mark, it answers that none was found, and the delivery waits for the user.
-- **`adapters/droid` has one agent for tasks and one for the team.** Droid 1.41.0 also makes its own id, at the first message, and the mark of that message tells the app which conversation it is. Only the agent of the team looks at the message box.
-- **`adapters/devin` also uses `node:sqlite`,** because Devin keeps its conversations in a database. It opens the file only for reading, on each request, and closes it at the end.
+- **`adapters/harnesses` has a folder for each harness for tasks.** The two folders don't import each other.
+- **The shared harness has one agent for tasks and one for the team.** It also makes its own id, at the first message, and the mark of that message tells the app which conversation it is. Only the agent of the team looks at the message box.
+- **The tasks-only harness also uses `node:sqlite`,** because it keeps its conversations in a database. The adapter opens the file only for reading, on each request, and closes it at the end.
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
 - **One rule lives in the page.** What the screen says of an agent, such as "Working" or "Finished, review", depends on the last turn that this browser saw, so it is a pure function in `web/agents`. It takes that turn and the time as arguments.
-- **The list shows the bots of every project, and the number of rooms with something new, and the page has one project,** the one of the open conversation. `web/projects` keeps which one. Rooms, Board, Notes, Usage and the forms use it, and their own menu can change it until another conversation opens. `Open in Board`, in an open card, changes it through the same function. The browser keeps only the last conversation, to open the page there.
-- **Each place of the page has an address after the `#`,** in `web/address`. `spot.ts` accepts only a known word with whole numbers, such as `#bot/3` or `#room/2/thread/7`, and anything else opens the last conversation. `steps.ts` writes the history of the browser: a choice of the user makes a step, and a change that comes from the server takes the place of the one that is there. A card or a form is a second step with the same address, which leaves when it closes. The page takes the token out of the address before it reads a place, and never writes over an address with a token.
+- **The list shows the bots of every project, and the page has one project,** the one of the open conversation. `web/projects` keeps which one. Rooms, Board, Notes, Usage and the forms use it, and their own menu can change it until another conversation opens. `Open in Board`, in an open card, changes it through the same function. The browser keeps only the last conversation, to open the page there.
+- **Each place of the page has an address after the `#`,** in `web/address`. `spot.ts` accepts only a known word with whole numbers, such as `#bot/3` or `#room/2/thread/7`, and anything else opens the last conversation. `steps.ts` writes the history of the browser: a choice of the user makes a step, and a change that comes from the server takes the place of the one that is there. A card or a form is a second step with the same address, which leaves when it closes. The page takes the token out of the address before it reads a place, and never writes over an address with a token. In a page that the server refused, the user pastes the new address. The page takes only its token, asks the server if it is right, and then loads again where it is.
 - **A row of the list is a pure function** of the state of the bot, its agent and its lines of the Inbox, in `web/list/bot-row.ts`. The step of a turn changes at most once a second on the screen. A question, a problem and the end of a turn appear at once. A row with the same values as before isn't drawn again. With 30 bots and 30 rooms, a state in which every bot changed took 9 ms of the page, in a Chromium without a window in a container.
 - **The page paints a bot from two gray drawings of its class,** the body and the hat, so ten classes and twelve colors need 20 files. `web/bots/paint.ts` is a pure function from the gray pixels to the colored ones. It runs for a class and a color only when a bot with them appears on the screen, equal bots share the picture, and it leaves the memory with the last of them. The picture goes in a `<canvas>`.
-- **The movement of a bot never paints.** It changes only the position of the parts. The page gives the browser the whole sequence of a face once, in `web/list/BotPicture.vue`: the way until the end of a turn, and then a turn that repeats. `web/bots/loop.ts` works out both without the page. Only one movement at a time changes each part, because with two of them Chromium asks the page to work in every frame. A change of face goes on from where the bot is, and a blink that began ends. All the pictures of a bot count from the same moment, so they move together. Only the jump of a bot that asks has a clock of the page. Nothing moves in a picture outside the screen, in a hidden tab, with less movement or while the cursor is in a terminal.
+- **The movement of a bot never paints.** It changes only the position of the parts. The page gives the browser the whole sequence of a face once, in `web/list/BotPicture.vue`: the way until the end of a turn, and then a turn that repeats. `web/bots/loop.ts` works out both without the page. Only one movement at a time changes each part, because with two of them Chromium asks the page to work in every frame. A change of face goes on from where the bot is, and a blink that began ends. The tool of the class, or its hat, has a movement of its own, in `web/bots/tools.ts`: it goes on through every step of a turn, begins at a moment that depends on the number of the bot, and goes back to its place in 0.3 s. The page cuts the tool from the picture of the body once, when it draws the figure. All the pictures of a bot count from the same moment, so they move together. Only the jump of a bot that asks has a clock of the page. Nothing moves in a picture outside the screen, in a hidden tab, with less movement or while the cursor is in a terminal.
 - **One loop moves what opens and closes,** in `web/motion`. `spring.ts` is a pure function that goes on from the place and the speed that the eye saw, so a menu closed in the middle turns around from there. Only `transform` and `opacity` change. The page never waits for a movement: what closes gets no clicks from that moment. Only a press of the mouse or of a finger moves something. With a key, or while the cursor is in a terminal, it changes at once, and with less movement it only fades. No frame is asked for when nothing moves, and a page that is hidden ends its movements.
 - **A new message comes out from behind the field,** in `web/motion/arrivals.ts`, which decides without the page. Only one new message at a time moves, and only for who is at the end of a conversation that was already open. A message of the user moves when it was sent by the hand. The conversation has its new place at once, and goes there from where it was seen, 160 px at most. When the user begins to scroll or to select a text, the movement ends. Nothing moves in a conversation with the box of a permission open, so its buttons stay under the mouse.
 - **The page has one open card,** in `web/board/CardWindow.vue`, over any page. Each card has its own model, apart from the one of the Board, so the page behind doesn't change and a late answer never fills another card. The way back is a list of cards in `card-way.ts`, and a card is in it once.
@@ -159,7 +160,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 - **The configuration can be in two files.** `configuration.ts` joins `config.json` with an optional `config.local.json` before it checks the fields, so a field can be missing in one of them, and the rules of a field are the same for both. An error finds its file by the path of the field. The local file is looked for beside the path that was given, before any link is followed.
 - **A shared file never opens access by the network.** `onlyLocal`, in `configuration.ts`, has the fields that are accepted only in the local file. In the shared one, they stop the start, whatever their value.
 - **Another user who can change the local file stops the start,** and only gives a warning for the shared one, which can come from a repository where the group writes.
-- Without a `coder` section in the configuration, `main` doesn't load that adapter, and the app has no buttons to turn a workspace on or off.
+- Without a section for workspaces in the configuration, `main` doesn't load that adapter, and the app has no buttons to turn a workspace on or off.
 - A test reads the imports and fails when one goes against the arrows, such as the core importing an adapter.
 
 The ports are drawn from what the outside programs do. Another program in the place of `hc` would still need an adapter of its own, and could lack something that the port asks for.
@@ -175,12 +176,12 @@ server/
     agents/  tasks/  messages/  workspaces/
     team/                               (team)
   adapters/
-    coder/  devin/  droid/  git/  hc/
+    harnesses/  workspaces/  git/  hc/
     claude/  lines/  sqlite/            (team)
     files/  ps/  checks/  macos/        (team)
     github/                             (team)
 development/ the command npm run dev
-scripts/     the commands npm run changed and npm run proof, and the run by hand, on GitHub, of the tests with the real hc and the real Claude Code. They hold no pull request, and run before a version is used
+scripts/     the commands npm run changed, npm run checks and npm run proof, and the run by hand, on GitHub, of the tests with the real hc and the real Claude Code. They hold no pull request, and run before a version is used
 web/
   agents/  terminals/  tasks/  workspaces/  bots/
   team/  board/  conversation/  notes/  inbox/  rooms/  search/  projects/  (team)
@@ -225,7 +226,7 @@ flowchart LR
 
 The parent listens on `127.0.0.1` and stays up until Ctrl+C, so the address never changes. It runs Vite for the page and sends `/api/` to the child, with the headers as they came. The child is the whole server on a port of `127.0.0.1` that the system chooses, and it checks `Host`, `Origin` and the token again.
 
-- **The parent makes the token** and gives it to the child through the channel that Node opens between the two. The environment would reach `hc` and `coder`, which receive the one of the server. The channel also brings back the port of the child, and the token if the child changes it, so that the next child has the same one. No program that the child opens inherits it, and `npm start` never reads it.
+- **The parent makes the token** and gives it to the child through the channel that Node opens between the two. The environment would reach `hc` and the command of the workspace service, which receive the one of the server. The channel also brings back the port of the child, and the token if the child changes it, so that the next child has the same one. No program that the child opens inherits it, and `npm start` never reads it.
 - **Without the token, a program of this computer can read only the code of the page** and the paths of its files. Vite serves `web/`, `contract/` and `node_modules/`, and refuses the rest of the repository. The parent refuses another `Host` or `Origin` before Vite sees the request, and never opens the addresses of Vite that begin with `/__`, because one of them starts an editor. An error that a request causes in Vite is shown in the terminal, and the parent goes on.
 - **The policy of the page is the one of `npm start`.** Vite puts the number of each load in the styles that it adds.
 - **A change in `server/` or `contract/` starts the child again.** The parent waits for 300 ms without another change, so a `git pull` makes one restart, and does nothing if the content is the same. The child has 10 seconds to stop, in which it waits for the message that it is sending. After that the parent ends it, and the message can be left as `unconfirmed`.
@@ -374,7 +375,7 @@ The PTY itself costs little: a letter came back in 0.6 ms on macOS and 0.8 ms on
 
 **A line that is only the path of an image goes between backticks in Claude Code.** Claude Code 2.1.358 takes such a line out of the text and attaches the image by itself. With a PNG of 10 MB, the message stayed in the box and was "not confirmed", and the next one waited. Between backticks, the line arrives with the rest of the text and nothing is attached. The rule is for a line that begins with `/` and ends with `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`, also with spaces or one pair of quotes around it, or with other paths in the same line. A line that begins with a command, such as `/review /a/one.png`, stays as it is. The adapter doesn't look if the image exists, because the terminal can be on another machine. The saved text doesn't change, and the page shows that one.
 
-The app doesn't change the other characters. In Claude Code, a text with a command, such as `/cost`, runs the command, also with a space before it, and the send is "not confirmed" if no turn begins. A path that begins with `/` and a line that begins with `#` arrived as text. Devin and Droid weren't tested with any of the three, so their texts are typed as they are.
+The app doesn't change the other characters. In Claude Code, a text with a command, such as `/cost`, runs the command, also with a space before it, and the send is "not confirmed" if no turn begins. A path that begins with `/` and a line that begins with `#` arrived as text. The harnesses for tasks weren't tested with any of the three, so their texts are typed as they are.
 
 ### Which terminals receive messages
 
@@ -462,7 +463,7 @@ These gaps stay open:
 - If the agent begins a turn by itself within 2 s of an Enter that opened a menu, the terminal is released with the menu open.
 - A menu that opens with common text while the agent works isn't seen. We know of none.
 
-We typed these keys in Claude Code 2.1.358 with `hc` 0.1.23 and a made-up API, once for each case, and then sent a message. Devin and Droid follow the same rule and weren't tested.
+We typed these keys in Claude Code 2.1.358 with `hc` 0.1.23 and a made-up API, once for each case, and then sent a message. The harnesses for tasks follow the same rule and weren't tested.
 
 | Keys, then Enter | `hc` after the Enter | The message sent next |
 | --- | --- | --- |
@@ -487,7 +488,7 @@ The adapter of `hc` reports what `hc` answered, and only the core says "sent" to
 
 ### Stop
 
-`Stop` runs `hc interrupt`, which presses Esc in a terminal that reports its status and Ctrl+C in one that doesn't. Ctrl+C can end a program, so the button works only while the status is `working` or `blocked`, read again right before the press, in a terminal that can receive a message. The terminal is held even if the answer of `hc` is lost. Devin and Droid weren't tested.
+`Stop` runs `hc interrupt`, which presses Esc in a terminal that reports its status and Ctrl+C in one that doesn't. Ctrl+C can end a program, so the button works only while the status is `working` or `blocked`, read again right before the press, in a terminal that can receive a message. The terminal is held even if the answer of `hc` is lost. The harnesses for tasks weren't tested.
 
 A bot of the team has its own Stop, for the turn that the page shows. It presses the same key, and only the user can ask for it.
 
@@ -516,7 +517,7 @@ The message box waits. It keeps the text, says that it waits for the agent, and 
 
 The agent can start to work between the change of state and the send, so the core reads the state again right before it calls the adapter:
 
-- **A menu that the agent reports as `idle` or `done`:** it types nothing, and the page says why. The text stays in the box until the user answers the menu and sends it again. Before each send, the core reads the screen and asks the adapter if a menu is open, by [the same words as in the queue](#a-menu-when-a-conversation-opens-again), and then reads the terminal once more. An empty screen, or one that can't be read, refuses the send too. Only the adapter of Claude Code knows its menus. Devin and Droid receive the text without this look.
+- **A menu that the agent reports as `idle` or `done`:** it types nothing, and the page says why. The text stays in the box until the user answers the menu and sends it again. Before each send, the core reads the screen and asks the adapter if a menu is open, by [the same words as in the queue](#a-menu-when-a-conversation-opens-again), and then reads the terminal once more. An empty screen, or one that can't be read, refuses the send too. Only the adapter of Claude Code knows its menus. The harnesses for tasks receive the text without this look.
 - **`working`:** it types nothing, and the box waits again.
 - **`idle`:** it sends with `--if idle`. If the agent began to work, `hc` refuses with `status_mismatch` without typing, and the box waits again.
 - **`done`:** `hc` has no option for this state, and `--if idle` refuses it. An agent that starts to work by itself between this reading and the send still gets the message in the middle of a turn. The core can't tell this from an agent that started because of the message, so the user sees "sent". The queue of the team doesn't have this gap, because it looks for the mark of the delivery in the conversation.
@@ -532,7 +533,7 @@ A bot has at most one live terminal, because two agents in one folder would writ
 - **Only a proof ends a session**: `hc` says that the terminal finished or doesn't exist, or the address has another `created_ms`. An `hc` that doesn't answer proves nothing.
 - **A bot goes back only to its own conversation**, the one saved in its last session, and only if the file exists. Without the file it begins a new one, except after [a choice of the user](#an-old-conversation-of-a-bot). Claude Code 2.1.358 goes on with a conversation by its id, also when the file is in the place of another folder, as after the folder of the bot was moved. So the server looks in the place of the present folder first, and then for that id in the other places of `~/.claude/projects`. If two other places have it, if it is a link there, or if a place can't be read, nobody knows which file it is. Then the bot doesn't open, and the page says that its conversation can't be read. The other places are searched once, and the answer is kept until the next opening. A failure is kept for one minute. The server never takes the newest conversation of the folder. When a mark is found in another conversation of the bot, as after `/clear`, that one is saved only if its message is newer than the last one known. An old mark still proves that its message arrived.
 
-Devin wasn't tested as a bot, so only Claude Code, Antigravity and Droid can be one.
+The tasks-only harness wasn't tested as a bot, so only Claude Code, Antigravity and the shared harness can be one.
 
 ### The folder of a bot
 
@@ -605,6 +606,8 @@ While the bot is archived, whoever writes to it, starts it, gives it a card, add
 
 The bots that it leads answer to the user meanwhile. `bot.lead` doesn't change, and the server gives no lead while that bot is archived, so it is their lead again when it comes back. If the user chose another one, that choice stays.
 
+It isn't in the lists that the commands give to a bot, in the members of a room, in the chart, or where the page offers bots to choose. It stays a member of its rooms in the database. Its old messages, cards and tokens still show it, and the search finds it.
+
 ### Model of a bot
 
 The user chooses the model and the effort of one bot, and the server closes its Claude Code and opens it again in the same conversation with `--model` and `--effort`. Nothing is typed in the terminal, because `/model` changes the default model of the whole computer. No settings file is written. The two options go after the command of the configuration, and with Claude Code 2.1.358 the last one wins. After a choice, every opening of the bot has both, because Claude Code doesn't always keep the model of a conversation and never keeps the effort. Without a choice, the app adds nothing.
@@ -632,7 +635,11 @@ Each step is saved in `model_change` before it happens, with at most one open ch
 
 Antigravity 1.6.4 opens with another model when the chosen one doesn't exist, and says nothing. `agy -p` refuses it, so the server asks that way, with the chosen effort. At a limit of the account, `agy` keeps trying and the question ends after 30 seconds without an answer. Each question leaves a conversation in its data. It isn't in `history.jsonl`, so no bot gets it.
 
-**What holds a change** is what holds a message: an open delivery, a message in doubt, text in the box, a key in the last 2 seconds, a question or a permission in the terminal, or a turn. A pause of the team doesn't. A bot with many messages waiting may take several of them before the change finds it stopped. [Work in the background](#work-in-the-background) also holds it, because closing Claude Code ends that work. The user can accept to stop the works that the page listed, and only those: a new one holds the change again. All of this is read again right before the terminal closes. If something changed, the terminal stays open and the change waits. A server that stopped before the terminal closed, or an `hc` that didn't close it, makes the server read everything again before each new try. A good answer about the model is kept for 5 minutes, so the wait doesn't ask again each time.
+**What holds a change** is what holds a message: an open delivery, a message in doubt, text in the box, a key in the last 2 seconds, a question or a permission in the terminal, or a turn. A pause of the team doesn't.
+
+**The change goes before the next message.** When a turn ends and only the time of the change is missing, the queue starts no delivery to that bot. The transaction that starts a delivery decides this, from the saved change and the work in the background, which is read again right before. The messages wait for up to 30 seconds, counted from the end of the turn or from the request, whichever is later. If the change takes no step in that time, the next message goes and the change tries again at the end of that turn. These hours are saved or come from `hc`, so a server that starts again doesn't count them from the beginning. A held queue looks again each second, because a change can also be cancelled when its bot loses the permission. A message that is sent [during a turn](#a-message-sent-during-a-turn) still enters that turn.
+
+What holds the change for longer doesn't hold the queue. With a question, text in the box or work in the background, the messages follow their own rules. [Work in the background](#work-in-the-background) also holds the change, because closing Claude Code ends that work. The user can accept to stop the works that the page listed, and only those: a new one holds the change again. All of this is read again right before the terminal closes. If something changed, the terminal stays open and the change waits. A server that stopped before the terminal closed, or an `hc` that didn't close it, makes the server read everything again before each new try. A good answer about the model is kept for 5 minutes, so the wait doesn't ask again each time.
 
 **No message is lost.** From `asking` until the end, the queue starts no delivery to that bot. The step and the start of a delivery are transactions that exclude each other. A message written in the meantime waits and goes once to the new terminal. `hc kill` takes no condition, so text that the user types in the terminal between the last reading and the end of Claude Code is lost.
 
@@ -650,18 +657,18 @@ The model in use comes from the last answer in the conversation, read together w
 - **The first answer after a new model reads the whole conversation without the cache,** [as documented](https://code.claude.com/docs/en/prompt-caching). It can cost more.
 - **A bot changes the model of another only with a permission of the user,** and [inside limits](#a-bot-that-changes-the-model-of-another).
 - **Two bots of the same agent that wait for the same model at once share one question.**
-- **Devin isn't supported,** and the state of its bots says so.
+- **The tasks-only harness isn't supported,** and the state of its bots says so.
 
-**Droid keeps the model in the conversation,** and Droid 1.41.0 ignores another one in `--settings` when it opens that conversation again. So the core has two ways, and the adapter of each agent says which one it uses: Claude Code gets options in the command that opens it, and Droid has a step in `opening`, after the terminal ended and before the next one opens. Two programs never write in the same conversation.
+**The shared harness keeps the model in the conversation,** and ignores another one in `--settings` when it opens that conversation again. So the core has two ways, and the adapter of each agent says which one it uses: Claude Code gets options in the command that opens it, and the shared harness has a step in `opening`, after the terminal ended and before the next one opens. Two programs never write in the same conversation.
 
-- **The step runs `droid acp`,** the server of the [Agent Client Protocol](https://agentclientprotocol.com/protocol/session-config-options) in Droid. It loads the conversation, sets the model and then the effort, and compares what Droid answers with the choice. No model is asked, and the settings of the user don't change. The MCP servers and the hooks `SessionStart` and `SessionEnd` run, as when a conversation opens in the terminal. Each hook leaves a line without text in the conversation, which isn't a message and begins no turn.
+- **The step runs the server of the [Agent Client Protocol](https://agentclientprotocol.com/protocol/session-config-options)** that the shared harness has. It loads the conversation, sets the model and then the effort, and compares what the harness answers with the choice. No model is asked, and the settings of the user don't change. The MCP servers and the hooks `SessionStart` and `SessionEnd` run, as when a conversation opens in the terminal. Each hook leaves a line without text in the conversation, which isn't a message and begins no turn.
 - **It has 30 seconds.** The app closes the input of the process, ends it by its number after 2 more seconds, and waits for its end. If the change failed or stopped in the middle, the app sets the model of before, which has 15 seconds. The bot then opens with it, and the page says why. The same return happens when the change worked and the new terminal didn't open. If it fails too, the conversation can have either model.
 - **The folder is looked at again after the step.** If another agent opened there meanwhile, no terminal opens and the page says it. The change stays in `opening`, and the next look repeats the step.
 - **It can be repeated.** A server that stopped in this step does it again with the same model, so `opening` needs no other step.
-- **A new conversation** has no place for a model before its first message. It begins with `--settings` and a small file in the folder `droid-models` of the team, with only the model and the effort.
+- **A new conversation** has no place for a model before its first message. It begins with `--settings` and a small file in a folder of the team only for this, with only the model and the effort.
 - **The list comes from the same protocol,** in about 4 seconds, when somebody opens the choice or a bot asks for it. It is kept for 10 minutes, and never read by a timer or when the page opens.
-- **The question** is `droid exec` in an empty temporary folder, with reading as its only tool. Droid keeps each question as a conversation, so the app deletes the folder of conversations with that temporary name. After an answer 429, Droid 1.41.0 goes on trying, and the page only says that no answer came.
-- **The model in use isn't read from the conversation.** After a change it is the one that Droid confirmed. One that the user chose in the terminal isn't seen.
+- **The question** is a run of the harness without a terminal, in an empty temporary folder, with reading as its only tool. The harness keeps each question as a conversation, so the app deletes the folder of conversations with that temporary name. After an answer 429, it goes on trying, and the page only says that no answer came.
+- **The model in use isn't read from the conversation.** After a change it is the one that the harness confirmed. One that the user chose in the terminal isn't seen.
 
 ## Queue of the team
 
@@ -806,7 +813,7 @@ Claude Code can also go on by itself. In version 2.1.358, with made-up limits, i
 - **"Give up" ends the wait, and a run of a card ends as `interrupted`,** so it can be tried again.
 - **Timers don't count the time that the computer sleeps.** A clock that ticks every 10 s takes a gap of more than a minute as a sleep, and then every bot is looked at.
 
-The page receives one entry for each agent at a limit of the account, with the hour, the bots that wait and whether the limit ended. Devin and Droid have no limit here, because the errors that they write at theirs aren't known.
+The page receives one entry for each agent at a limit of the account, with the hour, the bots that wait and whether the limit ended. The harnesses for tasks have no limit here, because the errors that they write at theirs aren't known.
 
 #### The question about a limit
 
@@ -842,17 +849,17 @@ Before the first message of a session that opened an existing conversation, the 
 - **After Enter, a digit or Esc in the page, the next keys count as text of the box** until the screen is read again. An Esc also [holds the terminal](#when-a-terminal-is-held), as in any other question.
 - The hold is only in memory. After a restart of the server, the first message reads the screen again.
 
-An agent with `looksBeforeEachMessage` gets this look before every message. Antigravity 1.6.4 reports `idle` with `/model` open, and there the message was lost and its Enter chose a model. `hc send` also joined the message to a text left in the box. So its adapter accepts only a screen that ends with the empty box and lines that it knows, and any other one holds the message. Droid 1.41.0 has the same look, because `hc` says `idle` or `done` with `/model` open and with a text in the box. Before the first message its empty box shows one of 13 hints, and the adapter has their exact words in English. With Droid in another language, the first message waits.
+An agent with `looksBeforeEachMessage` gets this look before every message. Antigravity 1.6.4 reports `idle` with `/model` open, and there the message was lost and its Enter chose a model. `hc send` also joined the message to a text left in the box. So its adapter accepts only a screen that ends with the empty box and lines that it knows, and any other one holds the message. The shared harness has the same look, because `hc` says `idle` or `done` with `/model` open and with a text in the box. Before the first message its empty box shows one of 13 hints, and the adapter has their exact words in English. With the harness in another language, the first message waits.
 
 A menu that ends with other words isn't seen, and neither is one that opens between the reading and the send. If the server is killed during the reading, the message comes back in doubt, although nothing was typed. Without `looksBeforeEachMessage`, a new conversation, or a session that already received a message, doesn't have its screen read.
 
 ### A question before the agent begins
 
-Droid 1.41.0 asks for a login, or if the user trusts the folder, before it says anything to `hc`. The terminal has no status, so the bot would look as if it were starting.
+The shared harness asks for a login, or if the user trusts the folder, before it says anything to `hc`. The terminal has no status, so the bot would look as if it were starting.
 
 While the terminal of a bot has no status, the server reads its screen every 5 s and asks the adapter if it knows the question. If it does, the bot needs the user, the page says which question it is, and nothing is typed. The reading stops when `hc` gives a status. An agent without `startQuestion` isn't read.
 
-The question is only in memory, and a restarted server reads it again. After the user trusts the folder, Droid 1.41.0 goes on in the same terminal, the message that waited goes out, and the next opening doesn't ask again.
+The question is only in memory, and a restarted server reads it again. After the user trusts the folder, the harness goes on in the same terminal, the message that waited goes out, and the next opening doesn't ask again.
 
 ### When a message waits too long
 
@@ -1323,7 +1330,7 @@ What happened in the real Claude Code 2.1.358, with a made-up API in the place o
 | Errors 400 and 429 | status `error`, and a line marked as an error of the API |
 | An answer that ends with `refusal` | Claude Code tried again by itself. After the last `refusal`, the status was `error`, and the last line was marked as an error of the API |
 
-Devin and Droid weren't tested.
+The harnesses for tasks weren't tested.
 
 ### How a result finds its turn
 
@@ -1356,7 +1363,7 @@ The command therefore prints a receipt, `guild-receipt-` and 32 random hexadecim
 
 Claude Code keeps only the beginning of a long output, so a receipt after about 30,000 characters is lost. The bot has to run the command alone. Without a receipt, the result doesn't count.
 
-Not tested: a summary that Claude Code begins by itself. The reader finds no receipts of Devin and Droid, because how they write the output of a tool isn't known.
+Not tested: a summary that Claude Code begins by itself. The reader finds no receipts of the harnesses for tasks, because how they write the output of a tool isn't known.
 
 ### Which answer a later turn belongs to
 
@@ -1386,7 +1393,7 @@ The notice has the identifier of the work, and the reader gives it with the entr
 | A reader that begins in the middle of the later turn | 2 of 2: open, and then finished |
 | After a `/clear` | the later turn is in the new file, and the old one has none |
 
-A later turn that fails or is interrupted is in the table of the next section. The works of Devin and Droid aren't known, so no turn of theirs belongs to an answer.
+A later turn that fails or is interrupted is in the table of the next section. The works of the harnesses for tasks aren't known, so no turn of theirs belongs to an answer.
 
 ### How a later text enters the room
 
@@ -1447,7 +1454,7 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **The database decides who wrote a message.** The mark must be of a delivery to this bot, and the text under the header must be the text of that delivery, apart from the kind of line break, spaces at its end, and [backticks around a path](#sending-a-message) that is alone in its line. Everything else that the agent received is shown as typed in the terminal. Someone who copies a real header and writes other words under it gets no author.
 - **A conversation from before an import has the header of the other app,** `<hc from="..." message="N">`. The import gives the mark `imported-N` to a delivery that had arrived, so the same rule finds its author. Both the bot and the text have to be the same, after the escapes of that app are undone. Any other text with that header is shown as typed.
 - **What a bot sent comes from the database, not from the title of its command.** Each message to other bots is one entry, `sent`, at the time when it was saved, with the present name of each receiver and the state of its last delivery. The step of the command stays, because nothing in the file says which message it saved. Texts to a room and answers aren't entries of this kind.
-- **A step says what it did in one line.** The words of the agent come first, then what the fields of the tool say, such as `Ran npm test` or `Read src/a.ts`, and then the name of the tool. The adapter knows the fields of each tool, and an unknown one shows only its name. `step-text.ts` writes a file inside the folder of the bot without that folder, and `doing` has the kind of the step. The names of the fields of Droid, except in `Execute`, and `CommandLine` of Antigravity weren't seen in a real file. A wrong one leaves the name of the tool.
+- **A step says what it did in one line.** The words of the agent come first, then what the fields of the tool say, such as `Ran npm test` or `Read src/a.ts`, and then the name of the tool. The adapter knows the fields of each tool, and an unknown one shows only its name. `step-text.ts` writes a file inside the folder of the bot without that folder, and `doing` has the kind of the step. The names of the fields of the shared harness, except in its tool that runs commands, and `CommandLine` of Antigravity weren't seen in a real file. A wrong one leaves the name of the tool.
 - **The value of a secret in that line becomes `•••`.** `hidden-secrets.ts` looks after names such as `token` and `password`, after `Bearer`, in the password of an address and for the known beginnings of keys. It is a help for a picture of the screen, not a promise: a secret in another form still appears.
 - **A position has two halves, `POSITION@N`,** one of the file and one of what the bot sent. Before a part, `N` is the time of its first entry, and the part before it brings what was sent until then. After a part, `N` is the last message that was saved, so one that was sent since then comes once, also when the file has nothing new. The server reads the file first and the database after it. What was sent before the conversation began isn't shown. A message sent while a session of the bot was open in another conversation isn't shown either. A session keeps only its last conversation, so after a `/clear` what came before it is shown in neither of the two. What was sent before an import, or while no session was open, has nothing that says its conversation. It is shown by its time, because hiding it would take history away.
 - **The state of a message that didn't end is read again with the last part, every 2 seconds.** A long turn can take the message out of that part. From then on the page reads the parts before, up to the one that has it, only when the queue of the bot changes in the state of the team.
@@ -1464,9 +1471,20 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **A state or a reading that says the same draws no message again.** Each one brings new objects, so the page compares what the messages read from them: the entries, the queue and the name of the bot. Without this, a long conversation is drawn again about once a second.
 - **`around=DELIVERY&what=message`, `around=DELIVERY&what=answer` or `sent=MESSAGE` gives the part around one text,** also far from the end. The server takes its time from the database, finds that time in the file by halves, with a few small reads, and reads half of a part to each side. Lines can be out of order and a clock can be wrong, so it checks that the text is there. If it isn't, the server looks for the mark in the whole file, outside the turns of the queue. `found` is the entry of the text. It is null, with the last part, when the conversation doesn't have it, such as after a `/clear`. A file that can't be read is an error. The message of an answer comes in place of it when the end of its turn is too far to know which text was the last. What a bot sent, and a message brought by an import, are found only by their time.
 - **To open at a message that it doesn't have, the page reads the part around it,** which takes the place of what it showed. It then reads each side only when the user comes near it, and the reading every 2 seconds waits until the end is there again. While the end is missing, the page doesn't show what belongs after the last message, and the line of who waits for the user counts this bot too. The page reads back, up to ten parts, only for a message without a delivery, which the server can't find. A question of a bot is at the last answer before the next text that the bot received. The search covers only the last conversation, so it finds nothing from before a `/clear`.
-- **A position has a digest of the 4 KB before it.** If the file was cut or replaced, the digest is different: the server sends the last part again and says that it started again. After `/clear`, the position belongs to another conversation, and the same happens. For Devin the position has the number and the time of a message.
+- **A position has a digest of the 4 KB before it.** If the file was cut or replaced, the digest is different: the server sends the last part again and says that it started again. After `/clear`, the position belongs to another conversation, and the same happens. For the tasks-only harness the position has the number and the time of a message.
 - **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, from the newest to the oldest, and gives the whole size beside a text that was cut.
 - **The parts read back are the entries that the queue reads forward.** A test compares them for each agent, also while the conversation grows.
+
+### Opening a step
+
+`GET /api/team/bots/ID/step?step=ID&at=MILLISECONDS` gives one step of the last conversation of a bot, with the `id` and the `atMilliseconds` of its entry. The answer has the command, or the fields of another tool, and the result. Each text has up to 20,000 characters and its whole size, without colors or control characters.
+
+- **The server searches for the time in the file by halves,** and reads up to 8 MB from there. If the step isn't there, it also reads the part right before. No other reading of a conversation runs at the same time.
+- **`failed` is the error mark of the result.** The words of the output don't count. `running` means that the file has no result yet, which is also true for a bot that was turned off in the middle of a step. If the turn ended without a result, the state is `noResult`.
+- **A line of more than 1 MB is never whole in the memory.** For such a result the answer still has the command, and says `tooLarge` for the result and `notKnown` for the state. If the step itself is in that line, the answer is an error.
+- **A step of a file that the app never opens is `closed`,** and its fields and result stay out of the answer. The server looks at the path as the agent wrote it and at the real one, so a link doesn't open `.env`. A reading or an edit without a path that the app understands is closed too. The app doesn't look for these files inside a command: the result of `cat .env` is shown.
+- **The text isn't changed to hide secrets,** as the line of the step is. It isn't saved, searched or written in a log.
+- **Antigravity shows only what it asked,** because the place where it writes the result isn't known. A step of the tasks-only harness can't be opened.
 
 ### Work in the background
 
@@ -1508,7 +1526,7 @@ An answer in a room is saved with the work that it left running, in the same tra
 
 The database doesn't say if a saved work still runs. The state of the bot has the identifiers of all its open work, not only of the 20 on the page, and the page compares them. When the identifier isn't there, because the work ended, the bot is off or its work isn't known, the page can only say where a result would be. The start is saved to show the time, and never ties a work to an answer.
 
-Work of Devin and Droid isn't known. Their documentation doesn't say where it is written.
+Work of the harnesses for tasks isn't known. Their documentation doesn't say where it is written.
 
 ### What a bot does and said last
 
@@ -1528,7 +1546,7 @@ The state of each bot has three more fields for the list of bots: `turn`, `lastM
 
 Claude Code 2.1.358 writes a line `call-started` when a tool begins. The line of the answer with the same call can come some seconds later, so the server reads both. With several tools at once, we saw `call-started` only for the first one, and the others appear when the answer is written.
 
-While the agent works, and for 3 seconds after, the server looks at its file every second. The step isn't saved. After a restart, `turn` has no kind until the next line that begins a step. Devin and Droid never have a kind. If `hc` doesn't tell the status, the turn is `notKnown`, never stopped.
+While the agent works, and for 3 seconds after, the server looks at its file every second. The step isn't saved. After a restart, `turn` has no kind until the next line that begins a step. The harnesses for tasks never have a kind. If `hc` doesn't tell the status, the turn is `notKnown`, never stopped.
 
 **The last message** is the beginning of the last text of the user, of the bot or of another bot, in one line of up to 200 characters, without control characters or characters that change the direction. Messages of the app, commands of the terminal and texts received from a room don't count. It is saved in `said`, with the position of the reading or with a new answer.
 
@@ -1590,7 +1608,7 @@ At the end, each of the 8 messages was in the conversations exactly once.
 
 After Esc, Claude Code put the stopped text back in the box. In an earlier run the box still had part of that text when "The box is empty" was sent. The next message was typed after it, arrived with the two texts joined, and stayed `unconfirmed`. So the user must erase the text first.
 
-No message had more than one copy in the conversation. "Unconfirmed" had none, and every other result had one. Devin and Droid weren't tested.
+No message had more than one copy in the conversation. "Unconfirmed" had none, and every other result had one. The harnesses for tasks weren't tested.
 
 #### Going on after a crash
 
@@ -1622,7 +1640,7 @@ Killing processes keeps whatever they had already written, synced or not. So the
 | After the agent wrote it | interrupted | unconfirmed |
 | After the answer, saved as `arrived` | finished | unconfirmed |
 
-No message was sent twice or typed outside the agent, and `sending` was on disk after each cut that came after it was saved. Without the sync, the conversation also lost the lines of message 1, which had finished. Whether Devin and Droid sync their conversations is not known.
+No message was sent twice or typed outside the agent, and `sending` was on disk after each cut that came after it was saved. Without the sync, the conversation also lost the lines of message 1, which had finished. Whether the harnesses for tasks sync their conversations is not known.
 
 With `synchronous = normal`, the last writes of the database are lost and saved messages go back to `waiting`. In 14 of 15 cuts a message went out twice, and in the other one the database came back malformed, which was not investigated.
 
@@ -1638,7 +1656,7 @@ A virtual machine was stopped while a send waited for typed text, once by force 
 
 The agent received nothing.
 
-These tests have limits. The virtual machine shares its kernel with the host, so only the files on LazyFS lose what was not synced, and the state of `hc` did not go through a real loss of power. LazyFS imitates the disk. The stand-in looks for the number of the message, not for a random mark. The send was cut while it waited, not while it typed. Coder, Devin and Droid were not tested.
+These tests have limits. The virtual machine shares its kernel with the host, so only the files on LazyFS lose what was not synced, and the state of `hc` did not go through a real loss of power. LazyFS imitates the disk. The stand-in looks for the number of the message, not for a random mark. The send was cut while it waited, not while it typed. The workspace service and the harnesses for tasks were not tested.
 
 ## Board
 
@@ -1842,9 +1860,30 @@ A card that the user fixed in its place during the run stays there after `done`,
 - **A dropped result keeps the reason,** for example that the turn failed or that the receipt wasn't found. The run stays open, unless the end of its own message ended it.
 - **The server looks every 5 s, and only while a result waits.** It looks every second after the bot stops. It searches for the receipt during the first minute, and after that only when the bot is stopped, so a long turn doesn't bring a search each time.
 - **The answer to the message is saved before the result.** If the bot also calls the user by name in that answer, the Inbox shows only the line of the run. A call in [a later text](#how-a-later-text-enters-the-room) keeps its own line.
-- **Devin and Droid don't show receipts.** Their result counts when the message that was open at the time finishes, and is refused if none was open. This wasn't tested with either of them.
+- **The harnesses for tasks don't show receipts.** Their result counts when the message that was open at the time finishes, and is refused if none was open. This wasn't tested with either of them.
 
-The user answers `needs user` with the number of the question, which is the version of the run and changes each time it asks. An answer written for an earlier question is refused. It is also refused while a newer result waits for the end of its turn, because that result may end the run and the answer would be lost. The bot receives the question, the answer and the commands of the result, and the run is `open` again. An ordinary message to the bot or a comment on the card doesn't answer the question. A result that the bot gives in the turn of an ordinary message counts, because it names the run.
+The user answers `needs user` with the number of the question, which is the version of the run and changes each time it asks. An answer written for an earlier question is refused. It is also refused while a newer result waits for the end of its turn, because that result may end the run and the answer would be lost. The bot receives the question, the answer and the commands of the result, and the run is `open` again. An ordinary message to the bot answers the question only when [the bot says so](#an-answer-in-the-conversation), and a comment on the card doesn't. A result that the bot gives in the turn of an ordinary message counts, because it names the run.
+
+### An answer in the conversation
+
+The user can also answer in the conversation of the bot, or in a room with a message that calls it. The server doesn't guess from the text. The bot says that it was the answer with `guild card answered CARD --run RUN`, and goes on in the same turn. It learns the command from the answer to `needs-user` and from every text with the commands of the result.
+
+The command closes the question only if the run is of that bot, asks the user now, and a message of the user, written after the question, was sent to the bot. A message of another bot or of the app doesn't count, and neither does a copy of an older message that was sent again. The server doesn't see what the user types in the terminal, so that answer has to be given in the card. The command is also refused for a Check that needs the user, and while a newer result waits for the end of its turn.
+
+Closing the question changes the version of the run, so an answer from the card for the same question is refused after it. If the answer from the card came first, the command is refused. Repeated in the same turn, the command gives the same answer, because the first one may have been lost.
+
+`card_run.answered_in` keeps the delivery whose turn goes on with the run. Until the run sends another message, that turn is treated as the turn of its last message. If it ends without a result, [the reminder](#a-bot-that-ends-without-a-result) comes once. A turn that fails or is interrupted ends the run, a Stop ends it as stopped by the user, and after a crash [the card goes on](#going-on-after-a-crash).
+
+While the question is open, `written` has the last message that the user wrote to the bot after it, or the one that the bot still has to read. It has the hour, the first 300 characters and the place, and is read again each time from the deliveries:
+
+| `state` | When |
+| --- | --- |
+| `waits` | the message is in the queue, also while the bot is off |
+| `inTurn` | it is being sent, or its turn is open |
+| `notTheAnswer` | its turn ended and the question is still open |
+| `cut` | it is in doubt, or its turn failed or was interrupted |
+
+The line of the Inbox and the card have it. The board has only the state. In the first two the question needs nothing from the user.
 
 ### A bot that ends without a result
 
@@ -1869,7 +1908,7 @@ The answer with an open card has `work`, the last run of the card that the user 
 | `notConfirmed` | the last message is in doubt |
 | `working` | the bot has it. The time counts from the last message of the user, so a reminder doesn't start it again |
 | `inBackground` | the turn ended, and works of the run still run |
-| `needsUser` | the user has to answer. `hasNewerResult` says that an answer would be refused now |
+| `needsUser` | the user has to answer. `hasNewerResult` says that an answer would be refused now, and `written` what the user [wrote after the question](#an-answer-in-the-conversation) |
 
 `working` and `inBackground` have `comesBackAtMilliseconds` while [a reminder of the bot itself](#a-bot-that-ends-without-a-result) holds the run. It is the hour of the first of those reminders, by the rule that keeps the bot from being asked for the result. It is absent from the moment when that hour comes until the message of the reminder leaves the queue, during any turn of the bot, also one that the user began in the terminal, and while the bot is being removed.
 
@@ -2197,7 +2236,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | Line | Appears when | Leaves when |
 | --- | --- | --- |
 | `asks` | a bot called the user by name. Several calls of one bot in one place are one line, with the last paragraph | the question closes |
-| `needsUser` | a bot gave the result [`needs user`](#the-result-of-a-run), or [ended twice without a result](#a-bot-that-ends-without-a-result). Each run has its own line | the user answers, or the run ends |
+| `needsUser` | a bot gave the result [`needs user`](#the-result-of-a-run), or [ended twice without a result](#a-bot-that-ends-without-a-result). Each run has its own line | the user answers in the card, [the bot says that the answer came in the conversation](#an-answer-in-the-conversation), or the run ends |
 | `checkFailed` | the [Check](#when-a-check-runs) of a card failed the 4th time, or after the user ran it again. Each card has its own line | the user runs the Check again, or the run ends |
 | `checkNeedsUser` | the Check of a card was cut, was stopped or didn't run | the same |
 | `waitedCardRemoved` | a card that [waits for others](#cards-that-wait-for-others) has a removed one in its list | the user takes it out of the list, or the run ends |
@@ -2419,6 +2458,7 @@ erDiagram
   BOT ||--o{ CARD_RUN : "works in"
   CARD_CHANGE |o--o{ CARD_RUN : "comes before the end of"
   CARD_RUN |o--o{ MESSAGE : sends
+  DELIVERY |o--o{ CARD_RUN : "had the answer to the question of"
   CARD_RUN ||--o{ CARD_RESULT : receives
   CARD_RUN |o--o| CARD_RUN : "waited for another card before"
   CARD |o--o{ CARD_RESULT : "is waited for in"
@@ -2764,6 +2804,8 @@ erDiagram
     int started_by FK "the bot that started it, empty for the user"
     int start_change FK "the last change of the card at the start"
     int starter_told_ms "when the bot that started it was told"
+    int answered_in FK "the turn that goes on after an answer in the conversation"
+    int answered_ms
   }
   CARD_CHECK {
     int id PK
@@ -3255,7 +3297,7 @@ For Antigravity 1.6.4, these facts come from the real program with a made-up ser
 | Each subagent has a conversation of its own, and a file with its id in `subagents` of the one that started it | it counts in the bot of that conversation, at any depth |
 | The first message also made a small request to another model, which no line has | the page says that the sum leaves such requests out |
 
-- **An agent that doesn't tell its tokens is "not known", never zero.** The files of Devin and Droid weren't read for this.
+- **An agent that doesn't tell its tokens is "not known", never zero.** The files of the harnesses for tasks weren't read for this.
 
 The day is the one of this computer when the file is read, from the hour of the answer. A change of time zone doesn't move the days already saved, and the total stays the same.
 
@@ -3509,9 +3551,9 @@ The path is never alone in a line, because Claude Code takes such a line for a p
 
 **Claude Code opens with `--allowedTools "Read(//PATH/images/bots/3/**)"`,** so it reads the images without asking. The rule only allows reading, and only in the folder of that bot. It adds to another `--allowedTools` of the command. `--add-dir` isn't used: it opens a question about trust when the bot starts, and allows writing there too.
 
-**Droid opens without a rule.** Droid 1.41.0 read an image outside its folder without asking, with every action on approval. Its adapter has `imageLimits`: PNG, JPEG and GIF of up to 5 MB, the limits that its `Read` tool gave in its errors. A message with another type or size is refused before it is saved, also in a room when one of the called bots has these limits. A bot that wasn't called can still meet such an image later, in the messages of the room, and then Droid gives the error to the model.
+**The shared harness opens without a rule.** It read an image outside its folder without asking, with every action on approval. Its adapter has `imageLimits`: PNG, JPEG and GIF of up to 5 MB, the limits that its `Read` tool gave in its errors. A message with another type or size is refused before it is saved, also in a room when one of the called bots has these limits. A bot that wasn't called can still meet such an image later, in the messages of the room, and then the harness gives the error to the model.
 
-Droid also makes a large image smaller, and can fail at that. The reader of its conversation shows this error as a step of the turn, because Droid gives it only to the model. If the model sees no images, Droid tells the model and writes nothing about it in the conversation, so the page can't say it.
+The shared harness also makes a large image smaller, and can fail at that. The reader of its conversation shows this error as a step of the turn, because the harness gives it only to the model. If the model sees no images, the harness tells the model and writes nothing about it in the conversation, so the page can't say it.
 
 The session remembers if it opened with the rule. A bot that was already on before this version has to be turned off and on, and the field `images` of the bot says so.
 
@@ -3563,7 +3605,7 @@ compare them
 
 **Only Claude Code receives files.** Its rule for the images already covers the folder. Claude Code 2.1.358 opened a `.md`, an `.html`, a `.sh` and a PDF there without asking, and refused the folder of another bot. It reads a text of more than 256 KB in parts. A whole PDF opened without another program, with 30 pages and with 8.6 MB. To read only some pages it needs `pdftoppm`, and without it the model gets an error that says what to install.
 
-Nobody tried Droid and Antigravity with these files. A message with a file to one of their bots is refused with `files_not_seen` before it is saved, also in a room where another called bot could open it. A Droid that wasn't called can still receive the path later, with the messages of the room.
+Nobody tried the shared harness and Antigravity with these files. A message with a file to one of their bots is refused with `files_not_seen` before it is saved, also in a room where another called bot could open it. A bot of the shared harness that wasn't called can still receive the path later, with the messages of the room.
 
 In a thread, a bot that knows the first message gets the numbers, as in `images="1" files="2"`. A quote has them too. Where only one line fits, a message without text says `File`, `2 files` or `1 image and 2 files`.
 
@@ -3574,13 +3616,13 @@ In a thread, a bot that knows the first message gets the numbers, as in `images=
 | Connection to another computer frozen | the old state, until `hc` notices. The options of its SSH allow four checks of 15 s without an answer | a message sent then becomes "not confirmed" and holds the terminal |
 | `hc events` ends, or is silent for 45 s | last state, "reconnecting" | starts it again |
 | Another computer not connected | its agents as "unreachable" | no tasks and no messages for them |
-| `coder` fails or points to another URL | notice with `coder login <url>` | the list of agents goes on |
+| The command of the workspace service fails or points to another URL | notice with the command to log in | the list of agents goes on |
 | Turning a workspace on or off fails, or takes more than 10 minutes | the reason and the command to run, on the workspace | doesn't try again by itself |
 | Agent asks for a permission | "Needs you" | leads to the terminal. With `team.answersPermissions`, it can [send the answer of the user](#how-the-app-answers-a-permission) to a Bash command, and never answers by itself |
 | The conversation that the user chose doesn't open | off, with the reason | [doesn't begin another](#an-old-conversation-of-a-bot) by itself |
 | Agent without a status for 90 s | "Didn't start, open the terminal" | nothing |
 | Agent doesn't start after the worktree was made | the path of the worktree | keeps the worktree |
-| Server stops | the page reconnects | ends its own `attach`, `events` and `coder`, and the commands of `hc` that only read. If it dies suddenly, one `hc events`, which only reads, can stay alive for up to 15 s. Each short command of `hc` runs in a group of its own, so a Ctrl+C in the terminal doesn't cut a send. More signals change nothing, but one that comes more than 10 seconds after the first ends the server at once. It never ends an agent, or a command that is creating a worktree or starting an agent. Coder goes on with a start or stop that it already accepted. When it returns, it follows the turns that were open |
+| Server stops | the page reconnects | ends its own `attach`, `events` and command of the workspace service, and the commands of `hc` that only read. If it dies suddenly, one `hc events`, which only reads, can stay alive for up to 15 s. Each short command of `hc` runs in a group of its own, so a Ctrl+C in the terminal doesn't cut a send. More signals change nothing, but one that comes more than 10 seconds after the first ends the server at once. It never ends an agent, or a command that is creating a worktree or starting an agent. The workspace service goes on with a start or stop that it already accepted. When it returns, it follows the turns that were open |
 | Files of a conversation can't be read for the [tokens](#tokens-and-limits) | the last numbers of that bot, with their hour | reads them again when the page asks, and each 10 minutes if the bot has no good reading of today |
 | The system doesn't say who opens a connection of `guild` | a notice above the list, with what to look at | closes the socket of the command until the next start. The page and the messages of the user go on |
 | Index of the search damaged, without space or without permission | the search says why | makes a damaged index again. Messages, rooms and the board go on |
@@ -3592,7 +3634,7 @@ In a thread, a bot that knows the first message gets the numbers, as in `images=
 | | Decision | Lost | Cost |
 | --- | --- | --- | --- |
 | 1 | One server for macOS and Linux | A server for each system: twice the code to correct | Everything has to run on both |
-| 2 | The core defines ports, and each outside program is an adapter | Modules that call `hc` and Coder directly: fewer files, and each change of those programs reaches the rules | One more layer to read. The ports exist before a second program for terminals does |
+| 2 | The core defines ports, and each outside program is an adapter | Modules that call `hc` and the workspace service directly: fewer files, and each change of those programs reaches the rules | One more layer to read. The ports exist before a second program for terminals does |
 | 3 | Call the `hc` command | Its socket or `hc connect`: a binary protocol to follow | One process for each action and each open terminal |
 | 4 | `node-pty` for `hc attach` | `hc connect`, for the same reason | Native code. It has no ready file for Linux, so `npm ci` compiles it there |
 | 5 | Vue, without other libraries for the screens | React: two packages in place of one | Lists, forms and dialogs are written here |
@@ -3608,15 +3650,15 @@ In a thread, a bot that knows the first message gets the numbers, as in `images=
 
 | Question | Changes |
 | --- | --- |
-| How Devin goes back to an earlier conversation from the command line | recovery of a bot with its context |
-| If Droid asks for trust in each new worktree | start of a task |
-| If Devin stops with one Esc | Stop |
-| If Devin and Droid put a stopped message back in the box, start another conversation file, or write their last line after the status | when a turn ends and what holds a terminal |
+| How the tasks-only harness goes back to an earlier conversation from the command line | recovery of a bot with its context |
+| If the shared harness asks for trust in each new worktree | start of a task |
+| If the tasks-only harness stops with one Esc | Stop |
+| If the harnesses for tasks put a stopped message back in the box, start another conversation file, or write their last line after the status | when a turn ends and what holds a terminal |
 
 ## Tests
 
 - **Pure rules** run alone, with the time as an argument.
-- **False `hc` and `coder`** are programs that record the arguments they receive and answer from files without real data.
+- **A false `hc` and a false command of the workspace service** are programs that record the arguments they receive and answer from files without real data.
 - **Ports:** each one has a set of tests that every adapter of it has to pass.
 - **Real `hc`:** a small set in a private session, with a stand-in for the agent. It catches a change of `hc`, which is still a preview.
 - **Real Claude Code:** a small set with a made-up API and a home folder of its own, so it uses no account.
@@ -3626,7 +3668,7 @@ The [README](../README.md#development) has the commands and says which of them r
 
 ## Going back
 
-The app changes nothing in Coder, Herdr or SSH. To stop using it, stop the server. The agents go on, in Herdr or with `hc attach`. Worktrees and branches stay, and `git worktree list` shows them. [Data of the team](#data-of-the-team) says how to go back to a copy of the database.
+The app changes nothing in the workspace service, Herdr or SSH. To stop using it, stop the server. The agents go on, in Herdr or with `hc attach`. Worktrees and branches stay, and `git worktree list` shows them. [Data of the team](#data-of-the-team) says how to go back to a copy of the database.
 
 ## Repeating the tests
 

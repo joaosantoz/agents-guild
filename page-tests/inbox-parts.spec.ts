@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { InboxLineView } from "../contract/inbox.ts";
-import { expect, inbox, openInbox, row, test, type Team } from "./team.ts";
+import { expect, inbox, openInbox, test, type Team, inboxButton } from "./team.ts";
 
 // The lines are made here, because the server needs 20 minutes to say that a bot works in silence.
 async function withLines(page: Page, team: Team, linesOf: (maple: number, pebble: number) => readonly InboxLineView[]) {
@@ -44,7 +44,7 @@ test("what asks for nothing is below what waits, and doesn't count", async ({ pa
   await expect(toKnow.getByRole("listitem")).toHaveText([/maple.*Works in silence/s, /Claude Code.*At its limit/s]);
   await expect(inbox(page).getByRole("heading")).toHaveText([/^Inbox 1$/, "Waiting for you", "Good to know"]);
   await expect(page).toHaveTitle("(1) agents-guild");
-  await expect(row(page, "Inbox")).toHaveAccessibleName(/1 waits for you/);
+  await expect(inboxButton(page)).toHaveAccessibleName(/1 waits for you/);
   await expect(inbox(page).getByText("Nothing waits for you.")).toHaveCount(0);
 });
 

@@ -4,7 +4,7 @@ import type { LaterText, LaterTextStore, LaterWait, LimitedTurn, Settled } from 
 import type { LaterRules } from "../../core/ports/rooms.ts";
 import type { LaterLimits } from "./later-limits.ts";
 import { waitsForReminder } from "./own-reminders.ts";
-import { sentOfRun } from "./results.ts";
+import { lastOfRun, sentOfRun } from "./results.ts";
 import type { RoomQueue } from "./room-queue.ts";
 import { inTransaction } from "./rows.ts";
 import type { UsageLimits } from "./usage-limits.ts";
@@ -140,7 +140,7 @@ export function createLaterTextStore(database: DatabaseSync, { rooms, userCalls,
     one(
       `select 1 where exists (select 1 from delivery where bot = ?1 and ended_ms is null)
         or exists (select 1 from card_run where bot = ?1 and ended_ms is null and state = 'open' and not exists (select 1 from run_wait where run_wait.run = card_run.id and let_go_ms is null)
-          and not ${waitsForReminder("card_run.bot", sentOfRun("(select max(asked.id) from delivery as asked join message on message.id = asked.message where message.run = card_run.id)"))})`,
+          and not ${waitsForReminder("card_run.bot", sentOfRun(lastOfRun()))})`,
       bot,
     ) !== undefined;
 

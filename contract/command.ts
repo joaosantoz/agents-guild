@@ -10,6 +10,9 @@ export type CommandResultKind = "done" | "not finished" | "waiting" | "needs use
 
 export type ResultAction = { readonly kind: "giveResult"; readonly card: string; readonly run: number; readonly result: CommandResultKind; readonly text: string; readonly worktree: string | null; readonly waitsFor: string | null };
 
+// The bot says that the user answered the question of this run in the conversation.
+export type AnsweredAction = { readonly kind: "closeQuestion"; readonly card: string; readonly run: number };
+
 export type StartAction = { readonly kind: "startCard"; readonly card: string; readonly version: number; readonly check: number | null };
 
 export type StartBotAction = { readonly kind: "startBot"; readonly bot: string };
@@ -36,6 +39,7 @@ export type CommandAction =
   | { readonly kind: "cancel"; readonly message: number }
   | BoardAction
   | ResultAction
+  | AnsweredAction
   | StartAction
   | StartBotAction
   | StopAction
@@ -94,6 +98,7 @@ export type CommandAnswer =
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "cardStarted"; readonly key: string; readonly bot: string; readonly version: number; readonly waits: boolean }
   | { readonly kind: "resultSaved"; readonly receipt: string }
+  | { readonly kind: "questionClosed"; readonly card: string }
   | BoardAnswer
   | NoteAnswer
   | RoomAnswer

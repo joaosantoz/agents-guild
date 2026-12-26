@@ -1,5 +1,5 @@
 import type { CardKey, CardView } from "../ports/board.ts";
-import type { AnswerToSend, AnswerView, OtherRun, ResultEffect, ResultKind, ResultStore, ResultToSave, ResultView, RunResult } from "../ports/results.ts";
+import type { AnsweredRun, AnsweredToClose, AnswerToSend, AnswerView, OtherRun, QuestionView, ResultEffect, ResultKind, ResultStore, ResultToSave, ResultView, RunResult } from "../ports/results.ts";
 import type { WorktreePlace } from "../ports/check-worktrees.ts";
 import { withPlainLines } from "../text.ts";
 import { type BotProblem, movedToDone, problemWithBot, problemWithLongText, type TextProblem } from "./board.ts";
@@ -60,8 +60,20 @@ export function decideAnswer({ run, question, hasNewResult, key, presenceOf }: A
   return problem ?? { kind: "send", text: answerText({ team, key, run: run.id, question: question.text, answer: withPlainLines(text), allowsWorktree: run.allowsWorktree }) };
 }
 
+export type AnsweredRefusal = { readonly kind: "runEnded"; readonly openRun: OtherRun | null } | { readonly kind: "notYourRun" } | { readonly kind: "notAsking" | "checkAsks" | "notWritten" | "resultGiven" } | { readonly kind: "alreadyClosed" };
+
+// Only a message of the user that reached the bot after the question closes it, so neither a guess nor a message of another bot does.
+export function decideAnswered({ bot, run, asks, turn, hasNewResult, wasAnsweredInThisTurn }: QuestionView, card: number): AnsweredToClose | AnsweredRefusal {
+  if (!run || run.bot !== bot || run.card !== card || !run.wasSent) return { kind: "notYourRun" };
+  if (run.hasEnded) return { kind: "runEnded", openRun: run.openRun };
+  if (wasAnsweredInThisTurn) return { kind: "alreadyClosed" };
+  if (asks !== "question") return { kind: asks === "check" ? "checkAsks" : "notAsking" };
+  if (hasNewResult) return { kind: "resultGiven" };
+  return turn === null ? { kind: "notWritten" } : { kind: "close", turn };
+}
+
 export type ResultsOptions = {
-  readonly store: Pick<ResultStore, "giveResult" | "answerRun">;
+  readonly store: Pick<ResultStore, "giveResult" | "answerRun" | "closeAnswered">;
   readonly team: string;
   readonly hasReceipts: (agent: string) => boolean;
   readonly newReceipt: () => string;
@@ -75,6 +87,7 @@ export function createResults({ store, team, hasReceipts, newReceipt, now }: Res
       const given = store.giveResult({ session, card, run, kind, text, receipt, worktree: worktree?.kind === "worktree" ? { folder: worktree.folder, identity: worktree.identity } : null, waitsFor }, (view) => decideResult(view, { card, kind, text, worktree, waitsFor }, hasReceipts(view.agent)), now());
       return given.kind === "saved" ? { ...given, receipt } : given;
     },
+    closeAnswered: (asked: AnsweredRun) => store.closeAnswered(asked, (view) => decideAnswered(view, asked.card), now()),
     answer: (key: CardKey, run: number, { request, ...asked }: AnswerRequest) => store.answerRun(key, run, request, (view) => decideAnswer(view, asked, team), now()),
   };
 }
