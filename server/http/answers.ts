@@ -28,5 +28,6 @@ export const failures = {
   wrongMethod: failure(405, "wrong_method", "This address doesn't accept this method."),
   bodyTooLarge: failure(413, "body_too_large", "The body is too large."),
   wrongType: failure(415, "wrong_type", "The body must be JSON."),
+  wrongBytesType: failure(415, "wrong_type", "The body must be application/octet-stream."),
   unexpected: failure(500, "unexpected", "Something failed in the server."),
 };

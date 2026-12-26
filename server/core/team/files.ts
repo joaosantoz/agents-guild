@@ -4,8 +4,9 @@ import type { Store } from "../ports/store.ts";
 import { type ClosedFile, closedFileOf } from "./closed-files.ts";
 import { type PictureSize, pictureSizeOf, type PictureType } from "./picture-size.ts";
 
+export type Picture = { readonly kind: "picture"; readonly type: PictureType; readonly size: PictureSize; readonly bytes: Uint8Array };
 type Content =
-  | { readonly kind: "picture"; readonly type: PictureType; readonly size: PictureSize; readonly bytes: Uint8Array }
+  | Picture
   | { readonly kind: "text"; readonly bytes: Uint8Array };
 type Refusal = { readonly kind: FileProblem | ClosedFile | "botNotFound" | "invalidPath" | "notInFolders" | "folderOfRemovedBot" | "notShown" | "pictureDamaged" | "tooManyPoints" };
 
@@ -67,16 +68,21 @@ function placeIn(own: Folder, others: readonly Folder[], openFolders: readonly O
   return listed ?? (ofBot ? "folderOfRemovedBot" : "notInFolders");
 }
 
-function pictureOf(type: PictureType, bytes: Uint8Array): Content | Refusal {
+function pictureOf(type: PictureType, bytes: Uint8Array): Picture | { readonly kind: "pictureDamaged" | "tooManyPoints" } {
   const size = pictureSizeOf(type, bytes);
   if (!size) return { kind: "pictureDamaged" };
   return size.width * size.height > mostPoints ? { kind: "tooManyPoints" } : { kind: "picture", type, size, bytes };
 }
 
-function contentOf(bytes: Uint8Array): Content | Refusal {
+// Only the bytes say if it is a picture.
+export function pictureIn(bytes: Uint8Array): Picture | { readonly kind: "notShown" | "pictureDamaged" | "tooManyPoints" } {
   const type = pictureTypeOf(bytes);
-  if (type) return pictureOf(type, bytes);
-  return isText(bytes) ? { kind: "text", bytes } : { kind: "notShown" };
+  return type ? pictureOf(type, bytes) : { kind: "notShown" };
+}
+
+function contentOf(bytes: Uint8Array): Content | Refusal {
+  const picture = pictureIn(bytes);
+  return picture.kind === "notShown" && isText(bytes) ? { kind: "text", bytes } : picture;
 }
 
 export function createOpenFile({ store, files, openFolders, foldersOfApp }: OpenFileOptions): OpenFile {

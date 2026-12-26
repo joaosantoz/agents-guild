@@ -1,5 +1,5 @@
 import { botHeader, type FileRefusal, type FileType, heightHeader, pathHeader, widthHeader } from "../../contract/files.ts";
-import type { OpenedFile, OpenFile } from "../core/team/files.ts";
+import type { OpenedFile, OpenFile, Picture } from "../core/team/files.ts";
 import { failure } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
 
@@ -29,6 +29,8 @@ const headers = { "Content-Security-Policy": "default-src 'none'; sandbox", "Cro
 
 const served = (type: FileType, bytes: Uint8Array, more: Readonly<Record<string, string>> = {}): Answer => ({ status: 200, type, headers: { ...headers, ...more }, body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) });
 
+export const servedPicture = ({ type, bytes, size }: Picture, more: Readonly<Record<string, string>> = {}): Answer => served(type, bytes, { ...more, [widthHeader]: String(size.width), [heightHeader]: String(size.height) });
+
 export function fileRoute(open: OpenFile): Route {
   return {
     method: "GET",
@@ -41,7 +43,7 @@ export function fileRoute(open: OpenFile): Route {
       // A header takes no letter such as "é".
       const place = { [pathHeader]: encodeURIComponent(file.path), ...(file.bot !== null && { [botHeader]: String(file.bot) }) };
       if (file.kind === "text") return served("text/plain; charset=utf-8", file.bytes, place);
-      return served(file.type, file.bytes, { ...place, [widthHeader]: String(file.size.width), [heightHeader]: String(file.size.height) });
+      return servedPicture(file, place);
     },
   };
 }

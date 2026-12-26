@@ -123,6 +123,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Repository links | if a folder is a worktree of a repository, for [a Check](#a-check-in-a-worktree) | `git`, which runs directly |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
 | Files | the bytes of a file in the folder of a bot, up to a limit, or why it wasn't read | `files` |
+| Image files | write, finish, read and remove the file of an [image of a message](#images-of-a-message) | `files` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **Git runs no hook and no file watcher of the repository,** neither when it reads what a task changed nor when it creates the worktree of a task. `core.hooksPath` doesn't turn off a hook that has a name in the configuration, so each one is turned off by its name. The creation leaves the filters on, because git-lfs brings its files with one. A filter is a program of the configuration too, so a task is only for a repository that you trust.
@@ -2267,6 +2268,16 @@ erDiagram
     text reason "of a stop"
     int created_ms
   }
+  IMAGE {
+    text id PK "chosen by the page"
+    text type
+    int width "as the user sees it"
+    int height
+    int bytes
+    text sha256
+    int created_ms
+    int deleted_ms "when the user deleted it, or null"
+  }
   USAGE_FILE {
     int id PK
     text path "of a conversation or a subagent"
@@ -2331,6 +2342,7 @@ The database and its daily copies are in the folder that `team.folder` names. On
 | `team.sock` | the socket of the [`guild` command](#how-a-bot-writes-to-another), while the server runs |
 | `bin/guild` | the command, written again at each start |
 | `bin/team` | only in a folder from before: [the old name of the command](#how-a-bot-writes-to-another), which says the new one |
+| `images/saved/ID` | an [image of a message](#images-of-a-message). `ID.part` is one that is still being saved |
 | `copies/team-YYYY-MM-DD.db` | the daily copies, the last 7 |
 | `copies/before-N.db` | the copy made before the migrations of a start, where N is the first one. If it already exists with other content, the new one has the time in its name |
 
@@ -2622,6 +2634,34 @@ A message asks by itself only for the pictures that it names, when they are less
 The size is the one that the user sees. The browser turns a JPEG by the orientation in its EXIF, and also a PNG whose EXIF comes before the pixels, so the server changes the width for the height in both. A GIF grows to fit its first frame. This was seen in Chromium 156, which doesn't turn a WebP. Other browsers weren't tried. A JPEG can also give its density in the EXIF, and then Chromium shows it with fewer points than the headers say.
 
 Two files are read at a time. The others wait up to 10 seconds and are then refused. A reading in a disk that doesn't answer can't be cancelled, so it keeps its place until it ends. The log has the pattern of the route and never the path.
+
+### Images of a message
+
+The server can keep the images that the user will send in a message. The page doesn't use these routes yet, and no message names an image yet.
+
+| Route | What it does |
+| --- | --- |
+| `POST /api/team/images/ID` | saves the image. The body is its bytes, as `application/octet-stream`, and the answer has its type, width, height and size |
+| `GET /api/team/images/ID` | gives the bytes, with the type, the size headers and the policy of [the files that open](#files-that-a-message-names) |
+| `POST /api/team/images/ID/delete` | deletes the file and keeps the line in the database |
+
+They need the token and the origin, and the socket of the bots has no action for them. The log has the pattern of the route and never the identifier.
+
+An image is a PNG, JPEG, GIF or WebP, by its first bytes, with up to 10 MB and 50 million points. A body with a larger `Content-Length` is refused before it is read. Without that header, the server counts the bytes as they arrive and stops at the limit.
+
+**The page chooses the identifier,** a UUID, before it sends. A request repeated after a lost answer has the same one, so it gets the same image. If the bytes are different, it is refused. Requests with the same identifier run one after the other.
+
+The file has the identifier as its name, with mode 600, in a folder with mode 700. It is saved in this order:
+
+1. The bytes go to `ID.part`, and the disk confirms them.
+2. The line enters the database, with the SHA-256 of the bytes.
+3. The file loses the `.part`.
+
+If the server dies in the middle, the next start looks at each `.part`. It finishes the ones that have a line with the same SHA-256 and removes the others.
+
+**No image is deleted by age or space.** The user deletes one by hand, and the line with `deleted_ms` tells a deleted image from one that isn't on this computer. If its file can't be removed, the answer says so, and the next start tries again.
+
+The daily copy of the team has the lines and not the files. After going back to a copy, an image whose file is missing answers `image_not_here`. A file without a line stays in the folder, because the user can go back to the newer database, which has it. An image that was saved and never sent also stays until the user deletes it: the page can have it in a draft, and the server doesn't know the drafts.
 
 ## When something fails
 
