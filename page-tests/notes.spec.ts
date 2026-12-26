@@ -96,8 +96,8 @@ test("a note with the text of another one stays out, and a refusal is below its 
   await save("The tests need Node 24");
   await expect(page.getByText("Note 2 is saved.")).toBeVisible();
   await bringBack.click();
-  await expect(line.getByRole("alert")).toHaveText("Note 2 already says this, so nothing was changed.");
-  await expect(line.getByRole("alert")).toHaveClass("details");
+  await expect(line.getByRole("status")).toHaveText("Note 2 already says this, so nothing was changed.");
+  await expect(line.getByRole("alert")).toHaveCount(0);
   await expect(lines).toHaveCount(1);
 });
 

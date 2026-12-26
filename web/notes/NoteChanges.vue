@@ -55,7 +55,8 @@ watch(() => [version, isShown, isOpen.value] as const, () => {
           <p class="text"><span class="label">After:</span> {{ change.after }}</p>
         </template>
         <p v-else class="text">{{ change.before }}</p>
-        <p v-if="said?.change === change.id" :class="said.isRefusal ? 'problem' : 'details'" role="alert">{{ said.text }}</p>
+        <p v-if="said?.change === change.id && said.isRefusal" class="problem" role="alert">{{ said.text }}</p>
+        <p v-if="removals.has(change.id)" class="details" role="status">{{ said?.change === change.id && !said.isRefusal ? said.text : "" }}</p>
       </li>
     </ol>
     <p v-else-if="list.isRead" class="empty">No changes are saved yet.</p>
