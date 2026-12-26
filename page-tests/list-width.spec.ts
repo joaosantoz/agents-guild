@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { conversationOf, expect, openRow, test, type Team, writeTo } from "./team.ts";
 
 const edgeOf = (page: Page) => page.getByRole("separator", { name: "Width of the list" });
@@ -88,46 +88,112 @@ test("the keys change the width, and the edge isn't there in a narrow window", a
   expect(await widthOf(page)).toBe(300);
 });
 
-test("inside an answer larger than the view, the paragraph that is read stays, at its start and at its end", async ({ page, team }) => {
-  await page.setViewportSize({ width: 860, height: 700 });
-  await openTeam(page, team);
-  team.willAnswer("maple", Array.from({ length: 50 }, (_, index) => `Paragraph ${index}. ${"The boat goes out in the morning and comes back at night. ".repeat(6)}`).join("\n\n"), "Second");
-  await writeTo(page, "maple", "Tell me");
-  const conversation = conversationOf(page, "maple");
-  await expect(conversation).toContainText("Paragraph 49");
-  await writeTo(page, "maple", "And now");
-  await expect(conversation).toContainText("Second");
-  for (const width of [860, 1440]) {
-    await page.setViewportSize({ width, height: 700 });
-    await page.waitForTimeout(100);
-    if (width === 1440) await page.getByRole("button", { name: "Open the terminal of maple" }).click();
-    await page.waitForTimeout(300);
-    for (const number of [5, 25, 45]) {
-      const read = conversation.locator("p", { hasText: `Paragraph ${number}.` });
-      const topOf = () => read.evaluate((element) => element.getBoundingClientRect().top - (element.closest(".entries")?.getBoundingClientRect().top ?? 0));
-      await read.evaluate((element) => {
-        const area = element.closest(".entries");
-        if (area) area.scrollTop += element.getBoundingClientRect().top - area.getBoundingClientRect().top - 200;
-      });
-      await page.waitForTimeout(100);
-      const before = await topOf();
-      for (const [from, to] of [[301, 341], [341, 301]] as const) {
-        const drag = await take(page, from);
-        await drag(to);
-        await page.mouse.up();
-        await page.waitForTimeout(100);
-        // The paragraph above it is the one that is held, and can have one line more.
-        expect(Math.abs((await topOf()) - before), `window of ${width}, paragraph ${number}, from ${from} to ${to}`).toBeLessThanOrEqual(50);
-      }
-      if (width === 1440) continue;
-      await page.setViewportSize({ width: 780, height: 700 });
-      await page.waitForTimeout(100);
-      expect(Math.abs((await topOf()) - before), `smaller window, paragraph ${number}`).toBeLessThanOrEqual(70);
-      await page.setViewportSize({ width, height: 700 });
-      await page.waitForTimeout(100);
+type Read = { readonly node: Text; readonly letter: number; readonly before: number };
+
+// Marks a letter at the left of the line that is 80 px below the top, and says later how far it went.
+const markRead = (area: Locator) =>
+  area.evaluate((element) => {
+    const { top } = element.getBoundingClientRect();
+    const left = [...element.querySelectorAll(".said:not(.user) .bubble")].map((bubble) => bubble.getBoundingClientRect().left + 17)[0] ?? 0;
+    for (let y = top + 80.1; y < top + 300; y += 4) {
+      const found = document.caretPositionFromPoint(left, y);
+      if (!(found?.offsetNode instanceof Text) || !found.offsetNode.parentElement?.closest(".bubble")) continue;
+      const range = document.createRange();
+      range.setStart(found.offsetNode, found.offset);
+      range.setEnd(found.offsetNode, found.offset + 1);
+      // Between two lines, the browser gives the one above.
+      if (range.getBoundingClientRect().bottom <= top + 80) continue;
+      (window as unknown as { read: Read }).read = { node: found.offsetNode, letter: found.offset, before: range.getBoundingClientRect().top };
+      return found.offsetNode.data.slice(found.offset, found.offset + 12);
     }
-  }
-});
+    throw new Error("there is no text at the line");
+  });
+const wentBy = (page: Page) =>
+  page.evaluate(() => {
+    const { node, letter, before } = (window as unknown as { read: Read }).read;
+    const range = document.createRange();
+    range.setStart(node, letter);
+    range.setEnd(node, letter + 1);
+    return Math.abs(range.getBoundingClientRect().top - before);
+  });
+
+// What the bot was doing leaves the page after its answer, and changes the height of what is above.
+async function settle(area: Locator): Promise<void> {
+  let height = -1;
+  await expect.poll(async () => {
+    const before = height;
+    height = await area.evaluate((element) => element.scrollHeight);
+    return height === before;
+  }, { intervals: [500] }).toBe(true);
+}
+
+const words = "The boat goes out in the morning and comes back at night. ";
+const paragraphs = (from: number) => Array.from({ length: 12 }, (_, index) => `Paragraph ${from + index}. ${words.repeat(6)}`).join("\n\n");
+const code = `\`\`\`\n${Array.from({ length: 80 }, (_, index) => `const line${index} = ${index};`).join("\n")}\n\`\`\``;
+// The hour of an answer is at the middle of its height, or below it in a narrow conversation, so it is beside this block.
+const talls = { "a block of code": code, "a paragraph": words.repeat(60) } as const;
+
+const oneLine = 23;
+
+for (const [place, kind] of [["conversation", "a block of code"], ["conversation", "a paragraph"], ["room", "a block of code"]] as const) {
+  test(`the line that is read stays in a ${place}, in ${kind} larger than the view and at its end, when the hour changes its place`, async ({ page, team }) => {
+    await page.setViewportSize({ width: 860, height: 700 });
+    const project = await team.project("website", "WEB");
+    const maple = await team.bot(project, "maple");
+    const room = await team.room(project, "plans", [maple]);
+    team.willAnswer("maple", [paragraphs(0), talls[kind], paragraphs(12)].join("\n\n"), "Second");
+    await team.open();
+    await openRow(page, place === "room" ? "plans" : "maple");
+    const area = place === "room" ? page.getByLabel("Messages of plans", { exact: true }) : conversationOf(page, "maple");
+    const say = (text: string) => (place === "room" ? team.writeInRoom(room, `@maple ${text}`, [maple]) : writeTo(page, "maple", text));
+    await say("Tell me");
+    await expect(area).toContainText("Paragraph 23.");
+    await say("And now");
+    await expect(area).toContainText("Second");
+    await settle(area);
+    const edge = edgeOf(page);
+    await edge.focus();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(150);
+    const large = area.locator(kind === "a paragraph" ? "p" : "pre", { hasText: kind === "a paragraph" ? words.repeat(8) : "line79" }).first();
+    for (const [block, part] of [[large, 0.3], [large, 0.6], [large, 0.97], [area.locator("p", { hasText: "Paragraph 5." }), 0.6]] as const) {
+      const put = async () => {
+        await block.evaluate((element, ofIt) => {
+          const scrolled = element.closest(".entries");
+          const box = element.getBoundingClientRect();
+          if (scrolled) scrolled.scrollTop += box.top + box.height * ofIt - scrolled.getBoundingClientRect().top - 80;
+        }, part);
+        await page.waitForTimeout(80);
+        return markRead(area);
+      };
+      const stays = async (how: string, text: string) => {
+        await page.waitForTimeout(80);
+        // The page can hold another letter of the same line, which goes to the next line in another width.
+        expect(await wentBy(page), `at ${part}, ${how}, "${text}"`).toBeLessThanOrEqual(oneLine);
+      };
+      const text = await put();
+      await edge.focus();
+      await page.keyboard.press("End");
+      await stays("wider list", text);
+      await page.keyboard.press("Home");
+      await stays("narrower list", text);
+      const again = await put();
+      const drag = await take(page, (await widthOf(page) ?? 0) + 1);
+      await drag(341);
+      await stays("in the drag", again);
+      await page.mouse.up();
+      await page.waitForTimeout(80);
+      expect(await wentBy(page), `at ${part}, after the drag`).toBeLessThanOrEqual(oneLine);
+      // The release holds the line of now, which can begin with another letter.
+      const last = await markRead(area);
+      await page.setViewportSize({ width: 1200, height: 700 });
+      await stays("wider window", last);
+      await page.setViewportSize({ width: 860, height: 700 });
+      await stays("narrower window", last);
+    }
+  });
+}
 
 test("while it is dragged, what is read stays in its place, and the terminal takes its new size once, at the end", async ({ page, team }) => {
   await page.setViewportSize({ width: 1440, height: 800 });
@@ -138,13 +204,14 @@ test("while it is dragged, what is read stays in its place, and the terminal tak
   await expect(conversation).toContainText("Paragraph 59");
   await writeTo(page, "maple", "And now");
   await expect(conversation).toContainText("Second");
-  // The first paragraph that begins in view. Each step of a drag can round it by a part of a pixel.
+  // The paragraph whose first line is the one that is read. Each step of a drag can round it by a part of a pixel.
   const topOf = () => read.evaluate((element) => element.getBoundingClientRect().top);
   const read = conversation.locator("p", { hasText: "Paragraph 45." });
   const toRead = () => read.evaluate((element) => {
     const area = element.closest(".entries");
-    if (area) area.scrollTop += element.getBoundingClientRect().top - area.getBoundingClientRect().top - 10;
+    if (area) area.scrollTop += element.getBoundingClientRect().top - area.getBoundingClientRect().top - 75;
   });
+  await settle(conversation);
   await page.setViewportSize({ width: 900, height: 800 });
   await page.waitForTimeout(100);
   await toRead();

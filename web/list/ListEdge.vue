@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, shallowRef, useTemplateRef } from "vue";
-import { holdLine, holdPlace } from "../holding.ts";
+import { holdPlace } from "../holding.ts";
+import { holdReading } from "../reading.ts";
 import { draggedTo, keyedTo, type ListSize, onlyPictures, sizeText, usual } from "./width.ts";
 
 const { size, most } = defineProps<{ readonly size: ListSize; readonly most: number }>();
@@ -60,12 +61,33 @@ function markRead(): void {
   read.forEach((entry) => (entry.dataset["read"] = ""));
 }
 
+const isAtEndOf = (area: HTMLElement) => area.scrollHeight - area.scrollTop - area.clientHeight < 1;
+
+let observer: ResizeObserver | null = null;
+
+// A message out of view keeps the height that it had when it was last left out, which can be of another width, and gets
+// its own when it comes into view. The observer hears both in the same frame, before anything is seen.
+function leaveOut(): void {
+  const area = areaInView();
+  const moved = area && holdReading(area);
+  const isAtEnd = area !== undefined && isAtEndOf(area);
+  markRead();
+  if (app) app.dataset["dragged"] = "";
+  const inside = area?.firstElementChild;
+  if (!area || !moved || !inside) return;
+  observer = new ResizeObserver(() => {
+    // Whoever is at the end is kept there by the conversation itself, and a scroll that isn't needed costs a frame.
+    const went = isAtEnd ? 0 : moved();
+    if (Math.abs(went) >= 1) area.scrollTop += went;
+  });
+  observer.observe(inside);
+}
+
 function take(event: PointerEvent): void {
   if (event.button !== 0 || event.ctrlKey || drag || !edge.value) return;
   edge.value.setPointerCapture(event.pointerId);
   holdBeside();
-  markRead();
-  if (app) app.dataset["dragged"] = "";
+  leaveOut();
   drag = { pointer: event.pointerId, from: event.clientX - (size.isSmall ? onlyPictures : size.width), before: size, at: event.clientX, frame: 0 };
   document.addEventListener("keydown", press, { capture: true });
   window.addEventListener("blur", giveUp);
@@ -81,10 +103,12 @@ function end(isKept: boolean): void {
   if (!drag) return;
   const { before, frame } = drag;
   cancelAnimationFrame(frame);
+  observer?.disconnect();
+  observer = null;
   // Before the last step, which moves what is read until the page puts it back.
   const area = areaInView();
-  const moved = area && holdLine(area);
-  const isAtEnd = area !== undefined && area.scrollHeight - area.scrollTop - area.clientHeight < 1;
+  const moved = area && holdReading(area);
+  const isAtEnd = area !== undefined && isAtEndOf(area);
   if (isKept) follow();
   const last = inHand.value;
   drag = null;

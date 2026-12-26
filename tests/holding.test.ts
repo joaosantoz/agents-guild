@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createEnd } from "../web/end.ts";
-import { hold, holdLine, holdPlace, type Lined, type Scrolled } from "../web/holding.ts";
+import { hold, holdPlace, type Scrolled } from "../web/holding.ts";
 
 // Entries one below the other in an area that starts at 100 px of the screen.
 function screen(scrollTop: number, heights: number[]) {
@@ -93,43 +93,4 @@ test("a list whose entry in view was taken away while it was hidden comes back w
   Object.assign(entries[1] ?? assert.fail(), { isConnected: false });
   comeBack();
   assert.equal(area.scrollTop, 90);
-});
-
-// One long answer with paragraphs of `heights`, and a short message below it.
-function longAnswer(scrollTop: number, heights: number[]) {
-  const sum = (count: number) => heights.slice(0, count).reduce((total, height) => total + height, 0);
-  const at = (top: () => number, height: () => number) => ({ isConnected: true, getBoundingClientRect: () => ({ top: 100 - area.scrollTop + top(), height: height() }) });
-  const paragraphs = heights.map((_, index) => at(() => sum(index), () => heights[index] ?? 0));
-  const entries = [
-    { ...at(() => 0, () => sum(heights.length)), querySelectorAll: () => paragraphs },
-    { ...at(() => sum(heights.length), () => 40), querySelectorAll: () => [] },
-  ];
-  const area: Lined = { scrollTop, clientHeight: 400, getBoundingClientRect: () => ({ top: 100 }), querySelectorAll: () => entries };
-  const widen = (factor: number) => heights.forEach((height, index) => (heights[index] = height * factor));
-  return { area, paragraphs, widen };
-}
-
-test("inside an answer larger than the view, the paragraph that begins in view stays, at its start and at its end", () => {
-  for (const index of [1, 10, 18]) {
-    const { area, paragraphs, widen } = longAnswer(index * 100 - 50, Array.from({ length: 20 }, () => 100));
-    const top = () => paragraphs[index]?.getBoundingClientRect().top;
-    const before = top();
-    const moved = holdLine(area);
-    for (const factor of [1.3, 0.5, 1 / 0.65]) {
-      widen(factor);
-      area.scrollTop += moved();
-      assert.ok(Math.abs((top() ?? 0) - (before ?? 0)) < 0.01, `paragraph ${index}: ${top()}`);
-    }
-  }
-});
-
-test("a paragraph larger than the view keeps the same part of it, and one that was drawn again leaves its entry held", () => {
-  const { area, paragraphs, widen } = longAnswer(1000, [2000]);
-  const moved = holdLine(area);
-  widen(1.5);
-  area.scrollTop += moved();
-  assert.equal(area.scrollTop, 1500);
-  Object.assign(paragraphs[0] ?? assert.fail(), { isConnected: false });
-  widen(2);
-  assert.equal(typeof moved(), "number");
 });
