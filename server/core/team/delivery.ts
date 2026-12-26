@@ -10,7 +10,7 @@ const refusedMilliseconds = 5000;
 
 export type DeliveryEvent =
   | { readonly kind: "claimed"; readonly session: number; readonly mark: string }
-  | { readonly kind: "sendAnswered"; readonly mark: string; readonly report: SendReport }
+  | { readonly kind: "sendAnswered"; readonly mark: string; readonly report: SendReport | { readonly kind: "refused"; readonly reason: "imageNotCopied" } }
   | { readonly kind: "markFound"; readonly mark: string }
   | { readonly kind: "markMissing"; readonly mark: string }
   | { readonly kind: "turnRead"; readonly mark: string; readonly turn: Turn }

@@ -223,6 +223,10 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     }, now(), instructions);
     if (!letter) return next;
     onChange?.();
+    if (letter.problem) {
+      save(letter.delivery, { kind: "sendAnswered", mark: letter.delivery.marks.at(-1)?.text ?? "", report: { kind: "refused", reason: letter.problem } });
+      return now();
+    }
     if (await isHeldByMenu(place, terminal)) {
       save(letter.delivery, { kind: "sendAnswered", mark: letter.delivery.marks.at(-1)?.text ?? "", report: { kind: "refused", reason: "blocked" } });
       return menus.nextLook(bot.id, terminal.session) ?? now();

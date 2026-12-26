@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
@@ -39,7 +39,8 @@ async function team(context: TestContext) {
     store.createBot({ project: 1, name, agent: name === "willow" ? "plain" : "claude", folder: join(root, name), description: "", reusesFolder: false }, 1);
     sessions.begin(index + 1, `talk of ${name}`, 1, "", false, { command: null, isNew: true, readsImages: index < 2 });
   });
-  const images = createImages({ store: opened.images, files: createImageFiles({ folder: opened.imagesFolder, ofBots: opened.botImagesFolder, files: createFiles(), longest: 1000 }), now: () => 5, onError: (error) => assert.fail(String(error)) });
+  const files = createImageFiles({ folder: opened.imagesFolder, ofBots: opened.botImagesFolder, files: createFiles(), longest: 1000 });
+  const images = createImages({ store: opened.images, files, now: () => 5, onError: (error) => assert.fail(String(error)) });
   for (const id of [one, other]) assert.equal((await images.save(id, png(6, 4))).kind, "saved");
   rooms.createRoom({ project: 1, name: "plans", members: [1, 2, 3, 4] }, 1);
   let now = 10;
@@ -51,7 +52,7 @@ async function team(context: TestContext) {
     change(Number(delivery), { kind: "turnRead", mark, turn: { kind: "finished", answer: "Done." } });
   };
   return {
-    end,
+    end, files,
     opened, queue, rooms, roomsPage, inbox, images, sessions, change,
     pathOf: (bot: number, id = one) => join(opened.botImagesFolder, String(bot), `${id}.png`),
     write: (given: readonly string[], { to = [1], text = "look", ...more }: { to?: readonly number[]; text?: string; request?: string; quoted?: number } = {}) => queue.saveUserMessage({ project: 1, to, text, images: given, seenBy, ...more }, now),
@@ -74,6 +75,70 @@ test("a bot receives the path of each image, in order, in a folder of its own, a
   assert.deepEqual(readFileSync(pathOf(1)), png(6, 4));
   assert.deepEqual([statSync(join(pathOf(1), "..")).mode & 0o777, statSync(pathOf(1)).mode & 0o777], [0o700, 0o600]);
   assert.ok(!existsSync(join(pathOf(2), "..")), "another bot has nothing");
+});
+
+test("a bot changes only its own copy of an image, and a new send puts the original in its place", async (context) => {
+  const { write, claim, end, pathOf, images, opened } = await team(context);
+  write([one], { to: [1, 2] });
+  claim("a");
+  writeFileSync(pathOf(1), png(60, 40));
+  end("a");
+  claim("b", 2);
+  const saved = await images.open(one);
+  assert.deepEqual([saved.kind === "picture" && saved.size, readFileSync(pathOf(2))], [{ width: 6, height: 4 }, png(6, 4)]);
+  write([one]);
+  claim("c");
+  assert.deepEqual([readFileSync(pathOf(1)), readdirSync(join(opened.botImagesFolder, "1"))], [png(6, 4), [`${one}.png`]]);
+  end("c");
+  const { ino } = statSync(pathOf(1));
+  write([one]);
+  claim("d");
+  assert.equal(statSync(pathOf(1)).ino, ino, "an equal copy stays");
+});
+
+// As an earlier version left it: the file of the bot is another name of the saved one.
+function giveSecondName({ imagesFolder }: { readonly imagesFolder: string }, path: string, id = one): void {
+  mkdirSync(join(path, ".."), { recursive: true });
+  linkSync(join(imagesFolder, id), path);
+}
+
+test("after a start, no bot shares a saved image, and only the copies that a stop left are removed", async (context) => {
+  const { pathOf, opened, images } = await team(context);
+  [1, 2].forEach((bot) => giveSecondName(opened, pathOf(bot)));
+  const folder = join(pathOf(1), "..");
+  linkSync(pathOf(1), join(folder, "of-the-bot.png"));
+  [`${one}.png.part`, `${one}.png.start.part`, "of-the-bot.png.part"].forEach((name) => writeFileSync(join(folder, name), "half"));
+  await images.start();
+  const left = [`${one}.png`, "of-the-bot.png", "of-the-bot.png.part"];
+  assert.deepEqual(readdirSync(folder).toSorted(), left);
+  await images.separate();
+  assert.deepEqual([readdirSync(folder).toSorted(), readFileSync(pathOf(1)), statSync(pathOf(1)).mode & 0o777], [left, png(6, 4), 0o600]);
+  [1, 2].forEach((bot) => writeFileSync(pathOf(bot), `changed by ${bot}`));
+  assert.deepEqual([readFileSync(join(opened.imagesFolder, one)), readFileSync(pathOf(1), "utf8")], [png(6, 4), "changed by 1"]);
+});
+
+test("a message that goes out before the start separates its image has its own copy, which the start leaves", async (context) => {
+  const { pathOf, opened, files, write, claim } = await team(context);
+  giveSecondName(opened, pathOf(1));
+  const shared = await files.sharedWithBots();
+  write([one]);
+  claim("a");
+  writeFileSync(pathOf(1), "changed");
+  for (const image of shared) await files.separate(image);
+  assert.deepEqual([shared, readFileSync(pathOf(1), "utf8"), readFileSync(join(opened.imagesFolder, one)), readdirSync(join(pathOf(1), ".."))], [[{ id: one, path: pathOf(1) }], "changed", png(6, 4), [`${one}.png`]]);
+});
+
+test("images that can't be separated are told once, the others are separated, and a deleted one doesn't come back", async (context) => {
+  const { pathOf, opened, files, images } = await team(context);
+  [1, 2, 3].forEach((bot) => giveSecondName(opened, pathOf(bot)));
+  const errors: unknown[] = [];
+  const separate = async (image: Parameters<typeof files.separate>[0]) => (image.path === pathOf(3) ? files.separate(image) : Promise.reject(new Error(image.path)));
+  await createImages({ store: opened.images, files: { ...files, separate }, now: () => 5, onError: (error) => void errors.push(error) }).separate();
+  assert.deepEqual([errors.length, statSync(pathOf(3)).nlink, statSync(pathOf(1)).nlink], [1, 1, 3]);
+  const [shared] = await files.sharedWithBots();
+  await images.delete(one);
+  await files.separate(shared ?? assert.fail());
+  assert.equal(existsSync(pathOf(1)), false);
 });
 
 test("the conversation shows the message without the part of the images, also one with only images", async (context) => {
@@ -169,9 +234,12 @@ test("deleting an image takes it from the folder of every bot, and leaves the ot
   write([one, other], { to: [1, 2] });
   claim("a");
   claim("b", 2);
-  assert.deepEqual([pathOf(1), pathOf(2), pathOf(1, other)].map(existsSync), [true, true, true]);
+  const unfinished = [`${pathOf(2)}.part`, `${pathOf(2)}.start.part`];
+  unfinished.forEach((path) => writeFileSync(path, "half"));
+  const paths = [pathOf(1), pathOf(2), ...unfinished, pathOf(1, other)];
+  assert.deepEqual(paths.map(existsSync), [true, true, true, true, true]);
   assert.deepEqual(await images.delete(one), { kind: "deleted" });
-  assert.deepEqual([pathOf(1), pathOf(2), pathOf(1, other)].map(existsSync), [false, false, true]);
+  assert.deepEqual(paths.map(existsSync), [false, false, false, false, true]);
 });
 
 test("an image taken out of a draft stays when a message that waits, that was sent or of a room has it", async (context) => {
@@ -237,8 +305,10 @@ test("a bot that knows the first message of a thread isn't told to open its imag
   assert.ok(claim("a", 2).text.includes(pathOf(2)));
   end("a");
   say("@biscuit and now?", 61);
+  writeFileSync(pathOf(2), "changed");
   const { text } = claim("b", 2);
   assert.ok(text.includes('first="yes" images="2">\nlook at this\n'), text);
+  assert.equal(readFileSync(pathOf(2), "utf8"), "changed", "nobody sent it again");
   assert.ok(!text.includes("guild-image"));
   end("b");
   say("@biscuit this one", 62);

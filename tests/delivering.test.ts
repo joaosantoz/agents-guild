@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createMessages } from "../server/core/messages/messages.ts";
 import { parseAddress } from "../server/core/ports/address.ts";
@@ -6,6 +9,7 @@ import { type SendReport, type Session, TerminalsError } from "../server/core/po
 import { afterEvent } from "../server/core/team/delivery.ts";
 import { isSameTerminal } from "../server/core/team/rules.ts";
 import { complete, deliveringWorld, failed, interrupted } from "./delivering-world.ts";
+import { png } from "./pictures.ts";
 import { writeInRoom } from "./room-messages.ts";
 
 const minute = 60_000;
@@ -66,6 +70,67 @@ test("without its mark, a send is in doubt after 20 s, nothing else goes out, an
   world.receives(1);
   await world.look(1);
   assert.equal(world.states()[0], "arrived");
+});
+
+const image = "00000000-0000-4000-8000-000000000001";
+
+function saveImage(world: World): string {
+  const { images, imagesFolder, botImagesFolder } = world.team();
+  const bytes = png(6, 4);
+  images.add({ id: image, type: "image/png", width: 6, height: 4, bytes: bytes.length }, createHash("sha256").update(bytes).digest("hex"), 1);
+  writeFileSync(join(imagesFolder, image), bytes);
+  world.write("update session set reads_images = 1");
+  return join(botImagesFolder, "1");
+}
+
+const withImage = { text: "look", images: [image], seenBy: ["claude"] };
+
+// A file in the place of the folder of the bot stands for a disk that refuses the copy.
+for (const place of ["a conversation", "a room"]) {
+  test(`in ${place}, a message whose image can't be copied waits whole with the reason, and goes when it can`, async (context) => {
+    const world = await deliveringWorld(context, ["ant"]);
+    const folder = saveImage(world);
+    const { queue, rooms } = world.team();
+    if (place === "a room") {
+      rooms.createRoom({ project: 1, name: "plans", members: [1] }, 1);
+      rooms.saveMessage({ room: 1, request: image, ...withImage, text: "@ant look", expected: [1] }, 2);
+    }
+    if (place === "a conversation") queue.saveUserMessage({ project: 1, to: [1], ...withImage }, world.clock.now);
+    writeFileSync(folder, "");
+    await world.look(1);
+    assert.deepEqual([world.states(), world.reasons(), world.terminals.sent], [["waiting"], ["an image couldn't be copied for the bot. The disk may be full"], []]);
+    await world.advance(6000);
+    assert.deepEqual([world.states(), world.terminals.sent, world.errors], [["waiting"], [], []]);
+    rmSync(folder);
+    await world.advance(6000);
+    assert.deepEqual([world.states(), world.terminals.sent.length, readdirSync(folder)], [["sending"], 1, [`${image}.png`]]);
+    assert.ok(world.terminals.sent[0]?.text.includes(join(folder, `${image}.png`)));
+  });
+}
+
+test("a copy that stops in the middle leaves nothing unfinished, and nothing is typed", async (context) => {
+  const world = await deliveringWorld(context, ["ant"]);
+  const folder = saveImage(world);
+  world.team().queue.saveUserMessage({ project: 1, to: [1], ...withImage }, world.clock.now);
+  // The new name can't take the place of a folder with something in it.
+  mkdirSync(join(folder, `${image}.png`, "in"), { recursive: true });
+  await world.look(1);
+  assert.deepEqual([world.states(), world.terminals.sent, readdirSync(folder)], [["waiting"], [], [`${image}.png`]]);
+});
+
+test("the text to go on after an error leaves the copy of the bot as it is", async (context) => {
+  const world = await deliveringWorld(context, ["ant"]);
+  const path = join(saveImage(world), `${image}.png`);
+  world.team().queue.saveUserMessage({ project: 1, to: [1], ...withImage }, world.clock.now);
+  await world.look(1);
+  world.receives(1);
+  await world.look(1);
+  writeFileSync(path, "changed");
+  world.tell(1, failed(true));
+  world.status(1, "done");
+  await world.look(1);
+  await world.advance(2 * minute);
+  assert.deepEqual([world.terminals.sent.length, world.terminals.sent[1]?.text.includes("Go on with the last message"), readFileSync(path, "utf8")], [2, true, "changed"]);
 });
 
 test("each safe refusal returns the message to the queue, which tries again after 5 s, and any other error looks for the mark", async (context) => {

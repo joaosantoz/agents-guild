@@ -2980,7 +2980,7 @@ The daily copy of the team has the lines and not the files. After going back to 
 
 The request that saves a message has the identifiers of its images, in order, and the table `message_image` keeps them. The message can then have no text. It keeps its images when it waits, when it is sent again and when the Inbox repeats it. After `Edit`, the new message can name the same images.
 
-When the message goes out, the server gives each image a second name in the folder of the bot, `images/bots/BOT`. A hard link takes no more space. On a disk without hard links, it is a copy. The text of the message has the path:
+When the message goes out, the server copies each image to the folder of the bot, `images/bots/BOT`. The bot can change its copy, and the saved image and the copies of the other bots stay the same. The text of the message has the path:
 
 ```text
 <guild id="MARK" from="user">
@@ -2989,6 +2989,14 @@ The message has these images. Open each file before you answer.
 what is wrong here?
 </guild>
 ```
+
+**A bot sees the image that the user sent.** When the user sends an image again, the server compares the copy of the bot with the SHA-256 of the saved one, and puts the original back if the bot changed it. A file that the bot wants to keep belongs in its own folder. The text that asks the bot to go on after an error, and the first message of a thread that the bot already knows, leave its copies as they are.
+
+A copy is written as `ID.png.part` and gets its name when it is whole. If it can't be written, for example because the disk is full, nothing is typed: the message waits with that reason, and the queue tries again every 5 s. A start removes the unfinished copies that a stop left.
+
+An earlier version gave each bot a second name of the saved file. After it opens, the server changes them to copies, one at a time. If some can't be changed, the log says it once, and the next start tries again. An image that a bot had already changed there can't be recovered.
+
+A copy takes the size of the image again for each bot that received it, except on Linux with a disk that shares the space of equal files, such as Btrfs. It leaves with the deletion of the image, the bot or the room. The size that the page shows counts each image once, without the copies.
 
 The path is never alone in a line, because Claude Code takes such a line for a pasted image and removes it from the text. A `<guild-image` that the user writes is changed as the other marks are.
 

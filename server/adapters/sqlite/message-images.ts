@@ -1,7 +1,9 @@
-import { copyFileSync, existsSync, linkSync, mkdirSync, renameSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { endingOf, type ImageRow, type ImagesRefusal, type SentImage, type ShownImage } from "../../core/ports/images.ts";
+import { copyTo } from "../files/own-copy.ts";
 import { imageOf } from "./images.ts";
 
 type Row = Record<string, SQLOutputValue>;
@@ -13,7 +15,7 @@ export type MessageImages = {
   readonly waitingForRule: (bots: readonly number[], seenBy: readonly string[]) => readonly { readonly bot: number; readonly name: string }[];
   readonly blind: (bots: readonly number[], seenBy: readonly string[]) => readonly { readonly bot: number; readonly name: string }[];
   readonly save: (message: number, images: readonly string[]) => void;
-  // Puts each image in the folder that only this bot reads. The message goes also when one can't be there.
+  // Puts a copy of each image in the folder of this bot, equal to what the user sent. Throws ImageNotCopied, and then the message has to wait.
   readonly place: (message: number, bot: number, session: number) => readonly SentImage[];
 };
 
@@ -25,30 +27,29 @@ export function shownImages(database: DatabaseSync, messages: readonly number[])
   return new Map([...rows].map(([message, images]) => [message, images.map(imageOf).map(({ sha256: _sha256, ...shown }) => shown)]));
 }
 
-function link(from: string, to: string): void {
-  try {
-    linkSync(from, to);
-  } catch {
-    // Some disks don't have two names for a file.
-    copyFileSync(from, `${to}.part`);
-    renameSync(`${to}.part`, to);
-  }
+export class ImageNotCopied extends Error {}
+
+// The bot can have changed its copy. An earlier version gave it a second name of the saved file, which isn't a copy.
+function isOwnCopy(path: string, { bytes, sha256 }: ImageRow): boolean {
+  const file = lstatSync(path, { throwIfNoEntry: false });
+  if (!file?.isFile() || file.nlink > 1 || file.size !== bytes) return false;
+  return createHash("sha256").update(readFileSync(path)).digest("hex") === sha256;
 }
 
 export function createMessageImages(database: DatabaseSync, folder: string): MessageImages {
   const saved = join(folder, "saved");
 
-  // A second name of the same file takes no space, and the file can't change after it is saved.
-  function placeFile({ id, type }: ImageRow, bot: number): string | null {
+  function placeFile(image: ImageRow, bot: number): string | null {
     const own = join(folder, "bots", String(bot));
-    const path = join(own, `${id}${endingOf[type]}`);
-    if (existsSync(path)) return path;
+    const path = join(own, `${image.id}${endingOf[image.type]}`);
     try {
+      if (isOwnCopy(path, image)) return path;
+      if (!existsSync(join(saved, image.id))) return null;
       mkdirSync(own, { recursive: true, mode: 0o700 });
-      link(join(saved, id), path);
+      copyTo(join(saved, image.id), path);
       return path;
-    } catch {
-      return null;
+    } catch (error) {
+      throw new ImageNotCopied(`The image ${image.id} couldn't be copied for the bot ${bot}`, { cause: error });
     }
   }
 

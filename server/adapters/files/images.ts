@@ -3,10 +3,18 @@ import { constants } from "node:fs";
 import { lstat, open, readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Files } from "../../core/ports/files.ts";
-import { endingOf, type ImageFiles } from "../../core/ports/images.ts";
+import { endingOf, type ImageFiles, type ImageOfBot } from "../../core/ports/images.ts";
+import { isShared, isUnfinished, separate, unfinishedNamesOf } from "./own-copy.ts";
 
 const unfinishedEnding = ".part";
 const imageId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const endings = Object.values(endingOf);
+
+function idIn(name: string): string | null {
+  const ending = endings.find((one) => name.endsWith(one));
+  const id = ending ? name.slice(0, -ending.length) : "";
+  return imageId.test(id) ? id : null;
+}
 
 async function saveNames(folder: string): Promise<void> {
   const opened = await open(folder, constants.O_RDONLY);
@@ -34,10 +42,17 @@ export function createImageFiles({ folder, ofBots, files, longest }: ImageFilesO
   const unfinishedPathOf = (id: string) => `${pathOf(id)}${unfinishedEnding}`;
   const namesIn = async () => (await readdir(folder, { withFileTypes: true })).filter((entry) => entry.isFile()).map(({ name }) => name);
 
+  const foldersOfBots = async () => (await readdir(ofBots, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map(({ name }) => join(ofBots, name));
+
+  async function filesOfBots(): Promise<readonly { readonly name: string; readonly path: string }[]> {
+    const found = await Promise.all((await foldersOfBots()).map(async (bot) => (await readdir(bot, { withFileTypes: true })).filter((entry) => entry.isFile()).map(({ name }) => ({ name, path: join(bot, name) }))));
+    return found.flat();
+  }
+
   async function removeFromBots(id: string): Promise<void> {
-    const bots = (await readdir(ofBots, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map(({ name }) => join(ofBots, name));
-    for (const bot of bots) {
-      for (const ending of Object.values(endingOf)) await rm(join(bot, `${id}${ending}`), { force: true });
+    const names = endings.map((ending) => `${id}${ending}`).flatMap((name) => [name, ...unfinishedNamesOf(name)]);
+    for (const bot of await foldersOfBots()) {
+      for (const name of names) await rm(join(bot, name), { force: true });
     }
   }
 
@@ -64,6 +79,18 @@ export function createImageFiles({ folder, ofBots, files, longest }: ImageFilesO
     finished: async () => (await namesIn()).filter((name) => imageId.test(name)),
     has: async (id) => (await lstat(pathOf(id)).catch(() => null))?.isFile() ?? false,
     read: (id) => files.read(folder, pathOf(id), () => longest),
+    removeUnfinishedOfBots: async () => {
+      const unfinished = (await filesOfBots()).filter(({ name }) => isUnfinished(name, (finished) => idIn(finished) !== null));
+      for (const { path } of unfinished) await rm(path, { force: true });
+    },
+    sharedWithBots: async () =>
+      (await filesOfBots()).flatMap(({ name, path }): readonly ImageOfBot[] => {
+        const id = idIn(name);
+        return id !== null && isShared(path) ? [{ id, path }] : [];
+      }),
+    separate: async ({ path }) => {
+      if (await lstat(path).catch(() => null)) await separate(path);
+    },
     // The saved one is the last, because the next start looks at it to try again.
     remove: async (id) => {
       pathOf(id);

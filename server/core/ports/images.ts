@@ -48,6 +48,9 @@ export interface ImageStore {
   spaceOf(owner: ImageOwner): ImagesSpace;
 }
 
+// What a bot received, by its path in the folder of that bot.
+export type ImageOfBot = { readonly id: string; readonly path: string };
+
 // A file is unfinished until its line is in the database.
 export interface ImageFiles {
   sha256Of(bytes: Uint8Array): string;
@@ -59,6 +62,10 @@ export interface ImageFiles {
   finished(): Promise<readonly string[]>;
   has(id: string): Promise<boolean>;
   read(id: string): Promise<ReadFile>;
+  removeUnfinishedOfBots(): Promise<void>;
+  // The ones that an earlier version gave as a second name of the saved file.
+  sharedWithBots(): Promise<readonly ImageOfBot[]>;
+  separate(image: ImageOfBot): Promise<void>;
   // The unfinished one too.
   remove(id: string): Promise<void>;
 }
