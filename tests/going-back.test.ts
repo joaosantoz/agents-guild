@@ -67,7 +67,7 @@ test("the steps of the README change nothing when the chosen copy isn't there", 
   assert.deepEqual([readdirSync(folder), readFileSync(join(folder, "team.db"), "utf8")], [["team.db"], "present"]);
 });
 
-test("false hc: after the steps of the README, a bot that was on opens again, and the message that waited isn't sent", async (context) => {
+test("false hc: after the steps of the README, a bot that was on opens again, the message that waited isn't sent, and the files of the bots are copied", async (context) => {
   const session = fakeSession(context);
   const folder = join(session.folder, "team");
   await teamWithCopy(folder, session.folder);
@@ -81,6 +81,7 @@ test("false hc: after the steps of the README, a bot that was on opens again, an
     return state?.kind === "ready" ? state : null;
   };
   await until(() => team()?.bots[0]?.address === "t1");
+  await until(() => readdirSync(join(folder, "copies")).some((name) => name.startsWith("bots-")));
   assert.deepEqual([team()?.restores[0]?.cancelled, team()?.queue.bots[0]?.waiting ?? 0, team()?.failedCopy], [1, 0, null]);
   assert.doesNotMatch(readFileSync(join(session.folder, "events"), "utf8"), /before the copy/);
   assert.deepEqual(rowsIn(join(folder, "team.db"), "select state, reason from delivery"), [["cancelled", "restored from a copy, may have been sent"]]);
