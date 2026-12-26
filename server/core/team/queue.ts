@@ -2,6 +2,7 @@ import type { Choice, Delivery, Line } from "../ports/deliveries.ts";
 import type { TeamRules } from "../ports/rooms.ts";
 import { mostLaterTexts, textOfLastLater } from "./later-texts.ts";
 import { afterEvent, isWaitingToTryAgain } from "./delivery.ts";
+import { afterJoinedChange } from "./early-tries.ts";
 import { cardsNamedIn, cardsPartOf } from "./cards-text.ts";
 import { commandFileOf } from "./command-file.ts";
 import { commandPartOf } from "./command-text.ts";
@@ -53,6 +54,7 @@ export const deliveryRules: TeamRules = {
   goOnSpaceMilliseconds: spaceMilliseconds,
   endsLimit,
   limitEnded: (delivery, now) => afterEvent(delivery, { kind: "limitEnded" }, now),
+  early: { afterJoined: afterJoinedChange },
   user: withoutUser,
   runs: { ...runRules, letGo, goBack: decideCancel },
   later: { most: mostLaterTexts, textOfLast: textOfLastLater },
@@ -102,7 +104,8 @@ function obstacleIn(line: Line, seen: Omit<Seen, "session">, limits: ReadonlyMap
   const situation: Situation = {
     isPaused: line.isPaused,
     bot: botIn(line, seen.isReady),
-    openDelivery: line.open?.id ?? null,
+    // A message that was sent into a turn holds all the others, but not the next try of that turn.
+    openDelivery: line.open?.id ?? line.waiting.find(({ early }) => early)?.early?.joined ?? null,
     held: line.session?.held ?? (seen.wasStopped ? "stopped" : null),
     hasTypedText: seen.hasTypedText,
     terminal: seen.terminal,

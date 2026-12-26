@@ -1,12 +1,11 @@
 import type { RoomClosing } from "../ports/rooms.ts";
 import { type Author, type Change, type Delivery, isTryAskedFor, isWaitingAtLimit, type Mark, type Reason, type Retries, type SavedLimit } from "../ports/deliveries.ts";
 import type { SendReport } from "../ports/terminals.ts";
+import { proofMilliseconds, refusedMilliseconds } from "./delivery-times.ts";
+import { earlyOfRemovedBot } from "./early-tries.ts";
 import { noticeOf } from "./notices.ts";
 import { afterFailure, noRetries } from "./retries.ts";
 import type { Turn } from "./turn.ts";
-
-const proofMilliseconds = 20_000;
-const refusedMilliseconds = 5000;
 
 export type DeliveryEvent =
   | { readonly kind: "claimed"; readonly session: number; readonly mark: string }
@@ -181,7 +180,9 @@ export function newDelivery(id: number, author: Author): Delivery {
 }
 
 export function afterEvent<Kind extends DeliveryEvent["kind"]>(delivery: Delivery, event: EventOf<Kind> & { readonly kind: Kind }, now: number): Change | null {
-  const step = rules[event.kind](delivery, event, now);
+  // The agent may have it, so nothing else takes it from the queue.
+  const ofEarly = event.kind === "botRemoved" ? earlyOfRemovedBot(delivery, now) : null;
+  const step = delivery.early ? ofEarly && { delivery: ofEarly } : rules[event.kind](delivery, event, now);
   if (!step) return null;
   const { holds = null, sendsAgain = false, triesAgain = false, arrivedLate = false } = step;
   const answer = step.delivery.state === "finished" && "turn" in event && event.turn.kind === "finished" ? event.turn.answer : "";
