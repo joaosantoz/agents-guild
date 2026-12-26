@@ -65,11 +65,13 @@ const wasTried = (attempt: Attempt | null): boolean => attempt?.kind === "sendin
 
 const says = (text: string, hasTerminal = false): Omit<Notice, "unsent"> => ({ text, hasTerminal });
 
-function noticeText({ request, attempt }: Ended, last: ClosedQuestion | null, hasNext: boolean, hasText: boolean): Omit<Notice, "unsent"> | null {
+function noticeText({ request, attempt, atMilliseconds }: Ended, last: ClosedQuestion | null, hasNext: boolean, hasText: boolean, now: number): Omit<Notice, "unsent"> | null {
   const how = last?.request === request ? last.how : "notKnown";
   if (attempt?.kind === "alreadyAnswered") return says(alreadyText(attempt.given));
   if (how === "answeredHere") return wasTried(attempt) || (!attempt && !hasText) ? null : says(alreadyText({ kind: "alreadyAnswered", from: "page", answers: [] }));
   if (how === "answeredInTerminal") return attempt || hasText ? says(alreadyText({ kind: "alreadyAnswered", from: "terminal", answers: [] }, wasTried(attempt))) : null;
+  // Until the server says that it closed, it can come back.
+  if (attempt?.kind !== "closed" && last?.request !== request && now - atMilliseconds < longestAnswer) return null;
   if (attempt?.kind === "lost" || attempt?.kind === "sending") return says(noAnswer, true);
   if (attempt?.kind === "sent") return says(notConfirmed, true);
   if (!attempt && !hasText) return null;
@@ -77,10 +79,12 @@ function noticeText({ request, attempt }: Ended, last: ClosedQuestion | null, ha
 }
 
 // What the conversation doesn't say about a question that left. A text that the user wrote is never lost.
-export function noticeOf(ended: Ended, { last, hasNext }: { readonly last: ClosedQuestion | null; readonly hasNext: boolean }): Notice | null {
-  const unsent = textsOf(ended.choices);
-  const notice = noticeText(ended, last, hasNext, unsent !== "");
-  return notice && { ...notice, unsent };
+export function noticeOf(ended: Ended, { last, hasNext, now }: { readonly last: ClosedQuestion | null; readonly hasNext: boolean; readonly now: number }): Notice | null {
+  const own = textsOf(ended.choices);
+  const notice = noticeText(ended, last, hasNext, own !== "", now);
+  const unsent = [...ended.earlier.map(({ text }) => text), ...(notice && own ? [own] : [])].join("\n\n");
+  if (!notice) return unsent ? { ...says(`${notSent} This question isn't open anymore.`), unsent } : null;
+  return { ...notice, unsent };
 }
 
 const byText = (from: "page" | "terminal", at: number, now: number): string => `${from === "page" ? "You answered" : "Answered in the terminal"} ${atText(at, now)}`;
@@ -90,9 +94,9 @@ export function pastOf(from: "page" | "terminal", parts: readonly GivenAnswer[],
   return { parts: parts.map(({ question, answer }) => ({ question, answers: answer === null ? [] : [answer] })), by: isAnswered ? byText(from, at, now) : `Closed without an answer ${atText(at, now)}` };
 }
 
-// The answer of this page, until the conversation has it. It says that only after the server saw it there.
+// The answer of this page, until the conversation has it. Without the word of the server that this one arrived, only the conversation knows which answer counted.
 export function justAnswered({ request, attempt, parts, choices }: Ended, last: ClosedQuestion | null, now: number): Past | null {
-  if (last?.request !== request || last.how !== "answeredHere" || !wasTried(attempt)) return null;
+  if (last?.request !== request || last.how !== "answeredHere" || attempt?.kind !== "sent") return null;
   return { parts: parts.map((part, index) => ({ question: part.question, answers: saidIn(part, choices[index] ?? { options: [], text: null }) })), by: byText("page", last.closedAtMilliseconds, now) };
 }
 

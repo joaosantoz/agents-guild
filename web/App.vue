@@ -663,7 +663,7 @@ onUnmounted(() => {
       </div>
       <FileNote v-if="fileNote" :note="fileNote" @again="fileNote && files.open(fileNote.asked)" @hide="files.hideNote" @leave="files.forget" />
       <div v-if="state" v-show="middle.kind !== 'conversation'" class="page">
-        <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :is-connected="isConnected" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" />
+        <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :is-connected="isConnected" :is-shown="isShown('inbox')" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" />
         <OthersSection v-if="usedPages.has('others')" v-show="isShown('others')" :state="state" :team="known" :rows="otherRows" :are-agents-live="areAgentsLive" :now="now" :wanted-restore="wantedRestore" :ask="ask" @open="openTerminal" />
         <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedOnBoard" :ask="ask" @open-card="openCard" />
         <NotesSection v-if="usedPages.has('notes') && state.team" v-show="isShown('notes')" class="narrowPage" :team="state.team" :project="project" :mark="state.notes" :is-shown="isShown('notes')" :now="now" :ask="ask" />

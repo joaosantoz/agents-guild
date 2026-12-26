@@ -17,7 +17,7 @@ import { createNotices, type Notice } from "./new-items.ts";
 import { inboxNotices, pageTitle, shownLines, textsBelow, type Action, type Place } from "./lines.ts";
 import { asksUser } from "./waits.ts";
 
-const { inbox, team, rooms, rows, areAgentsLive, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
+const { inbox, team, rooms, rows, areAgentsLive, isShown, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isShown: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
 const emit = defineEmits<{ open: [place: Place]; look: [] }>();
 
 const questions = useQuestions();
@@ -25,6 +25,13 @@ const answering = ref<number | null>(null);
 const answeringBot = computed(() => (team.kind === "ready" ? (team.bots.find(({ id }) => id === answering.value) ?? null) : null));
 const terminalOf = (address: string | null) => rows.find((row) => row.address === address) ?? null;
 const box = useTemplateRef<InstanceType<typeof QuestionBox> | InstanceType<typeof QuestionBox>[]>("box");
+
+// The box would come back under the pointer, with its options already working.
+watch(() => isShown, (isHere) => !isHere && (answering.value = null));
+// Only the user opens a box here, also for the next question of the same bot.
+watch(() => [answering.value, answeringBot.value?.questions.open?.request] as const, ([bot, next], [previous, before]) => {
+  if (bot !== null && bot === previous && next && !before) answering.value = null;
+});
 
 async function answerHere(bot: number): Promise<void> {
   answering.value = answering.value === bot ? null : bot;

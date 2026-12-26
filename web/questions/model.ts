@@ -1,14 +1,16 @@
-import type { AnsweredQuestion, BotQuestions, OpenQuestion, PartAnswer, QuestionContent, QuestionPart } from "../../contract/question.ts";
+import type { AnsweredQuestion, BotQuestions, ClosedQuestion, OpenQuestion, PartAnswer, QuestionContent, QuestionPart } from "../../contract/question.ts";
 import type { Sent } from "../team/requests.ts";
-import { answersOf, type Choice, emptyChoice, isAnswered } from "./choices.ts";
+import { answersOf, type Choice, emptyChoice, isAnswered, textsOf } from "./choices.ts";
 
 export type Given = Extract<AnsweredQuestion, { readonly kind: "alreadyAnswered" }>;
 // "lost" is a click without an answer of the server, which nobody can repeat. After "refused" nothing was sent, and the user can press again.
 export type Attempt = { readonly kind: "sending" | "sent" | "lost" | "closed"; readonly atMilliseconds: number } | { readonly kind: "refused"; readonly message: string; readonly atMilliseconds: number } | { readonly kind: "alreadyAnswered"; readonly given: Given; readonly atMilliseconds: number };
 export type Reading = { readonly request: string; readonly content: QuestionContent | null; readonly problem: string | null };
 export type Draft = { readonly at: number; readonly choices: readonly Choice[] };
-// The last question that left, with what the user chose in it.
-export type Ended = { readonly request: string; readonly parts: readonly QuestionPart[]; readonly choices: readonly Choice[]; readonly attempt: Attempt | null; readonly askedAtMilliseconds: number; readonly atMilliseconds: number };
+// The last question that left, with what the user chose in it, and the texts of the ones before it that were never sent.
+export type Ended = { readonly request: string; readonly parts: readonly QuestionPart[]; readonly choices: readonly Choice[]; readonly attempt: Attempt | null; readonly askedAtMilliseconds: number; readonly atMilliseconds: number; readonly earlier: readonly Unsent[] };
+type Unsent = { readonly request: string; readonly text: string };
+type Left = { readonly draft: Draft; readonly attempt: Attempt | null };
 type Cell<Value> = { value: Value };
 
 export type QuestionRequests = {
@@ -25,7 +27,7 @@ type Options = {
 };
 
 export const longestAnswer = 10_000;
-const nothing = (): void => {};
+const mostLeft = 10;
 const noDraft: Draft = { at: 0, choices: [] };
 
 // The choices are only here, in memory. They are the same in each place that shows the question, and leave with it.
@@ -36,7 +38,10 @@ export function createQuestionModel({ requests, now, after, cell }: Options) {
   const ended = cell<Ended | null>(null);
   const wasChanged = cell(false);
   let open: OpenQuestion | null = null;
-  let cancelWait = nothing;
+  let last: ClosedQuestion | null = null;
+  let isStopped = false;
+  // A question can leave the front of the terminal and come back, with what was chosen and sent.
+  const left = new Map<string, Left>();
 
   const contentOf = (request: string | undefined): QuestionContent | null => (reading.value?.request === request ? (reading.value?.content ?? null) : null);
 
@@ -46,14 +51,29 @@ export function createQuestionModel({ requests, now, after, cell }: Options) {
     const sent = await requests.read(request);
     if (reading.value !== own) return;
     if (sent.kind === "refused") return void (reading.value = { ...own, problem: sent.refusal.message });
-    draft.value = { at: 0, choices: sent.answer.parts.map(() => emptyChoice) };
+    const before = left.get(request);
+    left.delete(request);
+    draft.value = before?.draft ?? { at: 0, choices: sent.answer.parts.map(() => emptyChoice) };
+    if (before) attempt.value = before.attempt;
+    if (ended.value) ended.value = ended.value.request === request ? null : { ...ended.value, earlier: ended.value.earlier.filter((one) => one.request !== request) };
     reading.value = { ...own, content: sent.answer };
+  }
+
+  function unsent(): readonly Unsent[] {
+    const { value: before } = ended;
+    if (!before) return [];
+    const wasSent = before.attempt?.kind === "sent" && last?.request === before.request && last.how === "answeredHere";
+    const text = wasSent ? "" : textsOf(before.choices);
+    return text ? [...before.earlier, { request: before.request, text }] : before.earlier;
   }
 
   function end(): void {
     const content = contentOf(open?.request);
-    if (open && content) ended.value = { request: open.request, parts: content.parts, choices: draft.value.choices, attempt: attempt.value, askedAtMilliseconds: open.askedAtMilliseconds, atMilliseconds: now() };
-    cancelWait();
+    if (open && content) {
+      left.set(open.request, { draft: draft.value, attempt: attempt.value });
+      [...left.keys()].slice(0, -mostLeft).forEach((request) => left.delete(request));
+      ended.value = { request: open.request, parts: content.parts, choices: draft.value.choices, attempt: attempt.value, askedAtMilliseconds: open.askedAtMilliseconds, atMilliseconds: now(), earlier: unsent() };
+    }
     reading.value = null;
     draft.value = noDraft;
     attempt.value = null;
@@ -71,6 +91,8 @@ export function createQuestionModel({ requests, now, after, cell }: Options) {
 
   // The answer can come after the wait, or after the question left. It still says what happened.
   function settle(request: string, own: Attempt, next: Attempt): void {
+    const before = left.get(request);
+    if (before?.attempt?.atMilliseconds === own.atMilliseconds) left.set(request, { ...before, attempt: next });
     if (open?.request === request && attempt.value?.atMilliseconds === own.atMilliseconds) attempt.value = next;
     else if (ended.value?.request === request && ended.value.attempt?.atMilliseconds === own.atMilliseconds) ended.value = { ...ended.value, attempt: next };
   }
@@ -82,13 +104,15 @@ export function createQuestionModel({ requests, now, after, cell }: Options) {
     if (!content || !answers || !canChange(request)) return;
     const own: Attempt = { kind: "sending", atMilliseconds: now() };
     attempt.value = own;
-    cancelWait = after(longestAnswer, () => settle(request, own, { ...own, kind: "lost" }));
+    const cancelWait = after(longestAnswer, () => settle(request, own, { ...own, kind: "lost" }));
     const sent = await requests.answer(content, answers);
-    if (open?.request === request) cancelWait();
+    cancelWait();
+    if (isStopped) return;
     if (sent.kind === "done") return settle(request, own, sent.answer.kind === "alreadyAnswered" ? { kind: "alreadyAnswered", given: sent.answer, atMilliseconds: own.atMilliseconds } : { ...own, kind: sent.answer.kind });
     if (sent.refusal.code === "no_answer") return settle(request, own, { ...own, kind: "lost" });
     if (sent.refusal.code !== "question_changed" || open?.request !== request) return settle(request, own, { kind: "refused", message: sent.refusal.message, atMilliseconds: own.atMilliseconds });
     attempt.value = null;
+    left.delete(request);
     await read(request);
     wasChanged.value = open?.request === request;
   }
@@ -101,10 +125,11 @@ export function createQuestionModel({ requests, now, after, cell }: Options) {
     wasChanged,
     canChange,
     send,
-    follow: ({ open: next }: Pick<BotQuestions, "open">): void => {
+    follow: ({ open: next, last: closed }: Pick<BotQuestions, "open" | "last">): void => {
       const isAnother = next?.request !== open?.request;
       if (isAnother) end();
       open = next;
+      last = closed;
       if (next && isAnother) void read(next.request);
     },
     readAgain: (): void => {
@@ -128,7 +153,7 @@ export function createQuestionModel({ requests, now, after, cell }: Options) {
     },
     forget: (): void => void (ended.value = null),
     stop: (): void => {
-      cancelWait();
+      isStopped = true;
       open = null;
       reading.value = null;
     },

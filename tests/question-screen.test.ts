@@ -11,9 +11,9 @@ const open = (answer: OpenQuestion["answer"] = { kind: "here" }): OpenQuestion =
 const tried = (kind: "sending" | "sent" | "lost" | "closed"): Attempt => ({ kind, atMilliseconds: now });
 const already = (from: "page" | "terminal", answer: string | null = "Keep the oldest"): Attempt => ({ kind: "alreadyAnswered", given: { kind: "alreadyAnswered", from, answers: answer === null ? [] : [{ question: part.question, answer }] }, atMilliseconds: now });
 const foot = (attempt: Attempt | null, answer?: OpenQuestion["answer"], changes: object = {}) => footOf(open(answer), { attempt, isConnected: true, now, ...changes });
-const ended = (attempt: Attempt | null, text: string | null = null): Ended => ({ request: "one", parts: [part], choices: [{ options: text === null ? [0] : [], text }], attempt, askedAtMilliseconds: 0, atMilliseconds: now });
+const ended = (attempt: Attempt | null, text: string | null = null): Ended => ({ request: "one", parts: [part], choices: [{ options: text === null ? [0] : [], text }], attempt, askedAtMilliseconds: 0, atMilliseconds: now, earlier: [] });
 const closed = (how: ClosedQuestion["how"]): ClosedQuestion => ({ request: "one", closedAtMilliseconds: now, how });
-const notice = (attempt: Attempt | null, how: ClosedQuestion["how"], { text = null, hasNext = false }: { readonly text?: string | null; readonly hasNext?: boolean } = {}) => noticeOf(ended(attempt, text), { last: closed(how), hasNext });
+const notice = (attempt: Attempt | null, how: ClosedQuestion["how"], { text = null, hasNext = false }: { readonly text?: string | null; readonly hasNext?: boolean } = {}) => noticeOf(ended(attempt, text), { last: closed(how), hasNext, now });
 
 const by = (from: "page" | "terminal", answer: string | null) => plain(pastOf(from, [{ question: "a", answer }], now, now).by);
 
@@ -55,11 +55,20 @@ test("a question that left says only what the conversation doesn't", () => {
 test("a text that was written and not sent is never lost", () => {
   for (const how of ["answeredHere", "answeredInTerminal", "notKnown"] as const) assert.equal(notice(null, how, { text: "the blue one" })?.unsent, "the blue one", how);
   assert.equal(notice(null, "notKnown", { text: "   " }), null);
+  const earlier = { ...ended(tried("sent")), earlier: [{ request: "zero", text: "the old one" }] };
+  assert.equal(noticeOf(earlier, { last: closed("answeredHere"), hasNext: false, now })?.unsent, "the old one");
+});
+
+test("a question that left without a word of the server can come back, so the page waits before it says anything", () => {
+  const left = ended(null, "the blue one");
+  assert.equal(noticeOf(left, { last: null, hasNext: false, now }), null);
+  assert.equal(noticeOf(left, { last: null, hasNext: false, now: now + 10_000 })?.unsent, "the blue one");
 });
 
 test("the box closes around the answer only when the conversation has the one of this page", () => {
   assert.deepEqual({ ...justAnswered(ended(tried("sent")), closed("answeredHere"), now), by: null }, { parts: [{ question: "Which list?", answers: ["Keep the oldest"] }], by: null });
-  assert.equal(plain(justAnswered(ended(tried("lost")), closed("answeredHere"), now)?.by), "You answered at 14:26");
+  assert.equal(plain(justAnswered(ended(tried("sent")), closed("answeredHere"), now)?.by), "You answered at 14:26");
+  assert.equal(justAnswered(ended(tried("lost")), closed("answeredHere"), now), null);
   assert.equal(justAnswered(ended(null), closed("answeredHere"), now), null);
   assert.equal(justAnswered(ended(tried("sent")), closed("notKnown"), now), null);
   assert.equal(justAnswered(ended(tried("sent")), { ...closed("answeredHere"), request: "two" }, now), null);

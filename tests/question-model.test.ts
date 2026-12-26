@@ -35,7 +35,7 @@ function world(...parts: readonly QuestionPart[]) {
     [...waits].filter(([, { at }]) => at <= clock.now).forEach(([key, { run }]) => waits.delete(key) && run());
   };
   const show = async (request: string) => {
-    model.follow({ open: openOf(request) });
+    model.follow({ open: openOf(request), last: null });
     await settled();
   };
   const pick = (request: string, part: number, option: number) => model.change(request, part, (choice, asked) => chosen(choice, option, asked));
@@ -64,12 +64,12 @@ test("nothing leaves while a part has no answer, for another question, or when o
   void model.send("one");
   pick("one", 1, 1);
   void model.send("two");
-  model.follow({ open: openOf("one", { kind: "waitEnded" }) });
+  model.follow({ open: openOf("one", { kind: "waitEnded" }), last: null });
   void model.send("one");
-  model.follow({ open: openOf("one", { kind: "sent", atMilliseconds: 1 }) });
+  model.follow({ open: openOf("one", { kind: "sent", atMilliseconds: 1 }), last: null });
   void model.send("one");
   assert.equal(sent.length, 0);
-  model.follow({ open: openOf("one") });
+  model.follow({ open: openOf("one"), last: null });
   void model.send("one");
   assert.equal(sent.length, 1);
 });
@@ -144,7 +144,7 @@ test("a text of a question that already left is never shown", async () => {
   const late = Promise.withResolvers<Sent<QuestionContent>>();
   reads.answer = () => late.promise;
   await show("one");
-  model.follow({ open: null });
+  model.follow({ open: null, last: null });
   late.resolve(done({ request: "one", input: "", parts: [partOf("Which?")] }));
   await settled();
   assert.equal(model.reading.value, null);
@@ -170,12 +170,15 @@ test("after the last part comes the one without an answer, and then the end", as
 
 test("one answer is an option or a text, and several can be both", () => {
   const [one, several] = [partOf("a"), partOf("b", true)];
-  assert.deepEqual(chosen(written(emptyChoice, "x"), 1, one), { options: [1], text: null });
+  assert.deepEqual(chosen(written(emptyChoice, "x"), 1, one), { options: [1], text: null, kept: "x" });
   assert.deepEqual(withField({ options: [1], text: null }, one), { options: [], text: "" });
   const both = written(withField(chosen(chosen(emptyChoice, 2, several), 0, several), several), " x ");
   assert.deepEqual(answersOf([several], [both]), [{ question: "b", options: ["red", "green"], text: "x" }]);
   assert.deepEqual(chosen(both, 2, several).options, [0]);
   assert.equal(answersOf([several], [written(emptyChoice, "  ")]), null);
+  assert.equal(withField(both, several), both);
+  assert.equal(withField(written(emptyChoice, " "), one).text, null);
+  assert.equal(withField(chosen(written(emptyChoice, "long text"), 1, one), one).text, "long text");
 });
 
 test("a letter leads to its option", () => {
@@ -194,4 +197,29 @@ test("a press doesn't count when the box has just appeared, as the second of two
 
 test("a text that wasn't sent goes after what the message already has", () => {
   assert.deepEqual([withText("", "x"), withText("  ", "x"), withText("one", "x")], ["x", "x", "one\n\nx"]);
+});
+
+test("a question that comes back has its choices, and an answer that was lost still can't go twice", async () => {
+  const { model, sent, show, pick, pass, kind } = world(partOf("Which?"));
+  await show("one");
+  pick("one", 0, 1);
+  void model.send("one");
+  model.follow({ open: null, last: null });
+  pass(longestAnswer);
+  await show("two");
+  await show("one");
+  assert.deepEqual([kind(), model.draft.value.choices], ["lost", [{ options: [1], text: null }]]);
+  void model.send("one");
+  assert.equal(sent.length, 1);
+});
+
+test("the text of a question stays after the next one ends, until its question comes back", async () => {
+  const { model, show } = world(partOf("Which?"));
+  await show("one");
+  model.change("one", 0, (choice) => written(choice, "the old one"));
+  await show("two");
+  await show("three");
+  assert.deepEqual(model.ended.value?.earlier, [{ request: "one", text: "the old one" }]);
+  await show("one");
+  assert.deepEqual([model.ended.value?.earlier, model.draft.value.choices[0]?.text], [[], "the old one"]);
 });

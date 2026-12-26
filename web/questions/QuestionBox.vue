@@ -52,7 +52,7 @@ const past = computed(() => {
 });
 const notice = computed(() => {
   if (!ended.value) return null;
-  const shown = noticeOf(ended.value, { last: bot.questions.last, hasNext: open.value !== null });
+  const shown = noticeOf(ended.value, { last: bot.questions.last, hasNext: open.value !== null, now });
   const isOld = lastMessageAt > ended.value.atMilliseconds && now - ended.value.atMilliseconds > shortestNotice;
   return isOld && !shown?.unsent ? null : shown;
 });
@@ -65,6 +65,8 @@ const focusTitle = () => title.value?.focus({ preventScroll: true });
 let shownAt = Date.now();
 let partAt = 0;
 let isEnterDown = false;
+let isLeaving = false;
+let release: ReturnType<typeof setTimeout> | undefined;
 let wasByHand = false;
 
 const appears = () => (shownAt = Date.now());
@@ -91,10 +93,15 @@ async function showPart(move: () => void): Promise<void> {
 // A held Enter would go on in the message field, and send what is written there.
 function toField(): void {
   if (!isEnterDown) return emit("toField");
-  document.addEventListener("keyup", () => {
-    isEnterDown = false;
-    if (document.activeElement === document.body || root.value?.contains(document.activeElement)) emit("toField");
-  }, { once: true });
+  isLeaving = true;
+}
+
+function letGoOfEnter(): void {
+  clearTimeout(release);
+  isEnterDown = false;
+  if (!isLeaving) return;
+  isLeaving = false;
+  if (document.activeElement === document.body || root.value?.contains(document.activeElement)) emit("toField");
 }
 
 function isPress({ detail }: MouseEvent): boolean {
@@ -135,6 +142,7 @@ function goOn(request: string): void {
 const write = (request: string, event: Event) => model.change(request, draft.value.at, (before) => written(before, (event.target as HTMLTextAreaElement).value));
 
 function pressInField(event: KeyboardEvent, request: string): void {
+  if (event.key === "Enter") isEnterDown = true;
   if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.isComposing) return;
   event.preventDefault();
   if (!event.repeat && Date.now() - shownAt >= 500) goOn(request);
@@ -154,14 +162,28 @@ function press(event: KeyboardEvent): void {
   next?.focus();
 }
 
-const letGo = (event: KeyboardEvent) => event.key === "Enter" && (isEnterDown = false);
-document.addEventListener("keyup", letGo);
-onUnmounted(() => document.removeEventListener("keyup", letGo));
+// With Command down, macOS never says that Enter went up. After Command goes up, an Enter that is still down repeats.
+const longestRepeat = 600;
+function keyUp({ key }: KeyboardEvent): void {
+  if (key === "Enter") letGoOfEnter();
+  else if (isEnterDown && (key === "Meta" || key === "Control")) {
+    clearTimeout(release);
+    release = setTimeout(letGoOfEnter, longestRepeat);
+  }
+}
+const keyRepeats = ({ key, repeat }: KeyboardEvent) => key === "Enter" && repeat && clearTimeout(release);
+document.addEventListener("keyup", keyUp);
+document.addEventListener("keydown", keyRepeats, { capture: true });
+onUnmounted(() => {
+  clearTimeout(release);
+  document.removeEventListener("keyup", keyUp);
+  document.removeEventListener("keydown", keyRepeats, { capture: true });
+});
 
 const topsOf = (selector: string) => [...(root.value?.querySelectorAll<HTMLElement>(selector) ?? [])].map((element) => ({ element, top: element.getBoundingClientRect().top }));
 
 // The title and what was chosen go to their new places, while the rest of the box is already gone.
-watch(past, async (next) => {
+watch(() => (past.value ? ended.value?.request : null), async (next) => {
   if (!next || !closing) return;
   const way = wayOf(wasByHand);
   const from = { box: topsOf(".questionBox")[0]?.top, lines: isLastStep.value ? [] : topsOf(".questionBox h2, .option.isChosen, .option.isWritten") };

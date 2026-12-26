@@ -186,6 +186,33 @@ test("the choices stay when another conversation opens, and the Inbox has the sa
   await expect.poll(() => presses.map(({ answers }) => answers[0]?.options)).toEqual([["Pots"]]);
   show({ open: null, last: closed(one, "answeredHere") });
   await expect(inbox(page)).toContainText("You answered at");
+  await openRow(page, "clover");
+  await openInbox(page);
+  await expect(inbox(page)).not.toContainText("You answered at");
+});
+
+test("a held Command and Enter in the answer never sends what the message field has", async ({ page, team }) => {
+  const { show, presses } = await withQuestions(page, team);
+  const messages: string[] = [];
+  page.on("request", (request) => request.method() === "POST" && request.url().endsWith("/team/messages") && messages.push(request.url()));
+  await letter(page).fill("not ready");
+  show({ open: openOf(one) }, contentOf(one, lists));
+  await ready(page);
+  await option(page, "Another answer").click();
+  await field(page).fill("Move them");
+  await option(page, "Another answer").click();
+  await expect(field(page)).toHaveValue("Move them");
+  await field(page).focus();
+  await page.keyboard.down("ControlOrMeta");
+  for (let times = 0; times < 4; times += 1) await page.keyboard.down("Enter");
+  await expect(box(page)).toContainText("Sending…");
+  for (let times = 0; times < 4; times += 1) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.keyboard.up("ControlOrMeta");
+  await expect(letter(page)).toBeFocused();
+  await expect(letter(page)).toHaveValue("not ready");
+  expect(messages).toEqual([]);
+  expect(presses.map(({ answers }) => answers[0]?.text)).toEqual(["Move them"]);
 });
 
 test("a room says that a bot asks something, and leads to its question", async ({ page, team }) => {
@@ -277,7 +304,11 @@ test("a click in the middle of the movement that closes the box finds everything
   show({ open: openOf(two) }, contentOf(two, day));
   await expect(option(page, "Monday")).toBeVisible();
   await page.waitForTimeout(700);
-  expect(await page.locator(".talk, .answeredBox p").evaluateAll((all) => all.map((element) => (element as HTMLElement).style.transform))).not.toContain(expect.stringContaining("translate"));
+  // The time of the page passes, and nothing moves again.
+  for (let looks = 0; looks < 15; looks += 1) {
+    await page.waitForTimeout(100);
+    expect(await page.locator(".talk, .answeredBox p").evaluateAll((all) => all.filter((element) => (element as HTMLElement).style.transform).length)).toBe(0);
+  }
   await option(page, "Monday").click();
   await expect.poll(() => presses.map(({ request }) => request)).toEqual([one, two]);
 });
