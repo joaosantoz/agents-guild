@@ -87,7 +87,7 @@ A bot can use Droid with the same `"droid": ["droid"]` in `agents` that "New tas
 - Before each message, the app reads the screen and types only if the message box is empty. With an open menu, a permission, a text in the box or a screen that the app doesn't know, the message waits and the page says why. A new version of Droid can change that screen. If you type in the terminal between that look and the message, both texts can go out together.
 - After a Stop, the next message waits until you say that the box is empty. The app doesn't erase what is there.
 
-You answer permissions in the terminal. The page doesn't show the tokens, the limits or the work in the background of this agent, and can't choose its model. A conversation that began outside the app can't be chosen.
+You answer permissions in the terminal. The page doesn't show the tokens, the limits or the work in the background of this agent. You can [choose its model](#model-of-a-bot). A conversation that began outside the app can't be chosen.
 
 Droid opens the images of a message without asking, also with every action on approval. It takes PNG, JPEG and GIF of up to 5 MB. With another type or size, nothing is sent, the page says why, and the message stays in the field. Droid makes a large image smaller before the model sees it. When it can't, the conversation says that the image wasn't opened.
 
@@ -202,7 +202,18 @@ A change never stops a turn. While the bot works, has a question or a permission
 
 Work in the background ends with the terminal. The page lists it before the change, and you choose between stopping it and waiting for it. If the app can't tell whether there is any, the page says so. With Antigravity the app can't tell this work from a turn, so a change waits until both end. A command that never ends, such as a server, holds it.
 
-`Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. Devin and Droid don't tell their model, so the page can't change it.
+`Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. Devin doesn't tell its model, so the page can't change it.
+
+With Droid, the list comes from the program when you open the choice, in about 4 seconds, and has your custom models too. It can have models that your account can't use: the app asks the model first, and says when it is refused.
+
+Opening the list and changing the model start the MCP servers and the `SessionStart` and `SessionEnd` hooks that you configured in Droid. After a change, each of these hooks leaves a line in the conversation of Droid, and the page doesn't show it.
+
+With Droid, the app doesn't know:
+
+- the model that a bot uses before its first change here, nor one that you choose with `/model` in the terminal;
+- if there is work in the background. The page says so and asks before each change, also for `Undo`.
+
+When the new model is of another company, Droid 1.41.0 gives it the earlier conversation as text. The conversation on the page stays whole. If the command of Droid in the configuration has `--settings`, the page can't change the model. The change was tested with Droid 1.41.0 and made-up models, and the effort only without an answer of a real model.
 
 ### What a bot can do
 

@@ -28,7 +28,7 @@ export type SessionsOptions = {
   readonly oldTeams?: readonly OldTeam[];
   readonly store: Pick<Store, "removeBot">;
   readonly sessions: SessionStore;
-  readonly models?: Pick<ModelStore, "state" | "sessionClosed" | "askedToClose" | "end">;
+  readonly models?: Pick<ModelStore, "state" | "sessionClosed" | "askedToClose" | "usedBefore" | "toPutBack" | "end">;
   readonly terminals: Pick<Terminals, "list" | "read" | "open" | "close">;
   readonly folders: Pick<Folders, "realPath" | "digestOf" | "textOf">;
   // The whole path of the command "guild".
@@ -150,7 +150,30 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
 
   async function open<Refused = never>(bot: SessionBot, program: TeamProgram, begin: Begin<Refused>, chosen?: Opening): Promise<NotOpened | Refused | null> {
     const opening = await openingFor(bot, program, chosen);
-    return "kind" in opening ? opening : openTerminal(bot, program.agent, begin, opening);
+    if ("kind" in opening) return opening;
+    const changed = await withModelInConversation(bot, program, opening.conversation);
+    // The step can take 45 seconds, and somebody can open another agent in the folder meanwhile.
+    const obstacle = changed && (await obstacleOf(changed));
+    return obstacle ?? openTerminal(changed ?? bot, program.agent, begin, opening);
+  }
+
+  // The last session ended and the next one didn't begin, so no terminal has the conversation. After a restart of the server the step is the same, and this runs again. Null says that nothing had to change.
+  async function withModelInConversation(bot: SessionBot, { models: known }: TeamProgram, conversation: string | null): Promise<SessionBot | null> {
+    const change = changeOf(bot.id);
+    if (!models || !known?.changeIn || conversation === null) return null;
+    if (change?.kind !== "opening" || change.opens !== null) {
+      const before = models.toPutBack(bot.id);
+      if (!before) return null;
+      await known.changeIn(bot.folder, conversation, before).catch(() => null);
+      return bot;
+    }
+    const changed = await known.changeIn(bot.folder, conversation, change.to).catch(() => ({ kind: "failed", reason: "agentError", words: null }) as const);
+    if (changed.kind === "changed") {
+      if (changed.from) models.usedBefore(change.id, changed.from);
+      return bot;
+    }
+    models.end(change.id, changed, now());
+    return sessions.bot(bot.id) ?? bot;
   }
 
   async function openingFor(bot: SessionBot, program: TeamProgram, chosen?: Opening): Promise<Opening | NotOpened> {

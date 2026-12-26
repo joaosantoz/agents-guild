@@ -86,13 +86,14 @@ function endOf(end: ChangeEnd, hasAnswered: boolean): EndView {
   return end.kind === "refused" ? { kind: "refused", words: end.words } : { kind: "failed", reason: end.reason, words: end.words };
 }
 
-function changeOf(bot: SessionBot, state: ModelState, before: BeforeClosing, seen: SeenBot): ChangeView | null {
+// "isSaid": the agent itself says which model the conversation has, so no answer has to confirm it.
+function changeOf(bot: SessionBot, state: ModelState, before: BeforeClosing, seen: SeenBot, isSaid: boolean): ChangeView | null {
   const change = state.open ?? state.last;
   if (!change) return null;
   const { id, to, from, by } = change;
   if (change.kind === "waiting") return { id, to, from, by, kind: "waiting", waitsFor: bot.isOn ? (waitOf(before, seen, change.accepts) ?? "turn") : "start", askedAtMilliseconds: change.askedAtMilliseconds };
   if (!("endedAtMilliseconds" in change)) return { id, to, from, by, kind: "changing" };
-  return { id, to, from, by, ...endOf(change, bot.session !== null && state.used !== null), endedAtMilliseconds: change.endedAtMilliseconds };
+  return { id, to, from, by, ...endOf(change, isSaid || (bot.session !== null && state.used !== null)), endedAtMilliseconds: change.endedAtMilliseconds };
 }
 
 const isStarted = (state: BotState | null): boolean => state?.kind === "ready" || state?.kind === "asking";
@@ -109,6 +110,7 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
   let isStopped = false;
 
   const modelsOf = (bot: SessionBot): Models | null => programs.get(bot.agent)?.models ?? null;
+  const isSaidByAgent = (bot: SessionBot): boolean => modelsOf(bot)?.changeIn !== undefined;
 
   function seenOf(bot: SessionBot, terminal: Terminal | null, isAtRest: boolean): SeenBot {
     const box = terminal && boxOf(terminal.session);
@@ -291,7 +293,7 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
       now: present,
       chosen: present.kind === "answered" && state.chosen && !isSamePair(state.chosen, presentOf(present)) ? state.chosen : null,
       before: beforeOf(supported ? supported.options : [], state),
-      change: state.open === null && state.last?.isHidden ? null : changeOf(bot, state, before, seen),
+      change: state.open === null && state.last?.isHidden ? null : changeOf(bot, state, before, seen, isSaidByAgent(bot)),
       case: isChanging(state.open) ? { kind: "cantChange" } : caseOf(supported !== null, before, seen),
       heldUntilMilliseconds: state.undoneUntilMilliseconds !== null && state.undoneUntilMilliseconds > now() ? state.undoneUntilMilliseconds : null,
     };
@@ -351,7 +353,7 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     const bot = sessions.bot(found.bot);
     const [state, model] = [bot && models.state(bot.id), bot && viewOf(bot.id)];
     if (!bot || !state || !model) return { kind: "notFound" };
-    return { kind: "models", options: modelsOf(bot)?.options ?? [], model, change: changeOf(bot, state, models.before(bot.id), seenNow(bot)) };
+    return { kind: "models", options: modelsOf(bot)?.options ?? [], model, change: changeOf(bot, state, models.before(bot.id), seenNow(bot), isSaidByAgent(bot)) };
   }
 
   function undo(undone: number, request: string): Asked {
