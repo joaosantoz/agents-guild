@@ -56,7 +56,7 @@ async function confirm(): Promise<void> {
   const current = question.value;
   if (!current) return;
   isSending.value = true;
-  const sent = await requests[current.kind](current.note.id);
+  const sent = await requests[current.kind](current.note);
   isSending.value = false;
   if (sent.kind === "done" && question.value === current) question.value = null;
   if (sent.kind === "refused") questionRefusal.value = sent.message;

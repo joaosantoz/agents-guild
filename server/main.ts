@@ -60,6 +60,7 @@ import { announcedNotes, createNotesPage } from "./core/team/notes-page.ts";
 import { createSearch } from "./core/team/search.ts";
 import { createTeamRestores } from "./core/team/restores.ts";
 import { createSetupCreation } from "./core/team/setup-creation.ts";
+import { createSetupWriting } from "./core/team/setup-writing.ts";
 import { createTeamSetup } from "./core/team/team-setup.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createEnterProof, type EnterProof } from "./core/team/enter-proof.ts";
@@ -117,6 +118,7 @@ import { createInboxReader, inboxRoutes } from "./http/inbox.ts";
 import { roomRoutes } from "./http/rooms.ts";
 import { searchRoutes } from "./http/search.ts";
 import { teamSetupRoutes } from "./http/team-setup.ts";
+import { setupWritingRoute } from "./http/setup-writing.ts";
 import { createTeamReader, knownLooks, teamRoutes } from "./http/team.ts";
 import { createTerminalSockets } from "./http/terminals.ts";
 
@@ -492,6 +494,8 @@ async function start(path: string, development: Development | null): Promise<voi
       ...(inbox ? inboxRoutes(inbox) : []),
 
       ...(team && runningTeam ? teamSetupRoutes(createTeamSetup({ setup: read.setup, files: createSetupFiles(), store: team.store, models: team.models, home: homedir(), writersOf }), runningTeam.createFromSetup) : []),
+
+      ...(team ? [setupWritingRoute(createSetupWriting({ files: createSetupFiles(), store: team.store, models: team.models, home: homedir() }))] : []),
 
       ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []),
 

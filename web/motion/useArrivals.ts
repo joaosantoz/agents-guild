@@ -1,5 +1,6 @@
 import { nextTick, onActivated, onMounted, onUnmounted, type Ref, watch } from "vue";
-import { createRiser, type Item, newestOf, type Rise, riseOf, riseOfQuestion, shownOf } from "./arrivals.ts";
+import { createRiser, type Item, newestOf, ofClosing, type Rise, riseOf, riseOfQuestion, shownOf } from "./arrivals.ts";
+import type { Way } from "./opening.ts";
 import { mover, takeSending, wayOf } from "./page.ts";
 
 type Options = {
@@ -17,13 +18,17 @@ type Options = {
 // The page reads the conversation every two seconds, so this is how long what it missed can take.
 const settling = 2500;
 const scrolling = 200;
-const news = ".said, .entry.between, .waitingOne, .asks";
+const news = ".said, .entry.between, .waitingOne, .asks, .questionBox";
 const openPermission = "section.permission";
+const openBox = "section.permission, .questionBox";
 const keysOf = (all: readonly Item[]) => all.map(({ key }) => key);
-const isQuestion = (one: HTMLElement): boolean => one.matches(".asks");
+const isQuestion = (one: HTMLElement): boolean => one.matches(".asks, .questionBox");
+
+// A box that closed is smaller, so what is above it goes down to its new place. "before" is where the top of the box was. It says if it moves.
+export type Closing = (before: number, box: HTMLElement, way: Way) => boolean;
 
 // What is new in a conversation or in a room comes out from behind the field. Called after the other watchers of the area, which take it to its end.
-export function useArrivals({ area, items, place, question = () => "", isConnected, isAtEnd, toEnd }: Options): void {
+export function useArrivals({ area, items, place, question = () => "", isConnected, isAtEnd, toEnd }: Options): Closing {
   const riser = createRiser(mover);
   // A message can leave the queue before the page reads it in the conversation. It isn't new when it comes back.
   let known = { place: place(), seen: new Set(keysOf(items())) };
@@ -79,13 +84,13 @@ export function useArrivals({ area, items, place, question = () => "", isConnect
     const before = new Set(element.querySelectorAll<HTMLElement>(news));
     const above = [...before].at(-1);
     const top = above?.getBoundingClientRect().top ?? 0;
-    const hadPermission = element.querySelector(openPermission) !== null;
+    const hadBox = element.querySelector(openBox) !== null;
     const isSentByHand = added.some(({ by }) => by === "user") && takeSending();
     const beforeDrawing = { way: wayOf(true), isAtEnd: isAtEnd(), isSettled: wasThere && isConnected() && performance.now() > settledAt, isReading: isSelecting() || performance.now() - scrolledAt < scrolling, isSentByHand };
     await nextTick();
     const hasNow = element.querySelector(openPermission) !== null;
     if (hasNow) riser.finish();
-    const moment = { ...beforeDrawing, hasPermission: hadPermission || hasNow };
+    const moment = { ...beforeDrawing, hasPermission: hadBox || hasNow };
     const fresh = [...element.querySelectorAll<HTMLElement>(news)].filter((one) => !before.has(one));
     const rise: Rise = fresh.some(isQuestion) && !added.length ? riseOfQuestion(moment) : riseOf(added, moment);
     const shown = shownOf(fresh, isQuestion);
@@ -97,4 +102,12 @@ export function useArrivals({ area, items, place, question = () => "", isConnect
     if (rise.way === "moves" && cover) cover.style.overflowY = "clip";
     riser.rise(talk, shown, far, rise, () => cover?.style.removeProperty("overflow-y"));
   });
+
+  return (before, box, way) => {
+    const talk = area.value?.querySelector<HTMLElement>(".talk");
+    if (!talk || way !== "moves" || !isAtEnd() || isSelecting() || performance.now() - scrolledAt < scrolling) return false;
+    toEnd();
+    riser.rise(talk, null, before - box.getBoundingClientRect().top, { way, seconds: ofClosing, fades: false }, () => {});
+    return true;
+  };
 }

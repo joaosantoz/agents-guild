@@ -9,7 +9,8 @@ import type { Given } from "../images/attached.ts";
 import type { Quoted } from "../quote.ts";
 import { noteSending } from "../motion/page.ts";
 import QuoteLine from "../QuoteLine.vue";
-import { wantedReply } from "../reply.ts";
+import { wantedReply, wantedText } from "../reply.ts";
+import { withText } from "../questions/choices.ts";
 import type { SuggestedProject } from "../suggestions/model.ts";
 import WriteField from "../suggestions/WriteField.vue";
 import { createLetter, type Letter, letterText } from "./letter.ts";
@@ -62,6 +63,18 @@ watch(
     if (wanted?.bot !== bot.id) return;
     wantedReply.value = null;
     reply(wanted.quote);
+    await nextTick();
+    focus();
+  },
+  { immediate: true },
+);
+// A message that is being sent keeps its own text, so this one waits for it.
+watch(
+  () => (isFixed.value ? null : wantedText.value),
+  async (wanted) => {
+    if (wanted?.bot !== bot.id) return;
+    wantedText.value = null;
+    write(withText(draft.value, wanted.text));
     await nextTick();
     focus();
   },
