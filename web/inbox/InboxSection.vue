@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch, watchEffect } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch, watchEffect } from "vue";
 import type { InboxView } from "../../contract/inbox.ts";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { TeamState } from "../../contract/team.ts";
@@ -26,6 +26,7 @@ import CrashLine from "./CrashLine.vue";
 import InboxLine from "./InboxLine.vue";
 import { createNotices, type Notice } from "./new-items.ts";
 import { inboxNotices, nothingWaits, partsOf, shownLines, unseenText, type Action, type Place, type ShownLine } from "./lines.ts";
+import { createSamePlace } from "./same-place.ts";
 import { waitsIn } from "./waits.ts";
 
 const { inbox, away, team, rooms, rows, areAgentsLive, isShown, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly away: Away; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly isShown: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
@@ -170,6 +171,17 @@ function start(line: string, action: Action): void {
 }
 
 const section = useTemplateRef("section");
+
+const samePlace = createSamePlace(() => performance.now());
+const changes = new MutationObserver(samePlace.moved);
+onMounted(() => section.value && changes.observe(section.value, { childList: true, subtree: true }));
+onUnmounted(() => changes.disconnect());
+function stopStray(event: MouseEvent): void {
+  const button = event.target instanceof Element ? event.target.closest("button") : null;
+  if (!button || !samePlace.isStray({ x: event.clientX, y: event.clientY, button, isPointer: event.detail > 0 })) return;
+  event.preventDefault();
+  event.stopPropagation();
+}
 const permission = ref("Notification" in window ? Notification.permission : "denied");
 
 async function askPermission(): Promise<void> {
@@ -207,7 +219,7 @@ onUnmounted(() => (waitsInTitle.value = 0));
 </script>
 
 <template>
-  <section ref="section" aria-labelledby="inbox-title" tabindex="-1">
+  <section ref="section" aria-labelledby="inbox-title" tabindex="-1" @click.capture="stopStray">
     <header>
       <h2 id="inbox-title">Inbox <span v-if="count" class="count">{{ count }}</span></h2>
       <button v-if="permission === 'default'" type="button" @click="askPermission">Notify me of new items</button>

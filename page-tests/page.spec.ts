@@ -704,6 +704,54 @@ test("an answer that the user wrote in the conversation ends the request, from t
   expect(team.received("maple").filter((text) => text.includes("I already answered in this conversation"))).toHaveLength(2);
 });
 
+test("a second click in the same place of the Inbox doesn't answer the next bot, whose line went up", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  for (const [index, name] of ["maple", "hazel"].entries()) {
+    await team.bot(project, name);
+    await team.card(project, `Paint the wall ${index + 1}`);
+    team.willAnswer(name, { result: "needs-user", text: `Red or white, for ${name}?` }, { result: "done", text: "It is white now.", waitsFor: "end" });
+  }
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  for (const [index, name] of ["maple", "hazel"].entries()) {
+    const dialog = page.getByRole("dialog", { name: `Card WEB-${index + 1}` });
+    await page.getByRole("button", { name: new RegExp(`Paint the wall ${index + 1}`) }).click();
+    await dialog.getByRole("combobox", { name: "Bot" }).selectOption(name);
+    await dialog.getByRole("button", { name: "Start" }).click();
+    await expect(dialog).toContainText(`Red or white, for ${name}?`);
+    await page.keyboard.press("Escape");
+  }
+  const sent: string[] = [];
+  page.on("request", (request) => request.url().endsWith("/answer") && sent.push(new URL(request.url()).pathname));
+  await openInbox(page);
+  const buttons = inbox(page).getByRole("button", { name: /^I already answered/ });
+  await expect(buttons).toHaveCount(2);
+  const first = (await buttons.first().getAttribute("aria-label")) ?? "";
+  const { x, y, width, height } = (await buttons.first().boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+  const [left, top] = [x + width / 2, y + height / 2];
+  // The second click comes as soon as the next line is in the place of the first one, with its button working.
+  await page.evaluate(([own, across, down]) => {
+    const seen = new MutationObserver(() => {
+      const button = document.elementFromPoint(Number(across), Number(down))?.closest("button");
+      const name = button?.getAttribute("aria-label") ?? "";
+      if (!button || button.disabled || name === own || !name.startsWith("I already answered")) return;
+      seen.disconnect();
+      document.documentElement.dataset["second"] = name;
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 2, clientX: Number(across), clientY: Number(down) }));
+    });
+    seen.observe(document.body, { childList: true, subtree: true, attributes: true });
+  }, [first, left, top] as const);
+  await page.mouse.click(left, top);
+  await expect(buttons).toHaveCount(1);
+  await expect(page.locator("html")).toHaveAttribute("data-second", /^I already answered/);
+  expect(sent).toHaveLength(1);
+  await page.waitForTimeout(700);
+  expect(sent).toHaveLength(1);
+  await page.mouse.click(left, top);
+  await expect(buttons).toHaveCount(0);
+  expect(sent).toHaveLength(2);
+});
+
 test("a field in use stays in its place while the work of the card changes, and an answer to an earlier question isn't lost", async ({ page, team }) => {
   await team.bot(await team.project("website", "WEB"), "maple");
   await team.card(1, "Paint the lighthouse");
