@@ -81,7 +81,7 @@ import { createSetupWriting } from "./core/team/setup-writing.ts";
 import { createTeamSetup } from "./core/team/team-setup.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createEnterProof, type EnterProof } from "./core/team/enter-proof.ts";
-import { createDelivering, type Delivering } from "./core/team/delivering.ts";
+import { createDelivering, type Delivering, type DeliveringOptions } from "./core/team/delivering.ts";
 import { createOpeningMenus, type OpeningMenus } from "./core/team/opening-menus.ts";
 import { createStartQuestions, followStartQuestions } from "./core/team/start-questions.ts";
 import type { Follower } from "./core/team/follower.ts";
@@ -339,10 +339,16 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     delivering.lookAtAll();
   }, onError: (error) => writeLog(`The queue wasn't looked at after the computer woke, and tries again: ${problemOf(error)}`) });
   const sight = { team: team.id, live: sessions, programs, boxOf: messages.boxOf, isAtRest: background.isAtRest, rooms: rooms.sight, awakeSince: wake.since };
+  const asksUser: NonNullable<DeliveringOptions["asksUser"]> = (id, terminal) => {
+    const bot = team.sessions.bot(id);
+    const given = [id, bot?.session?.id ?? null, bot?.agent ?? "", terminal] as const;
+    return permissions.viewOf(...given).open !== null || questions.viewOf(...given).open !== null;
+  };
   const delivering: Delivering = createDelivering({
     ...sight,
     records: createSendRecords({ store: team.sendRecords, pageUse: pageUse.of, boxOf: messages.boxOf, now: Date.now, onError: (error) => writeLog(`The record of a send without proof wasn't saved: ${problemOf(error)}`) }),
     folders,
+    asksUser,
     lookForRest: background.lookForRest,
     stopAskedFor: team.turnStops.lastOf,
     box: { released: (session, terminal) => queue.boxReleased(session, terminal), held: messages.hold },
@@ -399,7 +405,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     },
     onError: (error) => writeLog(`The hours of the bots weren't saved: ${problemOf(error)}`),
   });
-  const liveTeam = createLiveTeam({ background, images, turnStops, reminders: team.ownReminders, said, models, permissions, questions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, now: Date.now, after });
+  const liveTeam = createLiveTeam({ background, images, turnStops, reminders: team.ownReminders, said, models, permissions, questions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, duringWorkOf: (bot, agent) => (programs.get(agent)?.conversations.earlyPlaceOf ? { isClosed: team.queue.isEarlyClosed(bot) } : null), now: Date.now, after });
   const silences = followSilences({
     store: team.silences, team: () => ({ bots: liveTeam.bots(), queue: queue.view() }), progressOf: background.progressOf, isConnected, now: Date.now, after, onTold: queue.changed, onChange: tellPage,
     onError: (error) => writeLog(`The bots that work in silence weren't looked at: ${problemOf(error)}`),
