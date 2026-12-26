@@ -1,3 +1,5 @@
+import type { InputKind } from "../ports/send-records.ts";
+
 const stopKeys = ["\x1b", "\x03"];
 const escape = String.fromCodePoint(27);
 const bell = String.fromCodePoint(7);
@@ -40,6 +42,18 @@ const mouse = new RegExp(`^${escape}\\[<(\\d+);\\d+;\\d+[Mm]$`);
 export function isKey(keys: string): boolean {
   const button = mouse.exec(keys)?.[1];
   return button === undefined ? !isReply(keys) : Number(button) < 32;
+}
+
+const focus = new RegExp(`^${escape}\\[[IO]`);
+const firstMouse = new RegExp(`^${escape}\\[<(\\d+);`);
+
+export function inputKindOf(keys: string): InputKind {
+  if (!isReply(keys)) return "key";
+  if (focus.test(keys)) return "focus";
+  const code = firstMouse.exec(keys)?.[1];
+  if (code === undefined) return "reply";
+  if (Number(code) & 64) return "wheel";
+  return Number(code) & 32 ? "mouseMove" : "mouseButton";
 }
 
 const paste = new RegExp(`^${escape}\\[200~([^${escape}]*)${escape}\\[201~$`);

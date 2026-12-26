@@ -16,12 +16,25 @@ export function withPresentEpic(filter: Filter, epics: readonly EpicView[]): Fil
   return filter.epic === "any" || isPresent ? filter : { ...filter, epic: "any" };
 }
 
+// Without accents, as in the search.
+const folded = (text: string): string => text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase();
+
+// The board gives a new line when a card changes.
+const read = new WeakMap<CardLineView, string>();
+
+function titleOf(line: CardLineView): string {
+  const title = read.get(line) ?? folded(line.title);
+  read.set(line, title);
+  return title;
+}
+
 export function filtered(lines: readonly CardLineView[], { text, bot, priority, epic }: Filter, prefix: string): readonly CardLineView[] {
-  const wanted = text.trim().toLowerCase();
+  const wanted = folded(text.trim());
+  const start = folded(prefix);
   const wantedBot = bot === "none" ? null : bot;
   const wantedEpic = epic === "none" ? null : epic;
   return lines.filter(
-    (line) => `${prefix}-${line.number} ${line.title}`.toLowerCase().includes(wanted) && (bot === "any" || line.bot === wantedBot) && (priority === "any" || line.priority === priority) && (epic === "any" || line.epic === wantedEpic),
+    (line) => `${start}-${line.number} ${titleOf(line)}`.includes(wanted) && (bot === "any" || line.bot === wantedBot) && (priority === "any" || line.priority === priority) && (epic === "any" || line.epic === wantedEpic),
   );
 }
 
