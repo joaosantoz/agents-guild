@@ -707,16 +707,28 @@ sequenceDiagram
 - **A notice is a message of the app, saved with the change that it tells.** It goes through the same queue, so a stop of the server neither loses it nor sends it twice. A removed bot gets none.
 - **A bot and another one are held together after 120 messages in 120 minutes.** Their messages wait until the user releases the pair or writes to one of the two. A message dated after the present time, from a clock that was ahead, doesn't count.
 - **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice. The exception is a team restored from a copy: its waiting messages are cancelled with the reason saved, and the bots that wrote them get no notice.
-- A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
+- A bot waits for its current turn to end before it receives the next message. A project can choose that the messages of the user [go during the turn](#a-message-sent-during-a-turn). To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
 
 ### A message sent during a turn
 
-The queue can keep a message of the user that was sent while Claude Code worked. Nothing sends one yet.
+With `sends_during_work` turned on in the project, a message of the user goes to a Claude Code that works, without waiting for the end of the turn. The choice is off at first, and `POST /api/team/projects/ID/sends-during-work` changes it.
+
+Claude Code gives the message to the model when the tool in use ends. If it is already writing its last answer, the message begins the next turn.
+
+`core/team/early-delivering.ts` types it with `hc send --if=working`, and only when all of this is true:
+
+- The bot is on, the team isn't paused, and the turn of a delivery that arrived is open in the conversation. Work that only goes on in the background isn't a turn.
+- `hc` says `working`, and the app knows of no question and no permission. With one open, the text could be its answer, so the app never uses `--force`.
+- The screen shows the message box empty and no menu. `hc send` pastes after what is already in the box, and text typed outside the page is seen only there. The menu of `/model` can be open while `hc` says `working`: it takes the place of the box, so it stops the send too.
+- Nobody pressed a key in the last 2 seconds, and the box isn't held after a Stop.
+- The message has no image, and with what the app adds it has up to `longestEarlyText` characters. That is the longest text that the [probe](probes/messages-during-a-turn.mjs) saw arrive whole.
+
+These conditions are read again after the last wait, right before the send. If one fails, the message waits, and the server looks again after 5 seconds.
 
 Its delivery stays `waiting`, so the index of one open delivery for each session doesn't change. The row in `early_try` has its mark, the session with its conversation, and `joined`, the delivery whose turn was open. It is saved before anything is typed. A bot has one open try at most. It takes the oldest message of the user that waits, without images, and never enters the turn of a room.
 
-While the try is open, the queue sends nothing else to that bot, except the next try of `joined` after an error. Nobody can cancel the message, because the agent may already have it.
+After the send, the server reads the conversation every 2 seconds until the message is in a turn. While the try is open, the queue sends nothing else to that bot, except the next try of `joined` after an error. Nobody can cancel the message, because the agent may already have it.
 
 | The conversation, read to its end, shows | The message |
 | --- | --- |
@@ -728,6 +740,8 @@ While the try is open, the queue sends nothing else to that bot, except the next
 
 A send that `hc` refuses puts the message back in the queue too. One reading decides the end of `joined` and what happened to the message, and one transaction saves both.
 
+- **When the bot is turned off, the terminal of the try is read once more.** If `hc` still knows it and says that it ended, a message that was in the line of the agent goes back to the queue. If `hc` doesn't know it anymore, or fails, nothing proves the end, and the message is in doubt. While the session goes on, a terminal that `hc` doesn't find only keeps the try open.
+- **A conversation that was deleted says nothing,** so the message is in doubt. One that can't be read keeps the try open, and the server tries again.
 - **After a message without any line, the way is closed for that session.** A new version of Claude Code that writes other lines then costs one message in doubt. A bot that is turned on again has a new session.
 - **The next try of `joined` can go to another conversation.** That agent never saw the message, so it waits again, right behind `joined`.
 - **Claude Code can change to another conversation while the message is in its line.** The mark is then looked for in both. With no answer in either, the message is in doubt, also after the terminal ended.
@@ -1267,7 +1281,7 @@ The queue reads the end of a turn after the agent stops, which in `hc` is `idle`
 - When a command in the background ends, Claude Code can begin a turn by itself. After the end of our turn, this is another turn, and its text never replaces the answer. The Conversation shows both. A notice that arrives before the end of our turn doesn't cut it.
 - **Only a later message of the app ends the turn before it.** The user can type a text with the header of another message, copied from the screen. So the server asks the database which of the marks are of messages that began to be sent to this bot after the one of the turn. An unknown mark, an older one, one of another bot and the one of the turn itself are quotes, and a quote in the middle of a turn doesn't end it. A quote after a complete answer is another turn, and its answer doesn't replace the first one. When the order isn't known, the mark counts as later: the turn stays open, because a wrong `finished` would send the next message in the middle of a turn.
 - **A message that entered the turn is part of it.** Claude Code takes a text sent while it works when the tool in use ends, and writes it as an attachment `queued_command`. It doesn't end the turn of the message before it, nor the turn of a result, so that turn ends once, with its whole answer. After the end, the text belongs to what came next, unless the end was an error and Claude Code went on by itself. A turn that never ended can be of a terminal that closed, so a text that enters after another one began isn't part of it.
-- **`earlyPlaceOf` says where a message sent during a turn is.** Only Claude Code has it, and nothing calls it yet. It reads the file to the end, from a point before the message was sent.
+- **`earlyPlaceOf` says where a message sent during a turn is.** Only Claude Code has it. It reads the file to the end, from a point before the message was sent.
 
   | What the file has, with the mark at the beginning of the text | Answer |
   | --- | --- |
@@ -3507,7 +3521,7 @@ The app changes nothing in Coder, Herdr or SSH. To stop using it, stop the serve
 
 ## Repeating the tests
 
-The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs`, `claude-conversations.mjs`, `queue-with-claude-code.mjs`, `rooms-with-claude-code.mjs`, `receipts-with-claude-code.mjs`, `later-turns-with-claude-code.mjs`, `later-texts-with-claude-code.mjs` and `questions-with-claude-code.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
+The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs`, `claude-conversations.mjs`, `queue-with-claude-code.mjs`, `rooms-with-claude-code.mjs`, `receipts-with-claude-code.mjs`, `later-turns-with-claude-code.mjs`, `later-texts-with-claude-code.mjs`, `questions-with-claude-code.mjs` and `messages-during-a-turn.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
 
 ```sh
 cd docs/probes
@@ -3526,6 +3540,7 @@ node receipts-with-claude-code.mjs
 node later-turns-with-claude-code.mjs different 5
 node later-texts-with-claude-code.mjs
 node questions-with-claude-code.mjs
+node messages-during-a-turn.mjs moments
 node refusals.mjs
 node one-owner.mjs
 ```
