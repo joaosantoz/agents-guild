@@ -91,7 +91,7 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
   let newerReading: Promise<void> | null = null;
   let olderReading: Promise<void> | null = null;
   let laterReading: Promise<void> | null = null;
-  // A part that was asked for. Until it comes, a conversation that shows nothing doesn't show its end.
+  // The last choice of a message or of the end. Until its part comes, a conversation that shows nothing doesn't show its end.
   let asked = 0;
   let isAwaited = false;
 
@@ -186,13 +186,17 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
     if (current === shown && conversation.value?.entries.some((entry) => isUnsettled(entry) && left.has(entry.id))) await readLeftStates();
     if (current === shown && conversation.value?.entries.some(isSentUnsettled)) await readSentStates();
     if (current === shown && !conversation.value?.hasNewer) await readNewer();
-    if (current === shown) newerReading = null;
   }
 
   function poll(): Promise<void> {
     if (isAwaited && !conversation.value?.isLoaded) return Promise.resolve();
-    newerReading ??= pollOnce();
-    return newerReading;
+    if (newerReading) return newerReading;
+    // It can end without a wait, so it is forgotten only after it was kept.
+    const reading: Promise<void> = pollOnce().finally(() => {
+      if (newerReading === reading) newerReading = null;
+    });
+    newerReading = reading;
+    return reading;
   }
 
   async function readBefore(before: Conversation, position: string): Promise<void> {
@@ -220,6 +224,7 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
     const now = conversation.value;
     if (current !== shown || !now) return;
     laterReading = null;
+    if (now.newer !== position) return;
     if (sent.kind !== "done") return change({ failed: "newer" });
     if (sent.answer.startsAgain) return replaced(sent.answer);
     const { entries, newer, hasNewer } = sent.answer;
@@ -245,17 +250,25 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
     sentMark = null;
   }
 
+  // Each choice cancels the one before from its start, also one that reads nothing. Null is a choice that was cancelled.
+  async function choose<Result>(work: (isNewest: () => boolean) => Promise<Result>): Promise<Result | null> {
+    asked += 1;
+    const current = asked;
+    const isNewest = () => current === asked;
+    isAwaited = true;
+    const result = await work(isNewest);
+    if (!isNewest()) return null;
+    isAwaited = !conversation.value?.isLoaded;
+    return result;
+  }
+
   // What is on the screen stays until the other part comes.
-  async function take(position: Position): Promise<"taken" | "failed" | "replaced"> {
+  async function take(position: Position, isNewest: () => boolean): Promise<"taken" | "failed" | "replaced"> {
     const before = conversation.value;
     if (!before) return "replaced";
     if (!before.isLoaded) begin();
-    asked += 1;
-    const current = asked;
-    isAwaited = true;
     const sent = await read(before.bot, position);
-    if (current !== asked) return "replaced";
-    isAwaited = sent.kind !== "done" && !conversation.value?.isLoaded;
+    if (!isNewest()) return "replaced";
     if (sent.kind !== "done") return "failed";
     begin();
     const { entries, older, newer, hasNewer, found = null } = sent.answer;
@@ -270,17 +283,28 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
   }
 
   // The server finds a message by its delivery, and nobody knows the one of this message.
-  async function findBack(target: Target): Promise<Finding> {
-    const current = shown;
+  async function findBack(target: Target, isNewest: () => boolean): Promise<Finding> {
     for (let part = 0; part < mostPartsBack; part += 1) {
       const before = conversation.value;
       const here = hereOf(target);
       if (here) return here;
       await readOlder();
-      if (current !== shown) return { kind: "replaced" };
+      if (!isNewest()) return { kind: "replaced" };
       if (conversation.value?.older === before?.older) return { kind: "missing" };
     }
     return hereOf(target) ?? { kind: "missing" };
+  }
+
+  async function findNow(target: Target, isNewest: () => boolean): Promise<Finding> {
+    if (conversation.value?.isLoaded && !conversation.value.hasNewer) await poll();
+    if (!isNewest()) return { kind: "replaced" };
+    const here = hereOf(target);
+    if (here) return here;
+    const taken = await take(placeOf(target), isNewest);
+    if (taken !== "taken") return { kind: taken };
+    const found = conversation.value?.found;
+    if (found) return { kind: "there", entry: found };
+    return target.delivery === null ? findBack(target, isNewest) : (hereOf(target) ?? { kind: "missing" });
   }
 
   return {
@@ -310,19 +334,7 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, queu
     // The end isn't on the screen, or another part is on its way to take its place.
     isAway: (): boolean => isAwaited || Boolean(conversation.value?.hasNewer),
 
-    toEnd: () => take(null),
-
-    find: async (target: Target): Promise<Finding> => {
-      const current = shown;
-      if (conversation.value?.isLoaded && !conversation.value.hasNewer) await poll();
-      if (current !== shown) return { kind: "replaced" };
-      const here = hereOf(target);
-      if (here) return here;
-      const taken = await take(placeOf(target));
-      if (taken !== "taken") return { kind: taken };
-      const found = conversation.value?.found;
-      if (found) return { kind: "there", entry: found };
-      return target.delivery === null ? findBack(target) : (hereOf(target) ?? { kind: "missing" });
-    },
+    toEnd: async () => (await choose((isNewest) => take(null, isNewest))) ?? "replaced",
+    find: async (target: Target): Promise<Finding> => (await choose((isNewest) => findNow(target, isNewest))) ?? { kind: "replaced" },
   };
 }

@@ -683,3 +683,65 @@ test("only a plain Home, or the arrow with Command, goes to the beginning, and n
   const others = [{ shiftKey: true }, { altKey: true }, { metaKey: true }, { defaultPrevented: true }, { key: "ArrowUp" }, { key: "End" }, { target: { closest: () => ({}) } }];
   assert.deepEqual(others.map((change) => goesToStart({ ...press, ...change })), others.map(() => false));
 });
+
+test("after an old part is read to its end, what is new comes by itself again", async () => {
+  const { model, calls, last, ids, opened } = world();
+  await opened();
+  const finding = model.find({ delivery: 7, what: "message" });
+  await last().answer(part([], { newer: "c/n1" }));
+  await last().answer(around(["l", "m"]));
+  await finding;
+  const before = calls.length;
+  await model.poll();
+  await model.poll();
+  assert.equal(calls.length, before);
+  const later = model.readLater();
+  await last().answer(part(["n"], { newer: "c/n6" }));
+  await later;
+  void model.poll();
+  assert.deepEqual(last().position, { after: "c/n6" });
+  await last().answer(part(["o"], { newer: "c/n7" }));
+  assert.deepEqual(ids(), ["l", "m", "n", "o"]);
+});
+
+test("the end that is chosen while a message is looked for wins, before the part of the message was asked for", async () => {
+  const { model, calls, last, ids, opened } = world();
+  await opened();
+  const finding = model.find({ delivery: 7, what: "message" });
+  const [, ofPoll] = calls;
+  assert.equal(model.isAway(), true);
+  const end = model.toEnd();
+  await last().answer(part(["y", "z"]));
+  assert.equal(await end, "taken");
+  await ofPoll?.answer(part([]));
+  assert.deepEqual([await finding, calls.length, ids(), model.isAway()], [{ kind: "replaced" }, 3, ["y", "z"], false]);
+});
+
+test("a message that is already in the part cancels the end that was asked for", async () => {
+  const { model, last, ids, opened } = world();
+  await opened();
+  const first = model.find({ delivery: 7, what: "message" });
+  await last().answer(part([]));
+  await last().answer(old([received("a", 7), reply("b"), received("c", 8), reply("d")], "a"));
+  await first;
+  const end = model.toEnd();
+  const ofEnd = last();
+  assert.deepEqual(await model.find({ delivery: 7, what: "message" }), { kind: "there", entry: "a" });
+  await ofEnd.answer(part(["y", "z"]));
+  assert.deepEqual([await end, ids()], ["replaced", ["a", "b", "c", "d"]]);
+});
+
+test("a later part of a conversation that was replaced meanwhile doesn't enter the new one", async () => {
+  const { model, last, ids, opened } = world();
+  await opened();
+  const finding = model.find({ delivery: 7, what: "message" });
+  await last().answer(part([]));
+  await last().answer(around(["l", "m"]));
+  await finding;
+  void model.readLater();
+  const ofLater = last();
+  void model.readOlder();
+  await last().answer(part(["new"], { startsAgain: true, newer: "d/n1" }));
+  await ofLater.answer(part(["n"], { newer: "c/n6" }));
+  assert.deepEqual(ids(), ["new"]);
+});

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import type { ConversationEntry } from "../contract/conversation.ts";
 import type { ShownQuote } from "../contract/quotes.ts";
 import { conversationOf, expect, openRow, row, settle, test, type Team } from "./team.ts";
@@ -13,9 +13,9 @@ const entryAt = (place: number): ConversationEntry => {
   const quote = place === total - 10 ? ({ message: 100, author: { kind: "user", name: null }, start: "Order 100" } satisfies ShownQuote) : null;
   return { ...common, kind: "message", text: `Order ${place}`, author: { kind: "user" }, delivery: place, state: "finished", message: place, quote };
 };
-const partOf = (from: number, to: number) => {
-  const [first, last] = [Math.max(0, from), Math.min(total, to)];
-  return { entries: Array.from({ length: last - first }, (_, index) => entryAt(first + index)), older: first ? String(first) : null, newer: String(last), hasNewer: last < total, startsAgain: false };
+const partOf = (from: number, to: number, end = total) => {
+  const [first, last] = [Math.max(0, from), Math.min(end, to)];
+  return { entries: Array.from({ length: last - first }, (_, index) => entryAt(first + index)), older: first ? String(first) : null, newer: String(last), hasNewer: last < end, startsAgain: false };
 };
 const theEnd = () => ({ ...partOf(total - inPart, total), hasNewer: false });
 
@@ -44,16 +44,19 @@ async function withLong(page: Page, team: Team, { gone = false, isAsking = false
   }
   await page.route(/\/api\/search\/\d+\/messages\//, (route) => route.fulfill({ json: { target: { delivery: Number(new URL(route.request().url()).pathname.split("/").at(-1)), what: "message" }, text: "The text of order 100", cutFrom: null } }));
   await page.route(/\/api\/search\/\d+\?/, (route) => route.fulfill({ json: { text: new URL(route.request().url()).searchParams.get("text"), hasMore: false, results: [{ kind: "message", id: 100, place: { kind: "bot", id: bot, name: "maple", bot }, author: { kind: "user" }, atMilliseconds: begins, piece: { text: "Order 100", matches: [], isCutBefore: false, isCutAfter: false } }] } }));
-  await page.route(new RegExp(`/api/team/bots/${bot}/conversation`), (route) => {
+  // What a test changes while the page is open: how late each answer is, and how many entries there are.
+  const server = { late: 0, total };
+  await page.route(new RegExp(`/api/team/bots/${bot}/conversation`), async (route) => {
+    await new Promise((done) => { setTimeout(done, server.late); });
     const { search: query, searchParams } = new URL(route.request().url());
     asked.push(query);
     const [around, before, after] = ["around", "before", "after"].map((name) => searchParams.get(name));
     if (around) return route.fulfill({ json: gone ? { ...theEnd(), found: null } : { ...partOf(Number(around) - inPart / 2, Number(around) + inPart / 2), found: `e${around}` } });
     if (before) return route.fulfill({ json: partOf(Number(before) - inPart, Number(before)) });
-    return route.fulfill({ json: after ? partOf(Number(after), Number(after) + inPart) : theEnd() });
+    return route.fulfill({ json: after ? partOf(Number(after), Number(after) + inPart, server.total) : theEnd() });
   });
   await team.open();
-  return { asked, area: conversationOf(page, "maple") };
+  return { asked, server, area: conversationOf(page, "maple") };
 }
 
 type Area = ReturnType<typeof conversationOf>;
@@ -217,4 +220,63 @@ test("reading down to the end makes it the conversation again, without a jump", 
   const places = await placesIn(area);
   expect(places).toEqual(places.map((_, index) => (places[0] ?? 0) + index));
   expect(places.at(-1)).toBe(total - 1);
+});
+
+test("an old part that was read to its end shows a new answer", async ({ page, team }) => {
+  const { asked, server, area } = await withLong(page, team);
+  await page.clock.install();
+  await search(page);
+  await expect(found(area)).toBeFocused();
+  const { length } = asked;
+  // No part is asked for while the user only reads.
+  await page.clock.runFor(5000);
+  expect(asked.length).toBe(length);
+  server.total = 130;
+  await area.evaluate((element) => (element.scrollTop = element.scrollHeight));
+  await expect.poll(async () => (await placesIn(area)).at(-1)).toBe(129);
+  await expect(newest(page)).toHaveCount(0);
+  server.total = 133;
+  await page.clock.runFor(2500);
+  await expect(area.getByText("Answer 132.")).toBeVisible();
+});
+
+const toTheEnd = {
+  "a message that is sent": async (page: Page) => field(page).press("Enter"),
+  "the bot opened again": async (page: Page) => openRow(page, "maple"),
+};
+for (const [name, choose] of Object.entries(toTheEnd)) test(`with a slow server, ${name} wins over the quote before it`, async ({ page, team }) => {
+  const { server, area } = await withLong(page, team);
+  await openRow(page, "maple");
+  await expect(quote(area)).toBeVisible();
+  await settle(area);
+  await field(page).fill("Water them");
+  server.late = 300;
+  // The page asks where the message is, and only then looks for it. What is done before that already cancels the click.
+  const place = page.waitForResponse(/\/api\/search\/\d+\/messages\//);
+  await quote(area).click();
+  await (await place).finished();
+  await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
+  await choose(page);
+  await page.waitForTimeout(900);
+  expect((await placesIn(area)).at(-1)).toBe(total - 1);
+  await expect(newest(page)).toHaveCount(0);
+});
+
+test("with a slow server, a message on the screen that is chosen after the button stays", async ({ page, team }) => {
+  const { area } = await withLong(page, team);
+  await search(page);
+  await expect(found(area)).toBeFocused();
+  const held: Route[] = [];
+  await page.route(/\/conversation$/, (route) => void held.push(route));
+  await newest(page).click();
+  await expect.poll(() => held.length).toBe(1);
+  await expect(found(area)).toHaveCount(0);
+  await search(page);
+  await expect(found(area)).toContainText("Order 100");
+  const end = page.waitForResponse(/\/conversation$/);
+  await held[0]?.fallback();
+  await (await end).finished();
+  await settle(area);
+  await expect(found(area)).toContainText("Order 100");
+  await expect(newest(page)).toBeVisible();
 });
