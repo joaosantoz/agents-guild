@@ -2948,6 +2948,53 @@ dialog.opened {
   }
 }
 
+/* The page scrolls, and not the columns, so their names can stay below its title. */
+@container board (min-width: 800px) {
+  .board .columns {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: stretch;
+    overflow: visible;
+    /* The names stay below the title of the page and its buttons. */
+    isolation: isolate;
+  }
+
+  .board .column h3 {
+    position: sticky;
+    z-index: 1;
+    /* 60 px below the window: the 76 px above the page count too. */
+    top: -16px;
+    margin: -4px 0 0;
+    padding: 8px;
+    background: var(--side);
+  }
+
+  /* No card shows between the name and the top of the window. Before the scroll this is outside of the column, which cuts it. */
+  .board .column {
+    overflow: clip;
+  }
+
+  .board .column h3::before {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    height: 60px;
+    background: inherit;
+    content: "";
+  }
+
+  .board button.card,
+  .board .column > .link {
+    scroll-margin-top: 102px;
+  }
+
+  /* The outline of the place can be far from the screen. */
+  .board .column.target {
+    outline: 1.5px solid var(--quiet);
+    outline-offset: -1.5px;
+  }
+}
+
 @container board (max-width: 560px) {
   .board .filters {
     column-gap: 6px;
