@@ -18,7 +18,7 @@ export function saveInCrash(database: DatabaseSync, session: number, nowMillisec
 // Left out: what the user stopped, sent again or closed, a room, a bot that is being removed or is in another conversation now, a card with a newer run, and a bot to which the user wrote after the cut.
 // A copy that the app made of an older message isn't new, and neither is a card or a message that already waited.
 const turnsOfCrash = `select delivery.id, delivery.bot, bot.is_on, delivery.project, message.run, card.number, card.id as card, card.version
-  from delivery join session on session.id = delivery.session join bot on bot.id = delivery.bot join message on message.id = delivery.message
+  from delivery join session on session.id = delivery.session join crash on crash.id = session.crash and crash.closed_ms is null join bot on bot.id = delivery.bot join message on message.id = delivery.message
     left join card_run on card_run.id = message.run left join card on card.id = card_run.card
   where session.crash = ? and delivery.state = 'interrupted' and delivery.reason = ? and delivery.inbox_done_ms is null and delivery.repeated_as is null and delivery.room is null
     and bot.removing_ms is null and bot.removed_ms is null

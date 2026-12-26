@@ -300,7 +300,9 @@ test("a restored copy doesn't offer a crash that may have been continued after i
 test("the user closes the line, and each bot keeps its own", async (context) => {
   const cut = await working(context, [1, 2]);
   await cut.crash(1, 2);
+  const old = cut.page();
   assert.deepEqual([cut.page().close(1), cut.page().close(1), cut.page().close(9), cut.open()], ["closed", "closed", "notFound", []]);
+  assert.deepEqual(old.click(), []);
   assert.deepEqual(cut.team().inbox.troubles(cut.clock.now).ended.map(({ bot }) => bot), [1, 2]);
 });
 
