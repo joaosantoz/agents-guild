@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch, w
 import type { Look } from "../bots/choice.ts";
 import { cssColorOf } from "../bots/colors.ts";
 import { drawings } from "../bots/drawings.ts";
+import { closedEye, isAsleep } from "../bots/eyes.ts";
 import { useLook } from "../bots/looks.ts";
 import { blinkAt, blinkOver, type Drawn, drawPlace, glideEasing, glideForEver, glideOver, type Place } from "../bots/loop.ts";
 import { type Course, type Face, type Pose, stillPose } from "../bots/motion.ts";
@@ -137,7 +138,8 @@ function blinkFrom(since: number | null, course: Course | null, now: number): re
 // What moves goes on from where it is, also in the middle of another movement.
 function move(course: Course | null, now: number): void {
   const parts = partsNow().map((part) => ({ ...part, from: transformOf(part.element) }));
-  const since = blinkNow(now);
+  // Eyes that sleep are closed at once, without the end of a blink.
+  const since = isAsleep(face) ? null : blinkNow(now);
   stop();
   running = [
     ...parts.flatMap(({ element, milliseconds, isInTurn, placeAt, from }) => {
@@ -183,6 +185,7 @@ const middle = computed(() => {
   const half = (right[0] - left[0]) / 2;
   return { x: (left[0] + right[0]) / 2, y: (left[1] + right[1]) / 2, at: [left[0], right[0]], radius, reach: Math.min(radius * 1.25, half * 0.72) };
 });
+const closed = computed(() => middle.value.at.flatMap((x) => closedEye(face, x, middle.value.y, middle.value.reach) ?? []));
 </script>
 
 <template>
@@ -192,8 +195,7 @@ const middle = computed(() => {
       <canvas ref="body" />
       <span ref="gaze" class="gaze"><svg ref="eyes" class="eyes" viewBox="0 0 64 64" :style="{ '--eyes-x': `${(middle.x / 64) * 100}%`, '--eyes-y': `${(middle.y / 64) * 100}%` }">
         <radialGradient :id="gradient" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#34343a" /><stop offset=".6" stop-color="#0e0e10" /><stop offset="1" /></radialGradient>
-        <template v-if="face === 'problem' || face === 'off'"><path v-for="x in middle.at" :key="x" :d="`M${x - middle.reach} ${middle.y}h${2 * middle.reach}`" /></template>
-        <template v-else-if="face === 'done'"><path v-for="x in middle.at" :key="x" :d="`M${x - middle.reach} ${middle.y + middle.reach * 0.5}q${middle.reach} ${-middle.reach * 1.7} ${2 * middle.reach} 0`" /></template>
+        <template v-if="closed.length"><path v-for="line in closed" :key="line" :d="line" /></template>
         <g v-for="x in middle.at" v-else :key="x" class="lid">
           <ellipse :cx="x" :cy="middle.y" :rx="middle.radius" :ry="middle.radius * 1.35" :fill="`url(#${gradient})`" />
           <ellipse class="shine" :cx="x - middle.radius * 0.32" :cy="middle.y - middle.radius * 0.62" :rx="middle.radius * 0.27" :ry="middle.radius * 0.34" />
