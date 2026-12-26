@@ -30,9 +30,10 @@ import ModelLine from "../team/model/ModelLine.vue";
 import { changeBot, keepOff } from "../team/requests.ts";
 import { botText } from "../team/text.ts";
 import ConversationEntries from "./ConversationEntries.vue";
-import { createConversationModel } from "./model.ts";
+import { createConversationModel, lastMessageAtOf } from "./model.ts";
 import type { OpenedBotConversation } from "./open.ts";
 import ProblemBox from "./ProblemBox.vue";
+import { queuesIn } from "./queues.ts";
 import { conversationRequests, sentRequests } from "./requests.ts";
 import { moveAfter } from "./scroll.ts";
 import { createSeen } from "./seen.ts";
@@ -51,7 +52,7 @@ const nearTheStart = 200;
 const aboveFound = 84;
 
 const lookOfBot = useLook(() => bot.id);
-const model = createConversationModel(conversationRequests(ask), sentRequests(ask), shallowRef);
+const model = createConversationModel(conversationRequests(ask), sentRequests(ask), (bots) => queuesIn(team.queue, bots), shallowRef);
 const conversation = computed(() => model.conversation.value);
 const queue = computed(() => team.queue.bots.find((one) => one.bot === bot.id) ?? null);
 // The state arrives many times a second, and most of the times this queue is the same.
@@ -102,7 +103,7 @@ watch(() => permission.value?.$el as HTMLElement | undefined, (element) => {
   permissionSize.disconnect();
   if (element) permissionSize.observe(element);
 }, { flush: "post" });
-const lastMessageAt = computed(() => conversation.value?.entries.findLast(({ kind }) => kind !== "step" && kind !== "ended" && kind !== "sent")?.atMilliseconds ?? 0);
+const lastMessageAt = computed(() => lastMessageAtOf(conversation.value?.entries ?? []));
 const ownRow = computed(() => rows.find(({ address }) => address === bot.address) ?? null);
 
 async function scrolled(): Promise<void> {

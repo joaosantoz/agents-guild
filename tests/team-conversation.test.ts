@@ -242,7 +242,7 @@ test("the states of what a bot sent come by the numbers, without what another bo
   const { answer } = sentStatesRoute(queue.sentStates);
   const ask = async (id: string, messages: string) => answer({ parameters: { id }, query: new URLSearchParams({ messages }), body: null });
   assert.deepEqual(await ask("1", "1,2,3,4,5,99"), { status: 200, body: { sent: [{ message: 1, to: [{ bot: 2, name: "bay", delivery: 1, state: "waiting", reason: null }] }] } });
-  const statuses = [await ask("x", "1"), await ask("1", ""), await ask("1", "1,b"), await ask("1", Array(201).fill(1).join()), await ask("1", Array(200).fill(1).join())].map(({ status }) => status);
+  const statuses = [await ask("x", "1"), await ask("1", ""), await ask("1", "1,b"), await ask("1", Array(51).fill(1).join()), await ask("1", Array(50).fill(1).join())].map(({ status }) => status);
   assert.deepEqual(statuses, [404, 400, 400, 400, 200]);
 });
 
@@ -287,6 +287,19 @@ test("a file that starts again brings what was sent since its first entry", asyn
   const { ids, send } = await writer(context);
   [10, 30].forEach((at) => send(`at ${at}`, at));
   assert.deepEqual((await ids("talk-ant/gone@2", "on", { entries: [step(20)], startsAgain: true })).ids, ["step 20", "sent/2"]);
+});
+
+test("what a bot sent while it was in another conversation isn't shown, and what it sent before an import is", async (context) => {
+  const { ids, send, path, files } = await writer(context);
+  files.add("other");
+  writeIn(path, `update session set opened_ms = 60, conversation_ms = 60 where bot = 1;
+    insert into session (bot, opened_ms, ended_ms, conversation) values (1, 10, 10, null), (1, 20, 30, 'talk-ant'), (1, 40, 50, 'other')`);
+  [5, 25, 30, 45, 65].forEach((at) => send(`at ${at}`, at));
+  const all = { entries: [step(1), reply(70)] };
+  assert.deepEqual((await ids(null, "back", all)).ids, ["step 1", "sent/1", "sent/4", "reply 70"], "the last session with a conversation is the other one");
+  writeIn(path, "insert into session (bot, opened_ms, ended_ms, conversation) values (1, 80, 90, 'talk-ant')");
+  assert.deepEqual((await ids(null, "back", all)).ids, ["step 1", "sent/1", "sent/2", "sent/3", "sent/5", "reply 70"]);
+  assert.deepEqual((await ids("talk-ant/n@1", "on", all)).ids, ["step 1", "sent/2", "sent/3", "sent/5", "reply 70"]);
 });
 
 test("the messages of a bot are found by an index, in a stretch of time and after a message", async (context) => {

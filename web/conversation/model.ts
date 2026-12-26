@@ -9,6 +9,8 @@ export type Read =
   | { readonly kind: "noAnswer" };
 export type ReadPart = (bot: number, position: Position) => Promise<Read>;
 export type ReadSent = (bot: number, messages: readonly number[]) => Promise<SentStatesAnswer["sent"] | null>;
+// A text that changes when a delivery to one of these bots changes.
+export type QueuesOf = (bots: readonly number[]) => string;
 
 export type Conversation = {
   readonly bot: number;
@@ -28,8 +30,19 @@ export const mostPartsBack = 10;
 const unsettled: readonly string[] = ["waiting", "sending", "arrived", "unconfirmed"];
 const noAnswer = "The server didn't answer. What is below can be old.";
 
+type SentEntry = Extract<ConversationEntry, { readonly kind: "sent" }>;
+
 const isUnsettled = (entry: ConversationEntry) => "state" in entry && unsettled.includes(entry.state);
-const isSentUnsettled = (entry: ConversationEntry) => entry.kind === "sent" && entry.to.some(({ state }) => unsettled.includes(state));
+const isSentUnsettled = (entry: ConversationEntry): entry is SentEntry => entry.kind === "sent" && entry.to.some(({ state }) => unsettled.includes(state));
+
+// An entry without a change stays the same one, so the page draws only what changed.
+function withStates(entry: ConversationEntry, fresh: ReadonlyMap<number, SentEntry["to"]>): ConversationEntry {
+  const to = entry.kind === "sent" ? fresh.get(entry.message) : undefined;
+  return entry.kind === "sent" && to && JSON.stringify(to) !== JSON.stringify(entry.to) ? { ...entry, to } : entry;
+}
+
+// The line of an answered permission stays until the next message. What the bot sends to other bots isn't one for the user.
+export const lastMessageAtOf = (entries: readonly ConversationEntry[]): number => entries.findLast(({ kind }) => kind !== "step" && kind !== "ended" && kind !== "sent")?.atMilliseconds ?? 0;
 
 const empty = (bot: number): Conversation => ({ bot, entries: [], older: null, newer: null, isLoaded: false, startedAgain: false, replacements: 0, problem: "" });
 
@@ -49,9 +62,10 @@ function joined(earlier: readonly ConversationEntry[], later: readonly Conversat
 
 export type ConversationModel = ReturnType<typeof createConversationModel>;
 
-export function createConversationModel(read: ReadPart, readSent: ReadSent, box: <Value>(value: Value) => Box<Value>) {
+export function createConversationModel(read: ReadPart, readSent: ReadSent, queuesOf: QueuesOf, box: <Value>(value: Value) => Box<Value>) {
   const conversation = box<Conversation | null>(null);
   let shown = 0;
+  let sentMark: string | null = null;
   let newerReading: Promise<void> | null = null;
   let olderReading: Promise<void> | null = null;
 
@@ -93,17 +107,23 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, box:
     change({ entries: now.entries.map((entry) => (isUnsettled(entry) ? (fresh.get(entry.id) ?? entry) : entry)) });
   }
 
-  // A message can wait for days for a bot that is off, long after it left the last part, so only the states are asked for.
+  // A message can wait for days for a bot that is off, long after it left the last part. The state of the team says when a receiver changed, so nothing is asked before that.
   async function readSentStates(): Promise<void> {
     const current = shown;
     const before = conversation.value;
-    const waiting = before?.entries.flatMap((entry) => (entry.kind === "sent" && isSentUnsettled(entry) ? [entry.message] : [])) ?? [];
-    if (!before) return;
-    const sent = await readSent(before.bot, waiting.slice(-mostSentAsked));
-    const now = conversation.value;
-    if (current !== shown || !now || !sent) return;
-    const fresh = new Map(sent.map(({ message, to }) => [message, to]));
-    change({ entries: now.entries.map((entry) => (entry.kind === "sent" ? { ...entry, to: fresh.get(entry.message) ?? entry.to } : entry)) });
+    const open = before?.entries.filter(isSentUnsettled) ?? [];
+    const numbers = open.map(({ message }) => message);
+    const mark = JSON.stringify([numbers, queuesOf([...new Set(open.flatMap(({ to }) => to.map(({ bot }) => bot)))])]);
+    if (!before || !open.length || mark === sentMark) return;
+    for (let first = 0; first < numbers.length; first += mostSentAsked) {
+      const sent = await readSent(before.bot, numbers.slice(first, first + mostSentAsked));
+      const now = conversation.value;
+      if (current !== shown || !now || !sent) return;
+      const fresh = new Map(sent.map(({ message, to }) => [message, to]));
+      const entries = now.entries.map((entry) => withStates(entry, fresh));
+      if (entries.some((entry, index) => entry !== now.entries[index])) change({ entries });
+    }
+    sentMark = mark;
   }
 
   async function pollOnce(): Promise<void> {
@@ -145,6 +165,7 @@ export function createConversationModel(read: ReadPart, readSent: ReadSent, box:
     show: (bot: number | null): Promise<void> => {
       if (conversation.value?.bot === bot) return Promise.resolve();
       shown += 1;
+      sentMark = null;
       newerReading = null;
       olderReading = null;
       conversation.value = bot === null ? null : empty(bot);
