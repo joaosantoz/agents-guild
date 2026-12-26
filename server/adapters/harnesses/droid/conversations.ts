@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { Conversations, Entry } from "../../../core/ports/conversations.ts";
 import { createConversations } from "../../lines/conversations.ts";
-import { opened, ran, searched, searchedWeb, type Tool, withFile, wordsOf } from "../../lines/did.ts";
+import { onFile, opened, ran, searched, searchedWeb, type Tool, wordsOf } from "../../lines/did.ts";
 import { blockSteps, callIdOf } from "../../lines/step.ts";
 import { type Block, blocksOf, type Fields, fieldsOf, textIn, textOf } from "../../lines/fields.ts";
 
@@ -17,13 +17,19 @@ function endingOf(line: Fields, atMilliseconds: number): Entry {
   return { kind: "ended", id, atMilliseconds, how: "failed", reason, isTemporary: "unknown" };
 }
 
+const contextFields = ["context", "context_before", "context_after"];
 const tools: ReadonlyMap<string, Tool> = new Map([
   ["Execute", { doing: "command", didOf: (input) => ran(input.command) }],
-  ["Read", { doing: "reading", didOf: (input) => withFile("read", input.file_path) }],
-  ["Edit", { doing: "editing", didOf: (input) => withFile("edited", input.file_path) }],
-  ["Create", { doing: "editing", didOf: (input) => withFile("wrote", input.file_path) }],
-  ["Grep", { doing: "searching", didOf: ({ pattern, path }) => searched(pattern, path) }],
-  ["LS", { doing: "searching", didOf: (input) => withFile("listed", input.directory_path) }],
+  ["Read", onFile("reading", "read", "file_path")],
+  ["Edit", onFile("editing", "edited", "file_path")],
+  ["Create", onFile("editing", "wrote", "file_path")],
+  ["Grep", {
+    doing: "searching",
+    didOf: ({ pattern, path }) => searched(pattern, path),
+    pathOf: ({ path }) => path,
+    searchOf: (input) => ({ path: input.path, glob: input.glob_pattern, showsContent: input.output_mode === "content", isNumbered: input.line_numbers === true, hasContext: contextFields.some((field) => Boolean(input[field])) }),
+  }],
+  ["LS", onFile("searching", "listed", "directory_path")],
   ["FetchUrl", { doing: "web", didOf: (input) => opened(input.url) }],
   ["WebSearch", { doing: "web", didOf: (input) => searchedWeb(input.query) }],
 ]);

@@ -2,7 +2,7 @@ import type { Did } from "../../core/ports/conversations.ts";
 import { type Fields, textOf } from "./fields.ts";
 
 // A command can have megabytes, and only its beginning is shown.
-export const longestWords = 1000;
+const longestWords = 1000;
 
 export function wordsOf(value: unknown): string | null {
   const text = textOf(value)?.trimStart().slice(0, longestWords).trimEnd();
@@ -34,5 +34,16 @@ export function searchedWeb(value: unknown): Did | null {
   return words === null ? null : { kind: "searchedWeb", words };
 }
 
+// What a search in the content of files asked. `path` is the folder or the file, and `hasContext` says if it also shows the lines around.
+export type Search = { readonly path: unknown; readonly glob: unknown; readonly showsContent: boolean; readonly isNumbered: boolean; readonly hasContext: boolean };
+
 // What the app knows of a tool: its kind, and which fields say what it did. Another tool has only its name.
-export type Tool = { readonly doing: "command" | "reading" | "editing" | "searching" | "web"; readonly didOf: (input: Fields) => Did | null };
+// `didOf` has the words for a line, which can be cut. `pathOf` and `searchOf` give the fields whole, to know which files the step can show.
+export type Tool = {
+  readonly doing: "command" | "reading" | "editing" | "searching" | "web";
+  readonly didOf: (input: Fields) => Did | null;
+  readonly pathOf?: (input: Fields) => unknown;
+  readonly searchOf?: (input: Fields) => Search;
+};
+
+export const onFile = (doing: Tool["doing"], kind: Parameters<typeof withFile>[0], field: string): Tool => ({ doing, didOf: (input) => withFile(kind, input[field]), pathOf: (input) => input[field] });

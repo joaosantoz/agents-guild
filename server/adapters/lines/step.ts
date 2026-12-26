@@ -1,11 +1,12 @@
 import type { Doing } from "../../core/ports/background.ts";
 import type { Did, Entry } from "../../core/ports/conversations.ts";
 import { longestShown, type OpenedStep, type ShownText, type StepResult, type StepSought } from "../../core/ports/steps.ts";
-import { longestWords, type Tool } from "./did.ts";
+import type { Search, Tool } from "./did.ts";
 import { blocksOf, type Fields, fieldsOf, parsed, textOf } from "./fields.ts";
+import { filesInResult, filesOfGlob } from "./searched-files.ts";
 import { linesBefore, linesFrom, type LongLine, pointOfTime, type Seen } from "./file.ts";
 
-export type Call = Pick<OpenedStep, "tool" | "doing" | "input" | "files" | "file"> & { readonly call: string | null };
+export type Call = Pick<OpenedStep, "tool" | "doing" | "input" | "files" | "file"> & { readonly call: string | null; readonly search: Search | null };
 export type CallResult = { readonly isFailed: boolean; readonly result: StepResult };
 export type StepFormat = {
   // The calls whose result has the mark of an error.
@@ -31,20 +32,29 @@ function fieldsShown(input: Fields): ShownText {
 
 const isOfFile = (did: Did): did is Extract<Did, { readonly path: string }> => did.kind === "read" || did.kind === "edited" || did.kind === "wrote";
 
-// The end of a path that was cut can be the name of a closed file.
-const whole = (path: string): OpenedStep["files"] => (path.length < longestWords ? [path] : "notKnown");
+// No system opens a longer path.
+const longestPath = 4096;
 
-function filesOf(did: Did | null, doing: Doing): OpenedStep["files"] {
-  if (did && "path" in did) return whole(did.path);
-  if (did?.kind === "searched") return did.place === null ? [] : whole(did.place);
-  return doing === "reading" || doing === "editing" ? "notKnown" : [];
+function pathIn(input: Fields, { pathOf }: Tool): string | null {
+  return textOf(pathOf?.(input))?.trim() || null;
+}
+
+const joined = (...parts: readonly OpenedStep["files"][]): OpenedStep["files"] => (parts.includes("notKnown") ? "notKnown" : (parts as readonly (readonly string[])[]).flat());
+
+// The files that the fields name. Those of the result of a search come after it is read.
+function filesOf(input: Fields, known: Tool | undefined): OpenedStep["files"] {
+  if (!known) return [];
+  const path = pathIn(input, known);
+  if (path !== null && path.length > longestPath) return "notKnown";
+  if (path === null && (known.doing === "reading" || known.doing === "editing")) return "notKnown";
+  return [...(path === null ? [] : [path]), ...filesOfGlob(known.searchOf?.(input).glob)];
 }
 
 export function callOf(call: string | null, name: unknown, input: Fields, known: Tool | undefined): Call {
   const did = known?.didOf(input) ?? null;
   const doing: Doing = known?.doing ?? "tool";
   const command = did?.kind === "ran" ? (textOf(input.command) ?? textOf(input.CommandLine)) : null;
-  return { call, tool: textOf(name) ?? "", doing, input: command === null ? fieldsShown(input) : shown(command), files: filesOf(did, doing), ...(did && isOfFile(did) && { file: did.path }) };
+  return { call, tool: textOf(name) ?? "", doing, input: command === null ? fieldsShown(input) : shown(command), files: filesOf(input, known), search: known?.searchOf?.(input) ?? null, ...(did && known && isOfFile(did) && { file: pathIn(input, known) ?? did.path }) };
 }
 
 const longestCallId = 200;
@@ -110,14 +120,20 @@ async function findResult(lines: Lines, call: string, resultIn: NonNullable<Step
   return { state: "notKnown", result: null };
 }
 
+// The words of a failed search are of its error, and not of a file.
+function filesOfResult(search: Search | null, { state, result }: Outcome): OpenedStep["files"] {
+  if (!search || state === "failed" || result === null || result === "tooLarge") return [];
+  return filesInResult(result.text, result.characters > result.text.length, search);
+}
+
 async function readFrom(path: string, offset: number, limit: number, sought: StepSought, reader: Reader): Promise<OpenedStep | "notFound" | "tooLarge"> {
   const lines = linesFrom(path, offset, limit);
   try {
     const found = await findCall(lines, sought, reader);
     if (typeof found === "string") return found;
-    const { call, ...step } = found;
+    const { call, search, ...step } = found;
     const outcome: Outcome = call !== null && reader.resultIn ? await findResult(lines, call, reader.resultIn, reader) : { state: "notKnown", result: null };
-    return { ...step, ...outcome };
+    return { ...step, ...outcome, files: joined(step.files, filesOfResult(search, outcome)) };
   } finally {
     await lines.return();
   }
