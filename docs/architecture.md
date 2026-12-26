@@ -38,7 +38,7 @@ flowchart LR
 | Address | `t4` | `example/t4` |
 | Terminal, messages and Stop | yes | yes, while `hc` is connected to it |
 | New task | yes, without a `coder` section | only in a workspace of Coder |
-| Can be a bot of the team | yes, with Claude Code or Antigravity | no |
+| Can be a bot of the team | yes, with Claude Code, Antigravity or Droid | no |
 
 Agents go on while the computer that they are on is awake. The queue, the rooms and the board stop when the computer of the server sleeps. On macOS, the server [keeps it awake](#keeping-the-computer-awake) while the team works.
 
@@ -110,7 +110,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Port | What the core asks of it | Adapter |
 | --- | --- | --- |
 | Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, close, how a terminal ended, attach, read the screen, type a message, interrupt, run a command on a machine | `hc` |
-| Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `claude` and `antigravity` for the team, `devin`, `droid` |
+| Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `claude`, `antigravity` and `droid` for the team, `devin`, `droid` |
 | Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `antigravity`, `devin`, `droid` |
 | Old conversations | the conversations that began in a folder, with their last message, and which program has one of them open. It is optional: a bot of an agent without it always begins a new one | `claude` |
 | Background | the end of a conversation before its session opens, which work began and ended since a position, and the conversations created after a time. It is optional: an agent without it is shown as not known | `claude` |
@@ -133,6 +133,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
 - **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. For these two, the folder of the bot tells where the files are. Claude Code can also have the last conversation of a bot [in the place of an older folder](#terminal-of-a-bot). Another adapter can give a function for that. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The readings of the [work in the background](#work-in-the-background) and of the [tokens](#tokens-and-limits) go after both.
 - **`adapters/antigravity` learns the conversation from the first message.** Antigravity 1.6.4 refuses an id that it didn't make, so a new conversation opens without one. The files don't say the folder of the bot, but `history.jsonl` has the folder and the id of each message. The adapter reads the last 8 MB of it and searches the mark only in conversations of that folder. If two of them have the mark, it answers that none was found, and the delivery waits for the user.
+- **`adapters/droid` has one agent for tasks and one for the team.** Droid 1.41.0 also makes its own id, at the first message, and the mark of that message tells the app which conversation it is. Only the agent of the team looks at the message box.
 - **`adapters/devin` also uses `node:sqlite`,** because Devin keeps its conversations in a database. It opens the file only for reading, on each request, and closes it at the end.
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
@@ -462,7 +463,29 @@ A bot has at most one live terminal, because two agents in one folder would writ
 - **Only a proof ends a session**: `hc` says that the terminal finished or doesn't exist, or the address has another `created_ms`. An `hc` that doesn't answer proves nothing.
 - **A bot goes back only to its own conversation**, the one saved in its last session, and only if the file exists. Without the file it begins a new one, except after [a choice of the user](#an-old-conversation-of-a-bot). Claude Code 2.1.358 goes on with a conversation by its id, also when the file is in the place of another folder, as after the folder of the bot was moved. So the server looks in the place of the present folder first, and then for that id in the other places of `~/.claude/projects`. If two other places have it, if it is a link there, or if a place can't be read, nobody knows which file it is. Then the bot doesn't open, and the page says that its conversation can't be read. The other places are searched once, and the answer is kept until the next opening. A failure is kept for one minute. The server never takes the newest conversation of the folder. When a mark is found in another conversation of the bot, as after `/clear`, that one is saved only if its message is newer than the last one known. An old mark still proves that its message arrived.
 
-Devin and Droid weren't tested as bots, so only Claude Code and Antigravity can be one.
+Devin wasn't tested as a bot, so only Claude Code, Antigravity and Droid can be one.
+
+### The folder of a bot
+
+The user can change the folder of a bot that is off, for example after moving it outside the app. Only the path in the database changes. The app moves, copies, writes and deletes nothing in the two folders or in `~/.claude`.
+
+`POST /api/team/bots/ID/folder/look` takes `folder` and `reusesFolder`, changes nothing, and gives the real path, what happens to the conversation, the cards whose Check has to be confirmed again and if there is an `AGENTS.md`. `POST /api/team/bots/ID/folder` makes the change. It also takes `from` and `conversation`, which are what the user saw. If one of them is different now, the answer is `folder_changed`. No command of a bot does this.
+
+| `conversation` | What happens when the bot is turned on |
+|---|---|
+| `goesOn` | it goes on with its conversation, which was found by its id |
+| `choose` | the file isn't in any place and the new folder has old conversations, so the user chooses [as for a new bot](#an-old-conversation-of-a-bot) |
+| `beginsNew` | the file isn't in any place and there is nothing to choose, so a new conversation begins |
+| `none` | the bot had no conversation yet |
+| `unknown` | a file or a folder can't be read now. The bot doesn't open until it can be read |
+
+- **The new folder follows the rules of a new bot,** without counting the bot itself. The transaction that saves the path reads them again, together with the state of the bot.
+- **The change is refused while something still depends on the old folder.** That is the case when the bot is on, closing or being removed, when its model is changing, when a message is being sent, and when a result or a later text of its last turn is still being read. A message that waits stays in the queue and goes to the bot in the new folder.
+- **It is also refused when the conversation is open elsewhere,** in another program or in the old terminal of a restored copy. Otherwise two programs would write in one conversation.
+- **A lost conversation stops counting.** `bot.conversations_after` keeps the last session from before the change, and only later sessions tell the conversation of the bot. The page then shows no old messages of that conversation, because they are only in its file. The cards and the messages of the queue and the rooms stay.
+- **A bot that gets the old folder isn't offered the conversations of the one that left.** The list leaves out each conversation that another bot has in the app.
+- **The tokens stay with the bot that used them.** Before the change, the app saves which files of the old folder are of this bot, also the ones that it hasn't read yet. If the user then moves one of these files by hand, what is written in it later doesn't count, because its first folder is the old one.
+- **The permissions don't change,** and a Check is [compared with the new folder](#the-check-of-a-card).
 
 ### An old conversation of a bot
 
@@ -655,9 +678,17 @@ Before the first message of a session that opened an existing conversation, the 
 - **After Enter, a digit or Esc in the page, the next keys count as text of the box** until the screen is read again. An Esc also [holds the terminal](#when-a-terminal-is-held), as in any other question.
 - The hold is only in memory. After a restart of the server, the first message reads the screen again.
 
-An agent with `looksBeforeEachMessage` gets this look before every message. Antigravity 1.6.4 reports `idle` with `/model` open, and there the message was lost and its Enter chose a model. `hc send` also joined the message to a text left in the box. So its adapter accepts only a screen that ends with the empty box and lines that it knows, and any other one holds the message.
+An agent with `looksBeforeEachMessage` gets this look before every message. Antigravity 1.6.4 reports `idle` with `/model` open, and there the message was lost and its Enter chose a model. `hc send` also joined the message to a text left in the box. So its adapter accepts only a screen that ends with the empty box and lines that it knows, and any other one holds the message. Droid 1.41.0 has the same look, because `hc` says `idle` or `done` with `/model` open and with a text in the box. Before the first message its empty box shows one of 12 hints, and the adapter has their exact words.
 
 A menu that ends with other words isn't seen, and neither is one that opens between the reading and the send. If the server is killed during the reading, the message comes back in doubt, although nothing was typed. Without `looksBeforeEachMessage`, a new conversation, or a session that already received a message, doesn't have its screen read.
+
+### A question before the agent begins
+
+Droid 1.41.0 asks for a login, or if the user trusts the folder, before it says anything to `hc`. The terminal has no status, so the bot would look as if it were starting.
+
+While the terminal of a bot has no status, the server reads its screen every 5 s and asks the adapter if it knows the question. If it does, the bot needs the user, the page says which question it is, and nothing is typed. The reading stops when `hc` gives a status. An agent without `startQuestion` isn't read.
+
+The question is only in memory, and a restarted server reads it again. After the user trusts the folder, Droid 1.41.0 goes on in the same terminal, the message that waited goes out, and the next opening doesn't ask again.
 
 ### When a message waits too long
 
@@ -719,6 +750,7 @@ The state of the team that the page receives has the pause and, for each bot wit
 - **After a key, the queue waits 2 s before it types.** An Enter of the user begins a turn, and `hc` may still say `idle` when the queue reads it.
 - **A message in doubt says how to leave it:** cancel it and look at the box, send it again, or open a new terminal.
 - **"Send again" looks for the mark once more.** If the message had arrived, or the conversation can't be read, nothing is sent. Otherwise the old delivery ends as cancelled and one new delivery waits. The terminal stays held until the box is empty, because the old text may still be there. A message that arrived but isn't in the conversation yet can still go out twice, so only the user decides, and the request must say that the page gave this warning.
+- **A message that had arrived isn't sent whole again.** After an error of the model, only the try with the text to go on can be in doubt. "Send again" then finds the first mark in the present conversation, and the same delivery makes one more try with that text, after the box is empty. If the mark in doubt appears before that, nothing is sent. In another conversation the bot doesn't know the message, so it goes out whole. The server doesn't see a `/clear` until a message arrives after it.
 - **A message that waits for another try can be tried now or given up.** "Try now" removes only the time, so a pause or a held terminal still stops it. "Give up" ends the message as failed. A new message that only the limit of the account holds can be tried now too.
 - **A message whose cancel or give up ends a card says which card,** so the page can warn before. That is any message of a [run](#runs) that is still open, also a reminder or an answer of the user.
 - **After two failed turns in a row, "Go on" lets the messages of bots reach that bot again.** It carries the time of the failure that the page showed, so a newer failure refuses it.
@@ -2554,7 +2586,7 @@ The database and its daily copies are in the folder that `team.folder` names. On
 | `copies/team-YYYY-MM-DD.db` | the daily copies, the last 7 |
 | `copies/before-N.db` | the copy made before the migrations of a start, where N is the first one. If it already exists with other content, the new one has the time in its name |
 
-After a good copy of today, the server deletes the daily copies of the same team that are older than the last 7. It deletes none if one of them has more rows than today's in any table, has a date after today or can't be read, because the database may have lost data. Lost rows aren't noticed when as many new ones were written before the next copy. The copies made before a migration are never deleted, so the user removes them by hand.
+After a good copy of today, the server deletes the daily copies of the same team that are older than the last 7. It deletes none if one of them has more rows than today's in a table, has a date after today or can't be read, because the database may have lost data. The tables `permission`, `member`, `category` and `bot_category` don't count here, because they lose rows in normal use, as when the user takes a permission back or a bot leaves a room. A new copy is compared with the database in every table before it is accepted. Lost rows aren't noticed when as many new ones were written before the next copy. The copies made before a migration are never deleted, so the user removes them by hand.
 
 When a copy fails, the server tries again every 30 minutes, and the state of the page has `failedCopy` until a copy works, with the reason and the day of the newest copy of this team that opens and passes the check. If the folder can't be read either, it is the day of the last copy since the server started. The server reads the old copies one at a time and answers the page between two of them.
 
@@ -3016,7 +3048,7 @@ Where only one line fits, as in the list, a message with images and no text says
 
 | Question | Changes |
 | --- | --- |
-| How Devin and Droid go back to an earlier conversation from the command line | recovery of a bot with its context |
+| How Devin goes back to an earlier conversation from the command line | recovery of a bot with its context |
 | If Droid asks for trust in each new worktree | start of a task |
 | If Devin stops with one Esc | Stop |
 | If Devin and Droid put a stopped message back in the box, start another conversation file, or write their last line after the status | when a turn ends and what holds a terminal |

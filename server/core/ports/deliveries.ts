@@ -95,6 +95,9 @@ export type Delivery = {
 
 export const isWaitingAtLimit = ({ state, limit, retries }: Delivery): boolean => state === "arrived" && limit !== null && retries.nextAtMilliseconds !== null;
 
+// The user asked for one more try of a message that had arrived. The mark of the try in doubt can still appear.
+export const isTryAskedFor = ({ state, marks, retries }: Delivery): boolean => state === "arrived" && retries.nextAtMilliseconds !== null && marks.at(-1)?.arrivedAtMilliseconds === null;
+
 export type AtLimit = { readonly bot: number; readonly delivery: Delivery; readonly isHeld: boolean };
 
 export type Notice = {
@@ -102,6 +105,8 @@ export type Notice = {
   readonly delivery: number;
   readonly kind: "unconfirmed" | "failed" | "interrupted" | "cancelled" | "thirdTry" | "arrivedLate";
   readonly reason: Reason | null;
+  // The message had arrived, and only the text to go on was in doubt.
+  readonly isOfLaterTry?: boolean;
 };
 
 export type Change = {
@@ -110,6 +115,7 @@ export type Change = {
   readonly works?: readonly Work[];
   readonly holds: "stopped" | "unconfirmed message" | null;
   readonly sendsAgain: boolean;
+  readonly triesAgain?: boolean;
   readonly arrivedLate: boolean;
   readonly notice: Notice | null;
 };
@@ -251,6 +257,8 @@ export interface QueueStore {
   // `isHeld` says that something else needs the user first: the box of that session, or another delivery that didn't end.
   atLimit(): readonly AtLimit[];
   askToClose(bot: number, choose: (line: Line) => Change | null, nowMilliseconds: number): boolean;
+  // The bot of a call is still in its room.
+  canGoOn(delivery: number): boolean;
   botOf(delivery: number): number | null;
   waitingAfter(delivery: number): readonly { readonly delivery: number; readonly bot: number; readonly isFromUser: boolean }[];
   line(bot: number, nowMilliseconds: number): Line;

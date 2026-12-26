@@ -12,6 +12,9 @@ const dailyName = /^team-\d{4}-\d{2}-\d{2}\.db$/;
 const anyCopyName = /^(?:team-\d{4}-\d{2}-\d{2}|before-\d+(?:-\d{8}T\d{9}Z)?)\.db$/;
 const unfinishedName = /^copying-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.part(?:-journal|-wal|-shm)?$/;
 
+// They lose rows in normal use between two days, as when the user takes a permission back or a bot leaves a room. Any other table counts, and a new copy is compared with the database in all of them.
+export const tablesThatLoseRows: ReadonlySet<string> = new Set(["permission", "member", "category", "bot_category"]);
+
 type Content = { readonly team: string; readonly counts: Counts };
 
 const filesIn = (folder: string, name: RegExp): readonly string[] =>
@@ -103,7 +106,7 @@ function readContent(path: string): Content | null {
 function problemWith(file: string, content: Content | null, today: string, copy: Content): CopyProblem | null {
   if (!content) return { kind: "unreadable", file };
   if (file > today) return { kind: "dateAfterToday", file };
-  const table = tableWithFewerRows(copy.counts, content.counts);
+  const table = tableWithFewerRows(copy.counts, new Map([...content.counts].filter(([name]) => !tablesThatLoseRows.has(name))));
   return table ? { kind: "fewerRows", file, table } : null;
 }
 

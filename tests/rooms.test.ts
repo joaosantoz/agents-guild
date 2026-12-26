@@ -436,12 +436,12 @@ test("two doubts sent again go together", async (context) => {
   write("@ant one");
   claim("m");
   change(1, { kind: "sendDoubted" });
-  assert.deepEqual(change(1, { kind: "sentAgain" })?.resent, { kind: "called", delivery: 2 });
+  assert.deepEqual(change(1, { kind: "sentAgain", isKnown: false })?.resent, { kind: "called", delivery: 2 });
   queue.emptyBox(1);
   claim("n");
   change(2, { kind: "sendDoubted" });
   write("@ant two");
-  change(2, { kind: "sentAgain" });
+  change(2, { kind: "sentAgain", isKnown: false });
   queue.emptyBox(1);
   assert.match(claim("o")?.text ?? assert.fail(), /calls-you="yes" maybe-repeated="yes">\n@ant one[\s\S]*calls-you="yes">\n@ant two/);
 });
@@ -483,8 +483,8 @@ test("send again in a room keeps the room, once for two clicks", async (context)
   write("@ant one");
   claim("m");
   change(1, { kind: "sendDoubted" });
-  assert.deepEqual(change(1, { kind: "sentAgain" })?.resent, { kind: "called", delivery: 2 });
-  assert.equal(change(1, { kind: "sentAgain" }), null);
+  assert.deepEqual(change(1, { kind: "sentAgain", isKnown: false })?.resent, { kind: "called", delivery: 2 });
+  assert.equal(change(1, { kind: "sentAgain", isKnown: false }), null);
   assert.deepEqual(rows("select message, room, state from delivery"), [[1, 1, "cancelled"], [1, 1, "waiting"]]);
   queue.emptyBox(1);
   assert.match(receive(2, "n"), /@ant one/);
@@ -496,7 +496,7 @@ test("send again joins the call that waits, and says so", async (context) => {
   claim("m");
   change(1, { kind: "sendDoubted" });
   write("@ant two");
-  assert.deepEqual(change(1, { kind: "sentAgain" })?.resent, { kind: "joinedWaitingCall", delivery: 2 });
+  assert.deepEqual(change(1, { kind: "sentAgain", isKnown: false })?.resent, { kind: "joinedWaitingCall", delivery: 2 });
   assert.deepEqual(rows("select message, state from delivery"), [[1, "cancelled"], [2, "waiting"]]);
   queue.emptyBox(1);
   assert.match(receive(2, "n"), /@ant one[\s\S]*@ant two/);
@@ -510,7 +510,7 @@ test("send again of an older call puts it in the call that waits", async (contex
   claim("n");
   change(2, { kind: "sendDoubted" });
   write("@ant two");
-  assert.deepEqual(change(2, { kind: "sentAgain" })?.resent, { kind: "joinedWaitingCall", delivery: 3 });
+  assert.deepEqual(change(2, { kind: "sentAgain", isKnown: false })?.resent, { kind: "joinedWaitingCall", delivery: 3 });
   queue.emptyBox(1);
   assert.match(receive(3, "o"), /@ant one[\s\S]*@ant two/);
 });
@@ -521,7 +521,7 @@ test("send again to a bot that left the room sends nothing, and says so", async 
   claim("m");
   change(1, { kind: "sendDoubted" });
   rooms.removeMember(1, 1, 3);
-  assert.deepEqual(change(1, { kind: "sentAgain" })?.resent, { kind: "notMember" });
+  assert.deepEqual(change(1, { kind: "sentAgain", isKnown: false })?.resent, { kind: "notMember" });
   assert.deepEqual(rows("select state from delivery"), [["cancelled"]]);
 });
 
@@ -530,7 +530,7 @@ test("send again of a direct message makes a new one outside any room", async (c
   queue.saveUserMessage({ project: 1, to: [1], text: "x" }, 1);
   assert.equal(claim("m")?.delivery.room, null);
   change(1, { kind: "sendDoubted" });
-  assert.deepEqual(change(1, { kind: "sentAgain" })?.resent, { kind: "called", delivery: 2 });
+  assert.deepEqual(change(1, { kind: "sentAgain", isKnown: false })?.resent, { kind: "called", delivery: 2 });
   assert.deepEqual(rows("select room, state from delivery"), [[null, "cancelled"], [null, "waiting"]]);
 });
 

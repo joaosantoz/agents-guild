@@ -214,7 +214,7 @@ test("a failure that the app tries again, a doubt and a message sent again keep 
   happen(1, { kind: "turnRead", mark: "m1", turn: { kind: "failed", reason: "busy", isTemporary: true } });
   assert.deepEqual(run(), [["open", null, null]]);
   happen(1, { kind: "markMissing", mark: "m1" });
-  happen(1, { kind: "sentAgain" });
+  happen(1, { kind: "sentAgain", isKnown: false });
   assert.deepEqual([run(), rowsIn(path, "select state from delivery order by id").flat()], [[["open", null, null]], ["cancelled", "waiting"]]);
   happen(2, { kind: "cancelled", by: "user" });
   assert.deepEqual(run(), [["cancelled", "cancelled by the user", "user"]]);
@@ -242,7 +242,7 @@ test("a message in doubt stays in doubt when the card leaves and the run ends, a
   ask(1, { kind: "move", place: "todo", before: null });
   const before = saved();
   assert.deepEqual([run(), rowsIn(path, "select state from delivery")], [[["cancelled", "question closed by the user", "user"]], [["unconfirmed"]]]);
-  assert.deepEqual([happen(1, { kind: "sentAgain" }), saved()], [null, before]);
+  assert.deepEqual([happen(1, { kind: "sentAgain", isKnown: false }), happen(1, { kind: "sentAgain", isKnown: true }), saved()], [null, null, before]);
   assert.equal(happen(1, { kind: "cancelled", by: "user" })?.delivery.state, "cancelled");
 });
 
@@ -252,7 +252,7 @@ test("a card that leaves Doing keeps the run while its message waits to go again
   started(1);
   send(1);
   happen(1, { kind: "markMissing", mark: "m1" });
-  happen(1, { kind: "sentAgain" });
+  happen(1, { kind: "sentAgain", isKnown: false });
   ask(1, { kind: "move", place: "todo", before: null });
   assert.deepEqual(run(), [["open", null, null]]);
 });

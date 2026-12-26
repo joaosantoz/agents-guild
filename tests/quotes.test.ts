@@ -205,7 +205,7 @@ test('"Send again" carries the same quote', async (context) => {
   write("why?", 2);
   const { id } = claim("b").delivery;
   change(id, { kind: "sendDoubted" });
-  change(id, { kind: "sentAgain" });
+  change(id, { kind: "sentAgain", isKnown: false });
   sql("update session set held = null");
   assert.equal(claim("c").text, direct("c", `${quoteOf('bot="maple"', "The answer.")}why?`));
 });
