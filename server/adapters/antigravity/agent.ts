@@ -1,4 +1,5 @@
 import type { TeamAgent } from "../../core/ports/agent.ts";
+import type { ChosenModel } from "../../core/ports/models.ts";
 import { isRunning, isStartedAs } from "../../core/ports/program.ts";
 
 const separator = /^─{10,}$/u;
@@ -20,6 +21,9 @@ export function hasEmptyBox(screen: string): boolean {
 // hc reads a command of one word as a line of the shell, so the app refuses to open it. This is what Antigravity does without the option, which counts only with "--print".
 const sameAsNothing = "--print-timeout=0s";
 
+// The last option wins, so the choice of the user wins over the command of the configuration.
+const optionsFor = (choice?: ChosenModel | null): readonly string[] => (choice ? ["--model", choice.model, "--effort", choice.effort] : []);
+
 export function createAntigravity(command: readonly string[]): TeamAgent {
   const program = command[0] ?? "";
   return {
@@ -31,8 +35,8 @@ export function createAntigravity(command: readonly string[]): TeamAgent {
     looksBeforeEachMessage: true,
     startCommand: (prompt) => [...command, "--prompt-interactive", prompt],
     // Antigravity refuses an id that it didn't make. The app learns the one it made from the mark of the first message.
-    beginCommand: () => (command.length > 1 ? command : [...command, sameAsNothing]),
-    resumeCommand: (conversation) => [...command, "--conversation", conversation],
+    beginCommand: (_conversation, choice) => (command.length > 1 || choice ? [...command, ...optionsFor(choice)] : [...command, sameAsNothing]),
+    resumeCommand: (conversation, choice) => [...command, "--conversation", conversation, ...optionsFor(choice)],
     hasOpenMenu: (screen) => !hasEmptyBox(screen),
     isProgramOf: (terminal) => isStartedAs(terminal, program),
     recognizes: (terminal) => isRunning(terminal, program),

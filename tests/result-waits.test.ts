@@ -62,7 +62,7 @@ test("a wait for another card goes on by itself once when that card ends, also a
 test("the board says which card it waits for and since when, and the Inbox has nothing", async (context) => {
   const { waits, team, clock } = await world(context);
   await waits();
-  const [work] = team().works.works({ project: 1, card: 1 });
+  const [work] = team().works.works({ project: 1, cards: [1] });
   assert.ok(work && work.waitsSinceMilliseconds !== null && work.waitsSinceMilliseconds <= clock.now);
   assert.deepEqual([work.waitsFor.map(({ number }) => number), team().waits.endedWaits(), team().inbox.questions()], [[2], [], []]);
 });

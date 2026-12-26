@@ -3,7 +3,7 @@ import { type Conversations, type Entry, receiptsIn } from "../../core/ports/con
 import { conversationsIn, type Format } from "../lines/conversations.ts";
 import { type Fields, fieldsOf, textOf } from "../lines/fields.ts";
 import { timeOfText } from "../lines/page.ts";
-import type { ConversationFile } from "../lines/places.ts";
+import type { ConversationFile, Places } from "../lines/places.ts";
 import { createAntigravityPlaces } from "./places.ts";
 
 const request = /^<USER_REQUEST>\n([\s\S]*?)\n<\/USER_REQUEST>(?:\n<[A-Z_]+>|\s*$)/;
@@ -12,16 +12,17 @@ const stoppedByUser = "context canceled by user";
 const endOfTask = /content=Task id "[^"]*" finished with result:/;
 
 const fileName = (path: unknown) => basename(textOf(path) ?? "");
-const titles: Readonly<Record<string, (values: Fields) => string>> = {
-  run_command: ({ toolSummary }) => textOf(toolSummary) || "Ran a command",
-  read_file: ({ Path }) => `Read ${fileName(Path)}`,
-  write_file: ({ Path }) => `Wrote ${fileName(Path)}`,
-  edit_file: ({ Path }) => `Edited ${fileName(Path)}`,
-};
+// A Map, because the name comes from a file and an object would answer to names such as "constructor".
+const titles = new Map<string, (values: Fields) => string>([
+  ["run_command", ({ toolSummary }) => textOf(toolSummary) || "Ran a command"],
+  ["read_file", ({ Path }) => `Read ${fileName(Path)}`],
+  ["write_file", ({ Path }) => `Wrote ${fileName(Path)}`],
+  ["edit_file", ({ Path }) => `Edited ${fileName(Path)}`],
+]);
 
 function titleOf({ name, args }: Fields): string {
   const tool = textOf(name) ?? "";
-  return titles[tool]?.(fieldsOf(args)) ?? tool;
+  return titles.get(tool)?.(fieldsOf(args)) ?? tool;
 }
 
 type Step = { readonly line: Fields; readonly id: string; readonly atMilliseconds: number };
@@ -84,8 +85,7 @@ const format: Format = {
   receiptsOf,
 };
 
-export function createAntigravityConversations(home: string): Conversations {
-  const { fileOf, filesOf } = createAntigravityPlaces(home);
+export function createAntigravityConversations(home: string, { fileOf, filesOf }: Places = createAntigravityPlaces(home)): Conversations {
   const findIn = (file: ConversationFile, ...asked: Parameters<Conversations["find"]>) => conversationsIn({ fileOf, filesOf: async () => [file] }, format).find(...asked);
   return {
     ...conversationsIn({ fileOf, filesOf }, format),

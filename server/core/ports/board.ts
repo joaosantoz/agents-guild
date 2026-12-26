@@ -62,7 +62,7 @@ export type Card = CardKey & CardTexts & {
 
 export type CardLine = Omit<Card, "details" | "doneWhen" | "approval" | "waitingApproval"> & { readonly approval: { readonly author: Author; readonly hasChangedSince: boolean } | null };
 
-export type CardFilter = { readonly place?: Place; readonly bot?: number; readonly isApproved?: boolean; readonly epic?: number | null };
+export type CardFilter = { readonly place?: Place; readonly isDone?: boolean; readonly numbers?: readonly number[]; readonly bot?: number; readonly isApproved?: boolean; readonly epic?: number | null };
 
 export type Epic = { readonly id: number; readonly name: string; readonly cardCount: number; readonly doneCount: number };
 

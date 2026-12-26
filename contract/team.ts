@@ -31,7 +31,8 @@ export type BotState =
 
 export type BackgroundWorkView = { readonly kind: "command" | "subagent"; readonly name: string | null; readonly startedAtMilliseconds: number };
 
-export type BackgroundView = { readonly kind: "notKnown" } | { readonly kind: "known"; readonly total: number; readonly works: readonly BackgroundWorkView[]; readonly keys: readonly string[] };
+// With "whenStopped", the agent doesn't tell its works, and the app knows that there is none when the agent stops.
+export type BackgroundView = { readonly kind: "notKnown"; readonly whenStopped?: true } | { readonly kind: "known"; readonly total: number; readonly works: readonly BackgroundWorkView[]; readonly keys: readonly string[] };
 
 // The step of a turn. Never the command, the path or the content.
 export type BotDoing = "thinking" | "command" | "reading" | "editing" | "searching" | "web" | "message" | "tool";

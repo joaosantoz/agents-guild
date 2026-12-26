@@ -7,9 +7,14 @@ export type QuestionAnswer =
   | { readonly kind: "refused"; readonly words: string | null }
   | { readonly kind: "failed"; readonly reason: "noAnswer" | "limitReached" | "agentError"; readonly words: string | null };
 
+export type OptionsRead = { readonly kind: "read" } | { readonly kind: "notRead"; readonly words: string | null };
+
 // "ask" sends one short question to the model, outside the terminal and the folder of the bot.
 export interface Models {
-  readonly options: readonly ModelOption[];
+  // Null until the agent was asked for its list.
+  readonly options: readonly ModelOption[] | null;
+  // Only of an agent that has to be asked. A list that was read stays until the server ends, and after a failure the next call asks again.
+  readOptions?(): Promise<OptionsRead>;
   ask(choice: ChosenModel): Promise<QuestionAnswer>;
 }
 

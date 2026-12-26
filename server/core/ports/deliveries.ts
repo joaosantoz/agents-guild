@@ -37,6 +37,7 @@ export const reasonTexts = {
   joinedCall: "its message goes with another call of the room",
   notInRoom: "its message isn't in the room",
   waitEnded: "the message that it told about left the queue",
+  notNeeded: "the turn that it continues doesn't need it anymore",
   passedTurn: "the bot passed",
   emptyAnswer: "the bot ended its turn without an answer",
   answerRefused: "the room didn't accept its answer",
@@ -182,6 +183,7 @@ export type DeliveryRules = QuoteRules & {
   readonly botRemoved: Decide;
   readonly sendDoubted: Decide;
   readonly waitEnded: Decide;
+  readonly notNeeded: Decide;
   readonly textOfNotice: (notice: Notice, message: number, to: string) => string;
   readonly textOfStartEnd: (end: StartEnd, folder: string) => string;
   readonly textOfOff: (name: string, reason: AppOffReason) => string;

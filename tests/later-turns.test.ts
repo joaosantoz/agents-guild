@@ -21,7 +21,7 @@ const textOf = (turn: Turn) => (turn.kind === "finished" ? turn.answer : turn.ki
 const textsOf = (works: readonly string[], ...entries: readonly Entry[]) => laterTurnsOf([...first, ...entries], works).map(({ isOfAnswer, turn }) => (isOfAnswer ? textOf(turn) : "of nobody"));
 
 test("a turn that begins with the end of a work belongs to the answer that left it", () => {
-  assert.deepEqual(laterTurnsOf([...first, began("a"), step, reply("the tests passed"), ended()], ["a", "b"]), [{ id: "began a", works: ["a"], isOfAnswer: true, isLast: true, turn: { kind: "finished", answer: "the tests passed" } }]);
+  assert.deepEqual(laterTurnsOf([...first, began("a"), step, reply("the tests passed"), ended()], ["a", "b"]), [{ id: "began a", works: ["a"], isOfAnswer: true, isAtLimit: false, isLast: true, turn: { kind: "finished", answer: "the tests passed" } }]);
   assert.deepEqual(textsOf(["b"], began("a"), reply("other"), ended()), []);
   assert.deepEqual(textsOf([], began("a"), reply("other"), ended()), []);
 });

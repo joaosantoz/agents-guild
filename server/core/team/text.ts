@@ -19,6 +19,8 @@ export const textToSend = (text: string, { mark, from, quote, images }: HeaderOf
 
 export const goOnText = "The last turn ended with an error of the model. Go on with the last message that you received.";
 
+export const goOnAfterLimitText = "A usage limit stopped your last turn, which began when work that you left running ended. Go on with that turn.";
+
 function jsonBytesOf(letter: string): number {
   if (letter === '"' || letter === "\\") return 2;
   return letter < " " || /^\p{Cs}$/u.test(letter) ? 6 : bytesOf(letter);

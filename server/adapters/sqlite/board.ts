@@ -1,7 +1,7 @@
 import { conflictsOfCard } from "./card-conflicts.ts";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
-import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type Card, cardFields, type CardChange, type CardCreation, type CardKey, cardKinds, type CardEpicWrite, type CardLine, type CardView, type CardWrite, changeSources, type Epic, type EpicWrite, places, priorities, type RunStart, type StartView } from "../../core/ports/board.ts";
+import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type Card, cardFields, type CardChange, type CardCreation, type CardKey, cardKinds, type CardEpicWrite, type CardFilter, type CardLine, type CardView, type CardWrite, changeSources, type Epic, type EpicWrite, places, priorities, type RunStart, type StartView } from "../../core/ports/board.ts";
 import { runCancelledByUser, type RunEnd, type RunRules, runStartTakenBack } from "../../core/ports/runs.ts";
 import type { Author } from "../../core/ports/deliveries.ts";
 import { normalName } from "../../core/ports/names.ts";
@@ -70,6 +70,8 @@ const sharedOf = (row: Row): Omit<CardLine, "approval"> => ({
   version: Number(row["version"]),
 });
 
+const placesIn = ({ place, isDone }: CardFilter) => places.filter((each) => (place === undefined || each === place) && (isDone === undefined || isDone === (each === "done")));
+
 const isCreation = (decision: { readonly kind: string }): decision is CardCreation => decision.kind === "create";
 const isEpicWrite = (decision: { readonly kind: string }): decision is EpicWrite => ["createEpic", "renameEpic", "removeEpic"].includes(decision.kind);
 const isCardEpicWrite = (decision: { readonly kind: string }): decision is CardEpicWrite => decision.kind === "putInEpic";
@@ -81,6 +83,8 @@ const isRunAgain = (decision: { readonly kind: string }): decision is { readonly
 const isAnswerToSend = (decision: { readonly kind: string }): decision is AnswerToSend => decision.kind === "send";
 
 const cardColumns = "card.*, card_epic.epic";
+// The long texts stay out, because the order of many cards would carry them too.
+const lineColumns = "card.id, card.project, card.number, card.title, card.place, card.is_fixed, card.priority, card.kind, card.bot, card.created_by, card.idea_of, card.version, card.approval, card_epic.epic";
 const cardTables = "card left join card_epic on card_epic.card = card.id";
 const changeColumns = "'change' as source, card_change.*";
 
@@ -363,14 +367,16 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
 
     card,
 
-    cards: (project, { place, bot, isApproved, epic }) =>
-      all(
-        `select ${cardColumns}, given.author, given.author_bot, exists (select 1 from user_approval where change = card.approval) as is_recorded, exists (select 1 from card_change where ${changedSince}) as has_changed
+    cards: (project, filter) => {
+      const { numbers, bot, isApproved, epic } = filter;
+      return all(
+        `select ${lineColumns}, given.author, given.author_bot, exists (select 1 from user_approval where change = card.approval) as is_recorded, exists (select 1 from card_change where ${changedSince}) as has_changed
         from ${cardTables} left join card_change as given on given.id = card.approval
-        where card.project = ?1 and card.removed_ms is null and (?2 is null or card.place = ?2) and (?3 is null or card.bot = ?3) and (?4 is null or (card.approval is not null) = ?4) and (?5 = 0 or card_epic.epic is ?6)
+        where card.project = ?1 and card.removed_ms is null and card.place in (select value from json_each(?2)) and (?7 is null or card.number in (select value from json_each(?7))) and (?3 is null or card.bot = ?3) and (?4 is null or (card.approval is not null) = ?4) and (?5 = 0 or card_epic.epic is ?6)
         order by case card.place when 'backlog' then 1 when 'todo' then 2 when 'doing' then 3 else 4 end, card.position, card.id`,
-        project, place ?? null, bot ?? null, isApproved === undefined ? null : Number(isApproved), Number(epic !== undefined), epic ?? null,
-      ).map((row) => ({ ...sharedOf(row), approval: row["approval"] === null ? null : { author: row["is_recorded"] === 1 ? { kind: "user" } : authorOf(row["author"], row["author_bot"]), hasChangedSince: row["has_changed"] === 1 } })),
+        project, JSON.stringify(placesIn(filter)), bot ?? null, isApproved === undefined ? null : Number(isApproved), Number(epic !== undefined), epic ?? null, numbers ? JSON.stringify(numbers) : null,
+      ).map((row) => ({ ...sharedOf(row), approval: row["approval"] === null ? null : { author: row["is_recorded"] === 1 ? { kind: "user" } : authorOf(row["author"], row["author_bot"]), hasChangedSince: row["has_changed"] === 1 } }));
+    },
 
     history: (key) => {
       const row = rowOf(key);

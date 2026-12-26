@@ -149,11 +149,12 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
   const projectOf = (bot: number) => Number(one("select project from bot where id = ?", bot)?.["project"]);
 
-  function writeAsApp(project: number, bot: number, text: string, nowMilliseconds: number): number {
+  function sendAsApp(project: number, bot: number, text: string, nowMilliseconds: number): { readonly message: number; readonly delivery: number } {
     const message = insert("insert into message (project, author, text, created_ms) values (?, 'app', ?, ?)", project, text, nowMilliseconds);
-    write("insert into delivery (message, project, bot) values (?, ?, ?)", message, project, bot);
-    return message;
+    return { message, delivery: insert("insert into delivery (message, project, bot) values (?, ?, ?)", message, project, bot) };
   }
+
+  const writeAsApp = (...words: Parameters<typeof sendAsApp>): number => sendAsApp(...words).message;
 
   const tellBots = (bots: readonly number[], text: string, nowMilliseconds: number) => bots.forEach((bot) => writeAsApp(projectOf(bot), bot, text, nowMilliseconds));
 
@@ -206,12 +207,13 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     if (inRoom) write("update delivery set answer = ? where id = ?", inRoom.message, id);
     if (inRoom?.message) saveLeftWorks(database, { message: inRoom.message, delivery: id, works });
     if (inRoom?.told) tellBots(inRoom.told.bots, inRoom.told.text, nowMilliseconds);
-    if (answer !== null && room === null) {
+    const hasEntered = room === null && state === "finished" && laterTexts.enter(id, { text: answer ?? "", works }, nowMilliseconds);
+    if (answer !== null && room === null && !hasEntered) {
       const message = saveDirectAnswer(id, answer, nowMilliseconds);
       write("update delivery set answer = ? where id = ?", message, id);
       if (!isOfRun(id)) saveLeftWorks(database, { message, delivery: id, works });
     }
-    if (answer !== null && (room === null || inRoom?.message)) userCalls.save(botOf(id), answer, { delivery: id }, nowMilliseconds);
+    if (answer !== null && !hasEntered && (room === null || inRoom?.message)) userCalls.save(botOf(id), answer, { delivery: id }, nowMilliseconds);
     if (holds) write("update session set held = ? where id = ? and ended_ms is null", holds, session);
     if (room !== null) rooms.follow(before, change, room);
     if (notice && room === null) saveNotice(notice, nowMilliseconds);
@@ -219,7 +221,10 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     if (state !== before.state) endRunOf(delivery, nowMilliseconds);
     if (delivery.limit && delivery.limit.refusedAtMilliseconds !== before.limit?.refusedAtMilliseconds && usageLimits.refused(botOf(id), delivery.limit)) changeAll("delivery.id = ?", id, rules.limitEnded, nowMilliseconds);
     const freed = state === "finished" && before.state !== "finished" ? freedBy(before, nowMilliseconds) : [];
-    return { ...change, resent: sendsAgain ? sendAgain(id, room) : null, freed };
+    const resent = sendsAgain ? sendAgain(id, room) : null;
+    if (resent?.kind === "called") laterTexts.moveGoOn(id, resent.delivery);
+    if (endedAtMilliseconds !== null) laterTexts.endGoOn(id, nowMilliseconds);
+    return { ...change, resent, freed };
   }
 
   function freedBy(finished: Delivery, nowMilliseconds: number): readonly number[] {
@@ -279,6 +284,14 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       return change && !((change.sendsAgain || change.triesAgain) && isOfEndedRun(delivery.id)) ? [save(delivery, change, nowMilliseconds)] : [];
     });
   }
+
+  const laterTexts = createLaterTextStore(database, {
+    rooms, userCalls, rules: rules.later, tellBots, saveDirectAnswer,
+    refused: usageLimits.refused,
+    limitOf: usageLimits.of,
+    askToGoOn: (bot, text, nowMilliseconds) => sendAsApp(projectOf(bot), bot, text, nowMilliseconds).delivery,
+    cancelGoOn: (delivery, nowMilliseconds) => void changeAll("delivery.id = ?", delivery, rules.notNeeded, nowMilliseconds),
+  });
 
   function receiversOf(messages: readonly number[]): ReadonlyMap<number, SentByBot["to"]> {
     const deliveries = Map.groupBy(
@@ -467,7 +480,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   return {
     endRun,
     tellStarters,
-    laterTexts: createLaterTextStore(database, { rooms, userCalls, rules: rules.later, tellBots, saveDirectAnswer }),
+    laterTexts,
     silences: createSilenceStore(database, { tellBots }),
     changeAll,
     releasePairsOf,
@@ -527,6 +540,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
         inTransaction(database, () => {
           if (isChangingModel(bot)) return null;
           rooms.undeliverableOf(bot).forEach(({ delivery, because }) => changeAll("delivery.id = ?", delivery, rules.rooms.closed(because), nowMilliseconds));
+          laterTexts.cancelOfOldConversation(bot, nowMilliseconds);
           const line = lineOf(bot, nowMilliseconds);
           return claim(bot, choose(line), line, instructions, nowMilliseconds);
         }),

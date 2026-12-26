@@ -104,6 +104,11 @@ test("the page gets the text that was typed, the answer and a title for each too
   assert.equal(new Set(entries.map(({ id }) => id)).size, entries.length);
 });
 
+test("a tool with a name that every object has is titled with its own name", async (context) => {
+  const entries = await reading(context, typed("hello"), calls("__proto__", "constructor"), answer());
+  assert.deepEqual(entries.filter(({ kind }) => kind === "step").map(textOf), ["__proto__", "constructor"]);
+});
+
 test("a turn ends with an answer that calls no tool, a stop or an error", async (context) => {
   const failed = { type: "ERROR_MESSAGE", status: "DONE", error: "API error (attempt 1): Error 429" };
   const cases: readonly (readonly [string, readonly object[]])[] = [
