@@ -74,6 +74,16 @@ test("a text that the app gave is shown as the bot received it, also after a new
   assert.deepEqual(live.bots()[0]?.command, { kind: "given", text: commandTextOf("ant", command) });
 });
 
+test("the page receives each pin at once, and a bot without one has no field for it", async (context) => {
+  const { live, changes } = await liveTeam(context);
+  const pins = () => live.bots().map((bot) => ("pinnedAtMilliseconds" in bot ? bot.pinnedAtMilliseconds : "none"));
+  assert.deepEqual(pins(), ["none", "none"]);
+  assert.deepEqual([live.pin(2), live.pin(1)], ["pinned", "pinned"]);
+  assert.deepEqual([pins(), changes()], [[2, 1], 2]);
+  live.unpin(2);
+  assert.deepEqual([pins(), changes()], [[2, "none"], 3]);
+});
+
 test("a team that is quiet asks nothing of hc", async (context) => {
   const { live, terminals, tick, settled } = await liveTeam(context);
   await live.turnOn(1);
