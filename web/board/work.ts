@@ -48,6 +48,7 @@ export function lineText(work: LineWork | null, now: number): LineText | null {
   if (work.kind === "working") return { text: `Working · ${elapsedText(now - work.sinceMilliseconds)}`, tone: "working" };
   if (work.kind === "inBackground") return { text: ["In the background", work.oldestWork].filter(Boolean).join(" · "), tone: "working" };
   if (work.kind === "done" || work.kind === "donePassed") return { text: `Result: ${work.result.slice(0, longestResult)}`, tone: "result" };
+  if (work.kind === "waiting") return { text: `Waits for ${work.result.slice(0, longestResult)} · since ${timeText(work.sinceMilliseconds, now)}`, tone: "waits" };
   if (work.kind === "afterFailedCheck") return checkLine(work, now) ?? lineText(work.now, now);
   return lineTexts[work.kind] ?? checkLine(work, now);
 }
@@ -109,6 +110,8 @@ export function statusOf(work: BotWork, waitsBecause: WaitReason | null, now: nu
       return { ...plain, text: `Done by ${name}`, tone: "done", time: timeText(work.endedAtMilliseconds, now), said: work.result, isFromBot: true };
     case "notFinished":
       return { ...plain, text: `${name} didn't finish`, tone: "review", time: timeText(work.endedAtMilliseconds, now), said: work.result, isFromBot: true };
+    case "waiting":
+      return { ...plain, text: `${name} waits`, tone: "waits", time: `since ${timeText(work.endedAtMilliseconds, now)}`, said: work.result, isFromBot: true };
     case "failed":
       return { ...plain, ...text.failed, time: timeText(work.endedAtMilliseconds, now), said: work.reason || null };
     case "interrupted":
@@ -186,7 +189,7 @@ const hasOutput = (work: CardWork | null): boolean => work?.kind === "checkFaile
 
 function hasTextOfBot(work: CardWork | null): boolean {
   if (work?.kind === "closedByMove") return work.text !== null;
-  return isCheckPending(work) || ((work?.kind === "notFinished" || work?.kind === "done") && work.result !== null);
+  return isCheckPending(work) || work?.kind === "waiting" || ((work?.kind === "notFinished" || work?.kind === "done") && work.result !== null);
 }
 
 // What a start does besides sending the card. The warning is about a text that changed after somebody approved it.

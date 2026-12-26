@@ -29,11 +29,12 @@ test("a bot gives each result in its terminal, and sees one receipt that the rea
   assert.deepEqual(results(), [["needs user", "Which one?"]]);
 });
 
-test("a result can come from a file, and done and not-finished are the other ones", async (context) => {
-  for (const [word, kind] of [["done", "done"], ["not-finished", "not finished"]] as const) {
-    const { give, results } = await received(context);
+test("a result can come from a file, and done, waiting and not-finished are the other ones", async (context) => {
+  for (const [word, kind, isWait] of [["done", "done", 0], ["waiting", "not finished", 1], ["not-finished", "not finished", 0]] as const) {
+    const { give, results, path } = await received(context);
     assert.equal((await give(["1", "--run", "1", word], { input: "Line one\nLine two" })).code, 0);
     assert.deepEqual(results(), [[kind, "Line one\nLine two"]]);
+    assert.deepEqual(rowsIn(path, "select is_wait from card_result"), [[isWait]]);
   }
 });
 

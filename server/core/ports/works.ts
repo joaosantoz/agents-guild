@@ -5,7 +5,7 @@ import type { DeliveryState } from "./deliveries.ts";
 
 export type RunPart = "card" | "answer" | "reminder" | "check";
 
-export type RunState = "open" | "needs user" | "done" | "not finished" | "failed" | "interrupted" | "cancelled";
+export type RunState = "open" | "needs user" | "done" | "not finished" | "waiting" | "failed" | "interrupted" | "cancelled";
 
 export type LastMessage = { readonly delivery: number; readonly part: RunPart; readonly state: DeliveryState; readonly session: number | null; readonly sentAtMilliseconds: number; readonly endedAtMilliseconds: number };
 

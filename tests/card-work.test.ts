@@ -42,6 +42,7 @@ const texts = (id: number | null, view: BotView | null, work: CardWork | null = 
 test("the line of a card in its column says each state, and nothing before a run or after the user closed a question", () => {
   const lines: readonly LineWork[] = [{ kind: "waitsForBot" }, { kind: "working", sinceMilliseconds: now - 12 * minute }, { kind: "answerWaits" }, { kind: "reminderWaits" }, { kind: "inBackground", oldestWork: "npm test" }, { kind: "inBackground", oldestWork: null }, { kind: "needsUser" }, { kind: "notConfirmed" }, { kind: "notFinished" }, { kind: "failed" }, { kind: "interrupted" }, { kind: "cancelledByCopy" }, { kind: "done", result: "It works" }];
   assert.deepEqual(lines.map((work) => lineText(work, now)?.text), ["Waits to begin", "Working · 12 min", "Your answer waits", "Waits for the result", "In the background · npm test", "In the background", "Needs you", "Not confirmed", "Not finished", "Failed", "Interrupted", "Cancelled", "Result: It works"]);
+  assert.equal(lineText({ kind: "waiting", sinceMilliseconds: ended.endedAtMilliseconds, result: "the review of the study" }, now)?.text, "Waits for the review of the study · since 14:32");
   assert.deepEqual([lineText(null, now), lineText({ kind: "closedByMove" }, now)], [null, null]);
 });
 
@@ -54,6 +55,7 @@ test("the section says who works, since when, what the bot wrote and what happen
   assert.deepEqual(shown(asks), ["maple needs you", "since 14:32", "Red?"]);
   assert.match(String(shown({ ...asks, text: null })[2]), /^maple ended its turn twice without saying the result/);
   assert.deepEqual([shown(finished), shown({ ...finished, kind: "notFinished" }), shown(failed), shown(removed)], [["Done by maple", "14:32", "It works"], ["maple didn't finish", "14:32", "It works"], ["Failed", "14:32", "the agent ended"], ["Interrupted", "14:32", null]]);
+  assert.deepEqual(shown({ ...by, kind: "waiting", result: "the review of the study", ...ended }), ["maple waits", "since 14:32", "the review of the study"]);
   assert.deepEqual([shown({ ...by, kind: "cancelledByCopy", ...ended }), shown({ ...by, kind: "closedByMove", text: "Red?", ...ended })], [["Cancelled by a restored copy", "14:32", null], ["You moved this card, so this run ended.", null, "Red?"]]);
   const background = statusOf({ ...by, kind: "inBackground", works, untilMilliseconds: now + 48 * minute }, null, now);
   assert.deepEqual([background.works, background.notes], [[{ name: "npm test", since: "Command · 2 min" }, { name: "Subagent", since: "1 min" }], ["maple answered without a result, and this work goes on. The app waits for it until 15:20, and then asks maple for the result."]]);
@@ -82,6 +84,7 @@ test("before a start, the section says what it approves and that a fixed card mo
   const again = (work: CardWork) => startNotes(card(), "Try again", "maple", work).first;
   assert.deepEqual([again({ ...finished, kind: "notFinished" }), again(failed)], ["Try again sends the card to maple with this text. A comment that you add before goes too.", "Try again sends the card to maple. A comment that you add before goes too."]);
   assert.equal(again({ ...finished, kind: "notFinished", result: null }), again(failed));
+  assert.equal(again({ ...finished, kind: "waiting" }), again({ ...finished, kind: "notFinished" }));
   assert.equal(startNotes(card({ approval: approval("user", "title") }), "Try again", "maple", null).warning, "The title changed after this card was approved. Read it below: Try again approves it as it is now.");
   assert.equal(startNotes(card({ approval: approval("user", "title", "details", "done_when") }), "Send back", "maple", null).warning, 'The title, the details and the "done when" changed after this card was approved. Read them below: Send back approves them as they are now.');
 });

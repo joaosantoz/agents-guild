@@ -164,7 +164,7 @@ test("while a newer result waits, the page is told, the answer is refused, and b
   assert.deepEqual([(await question()).hasNewerResult, world.page.revision() === waiting, await world.post("answer", answer), await world.post("answer", { ...answer, request: identifier(4) })], [false, false, "200", "409 question_closed"]);
 });
 
-const giving = (kind: "done" | "not finished") => async (world: Awaited<ReturnType<typeof served>>) => {
+const giving = (kind: "done" | "not finished" | "waiting") => async (world: Awaited<ReturnType<typeof served>>) => {
   world.gives(kind, "All of it");
   await world.ends(complete);
 };
@@ -180,6 +180,8 @@ test("each end of a run has its own state, also after the bot was removed", asyn
   };
   assert.deepEqual(await ended(giving("done")), { state: { kind: "done", result: "All of it" }, line: { kind: "done", result: "All of it" } });
   assert.deepEqual(await ended(giving("not finished")), { state: { kind: "notFinished", result: "All of it" }, line: { kind: "notFinished" } });
+  const waits = await ended(giving("waiting"));
+  assert.deepEqual([waits.state, waits.line?.kind === "waiting" && [waits.line.result, waits.line.sinceMilliseconds > 0]], [{ kind: "waiting", result: "All of it" }, ["All of it", true]]);
   assert.equal((await ended((world) => world.ends(interrupted))).state.kind, "interrupted");
   assert.deepEqual((await ended((world) => world.write("update card_run set state = 'failed', reason = 'why', ended_by = 'app', ended_ms = 1, after_change = 1, step = 1"))).state, { kind: "failed", reason: "why" });
   assert.deepEqual((await ended((world) => world.write("update card_run set state = 'cancelled', reason = 'restored from a copy', ended_by = 'app', ended_ms = 1, after_change = 1, step = 1"))).state, { kind: "cancelledByCopy" });
