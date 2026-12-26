@@ -1,7 +1,10 @@
 import type { Stats } from "node:fs";
 import { lstat, readFile, readlink, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, extname, isAbsolute, join } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
+import { areNested, isInside } from "./core/ports/folders.ts";
+import { hasClosedName } from "./core/team/closed-files.ts";
+import type { OpenFolder } from "./core/team/files.ts";
 import { nameForUser } from "./core/team/user-calls.ts";
 
 export type Repository = {
@@ -18,7 +21,7 @@ export type Configuration = {
   readonly coder: { readonly url: string; readonly command: string } | null;
   readonly agents: Readonly<Record<string, readonly string[]>>;
   readonly repositories: readonly Repository[];
-  readonly team: { readonly folder: string; readonly user: string | null; readonly answersPermissions: boolean; readonly keepsAwake: boolean } | null;
+  readonly team: { readonly folder: string; readonly user: string | null; readonly answersPermissions: boolean; readonly keepsAwake: boolean; readonly opensFolders?: readonly string[] } | null;
 };
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -119,10 +122,10 @@ function userOf(value: unknown): string {
 }
 
 function teamOf(value: unknown): Configuration["team"] {
-  const { folder, user, answersPermissions = false, keepsAwake = true } = fieldsOf(value, "team", ["folder", "user", "answersPermissions", "keepsAwake"]);
+  const { folder, user, answersPermissions = false, keepsAwake = true, opensFolders } = fieldsOf(value, "team", ["folder", "user", "answersPermissions", "keepsAwake", "opensFolders"]);
   if (typeof answersPermissions !== "boolean") throw new ConfigurationError("team.answersPermissions", "must be true or false");
   if (typeof keepsAwake !== "boolean") throw new ConfigurationError("team.keepsAwake", "must be true or false");
-  return { folder: folderOf(folder, "team.folder"), user: user === undefined ? null : userOf(user), answersPermissions, keepsAwake };
+  return { folder: folderOf(folder, "team.folder"), user: user === undefined ? null : userOf(user), answersPermissions, keepsAwake, ...(opensFolders !== undefined && { opensFolders: listOf(opensFolders, "team.opensFolders", folderOf) }) };
 }
 
 export function parseConfiguration(value: unknown): Configuration {
@@ -152,6 +155,9 @@ export class StartError extends Error {}
 export type ReadConfiguration = {
   readonly configuration: Configuration;
   readonly files: readonly string[];
+  // The folders of these files, also by their real paths.
+  readonly folders: readonly string[];
+  readonly openFolders: readonly OpenFolder[];
   readonly fileOf: (field: string) => string;
   readonly warning: string | null;
 };
@@ -256,6 +262,25 @@ function fieldsIn(value: unknown): Fields {
   return value;
 }
 
+const realPathOf = (path: string): Promise<string | null> => realpath(path).catch(() => null);
+
+async function openFolderOf(written: string, field: string, foldersOfApp: readonly string[]): Promise<OpenFolder> {
+  const real = await realPathOf(written);
+  if (real === null || !(await stat(real)).isDirectory()) throw new ConfigurationError(field, "isn't a folder that exists");
+  const home = await realPathOf(homedir());
+  if (real === home || real === "/" || (home !== null && isInside(home, real))) throw new ConfigurationError(field, "is your home folder or one above it. Choose a smaller folder");
+  if (foldersOfApp.some((folder) => areNested(real, folder))) throw new ConfigurationError(field, "is a folder of the data or of the configuration of the app, is inside it or contains it");
+  if (hasClosedName("", real)) throw new ConfigurationError(field, "has a name that begins with a dot, or the name of a key, and those aren't opened");
+  // Without the bars at the end, as the paths that are compared with it.
+  return { written: resolve(written), real };
+}
+
+async function openFoldersOf({ team }: Configuration, folders: readonly string[]): Promise<readonly OpenFolder[]> {
+  if (!team?.opensFolders) return [];
+  const foldersOfApp = [...folders, team.folder, (await realPathOf(team.folder)) ?? team.folder];
+  return Promise.all(team.opensFolders.map((folder, index) => openFolderOf(folder, `team.opensFolders[${index}]`, foldersOfApp)));
+}
+
 export const defaultConfigurationPath = (): string => join(homedir(), ".config", "agents-guild", "config.json");
 
 export async function configurationAt(path: string): Promise<ReadConfiguration> {
@@ -264,6 +289,7 @@ export async function configurationAt(path: string): Promise<ReadConfiguration> 
   const localPath = localPathOf(path);
   const misplaced = onlyLocal.find((name) => Object.hasOwn(shared.fields, name));
   if (misplaced !== undefined) throw new StartError(`${path}: ${misplaced}: opens access by the network, so it is accepted only in the file of this computer, ${localPath}`);
+  if (isObject(shared.fields["team"]) && Object.hasOwn(shared.fields["team"], "opensFolders")) throw new StartError(`${path}: team.opensFolders: is about the folders of one computer, so it is accepted only in ${localPath}`);
   const local = await fileAt(localPath, refuseWriters);
   const missing = onlyLocal.find((name) => local && Object.hasOwn(local.fields, name));
   if (missing !== undefined) throw new StartError(`${localPath}: ${missing}: this version of the app doesn't have this option`);
@@ -273,7 +299,10 @@ export async function configurationAt(path: string): Promise<ReadConfiguration> 
   const fileOf = (field: string) => (local && isFromLocal(field, shared.fields, local.fields) ? local.path : shared.path);
   try {
     const configuration = parseConfiguration(local ? merged(shared.fields, local.fields) : shared.fields);
-    return { configuration, files: [shared, ...(local ? [local] : [])].map((file) => file.path), fileOf, warning };
+    const files = [shared, ...(local ? [local] : [])].map((file) => file.path);
+    const realFiles = await Promise.all(files.map(realPathOf));
+    const folders = [...new Set([...files.map((file) => resolve(file)), ...realFiles.filter((file) => file !== null)].map((file) => dirname(file)))];
+    return { configuration, files, folders, openFolders: await openFoldersOf(configuration, folders), fileOf, warning };
   } catch (error) {
     if (error instanceof ConfigurationError) throw new StartError(`${fileOf(error.field)}: ${error.message}`);
     throw error;

@@ -75,6 +75,8 @@ export interface Store extends CategoryStore {
   chooseLook(id: number, version: number, look: ChosenLook): { readonly kind: "chosen"; readonly version: number } | { readonly kind: "lookChanged" | "notFound" };
   // Also of a removed bot, because its messages stay in the rooms.
   folderOf(bot: number): string | null;
+  // The other bots of its project, the removed ones last.
+  foldersBeside(bot: number): readonly { readonly bot: number; readonly folder: string; readonly isRemoved: boolean }[];
   removeBot(id: number, nowMilliseconds: number): "removed" | "sending" | "notFound";
   saveMessage(message: NewMessage, nowMilliseconds: number): SavedMessage;
   messagesOf(session: number, limit: number): readonly BotMessage[];
