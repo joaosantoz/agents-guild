@@ -8,5 +8,5 @@ const emit = defineEmits<{ open: [quote: ShownQuote] }>();
 </script>
 
 <template>
-  <button type="button" class="details quoteLine quoted" title="Show the original message" @click="emit('open', quote)"><span class="who">{{ replyingTo(quote) }}</span>: {{ lineOf(quote.images ?? 0, quote.start) }}</button>
+  <button type="button" class="details quoteLine quoted" title="Show the original message" @click="emit('open', quote)"><span class="who">{{ replyingTo(quote) }}</span>: {{ lineOf(quote, quote.start) }}</button>
 </template>

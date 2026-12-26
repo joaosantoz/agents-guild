@@ -317,7 +317,7 @@ export async function configurationAt(path: string): Promise<ReadConfiguration> 
   }
 }
 
-export const filesText = ({ files }: ReadConfiguration): string => `Configuration: ${files.join(" and ")}`;
+export const addressText = ({ configuration, files }: ReadConfiguration, token: string): string => `Open ${configuration.allowedOrigins[0]}/#token=${token}\nConfiguration: ${files.join(" and ")}`;
 
 export function explainAndExit(error: unknown): never {
   if (!(error instanceof StartError)) throw error;

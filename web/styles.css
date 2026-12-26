@@ -6175,12 +6175,17 @@ button.cap {
   margin-inline: -8px;
 }
 
-.row .text.short {
+.row .text:is(.short, .lastWords) {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+}
+
+.row .text.lastWords {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 @container main (max-width: 560px) {
@@ -6917,6 +6922,79 @@ button.cap {
   height: 72px;
   border-radius: 12px;
   object-fit: contain;
+}
+
+.filePiece {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 220px;
+  max-width: 100%;
+  height: 72px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--chosen);
+}
+
+.sentImages .filePiece {
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+}
+
+.imagesToSend .filePiece {
+  padding-right: 32px;
+}
+
+.imagesToSend .isSaving > p {
+  opacity: 0.4;
+}
+
+.filePiece > p {
+  margin: 0;
+}
+
+/* A file takes the whole width in a narrow column. */
+@container main (max-width: 419.9px) {
+  .filePiece,
+  .sentImages li.filePiece {
+    width: 100%;
+  }
+}
+
+.fileName {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: left;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* The cut counts on full lines. */
+.fileName.isCut {
+  word-break: break-all;
+}
+
+.fileKind {
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: left;
+}
+
+.sentImages.onlyFiles {
+  flex-direction: column;
+  gap: 4px;
+  width: 220px;
+}
+
+.notAdded {
+  margin: 4px 0 0;
+  padding-left: 18px;
 }
 
 .imagesToSend .noImage {

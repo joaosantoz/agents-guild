@@ -92,9 +92,9 @@ export function questionOf(database: DatabaseSync, run: number): { readonly numb
 export const cancelReminders = (database: DatabaseSync, run: number, nowMilliseconds: number): void =>
   void database.prepare("update delivery set state = 'cancelled', ended_ms = ?, stuck_ms = null where state = 'waiting' and message in (select id from message where run = ? and run_part = 'reminder')").run(nowMilliseconds, run);
 
-export function askUser(database: DatabaseSync, run: number, result: number | null, nowMilliseconds: number): void {
+export function askUser(database: DatabaseSync, run: number, result: number | null, nowMilliseconds: number, silentIn: number | null = null): void {
   cancelReminders(database, run, nowMilliseconds);
-  database.prepare("update card_run set state = 'needs user', question = ?, asked_ms = ?, version = version + 1 where id = ?").run(result, nowMilliseconds, run);
+  database.prepare("update card_run set state = 'needs user', question = ?1, silent_in = ?2, was_taken_back = case when ?2 is null then 0 else was_taken_back end, asked_ms = ?3, version = version + 1 where id = ?4").run(result, silentIn, nowMilliseconds, run);
 }
 
 const newestOfRun = (which: string): string => `(select max(own_delivery.id) from delivery as own_delivery join message as own_message on own_message.id = own_delivery.message where own_message.run = card_run.id${which})`;
@@ -105,7 +105,10 @@ export const lastOfRun = (parts = ""): string => {
   return `coalesce(${newestOfRun(`${ofParts} and own_message.created_ms >= card_run.answered_ms`)}, card_run.answered_in, ${newestOfRun(ofParts)})`;
 };
 
-export const endQuestion = (database: DatabaseSync, run: number): void => void database.prepare("update card_run set state = 'open', question = null, asked_ms = null, version = version + 1 where id = ?").run(run);
+export const endQuestion = (database: DatabaseSync, run: number): void => void database.prepare("update card_run set state = 'open', question = null, silent_in = null, was_taken_back = 0, asked_ms = null, version = version + 1 where id = ?").run(run);
+
+// When a run began to work. A run that waited for other cards has its first message only when they are done.
+export const startOfRun = "(select min(first_message.created_ms) from message as first_message where first_message.run = card_run.id)";
 
 // When the last message of a run first went out.
 export const sentOfRun = (delivery: string): string => `(select min(mark.sending_ms) from mark where mark.delivery = ${delivery} and mark.refused_ms is null)`;
@@ -114,13 +117,13 @@ export const sentOfRun = (delivery: string): string => `(select min(mark.sending
 export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
   return database
     .prepare(
-      `select card_run.id, project.card_prefix, card.number, card_run.bot, delivery.id as delivery, delivery.session, message.run_part, ${worktreeBase} is not null as allows_worktree,
+      `select card_run.id, card_run.silent_in, card_run.was_taken_back, project.card_prefix, card.number, card_run.bot, delivery.id as delivery, delivery.session, message.run_part, ${worktreeBase} is not null as allows_worktree,
         (select max(turn_stop.asked_ms) from turn_stop where turn_stop.run = card_run.id and turn_stop.session = delivery.session and turn_stop.delivery is null and turn_stop.asked_ms >= delivery.ended_ms) as stopped_ms,
-        ${sentOfRun("delivery.id")} as sent_ms,
+        ${startOfRun} as began_ms,
         max(delivery.ended_ms, coalesce((select max(own.ended_ms) from ${messagesOfReminders("card_run.bot", sentOfRun("delivery.id"))} and own.ended_ms > delivery.ended_ms), 0)) as ended_ms
       from card_run join card on card.id = card_run.card join project on project.id = card.project join bot on bot.id = card_run.bot
       join delivery on delivery.id = ${lastOfRun()} join message on message.id = delivery.message
-      where card_run.state = 'open' and ${checkOfRun} is null and bot.removing_ms is null and delivery.state = 'finished'
+      where (card_run.state = 'open' or (card_run.state = 'needs user' and card_run.silent_in = delivery.id)) and ${checkOfRun} is null and bot.removing_ms is null and delivery.state = 'finished'
         and not exists (select 1 from card_result where card_result.run = card_run.id and card_result.settled_ms is null)
         and not ${waitsForReminder("card_run.bot", sentOfRun("delivery.id"))}
         and not exists (select 1 from ${messagesOfReminders("card_run.bot", sentOfRun("delivery.id"))} and own.state in ('waiting', 'sending', 'arrived')) order by card_run.id`,
@@ -132,10 +135,12 @@ export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
       bot: Number(row["bot"]),
       session: Number(row["session"]),
       delivery: Number(row["delivery"]),
-      sentAtMilliseconds: Number(row["sent_ms"]),
+      startedAtMilliseconds: Number(row["began_ms"]),
       endedAtMilliseconds: Number(row["ended_ms"]),
       stopAskedAtMilliseconds: typeof row["stopped_ms"] === "number" ? row["stopped_ms"] : null,
       wasReminded: row["run_part"] === "reminder",
+      asksUser: row["silent_in"] !== null,
+      wasTakenBack: row["was_taken_back"] === 1,
       allowsWorktree: row["allows_worktree"] === 1,
     }));
 }
@@ -152,6 +157,11 @@ export function questionViewOf(database: DatabaseSync, session: number, run: num
     hasNewResult: hasWaitingResult(database, run),
     wasAnsweredInThisTurn: saved?.["state"] === "open" && saved["answered_in"] !== null && saved["answered_in"] === openDelivery,
   };
+}
+
+export function takeBackQuestion(database: DatabaseSync, run: number): void {
+  endQuestion(database, run);
+  database.prepare("update card_run set was_taken_back = 1 where id = ?").run(run);
 }
 
 export function saveAnswered(database: DatabaseSync, run: number, turn: number, nowMilliseconds: number): void {

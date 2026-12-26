@@ -20,6 +20,7 @@ const simple: Readonly<Record<Simple, string>> = {
   twoFailedTurns: 'The last two turns of this bot failed, so only what you write to it goes out. When one of your messages ends well, the others go too. Press "Go on" to let them go out before that.',
   inLine: "Other messages go first.",
   waitsTurn: "Another bot has the turn in the room.",
+  modelChange: "The bot changes its model or effort first.",
 };
 
 const terminals: Readonly<Record<TerminalProblem, string>> = {

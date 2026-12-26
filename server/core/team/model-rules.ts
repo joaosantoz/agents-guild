@@ -17,21 +17,21 @@ export type SeenBot = {
 
 const starting: readonly BotState["kind"][] = ["waiting", "opening", "starting"];
 
-const isToldByStop = (background: BackgroundView): boolean => background.kind === "notKnown" && background.whenStopped === true;
+export const isKnownSoon = (background: BackgroundView): boolean => background.kind === "notKnown" && background.whenStopped === true;
 
 // In this order the page shows only one reason at a time.
 export function waitForTurn(before: BeforeClosing, { state, status, isAtRest, hasText, background }: SeenBot): TurnWait | null {
   if (status?.state === "blocked") return status.blockedKind === "permission" ? "permission" : "question";
   if (before.isInDoubt) return "messageInDoubt";
   if (before.held !== null || hasText) return "textInBox";
-  if (before.hasOpenDelivery || (status?.state === "working" && !isAtRest)) return isToldByStop(background) ? "turnOrBackground" : "turn";
+  if (before.hasOpenDelivery || (status?.state === "working" && !isAtRest)) return isKnownSoon(background) ? "turnOrBackground" : "turn";
   if (starting.includes(state) || !(isAtRest || hasStopped(status?.state ?? null))) return "notKnownIfWorking";
   return null;
 }
 
 export function waitForWorks(accepts: AcceptedWorks, background: BackgroundView): TurnWait | null {
   // It is known in a moment, when the agent stops, so nothing is closed before that.
-  if (isToldByStop(background)) return "backgroundNotKnown";
+  if (isKnownSoon(background)) return "backgroundNotKnown";
   if (background.kind === "notKnown") return accepts.kind === "stopNotKnown" ? null : "backgroundNotKnown";
   if (accepts.kind === "stop") return worksOutside(background.keys, accepts.keys) ? "background" : null;
   return background.total > 0 ? "background" : null;

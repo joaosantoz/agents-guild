@@ -1,7 +1,9 @@
 import { isInside } from "../ports/folders.ts";
+import { flattened } from "../ports/one-line.ts";
 import type { OpenedStep, StepSought } from "../ports/steps.ts";
 import { closedFileOf } from "./closed-files.ts";
 import { createConversationReading, type ConversationOptions } from "./conversation.ts";
+import { shortPath } from "./step-text.ts";
 import { controls } from "../text.ts";
 
 export type StepAnswerOf =
@@ -48,8 +50,8 @@ export function createOpenStep({ realPath, foldersOfApp, ...options }: Options):
     if (step === "notFound") return "stepNotFound";
     if (step === "tooLarge") return step;
     const { files, ...shown } = step;
-    const { tool, doing, state, input, result } = shown;
+    const { tool, doing, state, input, result, file } = shown;
     if (await hasClosedFile(folder, files)) return { kind: "closed", tool, doing, state };
-    return { kind: "open", ...shown, input: { ...input, text: plain(input.text) }, result: result === null || result === "tooLarge" ? result : { ...result, text: plain(result.text) } };
+    return { kind: "open", ...shown, ...(file !== undefined && { file: flattened(shortPath(file, folder)) }), input: { ...input, text: plain(input.text) }, result: result === null || result === "tooLarge" ? result : { ...result, text: plain(result.text) } };
   };
 }

@@ -192,13 +192,13 @@ test("the last answer is whole when the bot sent more text than fits, and the ol
 test("a position is only of its conversation, and never becomes a path", async (context) => {
   const { read, asked, sessions, folder } = await place(context);
   const first = await read(1, null, "back");
-  assert.deepEqual(first, { ...last, older: "talk-ant/older@", newer: "talk-ant/newer@0" });
+  assert.deepEqual(first, { ...last, failedCalls: [], older: "talk-ant/older@", newer: "talk-ant/newer@0" });
   await read(1, "talk-ant/older@", "back");
   await read(1, "talk-ant/newer@0", "on");
   assert.deepEqual(asked, [[`${folder}/ant`, "talk-ant", null, "back"], [`${folder}/ant`, "talk-ant", "older", "back"], [`${folder}/ant`, "talk-ant", "newer", "on"]]);
   asked.length = 0;
   sessions.saveConversation(1, "after-clear", 5);
-  assert.deepEqual(await read(1, "talk-ant/older@", "back"), { entries: [], older: null, newer: null, hasNewer: false, startsAgain: true });
+  assert.deepEqual(await read(1, "talk-ant/older@", "back"), { entries: [], failedCalls: [], older: null, newer: null, hasNewer: false, startsAgain: true });
   assert.deepEqual(asked, []);
 });
 
@@ -221,7 +221,7 @@ test("a bot that is off shows its last conversation, and one without a conversat
   const off = await read(1, null, "back");
   assert.equal(typeof off !== "string" && off.entries.length, 1);
   files.clear();
-  assert.deepEqual(await read(1, null, "back"), { entries: [], older: null, newer: null, hasNewer: false, startsAgain: false });
+  assert.deepEqual(await read(1, null, "back"), { entries: [], failedCalls: [], older: null, newer: null, hasNewer: false, startsAgain: false });
 });
 
 test("the route refuses a wrong bot and two positions, and hides why a conversation can't be read", async () => {
@@ -230,10 +230,10 @@ test("the route refuses a wrong bot and two positions, and hides why a conversat
     const { answer } = conversationRoute(async (...values) => {
       asked.push(values);
       if (!result) throw new Error("SECRET");
-      return typeof result === "string" ? result : { ...result, entries: [] };
+      return typeof result === "string" ? result : { ...result, entries: [], failedCalls: [] };
     }, async (...values) => {
       asked.push(values);
-      return { ...last, entries: [], found: null };
+      return { ...last, entries: [], failedCalls: [], found: null };
     });
     const { status, body } = await answer({ parameters: { id }, query: new URLSearchParams(query), body: null });
     return [status, JSON.parse(JSON.stringify(body)).error?.code];

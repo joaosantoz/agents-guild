@@ -17,6 +17,7 @@ import { startServer } from "../server/http/server.ts";
 import { exif, gif, jpeg, png, webp } from "./pictures.ts";
 import { nobody } from "./command-team.ts";
 import { temporaryFolder } from "./team-folders.ts";
+import { accessOf } from "./access-of.ts";
 
 const token = "made-up";
 const nothing = (): void => undefined;
@@ -36,7 +37,7 @@ async function place(context: TestContext, options: FilesOptions = {}, folders: 
   assert.equal(team.store.createBot({ project: 1, name: "maple", agent: "claude", folder, description: "", reusesFolder: false }, 1).kind, "created");
   const log: string[] = [];
   const route = fileRoute(createOpenFile({ store: team.store, files: createFiles(options), openFolders: [], foldersOfApp: [`${root}/team`], ...folders(root) }));
-  const server = await startServer({ port: 0, access: { allowedOrigins: [origin], token }, page: new Map(), routes: [route], sockets: [], log: (entry) => void log.push(JSON.stringify(entry)) });
+  const server = await startServer({ port: 0, access: accessOf(origin, token), page: new Map(), routes: [route], sockets: [], log: (entry) => void log.push(JSON.stringify(entry)) });
   context.after(server.close);
   // fetch doesn't let a test choose the Host.
   const ask = async (path: string, { bot = "1", all = false, headers = {} }: { readonly bot?: string; readonly all?: boolean; readonly headers?: Readonly<Record<string, string>> } = {}) => {

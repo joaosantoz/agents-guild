@@ -2,9 +2,10 @@ import { boxNotEmpty } from "./opening-menus.ts";
 import { whyNoMessageBox } from "../agents/view.ts";
 import type { SessionBot } from "../ports/sessions.ts";
 import type { Session, Terminal } from "../ports/terminals.ts";
+import type { BackgroundView } from "./background.ts";
 import type { Seen } from "./queue.ts";
 import type { RoomClock } from "./room-turns.ts";
-import { hasLabelsOf, isSameTerminal } from "./rules.ts";
+import { hasLabelsOf, isSameTerminal, stoppedSinceOf } from "./rules.ts";
 import type { Sessions, TeamProgram } from "./sessions.ts";
 
 export type SightOptions = {
@@ -14,15 +15,17 @@ export type SightOptions = {
   readonly boxOf: (session: Session) => { readonly wasStopped: boolean; readonly hasTypedText: boolean; readonly uses: number };
   readonly isAtRest?: (bot: number, session: number) => boolean;
   readonly awakeSince?: () => number;
+  readonly backgroundOf?: (bot: number, session: number, stoppedSince: number | null) => BackgroundView;
   readonly rooms?: () => Pick<RoomClock, "isConnected" | "workOf">;
 };
 
-export function seenIn({ team, live, programs, boxOf, isAtRest, rooms, awakeSince }: SightOptions, { id, agent, session }: SessionBot, terminal: Terminal | null): Seen | null {
+export function seenIn({ team, live, programs, boxOf, isAtRest, rooms, awakeSince, backgroundOf }: SightOptions, { id, agent, session }: SessionBot, terminal: Terminal | null): Seen | null {
   const program = programs.get(agent);
   if (!program || !terminal || !session?.terminal || !isSameTerminal(terminal, session.terminal)) return null;
   const { wasStopped, hasTypedText } = boxOf(terminal.session);
   const status = terminal.status?.state ?? null;
   const hasOnlyBackground = status === "working" && isAtRest?.(id, session.id) === true;
+  const stoppedSince = stoppedSinceOf(terminal);
   return {
     session: session.id,
     isReady: hasOnlyBackground || ["ready", "asking"].includes(live.stateOf(id, terminal)?.kind ?? ""),
@@ -32,6 +35,8 @@ export function seenIn({ team, live, programs, boxOf, isAtRest, rooms, awakeSinc
     status: hasOnlyBackground ? "done" : status,
     ...(awakeSince && { awakeSinceMilliseconds: awakeSince() }),
     ...rooms?.(),
+    stoppedSinceMilliseconds: stoppedSince,
+    ...(backgroundOf && { background: backgroundOf(id, session.id, stoppedSince) }),
   };
 }
 

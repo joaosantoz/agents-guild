@@ -72,7 +72,7 @@ function stateSource() {
   const timers: (() => void)[] = [];
   const delays = new Set<number>();
   const source = createStateSource({
-    read: () => ((reads += 1), { terminals: "connected", coder: { kind: "unavailable", instruction: `${version}` }, agents: [], workspaces: [], team: null, board: null, rooms: null, notes: null, usage: null, inbox: null, awake: null }),
+    read: () => ((reads += 1), { terminals: "connected", coder: { kind: "unavailable", instruction: `${version}` }, agents: [], workspaces: [], team: null, board: null, rooms: null, notes: null, usage: null, inbox: null, awake: null, browsers: null }),
     after: (delay, run) => (delays.add(delay), timers.push(run), () => undefined),
   });
   const connect = () => {

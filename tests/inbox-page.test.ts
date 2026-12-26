@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { LastWords } from "../contract/work.ts";
 import type { InboxLineView } from "../contract/inbox.ts";
 import type { BotQueue, OpenDelivery } from "../contract/queue.ts";
 import type { RoomView } from "../contract/rooms.ts";
@@ -53,13 +54,37 @@ test("a call on a card opens the card, and one in a room opens the room", () => 
   const card = show({ ...asks, place: { kind: "card", number: 5 } });
   assert.deepEqual([card.state, card.place], ["Asks you on ONE-5", { kind: "card", project: 1, number: 5 }]);
   const run = show({ ...base, kind: "needsUser", number: 5, run: 2, question: 3, text: "Which one?" });
-  assert.deepEqual([run.state, run.text, run.place, run.actions], [card.state, "Which one?", { ...card.place, isToAnswer: true }, []]);
-  const silent = show({ ...base, kind: "needsUser", number: 5, run: 2, question: 3, text: null });
-  assert.deepEqual([run.notes, silent.text, silent.notes], [[], null, ["maple ended twice without giving a result."]]);
+  assert.deepEqual([run.state, run.text, run.place, run.placeText, run.asked], [card.state, "Which one?", { ...card.place, isToAnswer: true }, "Answer", { bot: 1, project: 1, number: 5 }]);
+  const silent = (lastWords?: LastWords) => {
+    const { state, text, notes, areLastWords } = show({ ...base, kind: "needsUser", number: 5, run: 2, question: 3, text: null, ...(lastWords && { lastWords }) });
+    return [state, text, notes, areLastWords];
+  };
+  const on = "Ended without a result on ONE-5";
+  assert.deepEqual([run.notes, run.areLastWords], [[], undefined]);
+  assert.deepEqual(silent({ kind: "said", text: "The **tests** passed,\nand I wait.", atMilliseconds: 1, isCut: false }), [on, "Its last words: The tests passed, and I wait.", [], true]);
+  assert.deepEqual([silent({ kind: "nothing" }), silent({ kind: "notKnown" }), silent()].map(([, text]) => text), ["It wrote nothing before it ended.", "Its last words can't be read now.", "Its last words can't be read now."]);
   const inRoom = show({ ...asks, place: { kind: "room", room: 7, delivery: 1, message: 41 } });
   assert.deepEqual([inRoom.state, inRoom.place, inRoom.notes], ["Asks you in plans", { kind: "room", room: 7, message: 41 }, []]);
   assert.equal(inRoom.placeText, "Open plans");
   assert.equal(show({ ...asks, place: { kind: "room", room: 9, delivery: 1, message: 41 } }).state, "Asks you in a room");
+});
+
+test("a question that was answered in the conversation goes on from its line, once, and not while the bot is off", async () => {
+  const asksOnCard = { ...base, kind: "needsUser", number: 5, run: 2, question: 81, text: "Which one?" } as const;
+  const [action = assert.fail()] = show(asksOnCard).actions;
+  assert.deepEqual([action.text, action.done, action.question], ["I already answered", "maple goes on with ONE-5.", null]);
+  const bodies: unknown[] = [];
+  const answers = [() => Promise.reject(new Error("lost")), async () => Response.json({ error: { code: "result_waits", message: "Newer." } }, { status: 409 }), async () => Response.json({ error: { code: "question_closed", message: "Closed." } }, { status: 409 })];
+  const ask = async (path: string, body?: unknown) => {
+    assert.equal(path, "/api/board/1/cards/5/answer");
+    bodies.push(body);
+    return answers[bodies.length - 1]?.() ?? assert.fail();
+  };
+  const said = [await action.send(ask), await show(asksOnCard).actions[0]?.send(ask), await action.send(ask)];
+  assert.deepEqual(said.map((sent) => (sent?.kind === "refused" ? sent.refusal.message : sent?.kind)), ["The server didn't answer. It is safe to try again.", "Newer.", "done"]);
+  assert.deepEqual([bodies[1], bodies[2]], [bodies[0], bodies[0]]);
+  const off = { kind: "off", reason: null, sinceMilliseconds: null } as unknown as BotView["state"];
+  assert.deepEqual(show(asksOnCard, knownWith({ bots: [bot(1, "maple", { state: off })] })).actions, []);
 });
 
 test("a question far back in a room opens the room at the question, with what came before and after it", async () => {

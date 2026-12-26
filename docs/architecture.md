@@ -226,7 +226,7 @@ flowchart LR
 
 The parent listens on `127.0.0.1` and stays up until Ctrl+C, so the address never changes. It runs Vite for the page and sends `/api/` to the child, with the headers as they came. The child is the whole server on a port of `127.0.0.1` that the system chooses, and it checks `Host`, `Origin` and the token again.
 
-- **The parent makes the token** and gives it to the child through the channel that Node opens between the two. The environment would reach `hc` and the command of the workspace service, which receive the one of the server. The channel also brings the port of the child back. No program that the child opens inherits it, and `npm start` never reads it.
+- **The parent makes the token** and gives it to the child through the channel that Node opens between the two. The environment would reach `hc` and the command of the workspace service, which receive the one of the server. The channel also brings back the port of the child, and the token if the child changes it, so that the next child has the same one. No program that the child opens inherits it, and `npm start` never reads it.
 - **Without the token, a program of this computer can read only the code of the page** and the paths of its files. Vite serves `web/`, `contract/` and `node_modules/`, and refuses the rest of the repository. The parent refuses another `Host` or `Origin` before Vite sees the request, and never opens the addresses of Vite that begin with `/__`, because one of them starts an editor. An error that a request causes in Vite is shown in the terminal, and the parent goes on.
 - **The policy of the page is the one of `npm start`.** Vite puts the number of each load in the styles that it adds.
 - **A change in `server/` or `contract/` starts the child again.** The parent waits for 300 ms without another change, so a `git pull` makes one restart, and does nothing if the content is the same. The child has 10 seconds to stop, in which it waits for the message that it is sending. After that the parent ends it, and the message can be left as `unconfirmed`.
@@ -635,7 +635,11 @@ Each step is saved in `model_change` before it happens, with at most one open ch
 
 Antigravity 1.6.4 opens with another model when the chosen one doesn't exist, and says nothing. `agy -p` refuses it, so the server asks that way, with the chosen effort. At a limit of the account, `agy` keeps trying and the question ends after 30 seconds without an answer. Each question leaves a conversation in its data. It isn't in `history.jsonl`, so no bot gets it.
 
-**What holds a change** is what holds a message: an open delivery, a message in doubt, text in the box, a key in the last 2 seconds, a question or a permission in the terminal, or a turn. A pause of the team doesn't. A bot with many messages waiting may take several of them before the change finds it stopped. [Work in the background](#work-in-the-background) also holds it, because closing Claude Code ends that work. The user can accept to stop the works that the page listed, and only those: a new one holds the change again. All of this is read again right before the terminal closes. If something changed, the terminal stays open and the change waits. A server that stopped before the terminal closed, or an `hc` that didn't close it, makes the server read everything again before each new try. A good answer about the model is kept for 5 minutes, so the wait doesn't ask again each time.
+**What holds a change** is what holds a message: an open delivery, a message in doubt, text in the box, a key in the last 2 seconds, a question or a permission in the terminal, or a turn. A pause of the team doesn't.
+
+**The change goes before the next message.** When a turn ends and only the time of the change is missing, the queue starts no delivery to that bot. The transaction that starts a delivery decides this, from the saved change and the work in the background, which is read again right before. The messages wait for up to 30 seconds, counted from the end of the turn or from the request, whichever is later. If the change takes no step in that time, the next message goes and the change tries again at the end of that turn. These hours are saved or come from `hc`, so a server that starts again doesn't count them from the beginning. A held queue looks again each second, because a change can also be cancelled when its bot loses the permission. A message that is sent [during a turn](#a-message-sent-during-a-turn) still enters that turn.
+
+What holds the change for longer doesn't hold the queue. With a question, text in the box or work in the background, the messages follow their own rules. [Work in the background](#work-in-the-background) also holds the change, because closing Claude Code ends that work. The user can accept to stop the works that the page listed, and only those: a new one holds the change again. All of this is read again right before the terminal closes. If something changed, the terminal stays open and the change waits. A server that stopped before the terminal closed, or an `hc` that didn't close it, makes the server read everything again before each new try. A good answer about the model is kept for 5 minutes, so the wait doesn't ask again each time.
 
 **No message is lost.** From `asking` until the end, the queue starts no delivery to that bot. The step and the start of a delivery are transactions that exclude each other. A message written in the meantime waits and goes once to the new terminal. `hc kill` takes no condition, so text that the user types in the terminal between the last reading and the end of Claude Code is lost.
 
@@ -1451,6 +1455,8 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **A conversation from before an import has the header of the other app,** `<hc from="..." message="N">`. The import gives the mark `imported-N` to a delivery that had arrived, so the same rule finds its author. Both the bot and the text have to be the same, after the escapes of that app are undone. Any other text with that header is shown as typed.
 - **What a bot sent comes from the database, not from the title of its command.** Each message to other bots is one entry, `sent`, at the time when it was saved, with the present name of each receiver and the state of its last delivery. The step of the command stays, because nothing in the file says which message it saved. Texts to a room and answers aren't entries of this kind.
 - **A step says what it did in one line.** The words of the agent come first, then what the fields of the tool say, such as `Ran npm test` or `Read src/a.ts`, and then the name of the tool. The adapter knows the fields of each tool, and an unknown one shows only its name. `step-text.ts` writes a file inside the folder of the bot without that folder, and `doing` has the kind of the step. The names of the fields of the shared harness, except in its tool that runs commands, and `CommandLine` of Antigravity weren't seen in a real file. A wrong one leaves the name of the tool.
+- **A step that failed is in `failedCalls`,** by the `call` of its entry. The result is written in a later line than the step, so it can come in another part, and the page keeps the calls until `startsAgain`. Only the error mark of the result counts, and no text of the result is sent. Claude Code and the shared harness write that mark. Antigravity and the tasks-only harness have no `call` in their steps.
+- **The long line of a failed result isn't parsed.** Claude Code and the shared harness write the id of the call beside the error mark, so `long-failures.ts` searches the line for the mark and reads only the bytes around it. If the id is in another place, the failure isn't shown.
 - **The value of a secret in that line becomes `•••`.** `hidden-secrets.ts` looks after names such as `token` and `password`, after `Bearer`, in the password of an address and for the known beginnings of keys. It is a help for a picture of the screen, not a promise: a secret in another form still appears.
 - **A position has two halves, `POSITION@N`,** one of the file and one of what the bot sent. Before a part, `N` is the time of its first entry, and the part before it brings what was sent until then. After a part, `N` is the last message that was saved, so one that was sent since then comes once, also when the file has nothing new. The server reads the file first and the database after it. What was sent before the conversation began isn't shown. A message sent while a session of the bot was open in another conversation isn't shown either. A session keeps only its last conversation, so after a `/clear` what came before it is shown in neither of the two. What was sent before an import, or while no session was open, has nothing that says its conversation. It is shown by its time, because hiding it would take history away.
 - **The state of a message that didn't end is read again with the last part, every 2 seconds.** A long turn can take the message out of that part. From then on the page reads the parts before, up to the one that has it, only when the queue of the bot changes in the state of the team.
@@ -1473,12 +1479,12 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 
 ### Opening a step
 
-`GET /api/team/bots/ID/step?step=ID&at=MILLISECONDS` gives one step of the last conversation of a bot, with the `id` and the `atMilliseconds` of its entry. The answer has the command, or the fields of another tool, and the result. Each text has up to 20,000 characters and its whole size, without colors or control characters.
+`GET /api/team/bots/ID/step?step=ID&at=MILLISECONDS` gives one step of the last conversation of a bot, with the `id` and the `atMilliseconds` of its entry. The answer has the command, or the fields of another tool, and the result. `file` is the path that the step read, edited or wrote, without the folder of the bot when it is inside it. Each text has up to 20,000 characters and its whole size, without colors or control characters.
 
 - **The server searches for the time in the file by halves,** and reads up to 8 MB from there. If the step isn't there, it also reads the part right before. No other reading of a conversation runs at the same time.
 - **`failed` is the error mark of the result.** The words of the output don't count. `running` means that the file has no result yet, which is also true for a bot that was turned off in the middle of a step. If the turn ended without a result, the state is `noResult`.
 - **A line of more than 1 MB is never whole in the memory.** For such a result the answer still has the command, and says `tooLarge` for the result and `notKnown` for the state. If the step itself is in that line, the answer is an error.
-- **A step of a file that the app never opens is `closed`,** and its fields and result stay out of the answer. The server looks at the path as the agent wrote it and at the real one, so a link doesn't open `.env`. A reading or an edit without a path that the app understands is closed too. The app doesn't look for these files inside a command: the result of `cat .env` is shown.
+- **A step of a file that the app never opens is `closed`,** and its fields, its result and the path of the file stay out of the answer. The server looks at the path as the agent wrote it and at the real one, so a link doesn't open `.env`. A reading or an edit without a path that the app understands is closed too. The app doesn't look for these files inside a command: the result of `cat .env` is shown.
 - **The text isn't changed to hide secrets,** as the line of the step is. It isn't saved, searched or written in a log.
 - **Antigravity shows only what it asked,** because the place where it writes the result isn't known. A step of the tasks-only harness can't be opened.
 
@@ -1883,9 +1889,13 @@ The line of the Inbox and the card have it. The board has only the state. In the
 
 ### A bot that ends without a result
 
-When the turn of the last message of an open run ends well and no result waits, the server sends the bot one reminder with the commands of the result. If that turn also ends without a result, after the same waits, the run becomes `needs user`, and its line in the Inbox says that the bot ended twice without one. The run is still open, so a late result counts.
+When the turn of the last message of an open run ends well and no result waits, the server sends the bot one reminder with the commands of the result. If that turn also ends without a result, after the same waits, the run becomes `needs user`, and its line in the Inbox says that the bot ended without one. The run is still open, so a late result counts.
 
-`core/team/reminders.ts` looks every 5 s. It waits until the bot has been stopped for 20 s, because the end of a work can begin another turn. It also waits for the work in the background that started after the last message of the run was first sent. A server left running never ends, so this wait has a limit of one hour from the end of the turn. The hour begins again when the computer wakes or the server starts. When the server doesn't know which works are running, only the 20 s count.
+`card_run.silent_in` keeps the delivery whose turn ended last. The question has `lastWords`, the final answer of that delivery, which is already a message: the first 300 characters in the Inbox and 4,000 in the card, with its hour and if it was cut. A bot that answered nothing in that turn has `nothing`. A question that an older version asked has `notKnown`.
+
+The app takes this question back when the bot goes on alone. The bot has to work for 10 s, so a turn of one second doesn't take the line away and bring it back, or a work of the run has to go on inside its hour. The run is then open again. If it also ends without a result, the user is asked once more, after the same waits. `card_run.was_taken_back` keeps that this happened, so another turn doesn't take the question back again. Only a work of the run, a result or the user does. A question that the bot asked with `needs-user` is never taken back.
+
+`core/team/reminders.ts` looks every 5 s. It waits until the bot has been stopped for 20 s, because the end of a work can begin another turn. It also waits for the work in the background that began in the run. The run begins with its first message, when that is saved, so a command counts also if the bot started its own card and ran it before that message arrived, or if a reminder came after it. A server left running never ends, so this wait has a limit of one hour from the end of the turn. The hour begins again when the computer wakes or the server starts. When the server doesn't know which works are running, only the 20 s count.
 
 - **A bot that set a reminder for itself comes back alone, so it isn't reminded or asked before that.** Only [a reminder](#a-reminder-that-a-bot-sets-for-itself) set after the last message of the run was first sent counts, also while its message is in the queue. When the turn of the reminder ends, the waits begin again. One that was cancelled, or whose message failed or is in doubt, holds nothing.
 - If the card left Doing or was removed during the turn, nobody is reminded or asked. The run ends as `not finished`, with the app as its author. If the user takes the card out while the reminder is still in the queue, the run is cancelled with it, as with [any message that waits](#runs).
@@ -2455,6 +2465,7 @@ erDiagram
   CARD_CHANGE |o--o{ CARD_RUN : "comes before the end of"
   CARD_RUN |o--o{ MESSAGE : sends
   DELIVERY |o--o{ CARD_RUN : "had the answer to the question of"
+  DELIVERY |o--o{ CARD_RUN : "ended last without the result of"
   CARD_RUN ||--o{ CARD_RESULT : receives
   CARD_RUN |o--o| CARD_RUN : "waited for another card before"
   CARD |o--o{ CARD_RESULT : "is waited for in"
@@ -2802,6 +2813,8 @@ erDiagram
     int starter_told_ms "when the bot that started it was told"
     int answered_in FK "the turn that goes on after an answer in the conversation"
     int answered_ms
+    int silent_in FK "the turn that ended without a result when the app asked the user"
+    int was_taken_back
   }
   CARD_CHECK {
     int id PK
@@ -3377,6 +3390,16 @@ The browser doesn't tell the page why a WebSocket was refused. `GET /api/session
 
 A proxy between the browser and the server can write the subprotocols in its log, and the token with them.
 
+**The server knows by which entry each page came.** An entry (`security/entries.ts`) has a token of its own and says who asks: the address of the terminal, or [a browser that the app remembers](#a-browser-that-enters-by-its-key). Each request and each WebSocket keeps its entry from the start.
+
+An entry ends in one step, without waiting for anything:
+
+- Its token is refused from then on.
+- Its WebSockets end with `terminate()`. After `close()`, a client that ignores it is still heard for up to 30 seconds, and could go on typing in a terminal. `ws` also gives the messages that had already arrived when `terminate()` was called, so `http/endable-socket.ts` drops them. A key that waits for [the answer of its machine](#keys-that-would-arrive-late) is lost too.
+- A request whose body is still arriving is refused when the body ends, because the server looks at the entry again right before the route answers. An action that had already begun finishes.
+
+The other entries go on. The server can also change the token of the address while it runs. The entry of the old one ends first, and then the terminal shows the new address in the same form as at the start. Removing a remembered browser does this.
+
 Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP allows no outside scripts, processes receive a list of arguments and never a shell line, except [the command of a Check](#the-process-of-a-check), and logs have no token, prompt or terminal text. Titles, status and output come from agents and are shown only as text.
 
 **A formatted message can't add HTML to the page.** Every piece of it enters as text, and the only value of a message in an attribute is the address of a link. That address has to be `http` or `https`, without a user or a password, and the page uses what `new URL()` gave, so a name in other letters appears as `xn--`. A link and its address are drawn from the left to the right, isolated from the text around them. Characters that turn the direction of the text are also taken out of a paragraph, a title or a cell that has a link, because the browser stops isolating after 125 levels. A test looks for `v-html` and `innerHTML` in all of `web/`. The reader goes through the text once for each kind of sign, and a test gives it 100,000 characters of each sign that repeats, with a limit of 50 ms. The whole message can draw 5,000 elements, and above that it appears as it was written, so a short text with many tables can't hold the page.
@@ -3389,9 +3412,42 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 **The token doesn't protect the app from the bots.** They run with the same access as the user, so they can read the database and look for the token. Bots talk to the team through a command on a Unix socket, and everything that comes from there is signed as the bot that [the system says](#how-a-bot-writes-to-another). A bot that goes looking for the token can still speak as the user, and only another user or another machine would change that.
 
+### A browser that enters by its key
+
+The token of the address changes at each start, so a saved tab or an icon would ask for the new address each time. A remembered browser makes a pair of P-256 keys and keeps the private one, and the table `browser` has only the public one. It then enters by signing a number that the server gives.
+
+| Route | Who can use it | What it does |
+| --- | --- | --- |
+| `POST /api/browsers` | a page that came by the address | saves the public key, the origin and a name, and gives the token of the new browser. At most 20 that aren't removed |
+| `POST /api/entry/number` | anyone with the right `Host` and `Origin` | gives the identifier of the team and a number |
+| `POST /api/entry` | the same | receives the identifier of the browser, the number and the signature, and gives the token of that browser |
+| `GET /api/browsers`, `POST /api/browsers/seen` | any page that entered | the list, and up to which addition this browser has seen |
+| `POST /api/browsers/:browser/remove`, `POST /api/browsers/remove-all` | any page that entered | removes one, or all |
+
+The two routes of the entry are the only ones without a token. They are in a list of their own, `openRoutes`, and their body has at most 4 KB. A test calls every address that `server/http` has and finds only these two open.
+
+**The server keeps nothing for a number that it gives.** `security/key-proofs.ts` makes it from random bytes, the time and an HMAC with a secret of this start. It is good for 60 seconds, in this start only. A number that came with a right signature is kept in the memory for that time and refused when it comes again. Any local program can call these routes, so a list of open numbers or a limit of tries would let it keep the user out.
+
+**What is signed** is a list in JSON with a fixed text, the identifier of the team, the origin and the number (`signedText`, in `contract/browsers.ts`). The origin is the one of the `Origin` header, and has to be the one saved with the browser. An unknown browser, a removed one, a wrong signature and a number that isn't good get the same answer.
+
+**A remembered browser can't add another one.** Its token can be stolen while the page is open, but it stops at the next restart, and the route refuses a new key from it. Whoever has it can still do what the page does, such as typing in a terminal. When the same key is added again, as after a lost answer, the answer has no token, because a public key isn't a secret. The browser enters with a signature.
+
+**Each browser has one token,** the same in all its windows and only in the memory of the server.
+
+**Remove does everything in one step:** the key leaves the table, the token stops, the connections end, and the token of the address changes, because the removed browser had the old one and could add itself again. The other browsers go on. A page that came by the address receives the new token in the answer, if that page asked for the Remove. The row stays with the hours of the addition and of the removal, so a program can't add a browser and erase the trace.
+
+**Each browser answers for itself which ones it has seen.** One that was added by somebody else can't answer for the browsers of the user, and one that is added later sees the ones of before as new. A page that came by the address shares its answer with the others that did, until the restart. The list is read from the table, so it also has a row that another program wrote there.
+
+The bots have no command and no event for any of this. `startCopy` deletes the browsers of a restored copy together with the permissions, because one that was removed after the copy would enter again.
+
+**What this doesn't stop:**
+
+- A bot runs as the same user of the computer. It can find the token of the address and add a browser of its own, which stays after a restart, or copy the files of a remembered browser. The list shows the first case and not the second. With the address, it can also answer that the browser was seen, and then the pages that came by the address don't show it as new until the restart. A remembered browser still does.
+- The key belongs to the address of the page, and the browser can't tell which program answers there. While the app is off, another program or another user of the computer can take its port. If the user opens the icon then, the page of that program can sign with the key, wait for the server and enter. The private key never leaves the browser, but the list shows nothing.
+
 ### Files that a message names
 
-`GET /api/team/bots/:id/file?path=` opens a file so that the page can show it. It needs the token, like every route of the API, and the socket of the bots has no action for it. The path is relative to the folder of the bot, or whole and inside it. The files of a removed bot open while its folder exists, because its messages stay in the rooms.
+`GET /api/team/bots/:id/file?path=` opens a file so that the page can show it. It needs a token, like the other routes that read the team, and the socket of the bots has no action for it. The path is relative to the folder of the bot, or whole and inside it. The files of a removed bot open while its folder exists, because its messages stay in the rooms.
 
 With `folders=all`, the same request also looks in the folders of the other bots of the project and in `team.opensFolders`, a list of the configuration. The page sends only the bot and the path, and the server finds the folder. Without that word, only the folder of the bot counts, so a small picture that appears by itself never comes from another one. The answer has the real path in `File-Path`, with `encodeURIComponent`, and the number of the bot that has the folder in `File-Bot`. Without `File-Bot`, the folder is one of the list. The folder of a removed bot opens only for its own messages, or if a new bot or the list has it.
 
@@ -3448,7 +3504,7 @@ An HTML page opens as `file://`. Its requests to the server have the origin `nul
 
 ### Images of a message
 
-The server keeps the images that the user sends to a bot or a room. A message can have five. The page doesn't send them yet.
+The server keeps the images that the user sends to a bot or a room. A message can have five.
 
 | Route | What it does |
 | --- | --- |
@@ -3524,7 +3580,7 @@ Where only one line fits, as in the list, a message with images and no text says
 
 ### Files of a message
 
-A message can also have texts and PDFs, such as a `.md`. The table `image` keeps them without a width, with a name and the ending of their copies. They are saved, copied to each bot, deleted and counted as [the images are](#images-of-a-message), and the limit of five counts both. The page doesn't send them yet.
+A message can also have texts and PDFs, such as a `.md`. The table `image` keeps them without a width, with a name and the ending of their copies. They are saved, copied to each bot, deleted and counted as [the images are](#images-of-a-message), and the limit of five counts both.
 
 | Route | What it does |
 | --- | --- |
@@ -3558,7 +3614,9 @@ compare them
 
 **Only Claude Code receives files.** Its rule for the images already covers the folder. Claude Code 2.1.358 opened a `.md`, an `.html`, a `.sh` and a PDF there without asking, and refused the folder of another bot. It reads a text of more than 256 KB in parts. A whole PDF opened without another program, with 30 pages and with 8.6 MB. To read only some pages it needs `pdftoppm`, and without it the model gets an error that says what to install.
 
-Nobody tried the shared harness and Antigravity with these files. A message with a file to one of their bots is refused with `files_not_seen` before it is saved, also in a room where another called bot could open it. A bot of the shared harness that wasn't called can still receive the path later, with the messages of the room.
+Nobody tried the shared harness and Antigravity with these files. A message with a file to one of their bots is refused with `files_not_seen` before it is saved, also in a room where another called bot could open it. A bot of theirs that wasn't called and gets the message later, with the others of the room, receives only the name and `missing="you can't open files in this terminal"`. A path that nobody tried could leave it stopped at a question of permission.
+
+The field `files` of a bot says if it takes files, with the same values as `images`. In a bot of the shared harness, `images` is `seen` and `files` is `agentCannot`.
 
 In a thread, a bot that knows the first message gets the numbers, as in `images="1" files="2"`. A quote has them too. Where only one line fits, a message without text says `File`, `2 files` or `1 image and 2 files`.
 

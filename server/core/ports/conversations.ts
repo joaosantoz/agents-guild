@@ -18,7 +18,9 @@ export type Did =
 export type Entry =
   | { readonly kind: "received"; readonly id: string; readonly atMilliseconds: number; readonly text: string; readonly isCommand?: true; readonly enteredTurn?: true }
   | { readonly kind: "reply"; readonly id: string; readonly atMilliseconds: number; readonly text: string }
-  | { readonly kind: "step"; readonly id: string; readonly atMilliseconds: number; readonly title: string; readonly doing?: Doing; readonly did?: Did }
+  | { readonly kind: "step"; readonly id: string; readonly atMilliseconds: number; readonly title: string; readonly doing?: Doing; readonly did?: Did; readonly call?: string }
+  // Only in a page. The result comes in a later line than its step, so the two meet by `call`.
+  | { readonly kind: "stepFailed"; readonly id: string; readonly atMilliseconds: number; readonly call: string }
   // The end of works in the background, in a notice that begins a turn or that enters in the middle of one. Without works, nobody knows what it tells.
   | { readonly kind: "began"; readonly id: string; readonly atMilliseconds: number; readonly works?: readonly string[] }
   | { readonly kind: "notice"; readonly id: string; readonly atMilliseconds: number; readonly works?: readonly string[] }
@@ -65,6 +67,7 @@ export type Sought = { readonly atMilliseconds: number } | { readonly mark: stri
 
 function sizeOf(entry: Entry): number {
   if (entry.kind === "answered") return entry.parts.reduce((total, { question, answer }) => total + question.length + (answer?.length ?? 0), 500);
+  if (entry.kind === "stepFailed") return entry.call.length;
   return entry.kind === "received" || entry.kind === "reply" ? 200 + entry.text.length : 500;
 }
 

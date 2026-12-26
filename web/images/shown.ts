@@ -15,12 +15,19 @@ export const unseenText: Readonly<Record<Unseen, string>> = {
 
 export const unseenFor = (code: string): Unseen => ({ image_deleted: "deleted", image_not_here: "notHere", image_not_found: "notHere" } as const)[code] ?? "unreadable";
 
-export const countText = (images: number): string => (images === 1 ? "Image" : `${images} images`);
+export type Counted = { readonly images?: number; readonly files?: number };
+
+export function countText({ images = 0, files = 0 }: Counted, name: string | null = null): string {
+  if (images && files) return `${images + files} files and images`;
+  if (files) return files === 1 ? (name ?? "File") : `${files} files`;
+  return images === 1 ? "Image" : `${images} images`;
+}
 
 // Where only text fits.
-export function lineOf(images: number, text: string): string {
-  if (!images) return text;
-  return text ? `${countText(images)}. ${text}` : countText(images);
+export function lineOf(counted: Counted, text: string, name: string | null = null): string {
+  if (!counted.images && !counted.files) return text;
+  const count = countText(counted, name);
+  return text ? `${count}. ${text}` : count;
 }
 
 export const deletionText = (whose: string | null): string => `It is deleted from this computer, and ${whose ?? "the bots of this room"} can't open it anymore. The message stays.`;

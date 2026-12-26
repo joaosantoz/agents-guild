@@ -25,7 +25,7 @@ function choiceIn(row: Row | undefined): ChosenModel | null {
   return model !== null && effort !== null ? { model, effort } : null;
 }
 
-function acceptedIn(row: Row): AcceptedWorks {
+export function acceptedIn(row: Row): AcceptedWorks {
   const kind = keyOf(accepted, row["accepts"]);
   const keys: readonly string[] = JSON.parse(String(row["works"]));
   return kind === "stop" ? { kind, keys } : { kind };

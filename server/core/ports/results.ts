@@ -63,11 +63,16 @@ export type SilentRun = {
   readonly bot: number;
   readonly session: number;
   readonly delivery: number;
-  readonly sentAtMilliseconds: number;
+  // When the run began to work: the hour of its first message.
+  readonly startedAtMilliseconds: number;
   readonly endedAtMilliseconds: number;
   // The user stopped a later turn of this wait, which no message began.
   readonly stopAskedAtMilliseconds: number | null;
   readonly wasReminded: boolean;
+  // The app already asked the user what to do, because the bot ended again without a result. The question leaves if the bot goes on.
+  readonly asksUser: boolean;
+  // It left once already, so a turn doesn't take it away again.
+  readonly wasTakenBack: boolean;
   readonly allowsWorktree: boolean;
 };
 
@@ -91,6 +96,8 @@ export type SilenceEffect = { readonly kind: "end"; readonly end: RunEnd } | { r
 export interface ResultStore {
   silentRuns(): readonly SilentRun[];
   endSilence(run: SilentRun, decide: (run: SilentRun, card: CardView | null) => SilenceEffect, nowMilliseconds: number): void;
+  // The app takes back the question that it asked by itself.
+  takeBackQuestion(run: SilentRun): void;
   giveResult<Refusal extends Refused>(result: NewResult, decide: (view: ResultView) => ResultToSave | Refusal, nowMilliseconds: number): { readonly kind: "saved" } | { readonly kind: "sessionEnded" } | Refusal;
   closeAnswered<Refusal extends Refused>(asked: AnsweredRun, decide: (view: QuestionView) => AnsweredToClose | Refusal, nowMilliseconds: number): { readonly kind: "closed" } | { readonly kind: "sessionEnded" } | Refusal;
   waitingResults(): readonly ResultWait[];

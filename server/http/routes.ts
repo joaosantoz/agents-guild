@@ -1,4 +1,5 @@
 import type { WebSocket } from "ws";
+import type { Asker } from "../security/entries.ts";
 
 export type Parameters = Readonly<Record<string, string>>;
 
@@ -9,12 +10,25 @@ export type Answer = {
   readonly headers?: Readonly<Record<string, string>>;
 };
 
+export type RouteRequest = { readonly parameters: Parameters; readonly query: URLSearchParams; readonly body: unknown };
+
 export type Route = {
   readonly method: "GET" | "POST";
   readonly pattern: string;
   // The body goes to the route as a Buffer. Without this it is JSON.
   readonly bytes?: { readonly longest: number; readonly tooLarge: Answer };
-  readonly answer: (request: { readonly parameters: Parameters; readonly query: URLSearchParams; readonly body: unknown }) => Answer | Promise<Answer>;
+  readonly answer: (request: RouteRequest) => Answer | Promise<Answer>;
+};
+
+export type AskedRequest = RouteRequest & { readonly asker: Asker; readonly origin: string | null };
+
+// A route that depends on who asks. Any other route can be in its place.
+export type AskedRoute = Omit<Route, "answer"> & { readonly answer: (request: AskedRequest) => Answer | Promise<Answer> };
+
+// A POST that needs no token. `Host` and `Origin` are checked, as in every route.
+export type OpenRoute = {
+  readonly pattern: string;
+  readonly answer: (request: { readonly body: unknown; readonly origin: string }) => Answer;
 };
 
 export type SocketRoute = {

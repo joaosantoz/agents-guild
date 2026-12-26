@@ -14,6 +14,8 @@ export type OpenedStep = {
   readonly input: ShownText;
   // The files whose content the input or the result can have. `notKnown` is a tool of files without a path that the app understands.
   readonly files: readonly string[] | "notKnown";
+  // The one that it read, edited or wrote, as the agent wrote its path.
+  readonly file?: string;
   readonly state: StepState;
   readonly result: StepResult | "tooLarge" | null;
 };

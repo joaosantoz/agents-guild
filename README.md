@@ -31,7 +31,7 @@ npm run build
 npm start
 ```
 
-The terminal shows an address that ends with a token. Open it in the browser. Whoever has the token can use the app, so don't share it. The token changes each time the server starts, and a page that was open then has a field where you paste the new address. So does a page that opens without the token, such as an installed app. What you were writing comes back. If the page is hidden and you allowed its notices, it sends one.
+The terminal shows an address that ends with a token. Open it in the browser. Whoever has the token can use the app, so don't share it. The token changes each time the server starts, and a page that was open then has a field where you paste the new address. So does a page that opens without the token, such as an installed app. What you were writing comes back. If the page is hidden and you allowed its notices, it sends one. The server can also [remember a browser](#remembered-browsers), which then enters without the address.
 
 `npm start` reads `~/.config/agents-guild/config.json`. To use another file, give its path: `npm start -- /path/to/config.json`. The line below the address says which files were read.
 
@@ -202,7 +202,7 @@ In the profile of a bot, `Model` says which model and effort it used in its last
 
 Before it closes the terminal of the bot, the app asks the new model for one word, which spends a little of your plan. If the model is refused, the bot keeps the one that it had, and the line below `Model` says why. The agent only tells its model in an answer, so after a change the line says that the next answer confirms it. That answer can cost more when the model is another one, because it reads the whole conversation again.
 
-A change never stops a turn. While the bot works, has a question or a permission request open, has text in its message box or has a message that isn't confirmed, the change waits, and you can press `Cancel` in the profile or at the end of the conversation. A bot that is off changes when you turn it on.
+A change never stops a turn. While the bot works, has a question or a permission request open, has text in its message box or has a message that isn't confirmed, the change waits, and you can press `Cancel` in the profile or at the end of the conversation. When the turn ends, the change goes before the messages of the queue. They wait up to 30 seconds for it to begin, and then until the bot is open again. While work in the background holds the change, the messages go on. A bot that is off changes when you turn it on.
 
 Work in the background ends with the terminal. The page lists it before the change, and you choose between stopping it and waiting for it. If the app can't tell whether there is any, the page says so. With Antigravity the app can't tell this work from a turn, so a change waits until both end. A command that never ends, such as a server, holds it.
 
@@ -381,13 +381,13 @@ When a text of a card names another card by its key, such as `WEB-12`, a click o
 
 When a message to a bot or to a room names a card by its key, the bot that has to answer also receives the title that the card has at that moment. The first 10 cards of its project count.
 
-A message to a bot, a room or a thread can have up to 5 images, with or without text. Paste an image in the field, drop a file on the conversation, or use the `Add images` button. An image is a PNG, JPEG, GIF or WebP of up to 10 MB and 50 million points, and the server looks at its bytes, so a wrong ending in the name doesn't pass. The images stay in the field after a reload, until you send or remove them. If the clipboard also has text, only the text is pasted.
+A message to a bot, a room or a thread can have up to 5 files, with or without text: images, texts such as `.md`, `.txt`, `.csv` and code, and PDF. Paste a file in the field, drop it on the conversation, or use the `Add files` button. An image is a PNG, JPEG, GIF or WebP of up to 10 MB and 50 million points. A text can have up to 1 MB, in UTF-8, and a PDF up to 10 MB. The server looks at the bytes, so a wrong ending in the name doesn't pass. The files stay in the field after a reload, until you send or remove them. If the clipboard also has text, only the text is pasted, unless it is just the name or the path of the files.
 
-After you send them, the images are above the text of the message. A GIF doesn't move there. Click an image to open it large, with `Previous`, `Next` and `Real size`. `Delete…` asks first, then deletes the file from this computer. The message stays, with `Image deleted` in place of the image.
+After you send them, the files are above the text of the message, in their order. A text or a PDF is a small box with its name, its kind and its size. A GIF doesn't move there. Click an image to open it large, with `Previous`, `Next` and `Real size`. `Delete…` asks first, then deletes the file from this computer. The message stays, with `Image deleted` in place of the image.
 
 The profile of a bot or a room shows how many images it has and their size. They stay on this computer until you delete them or remove the bot or the room, and the question before removing says how many go with it. The daily copy doesn't have them.
 
-Claude Code and the [shared harness](#the-shared-harness-in-a-team) open the images. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
+Only Claude Code opens texts and PDF. Claude Code and the [shared harness](#the-shared-harness-in-a-team) open the images. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
 
 When you write to a bot or to a room, type `#` to choose a card or a room of the project. Go on with part of the title, the key or the name of the room, choose with the arrows, and press Enter. The field gets the key of the card, such as `WEB-12`, or the name of the room, such as `#design`. Esc closes the list and keeps what you typed. The list has the open cards and up to 50 done cards.
 
@@ -417,7 +417,7 @@ The bot ends with a result:
 
 - **Done:** the card goes to Done with the text of the bot. `Send back…` starts it again with what is missing.
 - **Not finished:** the card stays in Doing with the reason. `Try again` sends it once more, with the comments that you added.
-- **A question to you:** it appears in the card and in the [Inbox](#inbox). `Send answer` goes on with the same work. If the bot sends a newer result before you answer, you can't answer until its turn ends, and your text stays in the field.
+- **A question to you:** it appears in the card and in the [Inbox](#inbox). `Send answer` goes on with the same work. If the bot sends a newer result before you answer, you can't answer until its turn ends, and your text stays in the field. If you already answered in the conversation of the bot, press `I already answered`, in the card or in the Inbox: the bot goes on with what you wrote there, and a text in the field stays. In the Inbox, `Answer` opens the card, and `Conversation` shows the question and what came after it.
 
 If the turn of the bot ends without a result, the app waits for its work in the background for up to one hour and then asks the bot for the result. After a second turn without one, the app asks you. If the bot set [a reminder for itself](#reminders-of-a-bot) after it got the card, the app waits for the turn of that reminder first.
 
@@ -617,6 +617,19 @@ On macOS, the server of a team asks the system not to sleep while a bot works, a
 The screen can still turn off, and closing the lid still puts the computer to sleep. On battery, the server stops asking below 20%. No setting of the system changes. To turn this off, set `"keepsAwake": false` in `team` and start the server again.
 
 On Linux, the app doesn't do this.
+
+### Remembered browsers
+
+With a team, the server can remember up to 20 browsers. Each one enters with a key of its own, also after a restart. The page doesn't have the button for it yet.
+
+Only a page opened with the address of the terminal can add a browser. When one is removed, its open pages stop and the address changes too. The terminal shows the new one. A [restored copy](#going-back-to-a-copy-of-the-team) of the team has no remembered browser.
+
+Two risks stay:
+
+- **A bot can add a browser or copy one.** The bots run as your user. One that looks for the token can add a browser of its own, which appears in the list, or copy the files of yours, which doesn't.
+- **Another program can take the port while the app is off.** If you open a remembered browser at that moment, the program that has the port, also one of another user of the computer, can enter the app later as that browser. The list doesn't show it.
+
+If you suspect either, remove all the browsers and restart the app.
 
 ### Telling a bot when its checks end
 

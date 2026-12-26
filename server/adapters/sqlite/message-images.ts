@@ -72,7 +72,7 @@ function isOwnCopy(path: string, { bytes, sha256 }: ImageRow | AttachedRow): boo
 const rowOf = (row: Row) => (isFile(row) ? fileOf(row) : imageOf(row));
 const nameIn = (image: ImageRow | AttachedRow) => ("name" in image ? { name: image.name } : {});
 
-export function createMessageImages(database: DatabaseSync, folder: string): MessageImages {
+export function createMessageImages(database: DatabaseSync, folder: string, fileReaders: readonly string[] = []): MessageImages {
   const saved = join(folder, "saved");
 
   function placeFile(image: ImageRow | AttachedRow, bot: number): string | null {
@@ -140,7 +140,8 @@ export function createMessageImages(database: DatabaseSync, folder: string): Mes
       const rows = database.prepare(query).all(JSON.stringify([message]));
       if (!rows.length) return [];
       const readsImages = database.prepare("select reads_images from session where id = ?").get(session)?.["reads_images"] === 1;
-      return rows.map((row) => sentOf(rowOf(row), bot, readsImages));
+      const readsFiles = readsImages && fileReaders.includes(String(database.prepare("select agent from bot where id = ?").get(bot)?.["agent"]));
+      return rows.map((row) => sentOf(rowOf(row), bot, isFile(row) ? readsFiles : readsImages));
     },
   };
 }

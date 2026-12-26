@@ -19,6 +19,7 @@ import { createRoomQueue, type RoomQueue, type Written } from "./room-queue.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import { createRoomTurnsStore } from "./room-turns.ts";
 import { shownRoom, shownRoomName } from "./threads.ts";
+import { acceptedIn } from "./models.ts";
 import { createMessageImages, ImageNotCopied, type MessageImages, shownImages } from "./message-images.ts";
 import { createQuotes, type Quotes, shownQuotes } from "./quotes.ts";
 import { cardMessageColumns, cardMessageOf, joinCardMessage } from "./card-messages.ts";
@@ -119,7 +120,7 @@ function unlessTooLong<Value>(run: () => Value): Value | null {
 
 export function createDeliveries(database: DatabaseSync, rules: TeamRules, folder: string, imagesFolder = join(folder, "images")): Deliveries {
   const quotes = createQuotes(database, rules);
-  const images = createMessageImages(database, imagesFolder);
+  const images = createMessageImages(database, imagesFolder, rules.filesSeenBy);
   const rooms = createRoomQueue(database, rules.rooms, quotes, images);
   const turns = createRoomTurnsStore(database);
   const notes = createNoteStore(database);
@@ -418,6 +419,12 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
   const openOf = (bot: number) => deliveriesWhere("delivery.bot = ? and delivery.ended_ms is null and delivery.state <> 'waiting'", bot);
 
+  function modelChangeOf(bot: number): Line["modelChange"] {
+    const row = one("select state, accepts, works, asked_ms from model_change where bot = ? and ended_ms is null", bot);
+    if (!row) return null;
+    return row["state"] === "waiting" ? { kind: "waiting", accepts: acceptedIn(row), askedAtMilliseconds: Number(row["asked_ms"]) } : { kind: "changing" };
+  }
+
   function lineOf(bot: number, nowMilliseconds: number): Line {
     const row = one("select is_on, removing_ms, went_on_ms from bot where id = ? and removed_ms is null", bot);
     const session = one("select id, held from session where bot = ? and ended_ms is null", bot);
@@ -439,6 +446,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       countingSinceMilliseconds: turns.countingSince(),
       limit,
       wasHeldByLimit: usageLimits.wasHeld(bot, limit),
+      modelChange: modelChangeOf(bot),
     };
   }
 
@@ -645,6 +653,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       openOf,
 
       cancelledInDoubt: (bot) => deliveriesWhere("delivery.bot = ? and delivery.state = 'cancelled' and exists (select 1 from session where session.id = delivery.session and session.ended_ms is null) and exists (select 1 from mark where mark.delivery = delivery.id and mark.refused_ms is null and mark.arrived_ms is null)", bot),
+
+      hasWaitingModel: (bot) => modelChangeOf(bot)?.kind === "waiting",
 
       hasWaiting: (bot) => one("select 1 from delivery where bot = ? and ended_ms is null and state = 'waiting'", bot) !== undefined,
 

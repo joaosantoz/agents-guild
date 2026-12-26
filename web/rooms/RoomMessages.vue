@@ -17,6 +17,7 @@ import type { ThreadLink } from "./threads.ts";
 defineProps<{ readonly lines: readonly RoomLine[]; readonly found: number | null; readonly leftWork: ReadonlyMap<number, LeftWork>; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel>; readonly threads: ReadonlyMap<number, ThreadLink> | null }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: number]; openConversation: [bot: number]; reply: [message: RoomMessageView]; call: [message: RoomMessageView, called: RoomCallView]; openThread: [message: number] }>();
 
+const hasPieces = ({ images, files }: RoomMessageView): boolean => Boolean(images?.length || files?.length);
 const hasWords = ({ text, quote }: RoomMessageView): boolean => text !== "" || quote !== null;
 </script>
 
@@ -26,9 +27,9 @@ const hasWords = ({ text, quote }: RoomMessageView): boolean => text !== "" || q
     <article :class="['entry', 'said', 'inRoom', by, { isSameWriter, found: message.id === found }]" :data-files-of="message.author.kind === 'bot' ? message.author.bot : ''">
       <StillPicture v-if="message.author.kind === 'bot' && !isSameWriter" :bot="message.author.bot" :size="30" />
       <p :class="by === 'user' || isSameWriter ? 'hidden' : 'name'"><strong>{{ name }}</strong><template v-if="message.isContinuation"> · Continues its earlier answer</template></p>
-      <MessageImages v-if="message.images?.length && hasWords(message)" :images="message.images" :at-milliseconds="message.atMilliseconds" :whose="null" />
+      <MessageImages v-if="hasPieces(message) && hasWords(message)" :images="message.images" :files="message.files" :at-milliseconds="message.atMilliseconds" :whose="null" />
       <div class="beside">
-        <MessageImages v-if="message.images?.length && !hasWords(message)" :images="message.images" :at-milliseconds="message.atMilliseconds" :whose="null" />
+        <MessageImages v-if="hasPieces(message) && !hasWords(message)" :images="message.images" :files="message.files" :at-milliseconds="message.atMilliseconds" :whose="null" />
         <div v-else class="bubble">
           <QuotedMessage v-if="message.quote" :quote="message.quote" @open="(quote) => emit('openMessage', quote.message)" />
           <FormattedText v-if="by === 'bot'" :text="message.text" :bot="message.author.kind === 'bot' ? message.author.bot : null" :bot-name="name" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" />

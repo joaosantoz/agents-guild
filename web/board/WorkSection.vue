@@ -39,6 +39,7 @@ const sendButton = useTemplateRef("sendButton");
 const isTurningOn = ref(false);
 const turnOnProblem = ref("");
 const isEmptied = ref(false);
+const isSayingAnswered = ref(false);
 
 const now = ref(Date.now());
 const clock = setInterval(() => (now.value = Date.now()), 1000);
@@ -113,6 +114,13 @@ function sendAnswer(): void {
   else if (!offBot.value) void model.answerRun();
 }
 
+async function sayAnswered(): Promise<void> {
+  if (isSayingAnswered.value) return;
+  isSayingAnswered.value = true;
+  await model.alreadyAnswered();
+  isSayingAnswered.value = false;
+}
+
 function start(): void {
   if (nextStep.value === "Send back" && !card.missing.trim()) missingField.value?.focus();
   else if (nextStep.value) void model.start(nextStep.value);
@@ -184,6 +192,7 @@ onUpdated(() => {
   <section v-if="main || step || hasAnswer" ref="section" class="work" :data-files-of="card.work?.bot.id" aria-labelledby="work-title">
     <h3 id="work-title" ref="title" tabindex="-1">Work</h3>
     <p class="situation"><span role="status" :class="main?.tone">{{ main?.text }}</span> <span v-if="main?.time" class="details">{{ main.time }}</span></p>
+    <p v-if="status?.lead" class="details">{{ status.lead }}</p>
     <div v-if="status?.said" class="said" tabindex="0" role="group" :aria-label="`Text of ${card.work?.bot.name}`">
       <FormattedText v-if="status.isFromBot" :text="status.said" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" />
       <p v-else class="text">{{ status.said }}</p>
@@ -253,6 +262,7 @@ onUpdated(() => {
       <button v-if="canTalk && nextStep !== 'Send back'" type="button" @click="talk">Conversation</button>
     </div>
     <template v-if="hasAnswer">
+      <p v-if="question && !offBot" id="work-already" class="details">If you answered in the conversation, you don't need to write it again.</p>
       <label>
         Your answer
         <textarea id="work-answer" ref="answerField" :value="card.answer.text" :disabled="isLocked" rows="3" @input="writeAnswer" @blur="isEmptied = false" @keydown.meta.enter.prevent="sendAnswer" @keydown.ctrl.enter.prevent="sendAnswer"></textarea>
@@ -265,6 +275,7 @@ onUpdated(() => {
         <template v-if="question">
           <button v-if="offBot" type="button" :disabled="isTurningOn" @click="turnOn">Turn on {{ offBot.name }}</button>
           <button v-else ref="sendButton" type="button" class="main" :disabled="isLocked || question.hasNewerResult" aria-describedby="work-answer-note" @click="sendAnswer">Send answer</button>
+          <button v-if="!offBot" type="button" :disabled="isLocked || question.hasNewerResult" aria-describedby="work-already" @click="sayAnswered">{{ isSayingAnswered ? "Sending…" : "I already answered" }}</button>
           <button v-if="canTalk" type="button" @click="talk">Conversation</button>
         </template>
         <button v-else-if="card.answer.text" type="button" @click="clearAnswer">Clear</button>

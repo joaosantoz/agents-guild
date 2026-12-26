@@ -3,7 +3,12 @@ import type { Given } from "./attached.ts";
 
 const hasFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes("Files") ?? false;
 
-export const filesIn = ({ files }: DataTransfer): readonly Given[] => [...files].map((file) => ({ name: file.name, blob: file }));
+// A folder comes as a file without content, and only its entry says what it is.
+export function filesIn({ items, files }: DataTransfer): readonly Given[] {
+  const entries = [...items].filter(({ kind }) => kind === "file").map((item) => ({ file: item.getAsFile(), isFolder: item.webkitGetAsEntry()?.isDirectory ?? false }));
+  const known = entries.flatMap(({ file, isFolder }) => (file ? [{ name: file.name, blob: file, ...(isFolder && { isFolder }) }] : []));
+  return known.length ? known : [...files].map((file) => ({ name: file.name, blob: file }));
+}
 
 // A file dropped where nothing takes it would open in place of the page.
 export function refuseDrops(target: Pick<Window, "addEventListener">): void {
